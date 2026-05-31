@@ -1,1 +1,36 @@
-// This old version of the file is not kept in the history.
+import { View, ScrollView, StyleSheet } from "react-native";
+
+export default function SimplePopupView({children, style}: {children: any, style?: any[]}) {
+	if (style === undefined)
+		style = [];
+    return (
+		<View style={[styles.popupContainer, ...style]}>
+			<ScrollView
+				style={styles.scrollView}
+				contentContainerStyle={styles.scrollContent}
+				showsVerticalScrollIndicator={true}
+			>
+				{children}
+			</ScrollView>
+		</View>
+	);
+}
+
+const styles = StyleSheet.create({
+	popupContainer: {
+		position: 'absolute',
+		zIndex: 100,
+		overflow: 'hidden'
+	},
+	scrollView: {
+		width: '100%',
+		height: '100%'
+	},
+	scrollContent: {
+		alignItems: 'center',
+		justifyContent: 'center',
+		flexGrow: 1,
+		paddingVertical: 20,
+		paddingHorizontal: 15
+	}
+});
