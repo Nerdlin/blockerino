@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react"
 import { Pressable, StyleSheet, Text, View, Platform, useWindowDimensions } from "react-native"
+import { colorToHex } from "@/constants/Color";
+import { getPlayerGlobalHighScore } from "@/constants/Supabase";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useEscapeKey } from "@/hooks/useEscapeKey";
 
 
 	hand: SharedValue<Hand>,
@@ -127,9 +131,35 @@ export function StatsGameHud({ score, combo, lastBrokenLine, hand, gameMode, tim
 		<View style={[styles.comboBarParent, isMobile && { height: 8, borderWidth: 1 }]}>
 			<Animated.View style={[styles.comboBar, isMobile && { height: 6 }, animatedStyle]} />
 
+	const [ globalPlayerBest, setGlobalPlayerBest ] = useState(0);
+	const [ scoreState, setScoreState ] = useState(score.value);
 	const { width, height } = useWindowDimensions();
 	const isMobile = width < 600 || height < 700;
 
+	useEffect(() => {
+		let isMounted = true;
+
+		const refreshBestScores = async () => {
+			const highScores = await getHighScores(gameMode, true, true);
+			if (isMounted && highScores.length > 0) {
+				setHighestScore(highScores[0].score);
+			}
+
+			const playerName = (await AsyncStorage.getItem('PLAYER_NAME'))?.trim() || 'Anonymous';
+			const serverBest = await getPlayerGlobalHighScore(playerName, gameMode);
+			if (isMounted && serverBest !== null) {
+				setGlobalPlayerBest(serverBest);
+			}
+		};
+
+		refreshBestScores();
+		const timer = setInterval(refreshBestScores, 10000);
+
+		return () => {
+			isMounted = false;
+			clearInterval(timer);
+		};
+	}, [gameMode]);
 	
 
 	return <>
@@ -140,16 +170,19 @@ export function StatsGameHud({ score, combo, lastBrokenLine, hand, gameMode, tim
 				top: 15,
 				left: 15
 			}
-		]}>{"👑" + Math.max(scoreState, highestScore)}</Text>
+		]}>{"👑" + Math.max(scoreState, highestScore, globalPlayerBest)}</Text>
 		<SettingsButton isMobile={isMobile}></SettingsButton>
 	</>
 }
 
 function SettingsButton({ isMobile }: { isMobile?: boolean }) {
-	const [_appState, _setAppState, appendAppState ] = useAppState();
+	const [, , appendAppState ] = useAppState();
+	const openSettings = () => { appendAppState(MenuStateType.OPTIONS); };
+
+	useEscapeKey(openSettings);
 
 	return <Pressable 
-		onPress={() => {appendAppState(MenuStateType.OPTIONS)}} 
+		onPress={openSettings} 
 		style={[
 			styles.settingsButton,
 			isMobile && {
