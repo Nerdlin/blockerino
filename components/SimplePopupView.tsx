@@ -18,6 +18,10 @@ export default function SimplePopupView({children, style}: {children: any, style
 
 const styles = StyleSheet.create({
 	popupContainer: {
+		width: '90%',
+		height: '80%',
+		maxWidth: 480,
+		maxHeight: 650,
 		position: 'absolute',
 		zIndex: 100,
 		overflow: 'hidden'

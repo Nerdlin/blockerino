@@ -435,16 +435,40 @@
 ];
 
 
+	}
+	return count;
+}
+
+export const bombPiecesData = [
+	{
+		matrix: [
+			[2],
+		],
+		distributionPoints: 1.0,
+	},
+	{
+		matrix: [
+			[2, 2],
+			[2, 2],
+		],
+		distributionPoints: 0.5,
+	}
+];
 
 
 
 
+export function getRandomPiece(gameMode?: string): PieceData {
 		}
 	}
 
 	return {
 		...piece!,
+		color: getRandomPieceColor()
+	};
+}
 
+export function getRandomPieceWorklet(gameMode?: string): PieceData {
 		}
 	}
 
