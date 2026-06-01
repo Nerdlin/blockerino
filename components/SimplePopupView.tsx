@@ -21,7 +21,7 @@ const styles = StyleSheet.create({
 		width: '90%',
 		height: '80%',
 		maxWidth: 480,
-		maxHeight: 650,
+		maxHeight: 760,
 		position: 'absolute',
 		zIndex: 100,
 		overflow: 'hidden'
