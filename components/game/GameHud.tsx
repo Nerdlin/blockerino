@@ -4,6 +4,7 @@ import { colorToHex } from "@/constants/Color";
 import { getPlayerGlobalHighScore } from "@/constants/Supabase";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
+import { normalizePlayerName } from "@/constants/Multiplayer";
 
 
 	hand: SharedValue<Hand>,
@@ -145,10 +146,12 @@ export function StatsGameHud({ score, combo, lastBrokenLine, hand, gameMode, tim
 				setHighestScore(highScores[0].score);
 			}
 
-			const playerName = (await AsyncStorage.getItem('PLAYER_NAME'))?.trim() || 'Anonymous';
-			const serverBest = await getPlayerGlobalHighScore(playerName, gameMode);
-			if (isMounted && serverBest !== null) {
-				setGlobalPlayerBest(serverBest);
+			const playerName = normalizePlayerName((await AsyncStorage.getItem('PLAYER_NAME')) || '');
+			if (playerName) {
+				const serverBest = await getPlayerGlobalHighScore(playerName, gameMode);
+				if (isMounted && serverBest !== null) {
+					setGlobalPlayerBest(serverBest);
+				}
 			}
 		};
 
