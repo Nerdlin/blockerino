@@ -42,7 +42,7 @@ LogBox.ignoreLogs([
 				setShowContinueModal(true);
 			}
 		});
-	}, [initSounds]);
+	}, []);
 
 	if (!loaded) return null;
 
