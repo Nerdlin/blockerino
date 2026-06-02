@@ -1,10 +1,7 @@
 import { useEffect, useState } from "react"
 import { Pressable, StyleSheet, Text, View, Platform, useWindowDimensions } from "react-native"
 import { colorToHex } from "@/constants/Color";
-import { getPlayerGlobalHighScore } from "@/constants/Supabase";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
-import { normalizePlayerName } from "@/constants/Multiplayer";
 import { useGameSizes } from "@/constants/Board";
 
 
@@ -145,8 +142,6 @@ function ComboBar({ lastBrokenLine, handSize, gridWidth }: ComboBarProps) {
 		<View style={[styles.comboBarParent, { width: gridWidth }, isMobile && { height: 8, borderWidth: 1 }]}>
 			<Animated.View style={[styles.comboBar, isMobile && { height: 6 }, animatedStyle]} />
 
-	const [ globalPlayerBest, setGlobalPlayerBest ] = useState(0);
-	const [ scoreState, setScoreState ] = useState(score.value);
 	const { width, height } = useWindowDimensions();
 	const isMobile = width < 600 || height < 700;
 
@@ -159,21 +154,12 @@ function ComboBar({ lastBrokenLine, handSize, gridWidth }: ComboBarProps) {
 				setHighestScore(highScores[0].score);
 			}
 
-			const playerName = normalizePlayerName((await AsyncStorage.getItem('PLAYER_NAME')) || '');
-			if (playerName) {
-				const serverBest = await getPlayerGlobalHighScore(playerName, gameMode);
-				if (isMounted && serverBest !== null) {
-					setGlobalPlayerBest(serverBest);
-				}
-			}
 		};
 
 		refreshBestScores();
-		const timer = setInterval(refreshBestScores, 10000);
 
 		return () => {
 			isMounted = false;
-			clearInterval(timer);
 		};
 	}, [gameMode]);
 	
@@ -186,7 +172,7 @@ function ComboBar({ lastBrokenLine, handSize, gridWidth }: ComboBarProps) {
 				top: 15,
 				left: 15
 			}
-		]}>{"👑" + Math.max(scoreState, highestScore, globalPlayerBest)}</Text>
+		]}>{"👑" + Math.max(scoreState, highestScore)}</Text>
 		<SettingsButton isMobile={isMobile}></SettingsButton>
 	</>
 }
