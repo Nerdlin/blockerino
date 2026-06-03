@@ -1,6 +1,12 @@
 import {
 	StyleSheet,
 	LogBox,
+	AppState,
+} from "react-native";
+import { StatusBar } from "expo-status-bar";
+import { useFonts } from "expo-font";
+import Animated, {
+	FadeIn,
 import React, { useState, useEffect } from "react";
 import AnimatedBackground from "@/components/AnimatedBackground";
 import { getActiveGame, clearActiveGame, SavedGameState } from "@/constants/Storage";
@@ -8,9 +14,11 @@ import ContinueGameModal from "@/components/ContinueGameModal";
 import MultiplayerMenu from "@/components/MultiplayerMenu";
 import MultiplayerGame from "@/components/game/MultiplayerGame";
 import DailyChallengesMenu from "@/components/DailyChallengesMenu";
-import { useSoundSettings } from "@/constants/Sound";
+import { shouldPauseMusicForAppState, soundManager, useSoundSettings } from "@/constants/Sound";
 import MultiplayerConnectionGate from "@/components/MultiplayerConnectionGate";
 import AchievementsMenu from "@/components/AchievementsMenu";
+import ShopMenu from "@/components/ShopMenu";
+import { useShopBootstrap } from "@/constants/Shop";
 
 // Suppress noisy library-specific deprecation warnings in developer tools
 LogBox.ignoreLogs([
@@ -21,6 +29,7 @@ LogBox.ignoreLogs([
 
 
 	const { initialize: initSounds } = useSoundSettings();
+	useShopBootstrap();
 
 
 	const [ appState, setAppState, , popAppState ] = useAppState();
@@ -47,6 +56,16 @@ LogBox.ignoreLogs([
 				setShowContinueModal(true);
 			}
 		});
+	}, []);
+
+	useEffect(() => {
+		const subscription = AppState.addEventListener("change", (nextAppState) => {
+			if (shouldPauseMusicForAppState(nextAppState)) {
+				soundManager.pauseMusic();
+			}
+		});
+
+		return () => subscription.remove();
 	}, []);
 
 	useEffect(() => {
@@ -97,6 +116,8 @@ LogBox.ignoreLogs([
 	const isGameplayActive = gameMode !== undefined || isMultiplayerGameVisible;
 
 	return (
+		<>
+		<StatusBar style="light" backgroundColor="#050510" translucent={false} />
 		<Animated.View entering={FadeIn} exiting={FadeOut} style={styles.container}>
 			<AnimatedBackground isGameplayActive={isGameplayActive} />
 			{[...Array(isGameplayActive ? 14 : 25)].map((_, i) => (
@@ -112,6 +133,7 @@ LogBox.ignoreLogs([
 			{ appState.containsState(MenuStateType.OPTIONS) && <OptionsMenu></OptionsMenu> }
 			{ appState.containsState(MenuStateType.HIGH_SCORES) && <HighScores></HighScores>}
 			{ appState.containsState(MenuStateType.ACHIEVEMENTS) && <AchievementsMenu />}
+			{ appState.containsState(MenuStateType.SHOP) && <ShopMenu />}
 			
 			{ isMultiplayerMenuVisible && (
 				multiplayerConnectionReady ? (
@@ -147,6 +169,7 @@ LogBox.ignoreLogs([
 				/>
 			)}
 		</Animated.View>
+		</>
 	);
 }
 
