@@ -8,6 +8,12 @@ import { useFonts } from "expo-font";
 import Animated, {
 	FadeIn,
 import React, { useState, useEffect } from "react";
+import OptionsMenu from "@/components/OptionsMenu";
+import { MenuStateType, useAppState, multiplayerRoomIdAtom, multiplayerRoleAtom, multiplayerGameModeAtom } from "@/hooks/useAppState";
+import MainMenu from "@/components/MainMenu";
+import { useAtom } from "jotai";
+import HighScores from "@/components/HighScoresMenu";
+import { PieceParticle } from "@/components/PieceParticle";
 import AnimatedBackground from "@/components/AnimatedBackground";
 import { getActiveGame, clearActiveGame, SavedGameState } from "@/constants/Storage";
 import ContinueGameModal from "@/components/ContinueGameModal";
@@ -18,7 +24,9 @@ import { shouldPauseMusicForAppState, soundManager, useSoundSettings } from "@/c
 import MultiplayerConnectionGate from "@/components/MultiplayerConnectionGate";
 import AchievementsMenu from "@/components/AchievementsMenu";
 import ShopMenu from "@/components/ShopMenu";
+import ProfileMenu from "@/components/ProfileMenu";
 import { useShopBootstrap } from "@/constants/Shop";
+import { useInviteListener } from "@/hooks/useInviteListener";
 
 // Suppress noisy library-specific deprecation warnings in developer tools
 LogBox.ignoreLogs([
@@ -39,11 +47,13 @@ LogBox.ignoreLogs([
 	const [ multiplayerConnectionReady, setMultiplayerConnectionReady ] = useState(false);
 
 	// Multiplayer States
-	const [ multiplayerRoomId, setMultiplayerRoomId ] = useState<string | null>(null);
-	const [ multiplayerRole, setMultiplayerRole ] = useState<'player1' | 'player2' | 'spectator'>('player1');
+	const [ multiplayerRoomId, setMultiplayerRoomId ] = useAtom(multiplayerRoomIdAtom);
+	const [ multiplayerRole, setMultiplayerRole ] = useAtom(multiplayerRoleAtom);
 	const [ opponentName, setOpponentName ] = useState('');
-	const [ multiplayerGameMode, setMultiplayerGameMode ] = useState<GameModeType>(GameModeType.Classic);
+	const [ multiplayerGameMode, setMultiplayerGameMode ] = useAtom(multiplayerGameModeAtom);
 	const [ multiplayerPlayerElo, setMultiplayerPlayerElo ] = useState(1000);
+
+	useInviteListener(setMultiplayerRoomId, setMultiplayerRole, setMultiplayerGameMode as any);
 
 	useEffect(() => {
 		// Initialize sounds at app startup
@@ -130,10 +140,11 @@ LogBox.ignoreLogs([
 
 			{ isMainMenuVisible && <MainMenu></MainMenu> }
 			{ gameMode && <Game gameMode={gameMode} initialState={savedGameForCurrentMode || undefined}></Game> }
-			{ appState.containsState(MenuStateType.OPTIONS) && <OptionsMenu></OptionsMenu> }
+			{ appState.containsState(MenuStateType.OPTIONS) && !appState.containsState(MenuStateType.PROFILE) && <OptionsMenu></OptionsMenu> }
 			{ appState.containsState(MenuStateType.HIGH_SCORES) && <HighScores></HighScores>}
 			{ appState.containsState(MenuStateType.ACHIEVEMENTS) && <AchievementsMenu />}
 			{ appState.containsState(MenuStateType.SHOP) && <ShopMenu />}
+			{ appState.containsState(MenuStateType.PROFILE) && <ProfileMenu />}
 			
 			{ isMultiplayerMenuVisible && (
 				multiplayerConnectionReady ? (
