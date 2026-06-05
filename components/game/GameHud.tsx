@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View, Platform, useWindowDimensions } from
 import { colorToHex } from "@/constants/Color";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import { useGameSizes } from "@/constants/Board";
+import PixelIcon from "@/components/PixelIcon";
 
 
 	hand: SharedValue<Hand>,
@@ -66,7 +67,6 @@ export function StatsGameHud({ score, combo, lastBrokenLine, hand, gameMode, tim
 					color: 'white',
 					fontFamily: 'Silkscreen',
 					fontSize: isMobile ? (isShortScreen ? 24 : 32) : 50,
-					fontWeight: '100',
 					...Platform.select({
 						web: {
 							textShadow: "3px 3px 10px rgb(0, 0, 0)"
@@ -89,7 +89,7 @@ export function StatsGameHud({ score, combo, lastBrokenLine, hand, gameMode, tim
 						fontSize: isMobile ? 18 : 24,
 						marginBottom: 4
 					}}>
-						⏳ {timeLeftText}s
+						TIME {timeLeftText}s
 					</Text>
 					<TimerBar timeRemaining={timeRemaining} />
 				</View>
@@ -172,7 +172,7 @@ function ComboBar({ lastBrokenLine, handSize, gridWidth }: ComboBarProps) {
 				top: 15,
 				left: 15
 			}
-		]}>{"👑" + Math.max(scoreState, highestScore)}</Text>
+		]}>{"BEST " + Math.max(scoreState, highestScore)}</Text>
 		<SettingsButton isMobile={isMobile}></SettingsButton>
 	</>
 }
@@ -196,14 +196,7 @@ function SettingsButton({ isMobile }: { isMobile?: boolean }) {
 			}
 		]}
 	>
-		<Text style={[
-			styles.settingsEmoji,
-			isMobile && {
-				fontSize: 22
-			}
-		]}>
-			{"⚙️"}
-		</Text>
+		<PixelIcon name="gear" size={isMobile ? 24 : 30} color="#D7D7D7" secondaryColor="#FFFFFF" />
 	</Pressable>
 }
 
@@ -212,10 +205,7 @@ const styles = StyleSheet.create({
 		top: 50,
 		right: 50
 	},
-	settingsEmoji: {
-		color: 'white',
-		fontSize: 30
-	},
+		position: 'absolute',
 		top: 50,
 		left: 50
 	},
@@ -262,7 +252,6 @@ const styles = StyleSheet.create({
 	hudLabel: {
 		color: 'white',
 		fontFamily: 'Silkscreen',
-		fontWeight: '900',
 		fontSize: 30,
 		marginLeft: 2,
 		alignSelf: 'flex-start',
