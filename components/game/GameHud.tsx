@@ -5,6 +5,7 @@ import { useEscapeKey } from "@/hooks/useEscapeKey";
 import { useGameSizes } from "@/constants/Board";
 import PixelIcon from "@/components/PixelIcon";
 import { getGameModeConfig } from "@/constants/GameModes";
+import { useLanguage } from "@/constants/Localization";
 
 
 	hand: SharedValue<Hand>,
@@ -67,6 +68,7 @@ function MoveLimitBar({ movesRemaining, moveLimit }: { movesRemaining: SharedVal
 }
 
 export function StatsGameHud({ score, combo, lastBrokenLine, hand, gameMode, timeRemaining, movesRemaining }: GameHudProps) {
+	const { t } = useLanguage();
 	const [scoreText, setScoreText] = useState("0");
 	const [timeLeftText, setTimeLeftText] = useState("60");
 	const [movesLeftText, setMovesLeftText] = useState("30");
@@ -128,7 +130,7 @@ export function StatsGameHud({ score, combo, lastBrokenLine, hand, gameMode, tim
 						fontSize: isMobile ? 18 : 24,
 						marginBottom: 4
 					}}>
-						MOVES {movesLeftText}
+						{t("hud.moves", { count: movesLeftText })}
 					</Text>
 					<MoveLimitBar movesRemaining={movesRemaining} moveLimit={moveLimit} />
 				</View>
@@ -140,7 +142,7 @@ export function StatsGameHud({ score, combo, lastBrokenLine, hand, gameMode, tim
 						fontSize: isMobile ? 18 : 24,
 						marginBottom: 4
 					}}>
-						TIME {timeLeftText}s
+						{t("hud.time", { seconds: timeLeftText })}
 					</Text>
 					<TimerBar timeRemaining={timeRemaining} />
 				</View>
