@@ -43,6 +43,7 @@ app-example
 .playwright-mcp
 # App artifacts
 builds/
+credentials.json
 *.apk
 dist/
 dist-*/
