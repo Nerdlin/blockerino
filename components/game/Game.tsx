@@ -67,6 +67,7 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 			: (isDaily ? createSeededBoard(boardLength, dailySeed) : newEmptyBoard(boardLength))
 	);
 	const draggingPiece = useSharedValue<number | null>(null);
+	const lastHoveredDropId = useSharedValue<string | null>(null);
 	const possibleBoardDropSpots = useSharedValue<PossibleBoardSpots>(JS_emptyPossibleBoardSpots(boardLength));
 	const hand = useSharedValue(
 		validInitialState 
@@ -413,29 +414,42 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 			board.value = clearHoverBlocks(cloneBoard(board.value));
 			// Звук неудачного размещения
 			runOnJS(playSfx)('invalidPlacement');
+		}
 		
+		draggingPiece.value = null;
+		lastHoveredDropId.value = null;
 
+		lastHoveredDropId.value = null;
 
+		lastHoveredDropId.value = null;
+		if (state !== State.END) {
 
+		const currentDropId = droppableActiveId ? droppableActiveId.toString() : null;
+		if (currentDropId === lastHoveredDropId.value) {
+			return;
+		}
+		lastHoveredDropId.value = currentDropId;
+
+		if (!currentDropId || currentDropId === "trash") {
 			board.value = clearHoverBlocks(cloneBoard(board.value));
 			return;
 		}
 
-
-		if (dropIdStr === "trash") {
-			board.value = clearHoverBlocks(cloneBoard(board.value));
+		if (draggingPiece.value == null) {
 			return;
 		}
 
-		const {x: dropX, y: dropY} = decodeDndId(dropIdStr);
+		const {x: dropX, y: dropY} = decodeDndId(currentDropId);
 		if (isNaN(dropX) || isNaN(dropY)) {
 			board.value = clearHoverBlocks(cloneBoard(board.value));
 			return;
 		}
 		const piece: PieceData = hand.value[draggingPiece.value!]!;
 
+		// Fast check from precomputed drop spots matrix
+		const canFit = piece && possibleBoardDropSpots.value[dropY]?.[dropX] === 1;
 		const newBoard = clearHoverBlocks(cloneBoard(board.value));
-		if (!piece || createPossibleBoardSpots(newBoard, piece)[dropY]?.[dropX] !== 1) {
+		if (!canFit) {
 			board.value = newBoard;
 			return;
 		}

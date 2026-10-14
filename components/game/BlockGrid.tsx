@@ -5,7 +5,7 @@ import {
 	PossibleBoardSpots,
 	useGameSizes
 import { shopStateAtom } from "@/constants/Shop";
-import { useTheme } from "@/constants/Theme";
+import { Theme, useTheme } from "@/constants/Theme";
 import { useDroppable } from "@mgcrea/react-native-dnd";
 import { useAtomValue } from "jotai";
 import { useEffect } from "react";
@@ -93,14 +93,14 @@ interface GridBlockProps {
 	board: SharedValue<Board>;
 	boardSize: number;
 	gridBlockSize: number;
+	currentTheme: Theme;
+	pieceSkinId: string;
 }
 
-function GridBlock({ x, y, board, boardSize, gridBlockSize }: GridBlockProps) {
+function GridBlock({ x, y, board, boardSize, gridBlockSize, currentTheme, pieceSkinId }: GridBlockProps) {
 	const waveEffect = useSharedValue(0);
 	const flashOpacity = useSharedValue(0);
 	const sparkProgress = useSharedValue(0);
-	const { currentTheme } = useTheme();
-	const pieceSkinId = useAtomValue(shopStateAtom).equipped.piece_skin;
 
 	// Реакция на изменение состояния блока
 	useAnimatedReaction(() => {
@@ -257,6 +257,7 @@ function GridBlock({ x, y, board, boardSize, gridBlockSize }: GridBlockProps) {
 }
 
 	const { currentTheme } = useTheme();
+	const pieceSkinId = useAtomValue(shopStateAtom).equipped.piece_skin;
 	const { GRID_BLOCK_SIZE, HITBOX_SIZE } = useGameSizes(boardLength);
 
 	forEachBoardBlock(board.value, (_block, x, y) => {
@@ -266,7 +267,15 @@ function GridBlock({ x, y, board, boardSize, gridBlockSize }: GridBlockProps) {
 
 		blockElements.push(
 			<Animated.View key={`${x},${y}`} style={blockPositionStyle}>
-				<GridBlock x={x} y={y} board={board} boardSize={boardLength} gridBlockSize={GRID_BLOCK_SIZE} />
+				<GridBlock
+					x={x}
+					y={y}
+					board={board}
+					boardSize={boardLength}
+					gridBlockSize={GRID_BLOCK_SIZE}
+					currentTheme={currentTheme}
+					pieceSkinId={pieceSkinId}
+				/>
 				<BlockDroppable
 					hitboxSize={HITBOX_SIZE}
 					gridBlockSize={GRID_BLOCK_SIZE}
