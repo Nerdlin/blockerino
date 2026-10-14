@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 
 
 
@@ -980,11 +981,17 @@ export function createFilledBlockStyle(color: Color, borderWidth: number = 7, pi
 		borderWidth: finalBorderWidth,
 		borderRadius,
 		boxSizing: 'border-box',
-		boxShadow: shadow,
+		boxShadow: shadow === "none" ? (Platform.OS === 'web' ? 'none' : undefined) : shadow,
 	}
 }
 
 export function createEmptyBlockStyle(borderColor: string = 'rgb(40, 40, 40)'): object {
 	"worklet";
+		boxSizing: 'border-box',
+		boxShadow: Platform.OS === 'web' ? 'none' : undefined,
+		shadowColor: 'transparent',
+		shadowOpacity: 0,
+		shadowRadius: 0,
+		elevation: 0,
 	}
 }
