@@ -1,1 +1,297 @@
-// This old version of the file is not kept in the history.
+import { useEffect } from "react";
+import { Platform, Pressable, StyleSheet, Text, View, ViewStyle, useWindowDimensions } from "react-native";
+import { PieceData } from "@/constants/Piece";
+import { PieceView } from "./PieceView";
+import { shopStateAtom } from "@/constants/Shop";
+import { useAtomValue } from "jotai";
+import { shouldCheckConnectionBeforeStart } from "@/constants/GameStart";
+import PixelIcon from "./PixelIcon";
+import { useLanguage } from "@/constants/Localization";
+
+const logoBPiece: PieceData = {
+	matrix: [
+		[1, 1, 1, 0],
+		[1, 0, 0, 1],
+		[1, 1, 1, 0],
+		[1, 0, 0, 1],
+		[1, 1, 1, 0]
+	],
+	matrix: [
+		[1, 1, 1, 1],
+		[1, 0, 0, 1],
+		[1, 0, 0, 1],
+		[1, 0, 0, 1]
+	],
+
+
+// Big web screens get the logo and buttons scaled up as one block; phones and native stay at 1.
+export function getMainMenuScale(width: number, height: number): number {
+	if (Platform.OS !== "web") return 1;
+	const scale = Math.min((width * 0.8) / 420, (height * 0.85) / 640, 2);
+	return scale > 1.05 ? Math.round(scale * 100) / 100 : 1;
+}
+
+export default function MainMenu() {
+	const { t } = useLanguage();
+	const [ , appendAppState ] = useSetAppState();
+	const { width, height } = useWindowDimensions();
+	const menuScale = getMainMenuScale(width, height);
+	const isShortScreen = height < 700;
+	const shopBalance = useAtomValue(shopStateAtom).balance;
+
+	const startSoloMode = (mode: GameModeType) => {
+		if (shouldCheckConnectionBeforeStart(mode)) {
+			return;
+		}
+		appendAppState(mode);
+	};
+	
+	return <View style={styles.container}>
+
+		<Pressable
+			onPress={() => appendAppState(MenuStateType.SHOP)}
+			style={styles.shopButton}
+		>
+			<Text style={styles.shopButtonText}>{t("mainmenu.shop")}</Text>
+			<Text style={styles.shopBalanceText}>{shopBalance}</Text>
+		</Pressable>
+
+		<Pressable
+			onPress={() => appendAppState(MenuStateType.ACHIEVEMENTS)}
+			style={styles.achievementsButton}
+		>
+			<PixelIcon name="medal" size={27} color="#F0AF0C" secondaryColor="#FFFFFF" />
+		</Pressable>
+
+		<BlockerinoLogo style={{position: 'absolute', bottom: 10, left: 10}} blockSize={5}></BlockerinoLogo>
+		<View style={[{ width: '100%', alignItems: 'center' }, menuScale > 1 && { transform: [{ scale: menuScale }] }]}>
+		<Animated.Text entering={BounceInUp.duration(800)} style={[styles.logo, isShortScreen && { fontSize: 32, marginBottom: 16 }]}>
+			blockerino
+		</Animated.Text>
+
+		<MainButton
+			onClick={() => {
+				startSoloMode(GameModeType.Classic);
+			}}
+			backgroundColor={cssColors.brightNiceRed}
+			title={t("mainmenu.classicTitle")}
+			flavorText={t("mainmenu.classicFlavor")}
+			idleBounce={true}
+		/>
+		<MainButton
+			onClick={() => {
+				startSoloMode(GameModeType.Chaos);
+			}}
+			backgroundColor={cssColors.pitchBlack}
+			title={t("mainmenu.chaosTitle")}
+			flavorText={t("mainmenu.chaosFlavor")}
+		<MainButton
+			onClick={() => {
+				appendAppState(MenuStateType.MULTIPLAYER);
+			}}
+			backgroundColor={cssColors.versusBlue}
+			title={t("mainmenu.versusTitle")}
+			flavorText={t("mainmenu.versusFlavor")}
+		/>
+		<MainButton
+			onClick={() => {
+				appendAppState(MenuStateType.DAILY_CHALLENGES);
+			}}
+			backgroundColor={"#FFD700"}
+			title={t("mainmenu.challengesTitle")}
+			flavorText={t("mainmenu.challengesFlavor")}
+		/>
+		<MainButton
+			onClick={() => {
+				appendAppState(MenuStateType.MORE_GAMES);
+			}}
+			backgroundColor={"#38BDF8"}
+			title={t("mainmenu.moreGamesTitle")}
+			flavorText={t("mainmenu.moreGamesFlavor")}
+		/>
+		<MainButton onClick = {() => {
+			appendAppState(MenuStateType.HIGH_SCORES)
+		}} backgroundColor={cssColors.pink} title={t("mainmenu.highScoresTitle")} />
+		<MainButton onClick = {() => {
+			appendAppState(MenuStateType.OPTIONS)
+		}} backgroundColor={cssColors.green} title={t("mainmenu.optionsTitle")} />
+		</View>
+
+		<Animated.Text entering={FadeIn} style={styles.footer}>
+			{t("mainmenu.betaVersion")}
+		</Animated.Text>
+	</View>
+}
+
+function MainButton({
+	style,
+	textStyle,
+	backgroundColor,
+	title,
+	flavorText,
+	idleBounce,
+	idleBounceRotate,
+	onClick,
+}: {
+	style?: any;
+	textStyle?: any;
+	const { height } = useWindowDimensions();
+	const isShortScreen = height < 700;
+	const allowIdleMotion = height >= 760;
+
+		};
+	});
+
+	useEffect(() => {
+		const idleBounceTotalTime = 3700;
+		if (!allowIdleMotion) {
+			idleAnimTranslateY.value = 0;
+			rotationDeg.value = 0;
+			return;
+		}
+
+			);
+				let deg;
+				if (i === steps - 1) {
+					deg = 0;
+				} else {
+					deg = i % 2 === 0 ? -amplitude : amplitude;
+
+				1000,
+			);
+		}
+	}, [allowIdleMotion, idleAnimTranslateY, idleBounce, idleBounceRotate, rotationDeg]);
+
+	
+	
+	
+		<Pressable 
+			style={[
+				styles.buttonPressable,
+				isShortScreen && { height: 44, marginBottom: 8 }
+			]} 
+			onPress={onPress} 
+			onHoverIn={onHoverIn} 
+			onHoverOut={onHoverOut}
+		>
+			<Animated.View
+				key={title}
+				style={[
+					styles.button,
+					{ backgroundColor },
+					animatedStyle,
+					style ? style : {},
+				]}
+			>
+				<Text style={[
+					styles.buttonText, 
+					textStyle ? textStyle : {},
+					isShortScreen && { fontSize: 18 }
+				]}>
+					{title}
+				</Text>
+				{flavorText && (
+					<Text style={[
+						styles.buttonFlavorText, 
+						textStyle ? textStyle : {},
+						isShortScreen && { fontSize: 10 }
+					]}>
+						{flavorText}
+					</Text>
+				)}
+			</Animated.View>
+		</Pressable>
+	);
+}
+
+const styles = StyleSheet.create({
+	container: {
+		flex: 1,
+		alignItems: "center",
+		justifyContent: "center",
+		width: '100%',
+		height: '100%'
+	},
+	logo: {
+		fontFamily: "Silkscreen",
+		fontSize: 40,
+		color: "#FFF",
+		marginBottom: 28,
+		textAlign: "center",
+	},
+	button: {
+		marginBottom: 14,
+		borderRadius: 8,
+		borderWidth: 2
+	},
+	buttonPressable: {
+		width: "80%",
+		height: 56,
+		justifyContent: "center",
+		alignItems: "center",
+		marginBottom: 14,
+		borderRadius: 10,
+		maxWidth: 420
+	},
+	buttonText: {
+		fontFamily: "Silkscreen",
+		fontSize: 24,
+		color: "black",
+		textAlign: 'center'
+	},
+	},
+	footer: {
+		fontFamily: "Silkscreen",
+		fontSize: 16,
+		color: "#555",
+		position: "absolute",
+		bottom: 20,
+	},
+	achievementsButton: {
+		position: "absolute",
+		top: 24,
+		right: 24,
+		width: 46,
+		height: 46,
+		borderRadius: 12,
+		backgroundColor: "rgba(20, 20, 20, 0.82)",
+		borderWidth: 2,
+		borderColor: "rgba(255, 255, 255, 0.22)",
+		justifyContent: "center",
+		alignItems: "center",
+		zIndex: 20,
+	},
+	achievementsIcon: {
+		fontFamily: "SilkscreenBold",
+		fontSize: 12,
+		color: "#F0AF0C",
+		textAlign: "center",
+	},
+	shopButton: {
+		position: "absolute",
+		top: 24,
+		left: 24,
+		minWidth: 76,
+		height: 46,
+		borderRadius: 12,
+		backgroundColor: "rgba(20, 20, 20, 0.82)",
+		borderWidth: 2,
+		borderColor: "rgba(255, 255, 255, 0.22)",
+		justifyContent: "center",
+		alignItems: "center",
+		zIndex: 20,
+		paddingHorizontal: 8,
+	},
+	shopButtonText: {
+		fontFamily: "Silkscreen",
+		fontSize: 12,
+		color: "white",
+		textAlign: "center",
+	},
+	shopBalanceText: {
+		fontFamily: "Silkscreen",
+		fontSize: 10,
+		color: "#F0AF0C",
+		textAlign: "center",
+	},
+});
