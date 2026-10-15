@@ -461,7 +461,7 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 	return (        
 		<SafeAreaView style={[styles.root, { backgroundColor: 'transparent' }]}>
 						<StatsGameHud score={score} combo={combo} lastBrokenLine={lastBrokenLine} hand={hand} gameMode={gameMode} timeRemaining={timeRemaining} movesRemaining={movesRemaining}></StatsGameHud>
-						<View style={{ position: 'relative' }}>
+						<View style={{ position: 'relative', alignSelf: 'center' }}>
 							<BlockGrid board={board} possibleBoardDropSpots={possibleBoardDropSpots} hand={hand} draggingPiece={draggingPiece}></BlockGrid>
 							<View style={[StyleSheet.absoluteFill, { pointerEvents: 'none', zIndex: 9999 }]}>
 								{scorePopups.map(popup => (
