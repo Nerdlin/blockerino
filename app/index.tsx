@@ -40,6 +40,7 @@ import ShopMenu from "@/components/ShopMenu";
 import SeasonResultsMenu from "@/components/SeasonResultsMenu";
 import SeasonRewardsHost from "@/components/SeasonRewardsHost";
 import DailyRewardHost from "@/components/DailyRewardHost";
+import NotificationsHost from "@/components/NotificationsHost";
 import ProfileMenu from "@/components/ProfileMenu";
 import MoreGamesMenu from "@/components/MoreGamesMenu";
 import { getBackgroundParticleConfig, shopStateAtom, useShopBootstrap } from "@/constants/Shop";
@@ -278,6 +279,7 @@ function AppContent({ bootLanguage }: { bootLanguage: Language }) {
 
 			<SeasonRewardsHost />
 			<DailyRewardHost />
+			<NotificationsHost />
 			<AchievementToastHost />
 		</Animated.View>
 		</>
