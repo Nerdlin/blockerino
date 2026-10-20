@@ -8,6 +8,7 @@ import { StatusBar } from "expo-status-bar";
 import { useFonts } from "expo-font";
 import Animated, {
 	FadeIn,
+import { track } from '@/constants/Analytics';
 import React, { useState, useEffect } from "react";
 import OptionsMenu from "@/components/OptionsMenu";
 import {
@@ -143,6 +144,14 @@ function AppContent({ bootLanguage }: { bootLanguage: Language }) {
 	useEffect(() => {
 		if (currentAppState !== MenuStateType.MULTIPLAYER) {
 			setMultiplayerConnectionReady(false);
+		}
+	}, [currentAppState]);
+
+	// Usage statistics: which screens are opened and which game modes are started.
+	useEffect(() => {
+		track("screen_view", { screen: currentAppState });
+		if ((Object.values(GameModeType) as string[]).includes(currentAppState)) {
+			track("game_start", { mode: currentAppState });
 		}
 	}, [currentAppState]);
 
