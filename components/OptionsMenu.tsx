@@ -439,6 +439,10 @@ function SettingLabel({
 	);
 }
 
+const styles = StyleSheet.create({
+	settingLabelContainer: {
+		width: '80%',
+		paddingRight: 72,
 	},
 	settingLabelChildren: {
 		width: 'auto',
@@ -451,7 +455,7 @@ function SettingLabel({
 		paddingBottom: 12,
 	},
 	settingTitle: {
-		fontSize: 16,
+		fontSize: 14,
 		fontFamily: 'Silkscreen'
 	},
 	settingDesc: {
