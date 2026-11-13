@@ -218,7 +218,7 @@ function ComboBar({ lastBrokenLine, handSize, gridWidth }: ComboBarProps) {
 	
 
 	return <>
-		<View style={[
+		{gameMode !== GameModeType.Level && <View style={[
 			styles.highScoreLabel,
 			isMobile && {
 				top: 15,
@@ -229,7 +229,7 @@ function ComboBar({ lastBrokenLine, handSize, gridWidth }: ComboBarProps) {
 			<Text style={[styles.highScoreText, isMobile && { fontSize: 22 }]}>
 				{Math.max(scoreState, highestScore)}
 			</Text>
-		</View>
+		</View>}
 		<SettingsButton isMobile={isMobile}></SettingsButton>
 	</>
 }
