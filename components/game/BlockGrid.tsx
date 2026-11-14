@@ -398,6 +398,7 @@ function BlockGridView({
 
 	return (
 		<Animated.View
+			testID="board-grid"
 			style={[
 					backgroundColor: currentTheme.gridBackground,
 				},
