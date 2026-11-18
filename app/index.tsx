@@ -3,6 +3,7 @@ import {
 	LogBox,
 	AppState,
 	Platform,
+	View,
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { useFonts } from "expo-font";
@@ -251,13 +252,18 @@ function AppContent({ bootLanguage }: { bootLanguage: Language }) {
 		<Animated.View entering={FadeIn} exiting={FadeOut} style={styles.container}>
 			<AnimatedBackground isGameplayActive={isGameplayActive} />
 			{clientEffectsReady && <BackgroundSceneLayer backgroundId={shopState.equipped.background} accent={getShopItem(shopState.equipped.background)?.accent ?? "#FFFFFF"} isGameplayActive={isGameplayActive} />}
-			{clientEffectsReady && [...Array(particleConfig.count)].map((_, i) => (
-				<PieceParticle
-					key={`particle${i}-${isGameplayActive ? 'game' : 'menu'}`}
-					blockSize={particleConfig.blockSize}
-					maxOpacity={particleConfig.maxOpacity}
-				/>
-			))}
+			{/* Falling pieces live in their own layer at the very back, so they never draw over buttons or text. */}
+			{clientEffectsReady && (
+				<View pointerEvents="none" style={styles.particleLayer}>
+					{[...Array(particleConfig.count)].map((_, i) => (
+						<PieceParticle
+							key={`particle${i}-${isGameplayActive ? 'game' : 'menu'}`}
+							blockSize={particleConfig.blockSize}
+							maxOpacity={particleConfig.maxOpacity}
+						/>
+					))}
+				</View>
+			)}
 
 			{ isMainMenuVisible && <MainMenu></MainMenu> }
 			{ gameMode && <Game gameMode={gameMode} initialState={savedGameForCurrentMode || undefined}></Game> }
@@ -328,6 +334,13 @@ function AppContent({ bootLanguage }: { bootLanguage: Language }) {
 	);
 }
 
+const styles = StyleSheet.create({
+	particleLayer: {
+		...StyleSheet.absoluteFillObject,
+		zIndex: 0,
+		overflow: "hidden",
+	},
+	container: {
 		height: '100%'
 	}
 });
