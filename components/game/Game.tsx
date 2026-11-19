@@ -5,7 +5,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { GestureHandlerRootView, PointerType, State } from 'react-native-gesture-handler';
 import { ReduceMotion, runOnJS, useSharedValue } from 'react-native-reanimated';
-import * as Haptics from 'expo-haptics';
+import { buzz } from "@/constants/Haptic";
 import {
 	BoardBlockType, JS_emptyPossibleBoardSpots, breakLines, canPlacePiece, clearHoverBlocks, cloneBoard,
 	createPossibleBoardSpots, createSeededBoard, emptyPossibleBoardSpots, getPlacementPreview,
@@ -72,8 +72,16 @@ function decodeDndId(id: string): XYPoint {
 		x: parts.length > 0 ? Number(parts[0]) : NaN,
 		y: parts.length > 1 ? Number(parts[1]) : NaN
 	};
+}
 
+function impactAsyncHelper() {
+	buzz("light");
+}
 
+function runPiecePlacedHaptic() {
+	"worklet";
+	runOnJS(impactAsyncHelper)();
+}
 
 export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initialState?: SavedGameState}) => {
 	const modeConfig = getGameModeConfig(gameMode);
