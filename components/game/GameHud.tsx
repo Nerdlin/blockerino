@@ -1,5 +1,8 @@
-import { useEffect, useState } from "react"
+import { memo, useEffect, useState } from "react"
 import { Pressable, StyleSheet, Text, View, Platform, useWindowDimensions } from "react-native"
+import Animated, { SharedValue, interpolateColor, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from "react-native-reanimated"
+import { GameModeType, MenuStateType, useAppState } from "@/hooks/useAppState";
+import { getHighScores } from "@/constants/Storage";
 import { colorToHex } from "@/constants/Color";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import { useGameSizes } from "@/constants/Board";
@@ -8,7 +11,7 @@ import { getGameModeConfig } from "@/constants/GameModes";
 import { useLanguage } from "@/constants/Localization";
 
 
-	hand: SharedValue<Hand>,
+	handSize: number,
 	gameMode?: GameModeType,
 	timeRemaining?: SharedValue<number>,
 	movesRemaining?: SharedValue<number>
@@ -67,7 +70,7 @@ function MoveLimitBar({ movesRemaining, moveLimit }: { movesRemaining: SharedVal
 	);
 }
 
-export function StatsGameHud({ score, combo, lastBrokenLine, hand, gameMode, timeRemaining, movesRemaining }: GameHudProps) {
+export const StatsGameHud = memo(function StatsGameHud({ score, lastBrokenLine, handSize, gameMode, timeRemaining, movesRemaining }: GameHudProps) {
 	const { t } = useLanguage();
 	const [scoreText, setScoreText] = useState("0");
 	const [timeLeftText, setTimeLeftText] = useState("60");
@@ -84,6 +87,9 @@ export function StatsGameHud({ score, combo, lastBrokenLine, hand, gameMode, tim
 	const gridWidth = GRID_BLOCK_SIZE * boardLength + 6;
 
 	
+	useAnimatedReaction(() => Math.floor(scoreAnimValue.value), (current, previous) => {
+		if (current !== previous) runOnJS(setScoreText)(String(current));
+	});
 
 	useAnimatedReaction(() => {
 		return timeRemaining ? timeRemaining.value : 0;
@@ -147,11 +153,11 @@ export function StatsGameHud({ score, combo, lastBrokenLine, hand, gameMode, tim
 					<TimerBar timeRemaining={timeRemaining} />
 				</View>
 			) : (
-				<ComboBar lastBrokenLine={lastBrokenLine} handSize={hand.value.length} gridWidth={gridWidth}></ComboBar>
+				<ComboBar lastBrokenLine={lastBrokenLine} handSize={handSize} gridWidth={gridWidth} />
 			)}
 		</View>
 	</>
-}
+});
 
 interface ComboBarProps {
 	lastBrokenLine: SharedValue<number>,
@@ -159,7 +165,7 @@ interface ComboBarProps {
 	gridWidth: number
 };
 
-function ComboBar({ lastBrokenLine, handSize, gridWidth }: ComboBarProps) {
+const ComboBar = memo(function ComboBar({ lastBrokenLine, handSize, gridWidth }: ComboBarProps) {
 	const { t } = useLanguage();
 	const fillPercentage = useSharedValue(100);
 	const scale = useSharedValue(1);
@@ -187,7 +193,13 @@ function ComboBar({ lastBrokenLine, handSize, gridWidth }: ComboBarProps) {
 		}
 	});
 
-				{ scale: scale.value }
+	const animatedStyle = useAnimatedStyle(() => {
+		const fill = Math.max(0, Math.min(1, fillPercentage.value / 100));
+		return {
+			backgroundColor: interpolateColor(fill, [0, 1/5, 1], ['transparent', comboBarBadColor, comboBarGoodColor]),
+			transform: [
+				{ scaleX: fill },
+				{ scaleY: scale.value },
 			]
 		};
 	});
@@ -198,7 +210,13 @@ function ComboBar({ lastBrokenLine, handSize, gridWidth }: ComboBarProps) {
 				<Animated.View style={[styles.comboBar, isMobile && { height: 6 }, animatedStyle]} />
 			</View>
 			<Text style={styles.comboCaption}>{t("hud.comboBar")}</Text>
+		</View>
+	);
+});
 
+export function StickyGameHud({gameMode, score}: {gameMode: GameModeType, score: SharedValue<number>}) {
+	const [ highestScore, setHighestScore ] = useState(0);
+	const [ scoreState, setScoreState ] = useState(score.value);
 	const { width, height } = useWindowDimensions();
 	const isMobile = width < 600 || height < 700;
 
@@ -299,11 +317,14 @@ const styles = StyleSheet.create({
 		zIndex: 100,
 	},
 	comboBar: {
+		width: '100%',
 		height: 12,
 		borderRadius: 10,
 		backgroundColor: 'blue',
 		zIndex: 99,
-		position: 'absolute'
+		position: 'absolute',
+		left: 0,
+		transformOrigin: '0% 50%',
 	},
 	comboCaption: {
 		marginTop: 2,
