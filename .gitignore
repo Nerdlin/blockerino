@@ -94,3 +94,7 @@ docs/reddit/cover-*/*.png
 docs/jungleyard/
 docs/qa/
 docs/ux-audit/
+docs/play-listing/*.png
+docs/play-listing/raw/
+docs/play-listing/ru/
+docs/play-listing/en/
