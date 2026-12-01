@@ -45,6 +45,7 @@ import ContinueGameModal from "@/components/ContinueGameModal";
 import MultiplayerMenu from "@/components/MultiplayerMenu";
 import MultiplayerGame from "@/components/game/MultiplayerGame";
 import DailyChallengesMenu from "@/components/DailyChallengesMenu";
+import SiegeHub from "@/components/SiegeHub";
 import { shouldPauseMusicForAppState, soundManager, useSoundSettings } from "@/constants/Sound";
 import MultiplayerConnectionGate from "@/components/MultiplayerConnectionGate";
 import AchievementsMenu from "@/components/AchievementsMenu";
@@ -308,6 +309,10 @@ function AppContent({ bootLanguage }: { bootLanguage: Language }) {
 
 			{ appState.containsState(MenuStateType.DAILY_CHALLENGES) && (
 				<ScreenLayer><DailyChallengesMenu /></ScreenLayer>
+			)}
+
+			{ appState.containsState(MenuStateType.SIEGE_CAMP) && (
+				<ScreenLayer><SiegeHub /></ScreenLayer>
 			)}
 
 			{ appState.containsState(MenuStateType.MORE_GAMES) && (

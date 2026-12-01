@@ -13,6 +13,7 @@ export enum MenuStateType {
 	PROFILE = 'profile',
 	SEASON_RESULTS = 'season_results',
 	SEASON_PASS = 'season_pass',
+	SIEGE_CAMP = 'siege_camp',
 	ADMIN = 'admin'
 }
 

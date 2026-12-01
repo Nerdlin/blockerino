@@ -15,11 +15,9 @@ import Animated, { FadeIn } from "react-native-reanimated";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import { shouldCheckConnectionBeforeStart } from "@/constants/GameStart";
 import { CHALLENGE_MODE_CARDS, ChallengeCard, getGameModeConfig, hasGlobalBoard } from "@/constants/GameModes";
-import { loadBestNights } from "@/constants/SiegeRecord";
 import { useLanguage } from "@/constants/Localization";
 import UiIcon from "./UiIcon";
 import LevelMap from "./LevelMap";
-import CampMenu from "./CampMenu";
 import { noteAchievementHighWater } from "@/constants/Achievements";
 import { countChallengeStars, DAILY_THREE_STAR_COINS, CHALLENGE_GOALS, dailyStreak, getClaimedDailyRewards, getDailyPuzzleDays, rememberDailyReward, MAX_CHALLENGE_STARS, msUntilNextPuzzle, nextGoal, puzzleDayKey, starsForScore } from "@/constants/ChallengeProgress";
 
@@ -38,14 +36,8 @@ export default function DailyChallengesMenu() {
 
     const [bestScores, setBestScores] = useState<BestScoreMap>({});
     // the level map first; the five old challenges live under "Modes"
-    const [tab, setTab] = useState<"levels" | "modes" | "camp">("levels");
+    const [tab, setTab] = useState<"levels" | "modes">("levels");
     const [streak, setStreak] = useState(0);
-    const [bestNights, setBestNights] = useState(0);
-    useEffect(() => {
-        let alive = true;
-        void loadBestNights().then((n) => alive && setBestNights(n));
-        return () => { alive = false; };
-    }, []);
     // the three-star coins of today's Daily Puzzle: paid by the server once per puzzle day
     const { commit: commitShopState } = useShopState();
     const { playSfx } = useSoundSettings();
@@ -180,13 +172,6 @@ export default function DailyChallengesMenu() {
                     <Text style={[styles.cardDesc, { color: currentTheme.textPrimary }]} numberOfLines={2}>
                         {t(`ch.desc.${card.mode}`)}
                     </Text>
-                    {card.mode === GameModeType.Siege ? (
-                        <View style={styles.starRow}>
-                            <Text style={[styles.goalText, { color: bestNights > 0 ? color : currentTheme.textSecondary }]}>
-                                {bestNights > 0 ? t("siege.bestNights", { n: bestNights }) : t("siege.noNights")}
-                            </Text>
-                        </View>
-                    ) : (
                     <View style={styles.starRow}>
                         {[0, 1, 2].map((slot) => (
                             <View key={slot} style={{ opacity: slot < stars ? 1 : 0.22 }}>
@@ -197,7 +182,6 @@ export default function DailyChallengesMenu() {
                             {goal === null ? t("ch.allStars") : t("ch.goals", { goals: CHALLENGE_GOALS[card.mode].join(" \u00B7 ") })}
                         </Text>
                     </View>
-                    )}
                     {isDaily && (
                         <View style={styles.dailyMeta}>
                             {streak > 0 && (
@@ -272,14 +256,14 @@ export default function DailyChallengesMenu() {
                 </View>
                 {!showRating && (
                     <View style={styles.tabs}>
-                        {(["levels", "modes", "camp"] as const).map((key) => (
+                        {(["levels", "modes"] as const).map((key) => (
                             <Pressable
                                 key={key}
                                 testID={`challenges-tab-${key}`}
                                 onPress={() => setTab(key)}
                                 style={[styles.tab, tab === key && { backgroundColor: currentTheme.buttonPrimary }]}
                             >
-                                <Text style={[styles.tabText, { color: tab === key ? "#fff" : currentTheme.textSecondary }]}>{t(key === "levels" ? "levels.tabLevels" : key === "modes" ? "levels.tabModes" : "camp.tab")}</Text>
+                                <Text style={[styles.tabText, { color: tab === key ? "#fff" : currentTheme.textSecondary }]}>{t(key === "levels" ? "levels.tabLevels" : "levels.tabModes")}</Text>
                             </Pressable>
                         ))}
                     </View>
@@ -298,8 +282,6 @@ export default function DailyChallengesMenu() {
                     <ChallengeLeaderboard />
                 ) : tab === "levels" ? (
                     <LevelMap />
-                ) : tab === "camp" ? (
-                    <CampMenu onPlaySiege={() => void startMode(GameModeType.Siege)} />
                 ) : (
                     <View style={styles.challengeList}>
                         {CHALLENGE_MODE_CARDS.map((card) => renderCard(card))}
