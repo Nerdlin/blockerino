@@ -9,6 +9,7 @@ import { threatOf } from "@/constants/CampLife";
 import { movesBetweenNights } from "@/constants/Siege";
 import { siegeEventAt } from "@/constants/SiegeEvent";
 import { useLanguage } from "@/constants/Localization";
+import { useReducedFx } from "../SkinFx";
 
 const STRIP_ROWS = 28;
 
@@ -19,6 +20,7 @@ const STRIP_ROWS = 28;
 export default function SiegeCampStrip({ nights, movesToNight, surge, width }: { nights: number; movesToNight: number; surge: number; width: number }) {
 	const { t } = useLanguage();
 	const { height } = useWindowDimensions();
+	const reduced = useReducedFx();
 	const [camp, setCamp] = useState<CampState>(emptyCamp());
 	useEffect(() => {
 		let alive = true;
@@ -34,10 +36,15 @@ export default function SiegeCampStrip({ nights, movesToNight, surge, width }: {
 	const banner = useSharedValue(0);
 	useEffect(() => {
 		if (surge <= 0) return;
+		// reduced motion: the banner still names the night, but nothing flashes or shakes
+		if (reduced) {
+			banner.value = withSequence(withTiming(1, { duration: 150 }), withTiming(1, { duration: 900 }), withTiming(0, { duration: 250 }));
+			return;
+		}
 		flash.value = withSequence(withTiming(0.55, { duration: 120 }), withTiming(0, { duration: 700, easing: Easing.out(Easing.quad) }));
 		shake.value = withSequence(withTiming(6, { duration: 50 }), withTiming(-6, { duration: 70 }), withTiming(4, { duration: 70 }), withTiming(-3, { duration: 70 }), withTiming(0, { duration: 80 }));
 		banner.value = withSequence(withTiming(1, { duration: 220 }), withTiming(1, { duration: 900 }), withTiming(0, { duration: 380 }));
-	}, [surge, flash, shake, banner]);
+	}, [surge, reduced, flash, shake, banner]);
 	const flashStyle = useAnimatedStyle(() => ({ opacity: flash.value }));
 	const shakeStyle = useAnimatedStyle(() => ({ transform: [{ translateX: shake.value }] }));
 	const bannerStyle = useAnimatedStyle(() => ({ opacity: banner.value, transform: [{ scale: 0.8 + banner.value * 0.25 }] }));

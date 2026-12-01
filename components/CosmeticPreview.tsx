@@ -13,7 +13,7 @@ import {
 	SEA_SKINS,
 	SUDOKU_THEMES,
 } from "./moregames/cosmetics";
-import { createFilledBlockStyle, pieceColors } from "@/constants/Piece";
+import { pieceColors } from "@/constants/Piece";
 import SkinnedBlock from "./SkinnedBlock";
 import { SkinPreviewFx } from "./SkinFx";
 import PixelChessPiece from "./moregames/chess/PixelChessPiece";

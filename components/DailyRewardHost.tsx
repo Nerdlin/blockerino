@@ -8,7 +8,6 @@ import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
 import { useAtom } from "jotai";
 import SimplePopupView from "./SimplePopupView";
 import StylizedButton from "./StylizedButton";
-import UiIcon from "./UiIcon";
 import {useTheme, opaqueColor } from "@/constants/Theme";
 import { useLanguage } from "@/constants/Localization";
 import { supabase } from "@/constants/Supabase";

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { buzz } from "@/constants/Haptic";
 import SimplePopupView from "./SimplePopupView";
 import ChallengeLeaderboard from "./ChallengeLeaderboard";

@@ -6,7 +6,6 @@ import SimplePopupView from "./SimplePopupView";
 import StylizedButton from "./StylizedButton";
 import PerkBadge from "./PerkBadge";
 import UiIcon from "./UiIcon";
-import AchievementIcon from "./AchievementIcon";
 import { getEloBadge } from "./MultiplayerMenu";
 import PixelLoader from "./PixelLoader";
 import SegmentedControl from "./SegmentedControl";
@@ -20,7 +19,7 @@ import { useAccountIdentity } from "@/hooks/useAccountIdentity";
 import { RECORDED_GAME_IDS, emptyGameRecord, gamesPlayed } from "@/constants/GameStats";
 import { useAvatarColor } from "@/constants/AvatarColor";
 import { useLeaderboardPerk } from "@/constants/LeaderboardPerks";
-import { nameFontFamily } from "@/constants/NameFont";
+
 import ProfileCamp from "./ProfileCamp";
 import { reportAvatar, type AvatarReportReason } from "@/constants/AvatarUpload";
 import {

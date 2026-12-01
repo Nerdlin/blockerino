@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Animated, Easing, Modal, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Animated, Easing, Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { buzz } from "@/constants/Haptic";
 import UiIcon from "./UiIcon";
 import type { UiGlyphName } from "@/constants/UiGlyphs";

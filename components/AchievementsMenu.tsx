@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AnimatedNumber from "./AnimatedNumber";
 import FadeInView from "./FadeInView";
-import { AppState, Platform, StyleSheet, Text, View, useWindowDimensions, Pressable } from "react-native";
+import { AppState, StyleSheet, Text, View, useWindowDimensions, Pressable } from "react-native";
 import PixelLoader from "@/components/PixelLoader";
 import SimplePopupView from "./SimplePopupView";
 import AchievementIcon from "./AchievementIcon";

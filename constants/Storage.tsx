@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
 import { Board } from './Board';
 import { getDailyPuzzleKey, Hand } from './Hand';
-import { supabase } from './Supabase';
+
 import { reportPlayGamesScore } from './PlayGamesSync';
 import { getAccountSession } from './AccountSession';
 

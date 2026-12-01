@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useTheme } from "@/constants/Theme";
 import { useLanguage } from "@/constants/Localization";
 import { IS_TEST_BUILD } from "@/constants/TestBuild";
-import { ADAPTIVE_BOT, ADAPTIVE_BOT_ID, BotTier, CHESS_BOTS, ChessBotProfile, adaptiveBotElo, isBotUnlocked, nextBotToUnlock } from "@/constants/chess/BotRoster";
+import { ADAPTIVE_BOT, BotTier, CHESS_BOTS, ChessBotProfile, adaptiveBotElo, isBotUnlocked, nextBotToUnlock } from "@/constants/chess/BotRoster";
 import { ChessProgress } from "@/constants/chess/ChessProgress";
 import { ChessRatings } from "@/constants/chess/ChessRatingsApi";
 import { START_RATING } from "@/constants/chess/ChessElo";

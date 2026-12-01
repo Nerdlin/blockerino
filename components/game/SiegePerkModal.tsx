@@ -22,7 +22,7 @@ export default function SiegePerkModal({ night, perks, onPick }: { night: number
 			<Text style={[styles.hint, { color: currentTheme.textSecondary }]}>{t("siege.chooseHint")}</Text>
 			<View style={styles.cards}>
 				{perks.map((perk) => (
-					<Pressable key={perk} testID={`siege-perk-${perk}`} onPress={() => onPick(perk)} style={({ pressed }) => [styles.card, { borderColor: PERK_COLORS[perk], opacity: pressed ? 0.8 : 1 }]}>
+					<Pressable key={perk} testID={`siege-perk-${perk}`} accessibilityRole="button" accessibilityLabel={`${t(`siege.perk.${perk}`)}. ${t(`siege.perk.${perk}.desc`)}`} onPress={() => onPick(perk)} style={({ pressed }) => [styles.card, { borderColor: PERK_COLORS[perk], opacity: pressed ? 0.8 : 1 }]}>
 						<Text style={[styles.cardTitle, { color: PERK_COLORS[perk] }]}>{t(`siege.perk.${perk}`)}</Text>
 						<Text style={[styles.cardText, { color: currentTheme.textPrimary }]}>{t(`siege.perk.${perk}.desc`)}</Text>
 					</Pressable>

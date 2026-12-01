@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Animated, Easing, StyleProp, Text, TextStyle } from "react-native";
+import { Animated, Easing, StyleProp, TextStyle } from "react-native";
 
 // A number that counts up (or down) to its new value and gives a small pop when it changes, so coins, scores and
 // stats feel alive. The first value counts up from zero when the screen opens.

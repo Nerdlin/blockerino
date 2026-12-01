@@ -43,7 +43,7 @@ import { recordLocalMatchHistory } from '@/constants/MatchHistory';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ScorePopup } from './ScorePopup';
 import { useSoundSettings } from '@/constants/Sound';
-import { useAtom, useAtomValue, useSetAtom } from 'jotai';
+import { useAtomValue, useSetAtom } from 'jotai';
 import { shopStateAtom } from '@/constants/Shop';
 import { remotePieceSkin } from '@/constants/RemoteSkin';
 import { getEloBadge } from '@/components/MultiplayerMenu';

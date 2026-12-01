@@ -5,7 +5,7 @@ import { StyleSheet, Text, View, Platform, TextInput } from "react-native";
 import SimplePopupView from "./SimplePopupView";
 import StylizedButton from "./StylizedButton";
 import { GameModeType, MenuStateType, useSetAppState } from "@/hooks/useAppState";
-import { supabase } from "@/constants/Supabase";
+
 import { setProfileAuthIntent } from "@/constants/ProfileIntent";
 import { useSoundSettings } from "@/constants/Sound";
 import {useTheme, ThemeType, opaqueColor } from "@/constants/Theme";
