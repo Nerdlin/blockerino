@@ -86,10 +86,31 @@ describe("camp looks", () => {
 		}
 	});
 
-	it("keep the shape of the level: classic is the default and a look only adds to it", () => {
-		expect(buildingRects("tower", 4, "classic")).toEqual(buildingRects("tower", 4));
+	it("have a silhouette of their own, not the classic art recoloured", () => {
+		// the cells a building covers, ignoring colour
+		const cells = (rects: PixelRect[]) => {
+			const set = new Set<string>();
+			for (const [x, y, w, h] of rects) for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) set.add(xx + "," + yy);
+			return set;
+		};
+		const overlap = (a: Set<string>, b: Set<string>) => [...a].filter((cell) => b.has(cell)).length / Math.max(a.size, b.size);
 		for (const id of BUILDING_IDS) {
-			expect(buildingRects(id, 6, "dark").length).toBeGreaterThanOrEqual(buildingRects(id, 6).length);
+			for (let level = 3; level <= CAMP_MAX_LEVEL; level++) {
+				const classic = cells(buildingRects(id, level));
+				for (const style of looks) expect(overlap(classic, cells(buildingRects(id, level, style)))).toBeLessThan(0.9);
+				expect(overlap(cells(buildingRects(id, level, "dark")), cells(buildingRects(id, level, "frost")))).toBeLessThan(0.9);
+			}
+		}
+	});
+
+	it("grow with the level: a higher level covers more than a lower one", () => {
+		const area = (rects: PixelRect[]) => rects.reduce((sum, [, , w, h]) => sum + w * h, 0);
+		for (const id of BUILDING_IDS) {
+			for (const style of looks) {
+				for (let level = 1; level < CAMP_MAX_LEVEL; level++) {
+					expect(area(buildingRects(id, level + 1, style))).toBeGreaterThanOrEqual(area(buildingRects(id, level, style)));
+				}
+			}
 		}
 	});
 
