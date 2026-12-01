@@ -7,7 +7,7 @@ import { useLanguage } from "@/constants/Localization";
 import { useSoundSettings } from "@/constants/Sound";
 import { buzz } from "@/constants/Haptic";
 import { track } from "@/constants/Analytics";
-import { BUILDING_IDS, CAMP_MAX_LEVEL, bonusAtLevel, canUpgrade, coinBonusAtLevel, firstGameCoinsAtLevel, medalBonusAtLevel, nextCost, stonePriceAtLevel, CAMP_SKINS, SKIN_COSTS, type BuildingId, type CampSkinId } from "@/constants/Camp";
+import { BUILDING_IDS, CAMP_MAX_LEVEL, bonusAtLevel, canUpgrade, coinBonusAtLevel, firstGameCoinsAtLevel, medalBonusAtLevel, nextCost, stonePriceAtLevel, dailyBonusAtLevel, CAMP_SKINS, SKIN_COSTS, type BuildingId, type CampSkinId } from "@/constants/Camp";
 import { useCamp } from "@/constants/CampStore";
 import { loadShopState, useShopState } from "@/constants/Shop";
 import UiIcon from "./UiIcon";
@@ -37,7 +37,7 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 				? t("camp.global.tower", { p: medalBonusAtLevel(level) })
 				: id === "fire"
 					? t("camp.global.fire", { p: coinBonusAtLevel(level) })
-					: t("camp.global.flag", { n: stonePriceAtLevel(level) });
+					: t("camp.global.flag", { n: stonePriceAtLevel(level), d: dailyBonusAtLevel(level) });
 
 	const effect = (id: BuildingId, level: number) => (id === "flag" ? t("camp.effect.flag") : level <= 0 ? t("camp.effect.none") : t(`camp.effect.${id}`, { n: bonusAtLevel(id, level) }));
 

@@ -94,3 +94,11 @@ describe("camp looks and chest stones", () => {
 		expect(CHEST_SQL).toContain("CASE p_size WHEN 'small' THEN 1 WHEN 'big' THEN 3 ELSE 0 END");
 	});
 });
+
+describe("the daily reward bonus", () => {
+	it("is five coins per banner level in the migration too", () => {
+		const sql = fs.readFileSync(path.join(__dirname, "..", "supabase", "migrations", "20261203110000_camp_daily_bonus.sql"), "utf8");
+		expect(sql).toContain("SELECT 5 * flag FROM public.siege_camps");
+		expect(sql).toContain("public.streak_reward_coins(v_streak) + public.camp_daily_bonus(auth.uid())");
+	});
+});
