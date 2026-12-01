@@ -74,6 +74,8 @@ export class AppState {
 }
 
 export const activeComboAtom = atom<number>(0);
+/** How deep into the night the current run is (0 day .. 1 full night), see constants/NightSky.ts. Only Classic and Chaos move it. */
+export const nightDepthAtom = atom<number>(0);
 
 const appStateAtom = atom<AppState>(new AppState(MenuStateType.MENU));
 

@@ -22,6 +22,7 @@ import { firstRunCoachAtom, shouldRunFirstRun } from '@/constants/FirstRun';
 import React, { useState, useEffect } from "react";
 import OptionsMenu from "@/components/OptionsMenu";
 import BackgroundSceneLayer from "@/components/BackgroundScene";
+import NightSky from "@/components/NightSky";
 import { useEffectsProfile } from "@/constants/EffectsProfile";
 import { useHapticSettings } from "@/constants/Haptic";
 import {
@@ -270,6 +271,7 @@ function AppContent({ bootLanguage }: { bootLanguage: Language }) {
 		<StatusBar style="light" backgroundColor="#050510" translucent={false} />
 		<Animated.View entering={FadeIn} exiting={FadeOut} style={styles.container}>
 			<AnimatedBackground isGameplayActive={isGameplayActive} />
+			{clientEffectsReady && isGameplayActive && <NightSky light={lightEffects} />}
 			{clientEffectsReady && !lightEffects && <BackgroundSceneLayer backgroundId={shopState.equipped.background} accent={getShopItem(shopState.equipped.background)?.accent ?? "#FFFFFF"} isGameplayActive={isGameplayActive} />}
 			{/* Decorative pieces look like extra playable pieces when they move next to the board. */}
 			{clientEffectsReady && !isGameplayActive && (

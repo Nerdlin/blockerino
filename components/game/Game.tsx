@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { GestureHandlerRootView, PointerType, State } from 'react-native-gesture-handler';
-import { ReduceMotion, runOnJS, useSharedValue } from 'react-native-reanimated';
+import { ReduceMotion, runOnJS, useAnimatedReaction, useSharedValue } from 'react-native-reanimated';
 import { buzz } from "@/constants/Haptic";
 import {
 	BoardBlockType, JS_emptyPossibleBoardSpots, breakLines, canPlacePiece, clearHoverBlocks, cloneBoard,
@@ -17,7 +17,8 @@ import BlockGrid from '@/components/game/BlockGrid';
 import { createRandomHand, createRandomHandWorklet, createSeededHand, getDailyPuzzleKey, getNumericSeedFromDate } from '@/constants/Hand';
 import { movedBeyondDropTarget, useWebDragRelease } from '@/hooks/useWebDragRelease';
 import HandPieces from '@/components/game/HandPieces';
-import { GameModeType, activeComboAtom } from '@/hooks/useAppState';
+import { GameModeType, activeComboAtom, nightDepthAtom } from '@/hooks/useAppState';
+import { nightDepth } from '@/constants/NightSky';
 import { createHighScore, HighScoreId, updateHighScore, SavedGameState, saveActiveGame, clearActiveGame } from '@/constants/Storage';
 import { useSoundSettings } from '@/constants/Sound';
 import GameOverModal from '../GameOverModal';
@@ -215,6 +216,16 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 	const { playSfx, playComboSound, initialize } = useSoundSettings();
 
 	const setActiveCombo = useSetAtom(activeComboAtom);
+	// The background darkens as a Classic or Chaos run grows (a few updates per run: the depth moves in steps).
+	const setNightDepth = useSetAtom(nightDepthAtom);
+	useAnimatedReaction(
+		() => nightDepth(gameMode, score.value),
+		(depth, previous) => {
+			if (depth !== previous) runOnJS(setNightDepth)(depth);
+		},
+		[gameMode]
+	);
+	useEffect(() => () => setNightDepth(0), [setNightDepth]);
 	// First launch only: the hint stays until the first block is placed (or the game is left).
 	const [coachActive, setCoachActive] = useAtom(firstRunCoachAtom);
 	const coachActiveRef = useRef(coachActive);
