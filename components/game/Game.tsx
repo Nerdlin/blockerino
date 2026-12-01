@@ -242,6 +242,7 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 	const [siegeView, setSiegeView] = useState({ nights: 0, movesToNight: SIEGE_FIRST_NIGHT_MOVES });
 	// goes up by one every time a night falls: the camp strip storms the wall and flashes on it
 	const [siegeSurge, setSiegeSurge] = useState(0);
+	const [siegeRecord, setSiegeRecord] = useState(false);
 	const [siegeOffer, setSiegeOffer] = useState<{ night: number; perks: SiegePerk[] } | null>(null);
 	// the offer waits a moment so the rising rubble can be seen before the choice covers it
 	const [siegeOfferShown, setSiegeOfferShown] = useState(false);
@@ -418,7 +419,10 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 		recordAchievementProgress({ soloGamesFinished: 1 });
 		if (isSiege) {
 			const survived = siege.value.nights;
-			void recordNights(survived).then(() => syncSiegeNights());
+			void recordNights(survived).then((isRecord) => {
+				if (isMountedRef.current) setSiegeRecord(isRecord);
+				return syncSiegeNights();
+			});
 			void earnRunStones(survived);
 			track("siege_over", { nights: survived, score: Math.floor(score.value), reason: reason ?? null });
 		}
@@ -878,7 +882,7 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 						<LevelResultModal level={level} won={levelResult.won} stars={levelResult.stars} score={Math.floor(score.value)} />
 					)}
 					{isGameOver && !level && (
-						<GameOverModal score={Math.floor(score.value)} gameMode={gameMode} reason={gameOverReason} nights={isSiege ? siege.value.nights : undefined} />
+						<GameOverModal score={Math.floor(score.value)} gameMode={gameMode} reason={gameOverReason} nights={isSiege ? siege.value.nights : undefined} newRecord={isSiege && siegeRecord} />
 					)}
 					{isSiege && siegeOffer && siegeOfferShown && !isGameOver && (
 						<SiegePerkModal night={siegeOffer.night} perks={siegeOffer.perks} onPick={pickSiegePerk} />
