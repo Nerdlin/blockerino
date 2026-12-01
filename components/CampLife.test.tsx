@@ -24,8 +24,8 @@ describe("people and monsters of the camp", () => {
 		await act(async () => {
 			tree = TestRenderer.create(<CampLife camp={camp} scale={4} />);
 		});
-		// 4 villagers (24 stones), 2 knights (wall 2), 1 archer (tower 1), no monsters by day
-		expect(actors(tree)).toBe(4 + 2 + 1);
+		// 2 villagers (24 stones), 1 knight (wall 2), 1 archer (tower 1), no monsters by day
+		expect(actors(tree)).toBe(2 + 1 + 1);
 		await act(async () => tree.unmount());
 	});
 

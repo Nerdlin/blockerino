@@ -36,43 +36,59 @@ export function spriteSize(sprite: Sprite): { w: number; h: number } {
 
 const TUNICS = ["#3B82F6", "#E8590C", "#4ADE80", "#B57CFF", "#FACC15", "#F472B6"] as const;
 
-/** A villager (tunic colour by number). */
+// Every figure has two frames: the legs apart and the legs together, shown in turn while it walks.
+
+/** A villager (tunic colour by number): [legs apart, legs together]. */
+export function villagerFrames(index: number): [Sprite, Sprite] {
+	const palette = { h: "#F2C9A0", t: TUNICS[index % TUNICS.length], l: "#3B2A1E" };
+	return [
+		{ rows: [".hh.", ".hh.", "tttt", "tttt", ".tt.", "l..l", "l..l"], palette },
+		{ rows: [".hh.", ".hh.", "tttt", "tttt", ".tt.", ".ll.", ".ll."], palette },
+	];
+}
+
 export function villagerSprite(index: number): Sprite {
-	return {
-		rows: [".hh.", ".hh.", "tttt", "tttt", ".tt.", ".l.l", ".l.l"],
-		palette: { h: "#F2C9A0", t: TUNICS[index % TUNICS.length], l: "#3B2A1E" },
-	};
+	return villagerFrames(index)[0];
 }
 
+const KNIGHT_PALETTE = { g: "#A9B1C4", s: "#F2C9A0", a: "#7A8294", l: "#3B2A1E", w: "#E2E8F0" };
 /** A guard with a helmet and a sword. */
-export const KNIGHT_SPRITE: Sprite = {
-	rows: [".gg..", "gggg.", ".ss.w", "aaaaw", "aaaa.", ".aa..", ".l.l.", ".l.l."],
-	palette: { g: "#A9B1C4", s: "#F2C9A0", a: "#7A8294", l: "#3B2A1E", w: "#E2E8F0" },
-};
+export const KNIGHT_FRAMES: [Sprite, Sprite] = [
+	{ rows: [".gg..", "gggg.", ".ss.w", "aaaaw", "aaaa.", ".aa..", "l..l.", "l..l."], palette: KNIGHT_PALETTE },
+	{ rows: [".gg..", "gggg.", ".ss.w", "aaaaw", "aaaa.", ".aa..", ".ll..", ".ll.."], palette: KNIGHT_PALETTE },
+];
+export const KNIGHT_SPRITE: Sprite = KNIGHT_FRAMES[0];
 
-/** An archer with a bow. */
-export const ARCHER_SPRITE: Sprite = {
-	rows: [".hh.b", ".hh.b", "tttb.", "tttb.", ".tt.b", ".l.l.", ".l.l."],
-	palette: { h: "#F2C9A0", t: "#2F9E5B", l: "#3B2A1E", b: "#B8793B" },
-};
+const ARCHER_PALETTE = { h: "#F2C9A0", t: "#2F9E5B", l: "#3B2A1E", b: "#B8793B" };
+/** An archer with a bow, short enough to stand on the tower. */
+export const ARCHER_SPRITE: Sprite = { rows: [".hh.b", ".hh.b", "tttb.", "tttb.", ".ll.b"], palette: ARCHER_PALETTE };
 
-/** A creature of the night. */
-export const MONSTER_SPRITE: Sprite = {
-	rows: [".m...m.", ".mmmmm.", "mmEmEmm", "mmmmmmm", ".mmmmm.", ".m.m.m."],
-	palette: { m: "#4B2A63", E: "#FF3B3B" },
-};
+const MONSTER_PALETTE = { m: "#4B2A63", E: "#FF3B3B" };
+/** A creature of the night: [legs apart, legs together]. */
+export const MONSTER_FRAMES: [Sprite, Sprite] = [
+	{ rows: [".m...m.", ".mmmmm.", "mmEmEmm", "mmmmmmm", ".mmmmm.", "m.m.m.m"], palette: MONSTER_PALETTE },
+	{ rows: [".m...m.", ".mmmmm.", "mmEmEmm", "mmmmmmm", ".mmmmm.", ".m.m.m."], palette: MONSTER_PALETTE },
+];
+export const MONSTER_SPRITE: Sprite = MONSTER_FRAMES[0];
 
-/** Villagers in a camp: one to start with, a new one for about every eight stones the camp has earned, at most six. */
+/** Villagers in a camp: one to start with, another for about every fifteen stones the camp has earned, three at most. */
 export function residentCount(camp: Pick<CampState, "earned">): number {
-	return Math.min(6, 1 + Math.floor(Math.max(0, camp.earned) / 8));
+	return Math.min(3, 1 + Math.floor(Math.max(0, camp.earned) / 15));
 }
 
+/** Knights on patrol by the wall: one from its first level, two from its fourth. */
 export function knightCount(camp: Pick<CampState, "levels">): number {
-	return Math.min(3, Math.max(0, camp.levels.wall));
+	return camp.levels.wall <= 0 ? 0 : camp.levels.wall >= 4 ? 2 : 1;
 }
 
+/** Archers on top of the tower: one from its first level, two from its fourth. */
 export function archerCount(camp: Pick<CampState, "levels">): number {
-	return Math.min(3, Math.max(0, camp.levels.tower));
+	return camp.levels.tower <= 0 ? 0 : camp.levels.tower >= 4 ? 2 : 1;
+}
+
+/** The row an archer stands on at the top of the tower, by tower level (the look changes with it, see CampArt). */
+export function towerPerchRow(level: number): number {
+	return level <= 1 ? 12 : level === 2 ? 9 : 6;
 }
 
 /** How close the next night is: 0 right after one, 1 on the move before the next. */

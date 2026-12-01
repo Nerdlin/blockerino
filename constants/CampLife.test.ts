@@ -1,24 +1,28 @@
 import { emptyCamp } from "./Camp";
-import { ARCHER_SPRITE, KNIGHT_SPRITE, MONSTER_SPRITE, archerCount, knightCount, monsterCount, residentCount, spriteRects, spriteSize, threatOf, villagerSprite } from "./CampLife";
+import { ARCHER_SPRITE, KNIGHT_FRAMES, KNIGHT_SPRITE, MONSTER_FRAMES, MONSTER_SPRITE, archerCount, knightCount, monsterCount, residentCount, spriteRects, spriteSize, threatOf, towerPerchRow, villagerFrames, villagerSprite } from "./CampLife";
 
 describe("camp people", () => {
-	it("a camp starts with one villager and gains one for about eight stones, up to six", () => {
+	it("a camp starts with one villager and gains one for about fifteen stones, up to three", () => {
 		expect(residentCount({ earned: 0 })).toBe(1);
-		expect(residentCount({ earned: 7 })).toBe(1);
-		expect(residentCount({ earned: 8 })).toBe(2);
-		expect(residentCount({ earned: 40 })).toBe(6);
-		expect(residentCount({ earned: 5000 })).toBe(6);
+		expect(residentCount({ earned: 14 })).toBe(1);
+		expect(residentCount({ earned: 15 })).toBe(2);
+		expect(residentCount({ earned: 40 })).toBe(3);
+		expect(residentCount({ earned: 5000 })).toBe(3);
 		expect(residentCount({ earned: -9 })).toBe(1);
 	});
 
-	it("guards follow the wall and the tower, three at most", () => {
+	it("a knight patrols from the first wall level, an archer stands on the tower from its first level, two of each from level four", () => {
 		const levels = (wall: number, tower: number) => ({ ...emptyCamp(), levels: { wall, tower, fire: 0, flag: 0 } });
 		expect(knightCount(levels(0, 0))).toBe(0);
-		expect(knightCount(levels(2, 0))).toBe(2);
-		expect(knightCount(levels(6, 0))).toBe(3);
+		expect(knightCount(levels(1, 0))).toBe(1);
+		expect(knightCount(levels(3, 0))).toBe(1);
+		expect(knightCount(levels(4, 0))).toBe(2);
+		expect(knightCount(levels(6, 0))).toBe(2);
 		expect(archerCount(levels(0, 0))).toBe(0);
 		expect(archerCount(levels(0, 1))).toBe(1);
-		expect(archerCount(levels(0, 6))).toBe(3);
+		expect(archerCount(levels(0, 3))).toBe(1);
+		expect(archerCount(levels(0, 4))).toBe(2);
+		expect(archerCount(levels(0, 6))).toBe(2);
 	});
 });
 
@@ -63,6 +67,18 @@ describe("sprites", () => {
 				expect(color).toMatch(/^#[0-9A-F]{6}$/i);
 			}
 		}
+	});
+
+	it("have a second frame of the same size for walking", () => {
+		for (const [a, b] of [villagerFrames(2), KNIGHT_FRAMES, MONSTER_FRAMES]) {
+			expect(spriteSize(a)).toEqual(spriteSize(b));
+			expect(JSON.stringify(spriteRects(a))).not.toBe(JSON.stringify(spriteRects(b)));
+		}
+	});
+
+	it("put the archers on the top of the tower as it grows", () => {
+		expect([1, 2, 3, 6].map(towerPerchRow)).toEqual([12, 9, 6, 6]);
+		expect(towerPerchRow(0)).toBe(12);
 	});
 
 	it("give villagers different tunics and every monster red eyes", () => {
