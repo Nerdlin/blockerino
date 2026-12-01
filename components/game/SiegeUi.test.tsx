@@ -2,8 +2,11 @@ import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
 import SiegeHud from "./SiegeHud";
 import SiegePerkModal from "./SiegePerkModal";
+import SiegeIntroModal from "./SiegeIntroModal";
 
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
+jest.mock("@/constants/Sound", () => ({ useSoundSettings: () => ({ playSfx: jest.fn() }) }));
+jest.mock("@/constants/Haptic", () => ({ buzz: jest.fn() }));
 
 const texts = (tree: TestRenderer.ReactTestRenderer) =>
 	tree.root.findAll((node) => (node.type as unknown) === "Text").map((node) => node.children.join(""));
@@ -46,5 +49,19 @@ describe("Siege screen parts", () => {
 		act(() => card.props.onPress());
 		expect(picked).toEqual(["slow"]);
 		act(() => tree.unmount());
+	});
+});
+
+describe("the first-run introduction", () => {
+	it("lists the three rules and closes on the button", () => {
+		const onDone = jest.fn();
+		let tree!: TestRenderer.ReactTestRenderer;
+		act(() => {
+			tree = TestRenderer.create(<SiegeIntroModal onDone={onDone} />);
+		});
+		expect(texts(tree).length).toBeGreaterThanOrEqual(4);
+		const button = tree.root.findAll((node) => typeof node.props?.onClick === "function")[0];
+		act(() => button.props.onClick());
+		expect(onDone).toHaveBeenCalledTimes(1);
 	});
 });

@@ -24,9 +24,12 @@ import { recordNights } from '@/constants/SiegeRecord';
 import { earnRunStones, loadCamp } from '@/constants/CampStore';
 import { syncSiegeNights } from '@/constants/SiegeSync';
 import { START_PERK_EXCLUDE, siegeBonuses } from '@/constants/Camp';
+import { siegeEventAt } from '@/constants/SiegeEvent';
 import SiegeHud from './SiegeHud';
 import SiegeCampStrip from './SiegeCampStrip';
 import SiegePerkModal from './SiegePerkModal';
+import SiegeIntroModal from './SiegeIntroModal';
+import { markSiegeIntroSeen, wasSiegeIntroSeen } from '@/constants/SiegeIntro';
 import { createHighScore, HighScoreId, updateHighScore, SavedGameState, saveActiveGame, clearActiveGame } from '@/constants/Storage';
 import { useSoundSettings } from '@/constants/Sound';
 import GameOverModal from '../GameOverModal';
@@ -246,7 +249,22 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 	const [siegeOffer, setSiegeOffer] = useState<{ night: number; perks: SiegePerk[] } | null>(null);
 	// the offer waits a moment so the rising rubble can be seen before the choice covers it
 	const [siegeOfferShown, setSiegeOfferShown] = useState(false);
-	const siegeChoosing = siegeOffer !== null;
+	// the first run ever starts with a short explanation; the board waits for it
+	const [siegeIntro, setSiegeIntro] = useState(false);
+	const siegeChoosing = siegeOffer !== null || siegeIntro;
+	useEffect(() => {
+		if (!isSiege) return;
+		let alive = true;
+		void wasSiegeIntroSeen().then((seen) => alive && !seen && setSiegeIntro(true));
+		return () => {
+			alive = false;
+		};
+	}, [isSiege]);
+	const finishSiegeIntro = () => {
+		setSiegeIntro(false);
+		void markSiegeIntroSeen();
+		track("siege_intro_done", {});
+	};
 	const onSiegeStep = (state: SiegeState, night: number, overflow: boolean) => {
 		if (!isMountedRef.current) return;
 		setSiegeView({ nights: state.nights, movesToNight: state.movesToNight });
@@ -286,9 +304,9 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 			const bonus = siegeBonuses(camp);
 			// a move was already made (a slow device): the bonuses are for the start of the run only
 			if (siege.value.nights > 0 || siege.value.movesToNight !== SIEGE_FIRST_NIGHT_MOVES) return;
-			siege.value = initialSiegeState({ firstNightExtra: bonus.firstNightExtra, calmHands: bonus.calmHands });
+			siege.value = initialSiegeState({ firstNightExtra: bonus.firstNightExtra, calmHands: bonus.calmHands, nightShift: siegeEventAt().nightShift });
 			setSiegeView({ nights: 0, movesToNight: siege.value.movesToNight });
-			track("siege_start", { wall: camp.levels.wall, tower: camp.levels.tower, fire: camp.levels.fire, stones: camp.stones });
+			track("siege_start", { event: siegeEventAt().id, wall: camp.levels.wall, tower: camp.levels.tower, fire: camp.levels.fire, stones: camp.stones });
 			if (bonus.freePicks > 0) {
 				freePicksLeftRef.current = bonus.freePicks;
 				setSiegeOffer({ night: 0, perks: pickPerkOffer(Math.random, START_PERK_EXCLUDE) });
@@ -884,7 +902,8 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 					{isGameOver && !level && (
 						<GameOverModal score={Math.floor(score.value)} gameMode={gameMode} reason={gameOverReason} nights={isSiege ? siege.value.nights : undefined} newRecord={isSiege && siegeRecord} />
 					)}
-					{isSiege && siegeOffer && siegeOfferShown && !isGameOver && (
+					{isSiege && siegeIntro && !isGameOver && <SiegeIntroModal onDone={finishSiegeIntro} />}
+					{isSiege && siegeOffer && siegeOfferShown && !siegeIntro && !isGameOver && (
 						<SiegePerkModal night={siegeOffer.night} perks={siegeOffer.perks} onPick={pickSiegePerk} />
 					)}
 					{momentOpen && (

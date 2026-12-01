@@ -7,6 +7,7 @@ import { emptyCamp, type CampState } from "@/constants/Camp";
 import { loadCamp } from "@/constants/CampStore";
 import { threatOf } from "@/constants/CampLife";
 import { movesBetweenNights } from "@/constants/Siege";
+import { siegeEventAt } from "@/constants/SiegeEvent";
 import { useLanguage } from "@/constants/Localization";
 
 const STRIP_ROWS = 28;
@@ -27,7 +28,7 @@ export default function SiegeCampStrip({ nights, movesToNight, surge, width }: {
 		};
 	}, []);
 
-	const threat = threatOf(movesToNight, Math.max(movesBetweenNights(nights), movesToNight));
+	const threat = threatOf(movesToNight, Math.max(movesBetweenNights(nights, siegeEventAt().nightShift), movesToNight));
 	const flash = useSharedValue(0);
 	const shake = useSharedValue(0);
 	const banner = useSharedValue(0);

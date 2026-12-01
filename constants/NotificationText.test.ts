@@ -44,6 +44,13 @@ describe("notificationStyle and pointsToRankings", () => {
 		expect(new Set(styles.map((s) => s.color)).size).toBe(3);
 	});
 
+	it("styles the Siege kinds too", () => {
+		expect(notificationStyle("camp_ready").color).not.toBe(notificationStyle("streak_risk").color);
+		expect(notificationStyle("siege_event").color).not.toBe(notificationStyle("season_ending").color);
+		expect(pointsToRankings(make("camp_ready", {}))).toBe(false);
+		expect(pointsToRankings(make("siege_event", {}))).toBe(false);
+	});
+
 	it("opens the rankings for leaderboard news only", () => {
 		expect(pointsToRankings(make("overtaken", {}))).toBe(true);
 		expect(pointsToRankings(make("season_ending", {}))).toBe(true);

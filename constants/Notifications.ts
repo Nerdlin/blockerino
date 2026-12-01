@@ -19,7 +19,7 @@ const PROMPTED_KEY = "PUSH_PROMPTED";
 export type PushStatus = "enabled" | "denied" | "needs_account" | "unsupported" | "error";
 export type PushPermission = "granted" | "denied" | "undetermined" | "unsupported";
 
-export type NotificationKind = "overtaken" | "streak_risk" | "season_ending";
+export type NotificationKind = "overtaken" | "streak_risk" | "season_ending" | "camp_ready" | "siege_event";
 
 export interface AppNotification {
 	id: number;
@@ -186,7 +186,7 @@ export async function shouldOfferPush(): Promise<boolean> {
 
 // ---- in-app inbox ---------------------------------------------------------------------------
 
-const KINDS: NotificationKind[] = ["overtaken", "streak_risk", "season_ending"];
+const KINDS: NotificationKind[] = ["overtaken", "streak_risk", "season_ending", "camp_ready", "siege_event"];
 
 export function parseNotifications(data: unknown): AppNotification[] {
 	if (!Array.isArray(data)) return [];

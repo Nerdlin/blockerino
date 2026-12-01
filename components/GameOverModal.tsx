@@ -18,6 +18,7 @@ import { recordChallengeResult } from "@/constants/ChallengeProgress";
 import { useShopState } from "@/constants/Shop";
 import { GameOverReason, hasGlobalBoard } from "@/constants/GameModes";
 import { campPayout, stonesForRun } from "@/constants/Camp";
+import { siegeEventAt } from "@/constants/SiegeEvent";
 import { claimFirstGameOfDay, loadCamp } from "@/constants/CampStore";
 import { calculateCoinsForScore } from "@/constants/Shop";
 import { useLanguage } from "@/constants/Localization";
@@ -255,8 +256,8 @@ export default function GameOverModal({ score, gameMode, reason, nights, newReco
             {nights !== undefined && newRecord && (
                 <Animated.Text entering={FadeIn.delay(350).duration(400)} testID="siege-record" style={[styles.reason, { color: '#4ADE80' }]}>{t("over.newRecord")}</Animated.Text>
             )}
-            {nights !== undefined && stonesForRun(nights) > 0 && (
-                <Animated.Text entering={FadeIn.delay(380).duration(400)} testID="siege-stones" style={[styles.reason, { color: '#FACC15' }]}>{t("over.stones", { n: stonesForRun(nights) })}</Animated.Text>
+            {nights !== undefined && stonesForRun(nights, siegeEventAt().stoneMultiplier) > 0 && (
+                <Animated.Text entering={FadeIn.delay(380).duration(400)} testID="siege-stones" style={[styles.reason, { color: '#FACC15' }]}>{t("over.stones", { n: stonesForRun(nights, siegeEventAt().stoneMultiplier) })}</Animated.Text>
             )}
 
             {/* the score */}

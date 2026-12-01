@@ -4,6 +4,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } 
 import { useLanguage } from "@/constants/Localization";
 import { useTheme } from "@/constants/Theme";
 import { movesBetweenNights, rowsForNight } from "@/constants/Siege";
+import { siegeEventAt } from "@/constants/SiegeEvent";
 
 const NIGHT_COLOR = "#7C8CF8";
 const WARN_COLOR = "#FF6B6B";
@@ -18,7 +19,7 @@ export default function SiegeHud({ nights, movesToNight, width }: { nights: numb
 		if (soon) pulse.value = withSequence(withTiming(1.12, { duration: 140 }), withTiming(1, { duration: 200 }));
 	}, [movesToNight, soon, pulse]);
 	const pulseStyle = useAnimatedStyle(() => ({ transform: [{ scale: pulse.value }] }));
-	const span = Math.max(movesBetweenNights(nights), movesToNight, 1);
+	const span = Math.max(movesBetweenNights(nights, siegeEventAt().nightShift), movesToNight, 1);
 	const progress = Math.max(0, Math.min(1, movesToNight / span));
 	const color = soon ? WARN_COLOR : NIGHT_COLOR;
 	return (

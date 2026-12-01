@@ -48,6 +48,8 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 			void playSfx("achievement");
 			buzz("success");
 			track("camp_upgrade", { building: id, level: result.camp.levels[id] });
+			// the step a new player takes first: how many reach it is the number to watch
+			if (BUILDING_IDS.reduce((sum, b) => sum + result.camp.levels[b], 0) === 1) track("camp_first_upgrade", { building: id });
 		} else {
 			setNote(result.reason === "stones" ? t("camp.notEnough", { n: nextCost(camp, id) ?? 0 }) : result.reason === "offline" ? t("camp.offline") : null);
 			void playSfx("invalidPlacement");

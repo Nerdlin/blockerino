@@ -11,6 +11,8 @@ import { useLanguage } from "@/constants/Localization";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import { cssColors } from "@/constants/Color";
 import { loadBestNights } from "@/constants/SiegeRecord";
+import { siegeEventAt } from "@/constants/SiegeEvent";
+import { track } from "@/constants/Analytics";
 
 const SIEGE_COLOR = "#7C8CF8";
 
@@ -32,7 +34,14 @@ export default function SiegeHub() {
 
 	const back = useCallback(() => popAppState(), [popAppState]);
 	useEscapeKey(back);
-	const play = () => setAppState(GameModeType.Siege);
+	const event = siegeEventAt();
+	useEffect(() => {
+		track("siege_hub_open", { event: event.id });
+	}, [event.id]);
+	const play = () => {
+		track("siege_play_tap", { event: event.id });
+		setAppState(GameModeType.Siege);
+	};
 
 	return (
 		<SimplePopupView style={[
@@ -48,11 +57,10 @@ export default function SiegeHub() {
 				<Text style={[styles.best, { color: bestNights > 0 ? SIEGE_COLOR : currentTheme.textSecondary }]} testID="siege-hub-best">
 					{bestNights > 0 ? t("siege.bestNights", { n: bestNights }) : t("siege.noNights")}
 				</Text>
-				<View style={[styles.rules, { borderColor: SIEGE_COLOR }]} testID="siege-rules">
-					<Text style={[styles.rulesTitle, { color: SIEGE_COLOR }]}>{t("siege.rules.title")}</Text>
-					{["siege.rules.1", "siege.rules.2", "siege.rules.3"].map((key) => (
-						<Text key={key} style={[styles.rule, { color: currentTheme.textSecondary }]}>{t(key)}</Text>
-					))}
+				<View style={[styles.rules, styles.event]} testID="siege-event">
+					<Text style={[styles.rulesTitle, { color: "#FACC15" }]}>{t("siege.event.title")} · {t(`siege.event.${event.id}.name`)}</Text>
+					<Text style={[styles.rule, { color: currentTheme.textPrimary }]}>{t(`siege.event.${event.id}.desc`)}</Text>
+					<Text style={[styles.rule, { color: currentTheme.textSecondary }]}>{t("siege.event.left", { n: event.daysLeft })}</Text>
 				</View>
 				<StylizedButton text={t("camp.play")} onClick={play} backgroundColor={SIEGE_COLOR} style={styles.play} textStyle={styles.playText} />
 				<CampMenu footer={<SiegeBoard />} />
@@ -68,6 +76,7 @@ const styles = StyleSheet.create({
 	topBtnText: { fontSize: 12 },
 	header: { flex: 1, textAlign: "center", fontFamily: "SilkscreenBold", fontSize: 20 },
 	best: { fontFamily: "Silkscreen", fontSize: 12 },
+	event: { borderColor: "#FACC15" },
 	rules: { width: "100%", borderWidth: 1, borderRadius: 8, padding: 8, gap: 3 },
 	rulesTitle: { fontFamily: "SilkscreenBold", fontSize: 11 },
 	rule: { fontFamily: "Silkscreen", fontSize: 10, lineHeight: 14 },
