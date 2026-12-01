@@ -16,7 +16,7 @@ import { submitGlobalHighScoreOrQueue } from "@/constants/OfflineSync";
 import { recordSeasonScore } from "@/constants/SeasonScores";
 import { recordChallengeResult } from "@/constants/ChallengeProgress";
 import { useShopState } from "@/constants/Shop";
-import { GameOverReason } from "@/constants/GameModes";
+import { GameOverReason, hasGlobalBoard } from "@/constants/GameModes";
 import { useLanguage } from "@/constants/Localization";
 import { track } from "@/constants/Analytics";
 import { getHighScores } from "@/constants/Storage";
@@ -44,13 +44,13 @@ function coinsAwardedKey(n: number): string {
 	return "over.coinsAwarded";
 }
 
-export default function GameOverModal({ score, gameMode, reason }: { score: number, gameMode: GameModeType, reason?: GameOverReason | null }) {
+export default function GameOverModal({ score, gameMode, reason, nights }: { score: number, gameMode: GameModeType, reason?: GameOverReason | null, nights?: number }) {
     const [setAppState, appendAppState] = useSetAppState();
     const { playSfx } = useSoundSettings();
     const { currentTheme } = useTheme();
     const { t } = useLanguage();
     const [playerName, setPlayerName] = useState('');
-    const [submitStatus, setSubmitStatus] = useState<'idle' | 'submitting' | 'success' | 'queued' | 'failed' | 'needs_name'>('idle');
+    const [submitStatus, setSubmitStatus] = useState<'idle' | 'submitting' | 'success' | 'queued' | 'failed' | 'needs_name' | 'local'>('idle');
     const [coinsAwarded, setCoinsAwarded] = useState(0);
     const [signedIn, setSignedIn] = useState(true);
     const [bestScore, setBestScore] = useState<number | null>(null);
@@ -114,6 +114,11 @@ export default function GameOverModal({ score, gameMode, reason }: { score: numb
     }, [awardCoins, score]);
 
     const doSubmit = React.useCallback(async (nameToSubmit: string) => {
+        // a mode without a server board (Siege) keeps its record on this device
+        if (!hasGlobalBoard(gameMode)) {
+            setSubmitStatus('local');
+            return;
+        }
         const normalizedName = normalizePlayerName(nameToSubmit);
         if (!normalizedName) {
             setSubmitStatus('needs_name');
@@ -141,6 +146,10 @@ export default function GameOverModal({ score, gameMode, reason }: { score: numb
 
     useEffect(() => {
         const checkAndSubmit = async () => {
+            if (!hasGlobalBoard(gameMode)) {
+                setSubmitStatus('local');
+                return;
+            }
             try {
                 let savedName = await AsyncStorage.getItem(PLAYER_NAME_KEY);
                 const name = savedName ? normalizePlayerName(savedName) : '';
@@ -203,7 +212,7 @@ export default function GameOverModal({ score, gameMode, reason }: { score: numb
         else if (result === 'failed') setShareNote(t("share.failed"));
     };
 
-    const reasonKey = reason === "time" ? "over.reason.time" : reason === "move_limit" ? "over.reason.moveLimit" : "over.reason.noRoom";
+    const reasonKey = reason === "time" ? "over.reason.time" : reason === "move_limit" ? "over.reason.moveLimit" : reason === "rubble" ? "over.reason.rubble" : "over.reason.noRoom";
     const medals = getMedals(gameMode);
     const titleColor = currentTheme.id === ThemeType.BLUE ? 'rgb(0, 153, 255)' : currentTheme.buttonPrimary;
     const scoreColor = currentTheme.id === ThemeType.BLUE ? 'rgb(255, 204, 0)' : currentTheme.accent;
@@ -230,6 +239,9 @@ export default function GameOverModal({ score, gameMode, reason }: { score: numb
                 {t("over.gameOver")}
             </Animated.Text>
             <Animated.Text entering={FadeIn.delay(220).duration(400)} style={[styles.reason, { color: currentTheme.textSecondary }]}>{t(reasonKey)}</Animated.Text>
+            {nights !== undefined && (
+                <Animated.Text entering={FadeIn.delay(320).duration(400)} testID="siege-nights" style={[styles.reason, { color: '#7C8CF8' }]}>{t("over.nights", { n: nights })}</Animated.Text>
+            )}
 
             {/* the score */}
             <Animated.View entering={rise(260)} style={styles.hero}>
@@ -349,6 +361,7 @@ export default function GameOverModal({ score, gameMode, reason }: { score: numb
                     </View>
                 )}
                 {submitStatus === 'submitting' && <Text style={[styles.status, { color: currentTheme.textSecondary }]}>{t("over.saving")}</Text>}
+                {submitStatus === 'local' && <Text style={[styles.status, { color: currentTheme.textSecondary }]}>{t("over.savedLocal")}</Text>}
                 {submitStatus === 'success' && <Text style={[styles.status, { color: 'rgb(74, 222, 128)' }]}>{t("over.saved", { name: playerName })}</Text>}
                 {submitStatus === 'queued' && <Text style={[styles.status, { color: currentTheme.accent }]}>{t("over.savedOffline")}</Text>}
                 {submitStatus === 'failed' && <Text style={[styles.status, { color: 'rgb(255, 80, 80)' }]}>{t("over.syncFailed")}</Text>}

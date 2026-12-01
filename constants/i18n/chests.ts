@@ -104,6 +104,7 @@ export const chests: ScreenDictionary = {
 		"perk.board.move_limit": "Move Limit",
 		"perk.board.rescue": "Rescue",
 		"perk.board.combo_trial": "Combo Trial",
+		"perk.board.siege": "Siege",
 	},
 	ru: {
 		"shop.category.chests": "Сундуки",
@@ -208,5 +209,6 @@ export const chests: ScreenDictionary = {
 		"perk.board.move_limit": "Лимит ходов",
 		"perk.board.rescue": "Спасение",
 		"perk.board.combo_trial": "Комбо",
+		"perk.board.siege": "Осада",
 	},
 };

@@ -5,6 +5,9 @@ import {
 	getGameModeConfig,
 	getInitialMovesRemaining,
 	isMoveLimitComplete,
+	CHALLENGE_LEADERBOARD_GAME_MODES,
+	CHALLENGE_MODE_CARDS,
+	hasGlobalBoard,
 	MOVE_LIMIT_STARTING_MOVES,
 } from "./GameModes";
 
@@ -68,5 +71,35 @@ describe("Rescue and Combo Trial", () => {
 		const board = newEmptyBoard(8);
 		board[3][3].blockType = BoardBlockType.FILLED;
 		expect(isBoardEmpty(board)).toBe(false);
+	});
+});
+
+describe("Siege mode", () => {
+	it("is a playable card on the challenges screen with an 8x8 board and three pieces", () => {
+		expect(CHALLENGE_MODE_CARDS.some((card) => card.mode === GameModeType.Siege)).toBe(true);
+		const config = getGameModeConfig(GameModeType.Siege);
+		expect(config.boardLength).toBe(8);
+		expect(config.handSize).toBe(3);
+		expect(config.allowSecondChance).toBe(false);
+		expect(config.challenge?.color).toBeTruthy();
+	});
+
+	it("keeps its record on the device: no server board, no rating list", () => {
+		expect(hasGlobalBoard(GameModeType.Siege)).toBe(false);
+		expect(CHALLENGE_LEADERBOARD_GAME_MODES).not.toContain(GameModeType.Siege);
+		for (const mode of [GameModeType.Classic, GameModeType.Chaos, GameModeType.DailyPuzzle, GameModeType.TimeAttack, GameModeType.MoveLimit, GameModeType.Rescue, GameModeType.ComboTrial]) {
+			expect(hasGlobalBoard(mode)).toBe(true);
+		}
+	});
+
+	it("has its texts in both languages", () => {
+		const { challenges } = require("./i18n/challenges");
+		const { gameover } = require("./i18n/gameover");
+		for (const lang of ["en", "ru"]) {
+			for (const key of ["ch.title.siege", "ch.desc.siege", "siege.night", "siege.nextNight", "siege.chooseTitle", "siege.perk.sweep", "siege.perk.sweep.desc", "siege.perk.slow", "siege.perk.slow.desc", "siege.perk.calm", "siege.perk.calm.desc", "siege.perk.wide", "siege.perk.wide.desc"]) {
+				expect(challenges[lang][key]).toBeTruthy();
+			}
+			for (const key of ["mode.siege", "over.nights", "over.savedLocal", "over.reason.rubble"]) expect(gameover[lang][key]).toBeTruthy();
+		}
 	});
 });

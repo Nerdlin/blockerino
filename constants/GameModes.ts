@@ -2,7 +2,7 @@ import { GameModeType } from "@/hooks/useAppState";
 
 export const MOVE_LIMIT_STARTING_MOVES = 30;
 
-export type GameOverReason = "moves" | "time" | "move_limit";
+export type GameOverReason = "moves" | "time" | "move_limit" | "rubble";
 
 export interface GameModeConfig {
 	id: GameModeType;
@@ -140,6 +140,22 @@ export const GAME_MODE_CONFIGS: Record<GameModeType, GameModeConfig> = {
 			tags: ["combo", "x2 lines", "chain"],
 		},
 	},
+	// Siege (constants/Siege.ts): night falls every few moves and rubble rises from below; the nights survived are the result.
+	[GameModeType.Siege]: {
+		id: GameModeType.Siege,
+		title: "Siege",
+		shortTitle: "Siege",
+		leaderboardTitle: "Siege",
+		boardLength: 8,
+		handSize: 3,
+		allowSecondChance: false,
+		challenge: {
+			color: "#7C8CF8",
+			buttonText: "Play Siege",
+			description: "Night falls every few moves and rubble rises. Survive.",
+			tags: ["nights", "rubble", "perks"],
+		},
+	},
 	// The level map (constants/Levels.ts): each level sets its own board, goal and limit.
 	[GameModeType.Level]: {
 		id: GameModeType.Level,
@@ -158,7 +174,13 @@ export const CHALLENGE_MODE_CARDS: ChallengeCard[] = [
 	{ type: "playable", mode: GameModeType.MoveLimit },
 	{ type: "playable", mode: GameModeType.Rescue },
 	{ type: "playable", mode: GameModeType.ComboTrial },
+	{ type: "playable", mode: GameModeType.Siege },
 ];
+
+/** Modes whose results go to a server board. Siege is kept on the device for now (its nights are its record). */
+export function hasGlobalBoard(mode: GameModeType): boolean {
+	return mode !== GameModeType.Siege && mode !== GameModeType.Level;
+}
 
 export const LEADERBOARD_GAME_MODES = [
 	GameModeType.Classic,
