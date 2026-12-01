@@ -31,6 +31,20 @@ const walk = (...values: number[]) => {
 };
 const EMPTY8 = Array(8).fill("........");
 
+describe("a run that starts with camp bonuses", () => {
+	it("waits longer for the first night and starts with calm hands", () => {
+		const state = initialSiegeState({ firstNightExtra: 4, calmHands: 2 });
+		expect(state.movesToNight).toBe(SIEGE_FIRST_NIGHT_MOVES + 4);
+		expect(state.calmHands).toBe(2);
+		expect(initialSiegeState()).toEqual(initialSiegeState({}));
+	});
+
+	it("adds the calm-hands perk to the calm hands the camp gave", () => {
+		const state = initialSiegeState({ calmHands: 3 });
+		expect(applyPerk(state, newEmptyBoard(8), "calm").state.calmHands).toBe(3 + SIEGE_CALM_HANDS);
+	});
+});
+
 describe("night schedule", () => {
 	it("waits 10 moves for the first night, then a little less now and then, never below 5", () => {
 		expect(SIEGE_FIRST_NIGHT_MOVES).toBe(10);
@@ -125,6 +139,14 @@ describe("perks", () => {
 			const offer = pickPerkOffer();
 			expect(new Set(offer).size).toBe(3);
 			for (const perk of offer) expect(SIEGE_PERKS).toContain(perk);
+		}
+	});
+
+	it("leaves out the perks it is told to (before the first move a sweep is no gift)", () => {
+		for (let i = 0; i < 40; i++) {
+			const offer = pickPerkOffer(Math.random, ["sweep"]);
+			expect(offer).toHaveLength(3);
+			expect(offer).not.toContain("sweep");
 		}
 	});
 

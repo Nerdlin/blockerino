@@ -19,6 +19,7 @@ import { loadBestNights } from "@/constants/SiegeRecord";
 import { useLanguage } from "@/constants/Localization";
 import UiIcon from "./UiIcon";
 import LevelMap from "./LevelMap";
+import CampMenu from "./CampMenu";
 import { noteAchievementHighWater } from "@/constants/Achievements";
 import { countChallengeStars, DAILY_THREE_STAR_COINS, CHALLENGE_GOALS, dailyStreak, getClaimedDailyRewards, getDailyPuzzleDays, rememberDailyReward, MAX_CHALLENGE_STARS, msUntilNextPuzzle, nextGoal, puzzleDayKey, starsForScore } from "@/constants/ChallengeProgress";
 
@@ -37,7 +38,7 @@ export default function DailyChallengesMenu() {
 
     const [bestScores, setBestScores] = useState<BestScoreMap>({});
     // the level map first; the five old challenges live under "Modes"
-    const [tab, setTab] = useState<"levels" | "modes">("levels");
+    const [tab, setTab] = useState<"levels" | "modes" | "camp">("levels");
     const [streak, setStreak] = useState(0);
     const [bestNights, setBestNights] = useState(0);
     useEffect(() => {
@@ -271,14 +272,14 @@ export default function DailyChallengesMenu() {
                 </View>
                 {!showRating && (
                     <View style={styles.tabs}>
-                        {(["levels", "modes"] as const).map((key) => (
+                        {(["levels", "modes", "camp"] as const).map((key) => (
                             <Pressable
                                 key={key}
                                 testID={`challenges-tab-${key}`}
                                 onPress={() => setTab(key)}
                                 style={[styles.tab, tab === key && { backgroundColor: currentTheme.buttonPrimary }]}
                             >
-                                <Text style={[styles.tabText, { color: tab === key ? "#fff" : currentTheme.textSecondary }]}>{t(key === "levels" ? "levels.tabLevels" : "levels.tabModes")}</Text>
+                                <Text style={[styles.tabText, { color: tab === key ? "#fff" : currentTheme.textSecondary }]}>{t(key === "levels" ? "levels.tabLevels" : key === "modes" ? "levels.tabModes" : "camp.tab")}</Text>
                             </Pressable>
                         ))}
                     </View>
@@ -297,6 +298,8 @@ export default function DailyChallengesMenu() {
                     <ChallengeLeaderboard />
                 ) : tab === "levels" ? (
                     <LevelMap />
+                ) : tab === "camp" ? (
+                    <CampMenu onPlaySiege={() => void startMode(GameModeType.Siege)} />
                 ) : (
                     <View style={styles.challengeList}>
                         {CHALLENGE_MODE_CARDS.map((card) => renderCard(card))}

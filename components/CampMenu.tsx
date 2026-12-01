@@ -1,0 +1,111 @@
+import React, { useState } from "react";
+import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import StylizedButton from "./StylizedButton";
+import CampScene, { BuildingThumb } from "./CampScene";
+import { useTheme } from "@/constants/Theme";
+import { useLanguage } from "@/constants/Localization";
+import { useSoundSettings } from "@/constants/Sound";
+import { buzz } from "@/constants/Haptic";
+import { track } from "@/constants/Analytics";
+import { BUILDING_IDS, CAMP_MAX_LEVEL, bonusAtLevel, canUpgrade, nextCost, type BuildingId } from "@/constants/Camp";
+import { useCamp } from "@/constants/CampStore";
+import { CAMP_GRID_W } from "@/constants/CampArt";
+
+const COLORS: Record<BuildingId, string> = { wall: "#B8793B", tower: "#7C8CF8", fire: "#FF8A3D", flag: "#4ADE80" };
+
+/** The camp: what the nights of Siege have built, and what the stones can still build. */
+export default function CampMenu({ onPlaySiege }: { onPlaySiege: () => void }) {
+	const { t } = useLanguage();
+	const { currentTheme } = useTheme();
+	const { playSfx } = useSoundSettings();
+	const { camp, upgrade } = useCamp();
+	const { width } = useWindowDimensions();
+	const [note, setNote] = useState<string | null>(null);
+	// a whole multiple of the grid, so every pixel of the scene is the same whole number of screen pixels
+	const sceneWidth = Math.max(CAMP_GRID_W, Math.floor(Math.min(width - 48, 420) / CAMP_GRID_W) * CAMP_GRID_W);
+
+	if (!camp) return <View style={styles.wrapper} testID="camp-loading" />;
+
+	const effect = (id: BuildingId, level: number) => (id === "flag" ? t("camp.effect.flag") : level <= 0 ? t("camp.effect.none") : t(`camp.effect.${id}`, { n: bonusAtLevel(id, level) }));
+
+	const build = async (id: BuildingId) => {
+		const result = await upgrade(id);
+		if (result.ok) {
+			setNote(null);
+			void playSfx("achievement");
+			buzz("success");
+			track("camp_upgrade", { building: id, level: result.camp.levels[id] });
+		} else {
+			setNote(result.reason === "stones" ? t("camp.notEnough", { n: nextCost(camp, id) ?? 0 }) : null);
+			void playSfx("invalidPlacement");
+		}
+	};
+
+	return (
+		<ScrollView style={styles.wrapper} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+			<View style={styles.head}>
+				<Text style={[styles.stones, { color: "#FACC15" }]} testID="camp-stones">{t("camp.stones", { n: camp.stones })}</Text>
+				<Text style={[styles.hint, { color: currentTheme.textSecondary }]}>{t("camp.hint")}</Text>
+			</View>
+			<View style={styles.scene}>
+				<CampScene levels={camp.levels} earned={camp.earned} width={sceneWidth} />
+			</View>
+			{BUILDING_IDS.map((id) => {
+				const level = camp.levels[id];
+				const cost = nextCost(camp, id);
+				const affordable = canUpgrade(camp, id);
+				return (
+					<View key={id} testID={`camp-building-${id}`} style={[styles.card, { borderColor: COLORS[id] }]}>
+						<BuildingThumb id={id} level={Math.max(1, level)} size={64} />
+						<View style={styles.cardMain}>
+							<Text style={[styles.cardTitle, { color: COLORS[id] }]}>{t(`camp.building.${id}`)}</Text>
+							<View style={styles.pips}>
+								{Array.from({ length: CAMP_MAX_LEVEL }, (_, i) => (
+									<View key={i} style={[styles.pip, { backgroundColor: i < level ? COLORS[id] : "rgba(255,255,255,0.14)" }]} />
+								))}
+							</View>
+							<Text style={[styles.effect, { color: currentTheme.textPrimary }]} numberOfLines={2}>{effect(id, level)}</Text>
+							{cost !== null && id !== "flag" && (
+								<Text style={[styles.next, { color: currentTheme.textSecondary }]} numberOfLines={2}>{"→ " + effect(id, level + 1)}</Text>
+							)}
+						</View>
+						{cost === null ? (
+							<Text style={[styles.max, { color: COLORS[id] }]}>{t("camp.max")}</Text>
+						) : (
+							<StylizedButton
+								text={t("camp.upgrade", { n: cost })}
+								onClick={() => void build(id)}
+								backgroundColor={affordable ? COLORS[id] : "#3A3F4C"}
+								style={styles.buy}
+								textStyle={styles.buyText}
+							/>
+						)}
+					</View>
+				);
+			})}
+			{note && <Text style={[styles.note, { color: "#FF8A8A" }]}>{note}</Text>}
+			<StylizedButton text={t("camp.play")} onClick={onPlaySiege} backgroundColor="#7C8CF8" style={styles.play} textStyle={styles.buyText} />
+		</ScrollView>
+	);
+}
+
+const styles = StyleSheet.create({
+	wrapper: { width: "100%", flexGrow: 1 },
+	content: { alignItems: "center", paddingBottom: 24, gap: 10 },
+	head: { alignItems: "center", gap: 4 },
+	stones: { fontFamily: "SilkscreenBold", fontSize: 18 },
+	hint: { fontFamily: "Silkscreen", fontSize: 10, textAlign: "center", paddingHorizontal: 12 },
+	scene: { borderRadius: 10, overflow: "hidden", borderWidth: 2, borderColor: "rgba(255,255,255,0.18)" },
+	card: { width: "100%", flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 2, borderRadius: 12, padding: 8, backgroundColor: "rgba(0,0,0,0.26)" },
+	cardMain: { flex: 1, gap: 3 },
+	cardTitle: { fontFamily: "SilkscreenBold", fontSize: 14 },
+	pips: { flexDirection: "row", gap: 4 },
+	pip: { width: 14, height: 6, borderRadius: 2 },
+	effect: { fontFamily: "Silkscreen", fontSize: 10 },
+	next: { fontFamily: "Silkscreen", fontSize: 9 },
+	max: { fontFamily: "SilkscreenBold", fontSize: 12, width: 78, textAlign: "center" },
+	buy: { width: 86, minWidth: 86, height: 40, minHeight: 40, margin: 0, paddingHorizontal: 4 },
+	buyText: { fontSize: 11 },
+	note: { fontFamily: "Silkscreen", fontSize: 11, textAlign: "center" },
+	play: { width: 220, height: 44, minHeight: 44, marginTop: 6 },
+});

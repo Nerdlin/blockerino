@@ -18,7 +18,7 @@ export default function SiegePerkModal({ night, perks, onPick }: { night: number
 	const { t } = useLanguage();
 	return (
 		<SimplePopupView style={[styles.popup, { backgroundColor: opaqueColor(currentTheme.menuBackground) }]}>
-			<Text style={[styles.title, { color: "#7C8CF8" }]}>{t("siege.chooseTitle", { n: night })}</Text>
+			<Text style={[styles.title, { color: "#7C8CF8" }]}>{night === 0 ? t("siege.startTitle") : t("siege.chooseTitle", { n: night })}</Text>
 			<Text style={[styles.hint, { color: currentTheme.textSecondary }]}>{t("siege.chooseHint")}</Text>
 			<View style={styles.cards}>
 				{perks.map((perk) => (
