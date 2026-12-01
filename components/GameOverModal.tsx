@@ -17,8 +17,8 @@ import { recordSeasonScore } from "@/constants/SeasonScores";
 import { recordChallengeResult } from "@/constants/ChallengeProgress";
 import { useShopState } from "@/constants/Shop";
 import { GameOverReason, hasGlobalBoard } from "@/constants/GameModes";
-import { bonusCoins, coinBonusPercent, stonesForRun } from "@/constants/Camp";
-import { loadCamp } from "@/constants/CampStore";
+import { campPayout, stonesForRun } from "@/constants/Camp";
+import { claimFirstGameOfDay, loadCamp } from "@/constants/CampStore";
 import { calculateCoinsForScore } from "@/constants/Shop";
 import { useLanguage } from "@/constants/Localization";
 import { track } from "@/constants/Analytics";
@@ -113,12 +113,14 @@ export default function GameOverModal({ score, gameMode, reason, nights }: { sco
         if (coinsAwardedRef.current) return;
         coinsAwardedRef.current = true;
         // the run's medal pays its coins on top of the usual ones
-        // the campfire of the camp adds a share on top, for every solo mode (the rating and the score are not touched)
+        // the camp adds to the coins of every solo game: the campfire a share of the score coins, the tower a share of the
+        // medal coins, the wall a sum on the first game of the day (the rating and the score are not touched)
         const medalCoins = getMedalForScore(gameMode, score)?.coins ?? 0;
-        void loadCamp().then((camp) => {
-            const base = calculateCoinsForScore(score) + medalCoins;
-            return awardCoins(score, medalCoins + bonusCoins(base, coinBonusPercent(camp)));
-        }).then(setCoinsAwarded);
+        void (async () => {
+            const camp = await loadCamp();
+            const payout = campPayout(camp, calculateCoinsForScore(score), medalCoins, score > 0 && (await claimFirstGameOfDay()));
+            return awardCoins(score, medalCoins + payout.extra);
+        })().then(setCoinsAwarded);
     }, [awardCoins, score]);
 
     const doSubmit = React.useCallback(async (nameToSubmit: string) => {

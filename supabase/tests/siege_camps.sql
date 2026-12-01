@@ -24,7 +24,9 @@ begin
   assert camp_building_cost('tower', 0) = 6 and camp_building_cost('tower', 2) = 28, 'tower prices';
   assert camp_building_cost('fire', 1) = 12, 'fire prices';
   assert camp_building_cost('flag', 0) = 3 and camp_building_cost('flag', 2) = 16, 'flag prices';
-  assert camp_building_cost('wall', 3) is null, 'nothing past level 3';
+  assert camp_building_cost('wall', 5) = 80 and camp_building_cost('tower', 5) = 100 and camp_building_cost('fire', 5) = 90 and camp_building_cost('flag', 5) = 75, 'level 6 prices';
+  assert camp_building_cost('wall', 6) is null, 'nothing past level 6';
+  assert camp_stone_price_for(0) = 150 and camp_stone_price_for(1) = 145 and camp_stone_price_for(6) = 120 and camp_stone_price_for(99) = 120, 'the banner makes stones cheaper, down to 120';
   assert camp_building_cost('moat', 0) is null, 'unknown building';
 end $$;
 
@@ -69,9 +71,9 @@ select set_config('request.jwt.claims', '{"sub":"a0000000-0000-0000-0000-0000000
 do $$
 declare r jsonb; i integer;
 begin
-  for i in 1 .. 2 loop r := camp_upgrade('wall'); assert r ->> 'status' = 'ok', 'wall levels 2 and 3'; end loop;
+  for i in 1 .. 5 loop r := camp_upgrade('wall'); assert r ->> 'status' = 'ok', 'wall levels 2 to 6'; end loop;
   r := camp_upgrade('wall');
-  assert r ->> 'status' = 'max', 'the wall stops at level 3';
+  assert r ->> 'status' = 'max', 'the wall stops at level 6';
   r := camp_upgrade('flag');
   assert (r -> 'levels' ->> 'flag')::integer = 1, 'a banner level';
 
@@ -81,11 +83,12 @@ begin
   r := camp_buy_stones(4);
   assert r ->> 'status' = 'bad_count', 'more than the day allows refused';
   r := camp_buy_stones(2);
-  assert r ->> 'status' = 'ok' and (r ->> 'coins')::integer = 700 and (r ->> 'bought_today')::integer = 2, 'two stones cost 300 coins';
+  -- the banner is at level 1 here: a stone costs 145
+  assert r ->> 'status' = 'ok' and (r ->> 'coins')::integer = 710 and (r ->> 'bought_today')::integer = 2 and (r ->> 'stone_price')::integer = 145, 'two stones cost 290 coins at banner level 1';
   r := camp_buy_stones(2);
-  assert r ->> 'status' = 'daily_limit' and (r ->> 'coins')::integer = 700, 'the day limit holds and costs nothing';
+  assert r ->> 'status' = 'daily_limit' and (r ->> 'coins')::integer = 710, 'the day limit holds and costs nothing';
   r := camp_buy_stones(1);
-  assert r ->> 'status' = 'ok' and (r ->> 'coins')::integer = 550, 'the third stone';
+  assert r ->> 'status' = 'ok' and (r ->> 'coins')::integer = 565, 'the third stone';
   assert (camp_get() ->> 'bought_today')::integer = 3, 'three bought today';
 
   begin
@@ -120,12 +123,12 @@ declare r jsonb;
 begin
   r := camp_import(1000, 99999, 9, 1, 0, -4);
   assert (r ->> 'imported')::boolean, 'a first camp is imported';
-  assert (r -> 'levels' ->> 'wall')::integer = 3 and (r -> 'levels' ->> 'tower')::integer = 1 and (r -> 'levels' ->> 'flag')::integer = 0, 'levels are clamped to 0..3';
-  assert (r ->> 'earned')::integer = 300, 'earned is capped at 300';
-  -- wall 3 levels = 34, tower 1 level = 6: 40 spent, so at most 260 can still be spare
-  assert (r ->> 'stones')::integer = 260, 'what was spent counts against the stones kept';
+  assert (r -> 'levels' ->> 'wall')::integer = 6 and (r -> 'levels' ->> 'tower')::integer = 1 and (r -> 'levels' ->> 'flag')::integer = 0, 'levels are clamped to 0..6';
+  assert (r ->> 'earned')::integer = 1500, 'earned is capped at 1500';
+  -- wall 6 levels = 204, tower 1 level = 6: 210 spent; 1500 earned leaves 1290 spare, so the 1000 asked for stay
+  assert (r ->> 'stones')::integer = 1000, 'what was asked for stays when it fits what was earned';
   r := camp_import(5, 5, 0, 0, 0, 0);
-  assert not (r ->> 'imported')::boolean and (r ->> 'stones')::integer = 260, 'a second import changes nothing';
+  assert not (r ->> 'imported')::boolean and (r ->> 'stones')::integer = 1000, 'a second import changes nothing';
   raise notice 'siege camps ok (part 3)';
 end $$;
 
@@ -150,7 +153,7 @@ do $$
 declare r jsonb;
 begin
   r := get_player_camp('builder');
-  assert r ->> 'status' = 'ok' and (r -> 'levels' ->> 'wall')::integer = 3 and (r ->> 'best_nights')::integer = 11 and (r ->> 'has_camp')::boolean, 'an open profile shows its camp (name is not case sensitive)';
+  assert r ->> 'status' = 'ok' and (r -> 'levels' ->> 'wall')::integer = 6 and (r ->> 'best_nights')::integer = 11 and (r ->> 'has_camp')::boolean, 'an open profile shows its camp (name is not case sensitive)';
   assert get_player_camp('nobody here') ->> 'status' = 'not_found', 'unknown player';
   assert get_player_camp('CampFriend') ->> 'has_camp' = 'false', 'a player without a camp has none';
 end $$;

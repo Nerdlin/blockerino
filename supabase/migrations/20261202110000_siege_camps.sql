@@ -2,18 +2,19 @@
 -- Additive only: older app versions never call these functions and keep working.
 --   * siege_camps keeps one camp per account (closed table: everything goes through the functions);
 --   * camp_get / camp_add_stones / camp_upgrade / camp_buy_stones / camp_import are the camp's whole API;
---   * stones come from nights survived (the client reports them, the server caps them per day), buildings are
---     bought here with the server's own price table, stones can also be bought with coins (150 each, 3 a day);
+--   * stones come from nights survived (the client reports them, the server caps them per day), buildings (six levels each) are
+--     bought here with the server's own price table, stones can also be bought with coins (150 each, 5 less per banner level,
+--     3 a day);
 --   * get_player_camp() shows a player's camp to whoever their profile is open to (the same privacy rule as get_public_profile).
 
 CREATE TABLE IF NOT EXISTS public.siege_camps (
   user_id uuid PRIMARY KEY REFERENCES auth.users (id) ON DELETE CASCADE,
   stones integer NOT NULL DEFAULT 0 CHECK (stones >= 0),
   earned integer NOT NULL DEFAULT 0 CHECK (earned >= 0),
-  wall smallint NOT NULL DEFAULT 0 CHECK (wall BETWEEN 0 AND 3),
-  tower smallint NOT NULL DEFAULT 0 CHECK (tower BETWEEN 0 AND 3),
-  fire smallint NOT NULL DEFAULT 0 CHECK (fire BETWEEN 0 AND 3),
-  flag smallint NOT NULL DEFAULT 0 CHECK (flag BETWEEN 0 AND 3),
+  wall smallint NOT NULL DEFAULT 0 CHECK (wall BETWEEN 0 AND 6),
+  tower smallint NOT NULL DEFAULT 0 CHECK (tower BETWEEN 0 AND 6),
+  fire smallint NOT NULL DEFAULT 0 CHECK (fire BETWEEN 0 AND 6),
+  flag smallint NOT NULL DEFAULT 0 CHECK (flag BETWEEN 0 AND 6),
   earn_day date,
   earned_today integer NOT NULL DEFAULT 0,
   buy_day date,
@@ -24,7 +25,7 @@ CREATE TABLE IF NOT EXISTS public.siege_camps (
 ALTER TABLE public.siege_camps ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.siege_camps FROM anon, authenticated;
 
--- What it costs to build the next level of a building from its current level (0..2); NULL at the top.
+-- What it costs to build the next level of a building from its current level (0..5); NULL at the top.
 -- The client has the same table (constants/Camp.ts); a jest test compares both.
 CREATE OR REPLACE FUNCTION public.camp_building_cost(p_building text, p_level integer)
 RETURNS integer
@@ -32,15 +33,22 @@ LANGUAGE sql
 IMMUTABLE
 AS $$
   SELECT CASE p_building
-    WHEN 'wall' THEN (ARRAY[4, 10, 20])[p_level + 1]
-    WHEN 'tower' THEN (ARRAY[6, 14, 28])[p_level + 1]
-    WHEN 'fire' THEN (ARRAY[5, 12, 24])[p_level + 1]
-    WHEN 'flag' THEN (ARRAY[3, 8, 16])[p_level + 1]
+    WHEN 'wall' THEN (ARRAY[4, 10, 20, 35, 55, 80])[p_level + 1]
+    WHEN 'tower' THEN (ARRAY[6, 14, 28, 45, 70, 100])[p_level + 1]
+    WHEN 'fire' THEN (ARRAY[5, 12, 24, 40, 62, 90])[p_level + 1]
+    WHEN 'flag' THEN (ARRAY[3, 8, 16, 30, 50, 75])[p_level + 1]
     ELSE NULL
   END
 $$;
 
 CREATE OR REPLACE FUNCTION public.camp_stone_price() RETURNS integer LANGUAGE sql IMMUTABLE AS $$ SELECT 150 $$;
+-- Coins for a stone with a banner of this level: 5 off per level, never below 120. The client shows the same rule.
+CREATE OR REPLACE FUNCTION public.camp_stone_price_for(p_flag integer)
+RETURNS integer
+LANGUAGE sql
+IMMUTABLE
+AS $$ SELECT GREATEST(120, public.camp_stone_price() - 5 * LEAST(GREATEST(COALESCE(p_flag, 0), 0), 6)) $$;
+
 CREATE OR REPLACE FUNCTION public.camp_stone_daily_limit() RETURNS integer LANGUAGE sql IMMUTABLE AS $$ SELECT 3 $$;
 -- Nights a day can plausibly pay (thirty runs of five nights).
 CREATE OR REPLACE FUNCTION public.camp_earn_daily_cap() RETURNS integer LANGUAGE sql IMMUTABLE AS $$ SELECT 150 $$;
@@ -57,7 +65,7 @@ AS $$
     'levels', jsonb_build_object('wall', r.wall, 'tower', r.tower, 'fire', r.fire, 'flag', r.flag),
     'bought_today', CASE WHEN r.buy_day = (now() AT TIME ZONE 'utc')::date THEN r.bought_today ELSE 0 END,
     'buy_limit', public.camp_stone_daily_limit(),
-    'stone_price', public.camp_stone_price()
+    'stone_price', public.camp_stone_price_for(r.flag)
   )
 $$;
 
@@ -179,7 +187,7 @@ BEGIN
     RETURN public.camp_json(v) || jsonb_build_object('status', 'daily_limit', 'coins', v_profile.coins);
   END IF;
 
-  v_price := p_count * public.camp_stone_price();
+  v_price := p_count * public.camp_stone_price_for(v.flag);
   IF v_profile.coins < v_price THEN
     RETURN public.camp_json(v) || jsonb_build_object('status', 'not_enough_coins', 'coins', v_profile.coins);
   END IF;
@@ -195,7 +203,7 @@ END;
 $$;
 
 -- A camp built before the account existed (offline, or as a guest) moves in once, when the account has none.
--- Everything is clamped: levels to 0..3, earned to 300, and what was spent on buildings counts against what was earned.
+-- Everything is clamped: levels to 0..6, earned to 1500, and what was spent on buildings counts against what was earned.
 CREATE OR REPLACE FUNCTION public.camp_import(p_stones integer, p_earned integer, p_wall integer, p_tower integer, p_fire integer, p_flag integer)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -204,10 +212,10 @@ SET search_path TO 'public'
 AS $$
 DECLARE
   v public.siege_camps%ROWTYPE;
-  l_wall integer := LEAST(GREATEST(COALESCE(p_wall, 0), 0), 3);
-  l_tower integer := LEAST(GREATEST(COALESCE(p_tower, 0), 0), 3);
-  l_fire integer := LEAST(GREATEST(COALESCE(p_fire, 0), 0), 3);
-  l_flag integer := LEAST(GREATEST(COALESCE(p_flag, 0), 0), 3);
+  l_wall integer := LEAST(GREATEST(COALESCE(p_wall, 0), 0), 6);
+  l_tower integer := LEAST(GREATEST(COALESCE(p_tower, 0), 0), 6);
+  l_fire integer := LEAST(GREATEST(COALESCE(p_fire, 0), 0), 6);
+  l_flag integer := LEAST(GREATEST(COALESCE(p_flag, 0), 0), 6);
   v_spent integer := 0;
   v_earned integer;
   i integer;
@@ -223,7 +231,7 @@ BEGIN
   FOR i IN 0 .. l_fire - 1 LOOP v_spent := v_spent + public.camp_building_cost('fire', i); END LOOP;
   FOR i IN 0 .. l_flag - 1 LOOP v_spent := v_spent + public.camp_building_cost('flag', i); END LOOP;
 
-  v_earned := LEAST(GREATEST(COALESCE(p_earned, 0), v_spent), 300);
+  v_earned := LEAST(GREATEST(COALESCE(p_earned, 0), v_spent), 1500);
 
   INSERT INTO public.siege_camps (user_id, stones, earned, wall, tower, fire, flag)
   VALUES (auth.uid(), LEAST(GREATEST(COALESCE(p_stones, 0), 0), GREATEST(v_earned - v_spent, 0)), v_earned, l_wall, l_tower, l_fire, l_flag)

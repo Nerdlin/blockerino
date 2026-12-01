@@ -48,7 +48,7 @@ export function tentRects(): PixelRect[] {
 	return rects;
 }
 
-export function wallRects(level: number): PixelRect[] {
+function wallBase(level: number): PixelRect[] {
 	const base = 24;
 	if (level <= 0) return [[3, base - 2, 3, 2, STONE_DARK], [6, base - 3, 3, 3, STONE], [9, base - 1, 3, 1, STONE_DARK]];
 	if (level >= 3) {
@@ -68,7 +68,7 @@ export function wallRects(level: number): PixelRect[] {
 	return rects;
 }
 
-export function towerRects(level: number): PixelRect[] {
+function towerBase(level: number): PixelRect[] {
 	const x = 46;
 	const base = 24;
 	if (level <= 0) return [[x + 1, base - 2, 3, 2, STONE_DARK], [x + 4, base - 3, 3, 3, STONE]];
@@ -94,7 +94,7 @@ export function towerRects(level: number): PixelRect[] {
 	];
 }
 
-export function fireRects(level: number): PixelRect[] {
+function fireBase(level: number): PixelRect[] {
 	const x = 39;
 	const base = 24;
 	const logs: PixelRect[] = [[x, base - 2, 6, 2, WOOD_DARK], [x + 1, base - 3, 4, 1, WOOD], [x - 1, base - 1, 8, 1, STONE_DARK]];
@@ -108,7 +108,7 @@ export function fireRects(level: number): PixelRect[] {
 	];
 }
 
-export function flagRects(level: number): PixelRect[] {
+function flagBase(level: number): PixelRect[] {
 	const x = 60;
 	const base = 24;
 	if (level <= 0) return [[x, base - 8, 1, 8, WOOD_DARK]];
@@ -116,6 +116,51 @@ export function flagRects(level: number): PixelRect[] {
 	if (level === 1) return [...pole, [x + 1, base - 14, 3, 3, "#3B6FD4"]];
 	if (level === 2) return [...pole, [x + 1, base - 14, 3, 5, "#3B6FD4"], [x - 3, base - 14, 3, 5, "#2B4F9E"], [x + 1, base - 14, 3, 1, "#F5C542"]];
 	return [...pole, [x + 1, base - 14, 3, 5, "#3B6FD4"], [x - 4, base - 14, 4, 5, "#2B4F9E"], [x - 4, base - 14, 8, 1, "#F5C542"], [x - 3, base - 12, 1, 1, "#FFFFFF"], [x - 2, base - 11, 1, 1, "#FFFFFF"], [x + 2, base - 12, 1, 1, "#FFFFFF"]];
+}
+
+const GOLD = "#F5C542";
+const GOLD_DARK = "#B8860B";
+const DARK = "#10172A";
+
+// Levels 4 to 6 build on the look of level 3: the stone wall gets torches, a gate and a gilded top; the tower a second
+// window, a side turret and a golden banner; the campfire a ring of stones, a second fire and sparks; the banner more cloth.
+export function wallRects(level: number): PixelRect[] {
+	const rects = wallBase(Math.min(level, 3));
+	const base = 24;
+	if (level >= 4) rects.push([4, base - 13, 1, 2, WOOD], [4, base - 14, 1, 1, FLAME_MID], [12, base - 13, 1, 2, WOOD], [12, base - 14, 1, 1, FLAME_MID], [20, base - 13, 1, 2, WOOD], [20, base - 14, 1, 1, FLAME_MID]);
+	if (level >= 5) rects.push([10, base - 7, 5, 7, DARK], [11, base - 6, 3, 6, "#1B2440"], [12, base - 15, 1, 1, FLAME_CORE]);
+	if (level >= 6) rects.push([2, base - 9, 21, 1, GOLD], [2, base - 11, 2, 1, GOLD], [10, base - 11, 2, 1, GOLD], [18, base - 11, 2, 1, GOLD], [2, base - 1, 21, 1, GOLD_DARK]);
+	return rects;
+}
+
+export function towerRects(level: number): PixelRect[] {
+	const rects = towerBase(Math.min(level, 3));
+	const x = 46;
+	const base = 24;
+	if (level >= 4) rects.push([x + 6, base - 14, 2, 3, DARK], [x + 6, base - 13, 2, 1, FLAME_MID]);
+	if (level >= 5) rects.push([x + 9, base - 13, 4, 13, STONE], [x + 9, base - 13, 4, 1, STONE_LIGHT], [x + 9, base - 15, 1, 2, STONE], [x + 12, base - 15, 1, 2, STONE], [x + 10, base - 9, 2, 2, DARK], [x + 10, base - 10, 2, 1, FLAME_MID]);
+	if (level >= 6) rects.push([x + 4, base - 24, 4, 3, GOLD], [x + 4, base - 23, 4, 1, GOLD_DARK], [x - 1, base - 18, 10, 1, GOLD], [x + 10, base - 17, 2, 2, GOLD]);
+	return rects;
+}
+
+export function fireRects(level: number): PixelRect[] {
+	const rects = fireBase(Math.min(level, 3));
+	const x = 39;
+	const base = 24;
+	if (level >= 4) rects.push([x - 3, base - 1, 12, 1, STONE], [x - 2, base - 2, 1, 1, STONE_LIGHT], [x + 7, base - 2, 1, 1, STONE_LIGHT], [x + 2, base - 14, 1, 1, FLAME_CORE], [x + 4, base - 13, 1, 1, FLAME_MID]);
+	if (level >= 5) rects.push([x + 9, base - 6, 3, 4, FLAME_OUTER], [x + 10, base - 5, 1, 3, FLAME_MID], [x + 8, base - 2, 5, 2, WOOD_DARK]);
+	if (level >= 6) rects.push([x - 5, base - 5, 2, 2, FLAME_MID], [x - 4, base - 6, 1, 1, FLAME_CORE], [x + 12, base - 11, 1, 1, FLAME_CORE], [x - 1, base - 16, 1, 1, FLAME_CORE], [x + 7, base - 16, 1, 1, FLAME_MID], [x + 3, base - 18, 1, 1, "#FFFFFF"]);
+	return rects;
+}
+
+export function flagRects(level: number): PixelRect[] {
+	const rects = flagBase(Math.min(level, 3));
+	const x = 60;
+	const base = 24;
+	if (level >= 4) rects.push([x - 4, base - 9, 8, 1, GOLD], [x - 4, base - 14, 1, 5, GOLD]);
+	if (level >= 5) rects.push([x - 2, base - 10, 1, 1, GOLD], [x - 3, base - 11, 1, 1, "#FFFFFF"], [x - 1, base - 12, 1, 1, "#FFFFFF"]);
+	if (level >= 6) rects.push([x - 1, base - 18, 3, 1, GOLD], [x - 1, base - 19, 1, 1, GOLD], [x + 1, base - 19, 1, 1, GOLD], [x, base - 20, 1, 1, GOLD], [x - 4, base - 9, 1, 3, GOLD_DARK]);
+	return rects;
 }
 
 const DRAW: Record<BuildingId, (level: number) => PixelRect[]> = { wall: wallRects, tower: towerRects, fire: fireRects, flag: flagRects };

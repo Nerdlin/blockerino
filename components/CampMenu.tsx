@@ -7,7 +7,7 @@ import { useLanguage } from "@/constants/Localization";
 import { useSoundSettings } from "@/constants/Sound";
 import { buzz } from "@/constants/Haptic";
 import { track } from "@/constants/Analytics";
-import { BUILDING_IDS, CAMP_MAX_LEVEL, bonusAtLevel, canUpgrade, coinBonusAtLevel, nextCost, type BuildingId } from "@/constants/Camp";
+import { BUILDING_IDS, CAMP_MAX_LEVEL, bonusAtLevel, canUpgrade, coinBonusAtLevel, firstGameCoinsAtLevel, medalBonusAtLevel, nextCost, stonePriceAtLevel, type BuildingId } from "@/constants/Camp";
 import { useCamp } from "@/constants/CampStore";
 import { loadShopState, useShopState } from "@/constants/Shop";
 import UiIcon from "./UiIcon";
@@ -28,6 +28,16 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 	const sceneWidth = Math.max(CAMP_GRID_W, Math.floor(Math.min(width - 48, 420) / CAMP_GRID_W) * CAMP_GRID_W);
 
 	if (!camp) return <View style={styles.wrapper} testID="camp-loading" />;
+
+	// what a building does for the whole game (economy only), at a level
+	const globalEffect = (id: BuildingId, level: number) =>
+		id === "wall"
+			? t("camp.global.wall", { n: firstGameCoinsAtLevel(level) })
+			: id === "tower"
+				? t("camp.global.tower", { p: medalBonusAtLevel(level) })
+				: id === "fire"
+					? t("camp.global.fire", { p: coinBonusAtLevel(level) })
+					: t("camp.global.flag", { n: stonePriceAtLevel(level) });
 
 	const effect = (id: BuildingId, level: number) => (id === "flag" ? t("camp.effect.flag") : level <= 0 ? t("camp.effect.none") : t(`camp.effect.${id}`, { n: bonusAtLevel(id, level) }));
 
@@ -85,11 +95,12 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 								))}
 							</View>
 							<Text style={[styles.effect, { color: currentTheme.textPrimary }]} numberOfLines={2}>{effect(id, level)}</Text>
-							{id === "fire" && (
-								<Text testID="camp-fire-coins" style={[styles.effect, { color: "#FACC15" }]} numberOfLines={2}>{t("camp.effect.fireCoins", { p: coinBonusAtLevel(level) })}</Text>
-							)}
+							<Text testID={`camp-global-${id}`} style={[styles.effect, { color: "#FACC15" }]} numberOfLines={2}>{globalEffect(id, level)}</Text>
 							{cost !== null && id !== "flag" && (
 								<Text style={[styles.next, { color: currentTheme.textSecondary }]} numberOfLines={2}>{"→ " + effect(id, level + 1)}</Text>
+							)}
+							{cost !== null && (
+								<Text style={[styles.next, { color: currentTheme.textSecondary }]} numberOfLines={2}>{"→ " + globalEffect(id, level + 1)}</Text>
 							)}
 						</View>
 						{cost === null ? (
@@ -140,7 +151,7 @@ const styles = StyleSheet.create({
 	cardMain: { flex: 1, gap: 3 },
 	cardTitle: { fontFamily: "SilkscreenBold", fontSize: 14 },
 	pips: { flexDirection: "row", gap: 4 },
-	pip: { width: 14, height: 6, borderRadius: 2 },
+	pip: { width: 10, height: 6, borderRadius: 2 },
 	effect: { fontFamily: "Silkscreen", fontSize: 10 },
 	next: { fontFamily: "Silkscreen", fontSize: 9 },
 	max: { fontFamily: "SilkscreenBold", fontSize: 12, width: 78, textAlign: "center" },

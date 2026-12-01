@@ -10,6 +10,7 @@ import { addServerStones, buyServerStones, fetchServerCamp, importServerCamp, up
 // buildings and stones bought with coins are always done by the server (it has the prices and the daily limits).
 const CAMP_KEY = "CAMP_STATE_V1";
 const PENDING_KEY = "CAMP_PENDING_STONES_V1";
+const FIRST_GAME_KEY = "CAMP_FIRST_GAME_DAY_V1";
 
 export async function loadCamp(): Promise<CampState> {
 	try {
@@ -173,6 +174,18 @@ export function buyStones(count: number): Promise<BuyResult> {
 		if (called.kind === "error") return { ok: false, reason: "offline", view } as const;
 		return { ok: false, reason: called.kind, view: called.server ? viewOf(called.server) : view } as const;
 	});
+}
+
+/** True the first time it is asked on a UTC day (the wall pays extra on the first finished game of the day). */
+export async function claimFirstGameOfDay(now: Date = new Date()): Promise<boolean> {
+	const today = now.toISOString().slice(0, 10);
+	try {
+		if ((await AsyncStorage.getItem(FIRST_GAME_KEY)) === today) return false;
+		await AsyncStorage.setItem(FIRST_GAME_KEY, today);
+		return true;
+	} catch {
+		return false;
+	}
 }
 
 const viewAtom = atom<CampView | null>(null);

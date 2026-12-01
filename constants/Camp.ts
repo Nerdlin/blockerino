@@ -1,19 +1,24 @@
 import type { SiegePerk } from "@/constants/Siege";
 
-// The camp: what a Siege run builds. Every night survived in Siege earns a stone; stones buy levels of four buildings
-// that make the next runs a little kinder. Nothing here touches a ranked mode, and Siege has no server board, so the
-// camp lives on the device.
+// The camp: what a Siege run builds. Every night survived in Siege earns a stone; stones buy levels of four buildings.
+// Each building does two things: it makes the next Siege runs kinder, and it adds a small economy bonus to the whole game.
+// The bonuses touch coins and prices only: no ranked board, rating or score is involved, so a camp never decides who wins.
+//
+//   wall   Siege: the first night comes later          whole game: the first game of each day pays extra coins
+//   tower  Siege: free perk picks at the start         whole game: medal coins pay more
+//   fire   Siege: easy hands at the start              whole game: every game pays more coins
+//   flag   for show (and on the profile)               whole game: stones cost fewer coins in the shop of the camp
 
 export type BuildingId = "wall" | "tower" | "fire" | "flag";
 export const BUILDING_IDS: readonly BuildingId[] = ["wall", "tower", "fire", "flag"];
-export const CAMP_MAX_LEVEL = 3;
+export const CAMP_MAX_LEVEL = 6;
 
-/** Stones for level 1, 2 and 3 of a building. */
-export const BUILDING_COSTS: Record<BuildingId, readonly [number, number, number]> = {
-	wall: [4, 10, 20],
-	tower: [6, 14, 28],
-	fire: [5, 12, 24],
-	flag: [3, 8, 16],
+/** Stones for level 1 .. 6 of a building. The server has the same table (camp_building_cost); a jest test compares both. */
+export const BUILDING_COSTS: Record<BuildingId, readonly number[]> = {
+	wall: [4, 10, 20, 35, 55, 80],
+	tower: [6, 14, 28, 45, 70, 100],
+	fire: [5, 12, 24, 40, 62, 90],
+	flag: [3, 8, 16, 30, 50, 75],
 };
 
 export interface CampState {
@@ -30,7 +35,7 @@ export function emptyCamp(): CampState {
 
 const toCount = (value: unknown): number => (typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0);
 
-/** A camp read from storage: anything damaged becomes an empty camp, levels stay within 0..3. */
+/** A camp read from storage: anything damaged becomes an empty camp, levels stay within 0..6. */
 export function normalizeCamp(raw: unknown): CampState {
 	if (!raw || typeof raw !== "object") return emptyCamp();
 	const source = raw as Partial<Record<string, unknown>>;
@@ -71,7 +76,10 @@ export function upgradeBuilding(camp: CampState, id: BuildingId): UpgradeResult 
 	return { ok: true, camp: { ...camp, stones: camp.stones - cost, levels: { ...camp.levels, [id]: camp.levels[id] + 1 } } };
 }
 
-/** What the camp gives a new Siege run. */
+const clampLevel = (level: number) => Math.max(0, Math.min(CAMP_MAX_LEVEL, Math.floor(Number.isFinite(level) ? level : 0)));
+
+// ---- Siege: what the camp gives a new run ---------------------------------------------------------------------------
+
 export interface SiegeBonuses {
 	/** Extra moves before the first night. */
 	firstNightExtra: number;
@@ -81,36 +89,67 @@ export interface SiegeBonuses {
 	calmHands: number;
 }
 
-const WALL_EXTRA = [0, 2, 4, 6] as const;
-const TOWER_PICKS = [0, 1, 1, 2] as const;
-const FIRE_CALM = [0, 1, 2, 3] as const;
+const WALL_EXTRA = [0, 2, 4, 6, 8, 10, 12] as const;
+const TOWER_PICKS = [0, 1, 1, 2, 2, 3, 3] as const;
+const FIRE_CALM = [0, 1, 2, 3, 3, 4, 4] as const;
 
 export function siegeBonuses(camp: CampState): SiegeBonuses {
 	return {
-		firstNightExtra: WALL_EXTRA[camp.levels.wall],
-		freePicks: TOWER_PICKS[camp.levels.tower],
-		calmHands: FIRE_CALM[camp.levels.fire],
+		firstNightExtra: WALL_EXTRA[clampLevel(camp.levels.wall)],
+		freePicks: TOWER_PICKS[clampLevel(camp.levels.tower)],
+		calmHands: FIRE_CALM[clampLevel(camp.levels.fire)],
 	};
 }
 
-/** The bonus a building gives at a level (what the card shows); the flag is for looks only. */
+/** The Siege bonus a building gives at a level (what the card shows); the flag is for looks only. */
 export function bonusAtLevel(id: BuildingId, level: number): number {
-	const at = Math.max(0, Math.min(CAMP_MAX_LEVEL, level));
+	const at = clampLevel(level);
 	return id === "wall" ? WALL_EXTRA[at] : id === "tower" ? TOWER_PICKS[at] : id === "fire" ? FIRE_CALM[at] : 0;
 }
 
-// What the camp gives the whole game, not only Siege. Only the economy: no ranked board, rating or score is touched,
-// so a camp never decides who wins. The campfire adds a share to the shop coins every finished solo game pays.
-const FIRE_COIN_PERCENT = [0, 5, 10, 15] as const;
+/** Perks that make sense before the first move: sweeping an empty board is no gift. */
+export const START_PERK_EXCLUDE: readonly SiegePerk[] = ["sweep"];
 
-/** The extra share (percent) of shop coins a finished solo game pays, from the campfire. */
+// ---- the whole game: economy only ------------------------------------------------------------------------------------
+
+const FIRE_COIN_PERCENT = [0, 5, 10, 15, 20, 25, 30] as const;
+const TOWER_MEDAL_PERCENT = [0, 10, 20, 30, 40, 50, 60] as const;
+const WALL_FIRST_GAME_COINS = [0, 10, 20, 30, 45, 60, 80] as const;
+/** Coins off the price of a stone per flag level (the server has the same rule: camp_stone_price_for). */
+const FLAG_STONE_DISCOUNT = 5;
+export const BASE_STONE_PRICE = 150;
+export const MIN_STONE_PRICE = 120;
+
+/** The extra share (percent) of the coins a finished solo game pays for its score, from the campfire. */
 export function coinBonusPercent(camp: CampState): number {
-	return FIRE_COIN_PERCENT[camp.levels.fire];
+	return FIRE_COIN_PERCENT[clampLevel(camp.levels.fire)];
 }
 
-/** What a campfire level adds, for its card (0 at level 0). */
 export function coinBonusAtLevel(level: number): number {
-	return FIRE_COIN_PERCENT[Math.max(0, Math.min(CAMP_MAX_LEVEL, level))];
+	return FIRE_COIN_PERCENT[clampLevel(level)];
+}
+
+/** The extra share (percent) of the medal coins of a finished run, from the tower. */
+export function medalBonusPercent(camp: CampState): number {
+	return TOWER_MEDAL_PERCENT[clampLevel(camp.levels.tower)];
+}
+
+export function medalBonusAtLevel(level: number): number {
+	return TOWER_MEDAL_PERCENT[clampLevel(level)];
+}
+
+/** Coins the first finished game of a day pays on top, from the wall. */
+export function firstGameCoins(camp: CampState): number {
+	return WALL_FIRST_GAME_COINS[clampLevel(camp.levels.wall)];
+}
+
+export function firstGameCoinsAtLevel(level: number): number {
+	return WALL_FIRST_GAME_COINS[clampLevel(level)];
+}
+
+/** What a stone costs in coins with a banner of this level. */
+export function stonePriceAtLevel(flagLevel: number): number {
+	return Math.max(MIN_STONE_PRICE, BASE_STONE_PRICE - FLAG_STONE_DISCOUNT * clampLevel(flagLevel));
 }
 
 /** The extra coins on a base payout (whole coins, rounded down, never negative). */
@@ -118,5 +157,18 @@ export function bonusCoins(base: number, percent: number): number {
 	return base > 0 && percent > 0 ? Math.floor((Math.floor(base) * percent) / 100) : 0;
 }
 
-/** Perks that make sense before the first move: sweeping an empty board is no gift. */
-export const START_PERK_EXCLUDE: readonly SiegePerk[] = ["sweep"];
+export interface GamePayout {
+	/** What the camp adds on top of the score coins and the medal coins. */
+	extra: number;
+	/** Whether the wall's first-game-of-the-day coins are part of it. */
+	firstGame: boolean;
+}
+
+/** The camp's extra coins for one finished game: shares of the score and medal coins, and the wall's daily bonus once a day. */
+export function campPayout(camp: CampState, scoreCoins: number, medalCoins: number, firstOfDay: boolean): GamePayout {
+	const firstGame = firstOfDay && firstGameCoins(camp) > 0;
+	return {
+		extra: bonusCoins(scoreCoins, coinBonusPercent(camp)) + bonusCoins(medalCoins, medalBonusPercent(camp)) + (firstGame ? firstGameCoins(camp) : 0),
+		firstGame,
+	};
+}
