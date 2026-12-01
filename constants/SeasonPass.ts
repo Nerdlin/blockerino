@@ -675,7 +675,9 @@ export function flushSeasonPassReports(now: Date = new Date()): Promise<void> {
 	return serialize(async () => {
 		const reports = await loadReports(now);
 		if (REPORTED_SOURCES.every((source) => !reports.pending[source])) return;
-		const { data: { session } } = await getAccountSession();
+		const { data: { session }, error: sessionError } = await getAccountSession();
+		// could not tell who the player is (a token refresh failed, say): keep the queue for the next try
+		if (sessionError) return;
 		if (!session?.user) {
 			// a guest earns nothing: drop what was counted instead of keeping it for a later account
 			reports.pending = {};
@@ -701,7 +703,8 @@ export function flushSeasonPassReports(now: Date = new Date()): Promise<void> {
 			if ((reports.pending[source] ?? 0) <= 0) delete reports.pending[source];
 		}
 		await saveReports(reports);
-		if (REPORTED_SOURCES.some((source) => reports.pending[source]) && !flushTimer) {
+		// Offline the queue waits: the next game, coming back to the app or signing in sends it (SeasonPassHost).
+		if (REPORTED_SOURCES.some((source) => reports.pending[source]) && !flushTimer && (await isOnline())) {
 			flushTimer = setTimeout(() => {
 				void flushSeasonPassReports();
 			}, RETRY_GAP_MS);

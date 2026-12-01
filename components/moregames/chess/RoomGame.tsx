@@ -233,10 +233,12 @@ export function RoomGame({
 
 	// The server rates a game only for players it saw at the board, so each side checks in once per room.
 	const seatedRef = useRef<string | null>(null);
+	const [seatFailed, setSeatFailed] = useState(false);
 	useEffect(() => {
 		if (!room.roomCode || !opponentReady || !state || seatedRef.current === room.roomCode) return;
 		seatedRef.current = room.roomCode;
-		void joinChessGame(room.roomCode);
+		setSeatFailed(false);
+		void joinChessGame(room.roomCode).then((seat) => setSeatFailed(seat === "failed"));
 	}, [room.roomCode, opponentReady, state]);
 
 	// Achievements and the rating report happen once per finished game.
@@ -337,7 +339,11 @@ export function RoomGame({
 			? `${t(`chess.${activeControl.timeClass}`)}: ${report.after} (${report.after - report.before >= 0 ? "+" : ""}${report.after - report.before})`
 			: state.result && state.result.winner !== null && report?.status === "pending"
 				? `${t(`chess.${activeControl.timeClass}`)}: ...`
-				: t("chess.unrated");
+				: report?.status === "capped"
+					? t("chess.unratedDailyCap")
+					: seatFailed && report?.status !== "applied"
+						? t("chess.unratedNoServer")
+						: t("chess.unrated");
 
 	if (reviewing && state.result) {
 		return <GameReview history={state.history} myColor={myColor} cosmetics={cosmetics} onClose={() => setReviewing(false)} />;

@@ -1,7 +1,8 @@
 jest.mock("@/constants/Supabase", () => ({ supabase: { rpc: jest.fn(), auth: { getSession: jest.fn() } } }));
 
 import { chess } from "../i18n/chess";
-import { parseQuickMatch, parseRatings, parseReport } from "./ChessRatingsApi";
+import { supabase } from "@/constants/Supabase";
+import { joinChessGame, parseQuickMatch, parseRatings, parseReport } from "./ChessRatingsApi";
 import { TIME_CLASSES } from "./TimeControls";
 import { CHESS_BOTS } from "./BotRoster";
 
@@ -22,8 +23,37 @@ describe("rating rows from the server", () => {
 	it("reads a report answer and falls back to failed", () => {
 		expect(parseReport({ status: "applied", before: 1000, after: 1020 })).toEqual({ status: "applied", before: 1000, after: 1020 });
 		expect(parseReport({ status: "pending" })).toEqual({ status: "pending", before: undefined, after: undefined });
+		expect(parseReport({ status: "capped" }).status).toBe("capped");
 		expect(parseReport({ status: "weird" }).status).toBe("failed");
 		expect(parseReport(undefined).status).toBe("failed");
+	});
+});
+
+describe("sitting down at the board", () => {
+	const rpc = supabase.rpc as unknown as jest.Mock;
+	const noWait = () => Promise.resolve();
+	beforeEach(() => rpc.mockReset());
+
+	it("is seated on the first answer", async () => {
+		rpc.mockResolvedValue({ data: { status: "seated" }, error: null });
+		expect(await joinChessGame("ROOM1", noWait)).toBe("seated");
+		expect(rpc).toHaveBeenCalledTimes(1);
+	});
+
+	it("retries a server error (which the client does not throw) and a network error", async () => {
+		rpc.mockResolvedValueOnce({ data: null, error: { message: "503" } }).mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({ data: { status: "seated" }, error: null });
+		expect(await joinChessGame("ROOM1", noWait)).toBe("seated");
+		expect(rpc).toHaveBeenCalledTimes(3);
+	});
+
+	it("gives up after three tries, and does not retry a clear answer", async () => {
+		rpc.mockResolvedValue({ data: null, error: { message: "503" } });
+		expect(await joinChessGame("ROOM1", noWait)).toBe("failed");
+		expect(rpc).toHaveBeenCalledTimes(3);
+		rpc.mockReset();
+		rpc.mockResolvedValue({ data: { status: "no_profile" }, error: null });
+		expect(await joinChessGame("ROOM1", noWait)).toBe("not_rated");
+		expect(rpc).toHaveBeenCalledTimes(1);
 	});
 });
 

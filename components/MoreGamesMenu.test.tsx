@@ -18,6 +18,11 @@ jest.mock("@/constants/Supabase", () => ({
 	submitMoreGameSoloResult: jest.fn(() => Promise.resolve(null)),
 }));
 
+// These tests drive the Supabase Realtime channel mock above; the app itself defaults to the Cloudflare rooms.
+jest.mock("@/constants/RoomSocket", () => {
+	process.env.EXPO_PUBLIC_REALTIME_BACKEND = "supabase";
+	return jest.requireActual("@/constants/RoomSocket");
+});
 jest.mock("@/constants/Sound", () => ({ useSoundSettings: () => ({ playSfx: jest.fn() }) }));
 jest.mock("expo-haptics", () => ({ notificationAsync: jest.fn(() => Promise.resolve()), NotificationFeedbackType: { Success: "success", Warning: "warning" } }));
 jest.mock("./StylizedButton", () => ({ __esModule: true, default: () => null, readableTextColor: () => undefined }));

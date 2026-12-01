@@ -20,7 +20,8 @@ const PING_MS = 15_000; // the room drops a socket silent for 45 s
 const RETRY_MS = [500, 1000, 2000, 4000, 8000, 8000];
 const SLOW_RETRY_MS = 15_000;
 
-let backend: RealtimeBackend = "supabase";
+// The live setting (app_config realtime) since the move to Cloudflare; a failed read keeps the last value it had.
+let backend: RealtimeBackend = "cloudflare";
 let loaded: Promise<void> | null = null;
 let loadedAt = 0;
 const REFRESH_MS = 30_000;
@@ -49,13 +50,20 @@ export function loadRealtimeBackend(): Promise<void> {
 			backend = override;
 			return;
 		}
+		let ok = false;
 		try {
-			const { data } = await supabase.from("app_config").select("value").eq("key", "realtime").maybeSingle();
-			const value = (data?.value as { backend?: string } | null)?.backend;
-			if (value === "cloudflare" || value === "supabase") backend = value;
+			const { data, error } = await supabase.from("app_config").select("value").eq("key", "realtime").maybeSingle();
+			if (!error) {
+				ok = true;
+				const value = (data?.value as { backend?: string } | null)?.backend;
+				if (value === "cloudflare" || value === "supabase") backend = value;
+			}
 		} catch {
-			// keep the default
+			// network trouble: keep the last value
 		}
+		// A failed read is not remembered for 30 s: the next online menu asks again, so one blip does not put this
+		// player on a different backend than the opponent for half a minute.
+		if (!ok) loaded = null;
 	})();
 	return loaded;
 }
@@ -233,6 +241,8 @@ export class RoomChannel {
 					if (l.type === "broadcast" && (l.event === msg.e || l.event === "*")) l.cb({ type: "broadcast", event: msg.e, payload: msg.p });
 				}
 			} else if (msg.t === "ack") this.acks.get(msg.a)?.("ok"), this.acks.delete(msg.a);
+			// the room dropped the frame (rate or size limit): fail now instead of waiting for the ack timeout
+			else if (msg.t === "err") this.acks.get(msg.a)?.("error"), this.acks.delete(msg.a);
 			else if (msg.t === "pj") {
 				// the room keeps one socket per key, so a join replaces whatever the key had
 				this.presence[msg.k] = [msg.p || {}];

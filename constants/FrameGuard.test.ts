@@ -1,12 +1,12 @@
 import { FRAME_GUARD_SCRIPT } from "./FrameGuard";
 
 // Runs the inline script against a fake window/location/document and reports whether it blocked the page.
-function run(opts: { framed: boolean; hostname?: string; search?: string; ancestors?: string[] }): boolean {
+function run(opts: { framed: boolean; hostname?: string; search?: string; ancestors?: string[]; referrer?: string }): boolean {
 	let blocked = false;
 	const self = {};
 	const win = { self, top: opts.framed ? {} : self, stop: () => {} };
 	const location = { hostname: opts.hostname ?? "blockerino.aionerdlin.me", search: opts.search ?? "", ancestorOrigins: opts.ancestors };
-	const doc = { open: () => { blocked = true; }, write: () => {}, close: () => {} };
+	const doc = { referrer: opts.referrer ?? "", open: () => { blocked = true; }, write: () => {}, close: () => {} };
 	new Function("window", "location", "document", FRAME_GUARD_SCRIPT)(win, location, doc);
 	return blocked;
 }
@@ -19,7 +19,14 @@ describe("frame guard", () => {
 	it("blocks a foreign page that frames the game", () => {
 		expect(run({ framed: true, ancestors: ["https://aggregator.example"] })).toBe(true);
 		expect(run({ framed: true, ancestors: ["https://discord.com.evil.example"] })).toBe(true);
-		expect(run({ framed: true })).toBe(true); // browsers without ancestorOrigins
+	});
+
+	it("in Firefox (no ancestorOrigins) judges the parent by the referrer", () => {
+		expect(run({ framed: true, referrer: "https://aggregator.example/games/blockerino" })).toBe(true);
+		expect(run({ framed: true, referrer: "https://www.jungleyard.com/game/blockerino?x=1" })).toBe(false);
+		expect(run({ framed: true, referrer: "https://jungleyard.com.evil.example/" })).toBe(true);
+		// no referrer at all: let it through, the frame-ancestors header still applies in that browser
+		expect(run({ framed: true })).toBe(false);
 	});
 
 	it("blocks when any ancestor in the chain is foreign", () => {

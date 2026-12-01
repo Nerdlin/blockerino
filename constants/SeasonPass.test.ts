@@ -597,6 +597,25 @@ describe("reporting games", () => {
 		expect(mockRpc).not.toHaveBeenCalled();
 	});
 
+	it("keeps the queue when the session cannot be read, and drops it only for a real guest", async () => {
+		mockRpc.mockResolvedValue(okAnswer);
+		recordSeasonPassGame("level");
+		mockGetSession.mockResolvedValue({ data: { session: null }, error: { message: "refresh failed" } });
+		await flushSeasonPassReports();
+		expect(mockRpc).not.toHaveBeenCalled();
+		mockGetSession.mockResolvedValue({ data: { session: { user: { id: "u1" } } }, error: null });
+		await flushSeasonPassReports();
+		expect(mockRpc).toHaveBeenCalledWith("season_pass_add_xp", { p_source: "level" });
+
+		mockRpc.mockClear();
+		recordSeasonPassGame("level");
+		mockGetSession.mockResolvedValue({ data: { session: null }, error: null });
+		await flushSeasonPassReports();
+		mockGetSession.mockResolvedValue({ data: { session: { user: { id: "u1" } } }, error: null });
+		await flushSeasonPassReports();
+		expect(mockRpc).not.toHaveBeenCalled();
+	});
+
 	it("drops the games of a guest instead of asking the server", async () => {
 		mockGetSession.mockResolvedValue({ data: { session: { user: { id: "g", is_anonymous: true } } } });
 		recordSeasonPassGame("classic", goodClassic);
