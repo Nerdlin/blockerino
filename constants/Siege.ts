@@ -32,8 +32,8 @@ export interface SiegeState {
 	wideNext: boolean;
 }
 
-export function initialSiegeState(): SiegeState {
-	return { nights: 0, movesToNight: SIEGE_FIRST_NIGHT_MOVES, calmHands: 0, wideNext: false };
+export function initialSiegeState(bonus: { firstNightExtra?: number; calmHands?: number } = {}): SiegeState {
+	return { nights: 0, movesToNight: SIEGE_FIRST_NIGHT_MOVES + (bonus.firstNightExtra ?? 0), calmHands: bonus.calmHands ?? 0, wideNext: false };
 }
 
 /** The wait between night n and night n + 1 (n nights survived): shrinks slowly, never below the floor. */
@@ -125,8 +125,8 @@ export function sweepFullestRow(board: Board): { board: Board; removed: number }
 }
 
 /** Three different perks to choose from after a night. */
-export function pickPerkOffer(rng: () => number = Math.random): SiegePerk[] {
-	const pool = [...SIEGE_PERKS];
+export function pickPerkOffer(rng: () => number = Math.random, exclude: readonly SiegePerk[] = []): SiegePerk[] {
+	const pool = SIEGE_PERKS.filter((perk) => !exclude.includes(perk));
 	const offer: SiegePerk[] = [];
 	while (offer.length < 3 && pool.length > 0) offer.push(pool.splice(Math.floor(rng() * pool.length) % pool.length, 1)[0]);
 	return offer;
@@ -140,7 +140,7 @@ export function applyPerk(state: SiegeState, board: Board, perk: SiegePerk): { s
 		case "slow":
 			return { state: { ...state, movesToNight: state.movesToNight + SIEGE_SLOW_BONUS_MOVES }, board };
 		case "calm":
-			return { state: { ...state, calmHands: SIEGE_CALM_HANDS }, board };
+			return { state: { ...state, calmHands: state.calmHands + SIEGE_CALM_HANDS }, board };
 		case "wide":
 			return { state: { ...state, wideNext: true }, board };
 	}

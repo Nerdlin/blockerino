@@ -21,6 +21,8 @@ import { GameModeType, activeComboAtom, nightDepthAtom } from '@/hooks/useAppSta
 import { nightDepth } from '@/constants/NightSky';
 import { SIEGE_FIRST_NIGHT_MOVES, applyPerk, initialSiegeState, pickPerkOffer, siegeAfterMove, siegeDifficulty, type SiegePerk, type SiegeState } from '@/constants/Siege';
 import { recordNights } from '@/constants/SiegeRecord';
+import { earnRunStones, loadCamp } from '@/constants/CampStore';
+import { START_PERK_EXCLUDE, siegeBonuses } from '@/constants/Camp';
 import SiegeHud from './SiegeHud';
 import SiegePerkModal from './SiegePerkModal';
 import { createHighScore, HighScoreId, updateHighScore, SavedGameState, saveActiveGame, clearActiveGame } from '@/constants/Storage';
@@ -251,6 +253,8 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 		setSiegeOffer({ night, perks: pickPerkOffer() });
 		setTimeout(() => isMountedRef.current && setSiegeOfferShown(true), 900);
 	};
+	// The camp (constants/Camp.ts) gives a run a later first night, calm hands and free perk picks before the first move.
+	const freePicksLeftRef = useRef(0);
 	const pickSiegePerk = (perk: SiegePerk) => {
 		if (!siegeOffer) return;
 		const result = applyPerk(siege.value, board.value, perk);
@@ -258,10 +262,39 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 		board.value = result.board;
 		setSiegeView({ nights: result.state.nights, movesToNight: result.state.movesToNight });
 		track("siege_perk", { night: siegeOffer.night, perk });
+		playSfx('achievement');
+		if (siegeOffer.night === 0 && freePicksLeftRef.current > 1) {
+			freePicksLeftRef.current -= 1;
+			setSiegeOffer({ night: 0, perks: pickPerkOffer(Math.random, START_PERK_EXCLUDE) });
+			return;
+		}
+		freePicksLeftRef.current = 0;
 		setSiegeOffer(null);
 		setSiegeOfferShown(false);
-		playSfx('achievement');
 	};
+	useEffect(() => {
+		if (!isSiege) return;
+		let alive = true;
+		void loadCamp().then((camp) => {
+			if (!alive || !isMountedRef.current) return;
+			const bonus = siegeBonuses(camp);
+			// a move was already made (a slow device): the bonuses are for the start of the run only
+			if (siege.value.nights > 0 || siege.value.movesToNight !== SIEGE_FIRST_NIGHT_MOVES) return;
+			siege.value = initialSiegeState({ firstNightExtra: bonus.firstNightExtra, calmHands: bonus.calmHands });
+			setSiegeView({ nights: 0, movesToNight: siege.value.movesToNight });
+			track("siege_start", { wall: camp.levels.wall, tower: camp.levels.tower, fire: camp.levels.fire, stones: camp.stones });
+			if (bonus.freePicks > 0) {
+				freePicksLeftRef.current = bonus.freePicks;
+				setSiegeOffer({ night: 0, perks: pickPerkOffer(Math.random, START_PERK_EXCLUDE) });
+				setSiegeOfferShown(true);
+			}
+		});
+		return () => {
+			alive = false;
+		};
+		// once, when the run starts
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, []);
 	// First launch only: the hint stays until the first block is placed (or the game is left).
 	const [coachActive, setCoachActive] = useAtom(firstRunCoachAtom);
 	const coachActiveRef = useRef(coachActive);
@@ -381,6 +414,7 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 		if (isSiege) {
 			const survived = siege.value.nights;
 			void recordNights(survived);
+			void earnRunStones(survived);
 			track("siege_over", { nights: survived, score: Math.floor(score.value), reason: reason ?? null });
 		}
 		recordSeasonPassGame(sourceForGameMode(gameMode), { score: Math.floor(score.value), durationMs: Date.now() - gameStartedAtRef.current });

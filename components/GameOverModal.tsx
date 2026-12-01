@@ -17,6 +17,7 @@ import { recordSeasonScore } from "@/constants/SeasonScores";
 import { recordChallengeResult } from "@/constants/ChallengeProgress";
 import { useShopState } from "@/constants/Shop";
 import { GameOverReason, hasGlobalBoard } from "@/constants/GameModes";
+import { stonesForRun } from "@/constants/Camp";
 import { useLanguage } from "@/constants/Localization";
 import { track } from "@/constants/Analytics";
 import { getHighScores } from "@/constants/Storage";
@@ -241,6 +242,9 @@ export default function GameOverModal({ score, gameMode, reason, nights }: { sco
             <Animated.Text entering={FadeIn.delay(220).duration(400)} style={[styles.reason, { color: currentTheme.textSecondary }]}>{t(reasonKey)}</Animated.Text>
             {nights !== undefined && (
                 <Animated.Text entering={FadeIn.delay(320).duration(400)} testID="siege-nights" style={[styles.reason, { color: '#7C8CF8' }]}>{t("over.nights", { n: nights })}</Animated.Text>
+            )}
+            {nights !== undefined && stonesForRun(nights) > 0 && (
+                <Animated.Text entering={FadeIn.delay(380).duration(400)} testID="siege-stones" style={[styles.reason, { color: '#FACC15' }]}>{t("over.stones", { n: stonesForRun(nights) })}</Animated.Text>
             )}
 
             {/* the score */}
