@@ -9,6 +9,16 @@ import { recordNights } from "@/constants/SiegeRecord";
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
 jest.mock("@/constants/Sound", () => ({ useSoundSettings: () => ({ playSfx: jest.fn() }) }));
 jest.mock("@/constants/Haptic", () => ({ buzz: jest.fn() }));
+jest.mock("@/constants/AccountSession", () => ({ getAccountSession: async () => ({ data: { session: null } }) }));
+jest.mock("@/constants/CampApi", () => ({
+	fetchServerCamp: async () => ({ kind: "unauthenticated" }),
+	addServerStones: async () => ({ kind: "error" }),
+	importServerCamp: async () => ({ kind: "error" }),
+	upgradeOnServer: async () => ({ kind: "error" }),
+	buyServerStones: async () => ({ kind: "error" }),
+	fetchPlayerCamp: async () => ({ kind: "not_found" }),
+}));
+jest.mock("@/constants/Supabase", () => ({ supabase: { rpc: jest.fn(async () => ({ data: [], error: null })), auth: { getSession: jest.fn(async () => ({ data: { session: null } })) } }, submitSiegeNights: jest.fn(async () => false), getSiegeLeaderboard: jest.fn(async () => []) }));
 
 const flush = async () => {
 	for (let i = 0; i < 6; i++) await act(async () => { await Promise.resolve(); });

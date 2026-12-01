@@ -8,6 +8,19 @@ import { emptyCamp } from "@/constants/Camp";
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
 jest.mock("@/constants/Sound", () => ({ useSoundSettings: () => ({ playSfx: jest.fn() }) }));
 jest.mock("@/constants/Haptic", () => ({ buzz: jest.fn() }));
+const mockSession = jest.fn(async () => ({ data: { session: null } as { session: { user: { id: string } } | null } }));
+jest.mock("@/constants/AccountSession", () => ({ getAccountSession: () => mockSession() }));
+const mockFetchCamp = jest.fn(async () => ({ kind: "unauthenticated" } as { kind: string; server?: unknown }));
+const mockBuy = jest.fn();
+jest.mock("@/constants/CampApi", () => ({
+	fetchServerCamp: () => mockFetchCamp(),
+	addServerStones: jest.fn(async () => ({ kind: "error" })),
+	importServerCamp: jest.fn(async () => ({ kind: "error" })),
+	upgradeOnServer: jest.fn(async () => ({ kind: "error" })),
+	buyServerStones: (n: number) => mockBuy(n),
+	fetchPlayerCamp: jest.fn(async () => ({ kind: "not_found" })),
+}));
+
 
 const flush = async () => {
 	for (let i = 0; i < 6; i++) await act(async () => { await Promise.resolve(); });
@@ -23,6 +36,9 @@ const pressIn = (tree: TestRenderer.ReactTestRenderer, testID: string) => {
 describe("camp screen", () => {
 	beforeEach(async () => {
 		await AsyncStorage.clear();
+		mockSession.mockResolvedValue({ data: { session: null } });
+		mockFetchCamp.mockResolvedValue({ kind: "unauthenticated" });
+		mockBuy.mockReset();
 	});
 
 	it("shows the stones and the four buildings of a camp", async () => {
@@ -85,6 +101,57 @@ describe("camp screen", () => {
 		await flush();
 		const buttons = tree.root.findAll((node) => typeof node.props?.onClick === "function" && node.props.onClick === onPlay);
 		expect(buttons.length).toBeGreaterThan(0);
+		await act(async () => tree.unmount());
+	});
+});
+
+describe("camp screen of a signed-in player", () => {
+	const server = (stones: number, boughtToday = 0) => ({ camp: { stones, earned: 30, levels: { wall: 0, tower: 0, fire: 0, flag: 0 } }, boughtToday, buyLimit: 3, stonePrice: 150 });
+
+	beforeEach(async () => {
+		await AsyncStorage.clear();
+		mockSession.mockResolvedValue({ data: { session: { user: { id: "u1" } } } });
+		mockFetchCamp.mockResolvedValue({ kind: "ok", server: server(5) });
+		mockBuy.mockReset();
+	});
+
+	it("offers a stone for coins, with the price and what is left of the day", async () => {
+		let tree!: TestRenderer.ReactTestRenderer;
+		await act(async () => {
+			tree = TestRenderer.create(<CampMenu />);
+		});
+		await flush();
+		expect(tree.root.findAll((node) => node.props?.testID === "camp-buy-stone").length).toBeGreaterThan(0);
+		const lines = textsOf(tree);
+		expect(lines.some((line) => line.includes("150"))).toBe(true);
+		await act(async () => tree.unmount());
+	});
+
+	it("buys a stone through the server when the button is pressed", async () => {
+		mockBuy.mockResolvedValue({ kind: "ok", server: server(6, 1), coins: 850 });
+		let tree!: TestRenderer.ReactTestRenderer;
+		await act(async () => {
+			tree = TestRenderer.create(<CampMenu />);
+		});
+		await flush();
+		const press = pressIn(tree, "camp-buy-stone");
+		await act(async () => {
+			await press();
+		});
+		await flush();
+		expect(mockBuy).toHaveBeenCalledWith(1);
+		await act(async () => tree.unmount());
+	});
+
+	it("does not offer coins to a guest", async () => {
+		mockSession.mockResolvedValue({ data: { session: null } });
+		mockFetchCamp.mockResolvedValue({ kind: "unauthenticated" });
+		let tree!: TestRenderer.ReactTestRenderer;
+		await act(async () => {
+			tree = TestRenderer.create(<CampMenu />);
+		});
+		await flush();
+		expect(tree.root.findAll((node) => node.props?.testID === "camp-buy-stone").length).toBe(0);
 		await act(async () => tree.unmount());
 	});
 });
