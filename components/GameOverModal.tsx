@@ -17,7 +17,9 @@ import { recordSeasonScore } from "@/constants/SeasonScores";
 import { recordChallengeResult } from "@/constants/ChallengeProgress";
 import { useShopState } from "@/constants/Shop";
 import { GameOverReason, hasGlobalBoard } from "@/constants/GameModes";
-import { stonesForRun } from "@/constants/Camp";
+import { bonusCoins, coinBonusPercent, stonesForRun } from "@/constants/Camp";
+import { loadCamp } from "@/constants/CampStore";
+import { calculateCoinsForScore } from "@/constants/Shop";
 import { useLanguage } from "@/constants/Localization";
 import { track } from "@/constants/Analytics";
 import { getHighScores } from "@/constants/Storage";
@@ -111,7 +113,12 @@ export default function GameOverModal({ score, gameMode, reason, nights }: { sco
         if (coinsAwardedRef.current) return;
         coinsAwardedRef.current = true;
         // the run's medal pays its coins on top of the usual ones
-        awardCoins(score, getMedalForScore(gameMode, score)?.coins ?? 0).then(setCoinsAwarded);
+        // the campfire of the camp adds a share on top, for every solo mode (the rating and the score are not touched)
+        const medalCoins = getMedalForScore(gameMode, score)?.coins ?? 0;
+        void loadCamp().then((camp) => {
+            const base = calculateCoinsForScore(score) + medalCoins;
+            return awardCoins(score, medalCoins + bonusCoins(base, coinBonusPercent(camp)));
+        }).then(setCoinsAwarded);
     }, [awardCoins, score]);
 
     const doSubmit = React.useCallback(async (nameToSubmit: string) => {

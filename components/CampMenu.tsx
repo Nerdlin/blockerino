@@ -7,7 +7,7 @@ import { useLanguage } from "@/constants/Localization";
 import { useSoundSettings } from "@/constants/Sound";
 import { buzz } from "@/constants/Haptic";
 import { track } from "@/constants/Analytics";
-import { BUILDING_IDS, CAMP_MAX_LEVEL, bonusAtLevel, canUpgrade, nextCost, type BuildingId } from "@/constants/Camp";
+import { BUILDING_IDS, CAMP_MAX_LEVEL, bonusAtLevel, canUpgrade, coinBonusAtLevel, nextCost, type BuildingId } from "@/constants/Camp";
 import { useCamp } from "@/constants/CampStore";
 import { loadShopState, useShopState } from "@/constants/Shop";
 import UiIcon from "./UiIcon";
@@ -85,6 +85,9 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 								))}
 							</View>
 							<Text style={[styles.effect, { color: currentTheme.textPrimary }]} numberOfLines={2}>{effect(id, level)}</Text>
+							{id === "fire" && (
+								<Text testID="camp-fire-coins" style={[styles.effect, { color: "#FACC15" }]} numberOfLines={2}>{t("camp.effect.fireCoins", { p: coinBonusAtLevel(level) })}</Text>
+							)}
 							{cost !== null && id !== "flag" && (
 								<Text style={[styles.next, { color: currentTheme.textSecondary }]} numberOfLines={2}>{"→ " + effect(id, level + 1)}</Text>
 							)}

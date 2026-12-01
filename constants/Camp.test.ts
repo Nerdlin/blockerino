@@ -1,5 +1,8 @@
 import {
 	BUILDING_COSTS,
+	bonusCoins,
+	coinBonusAtLevel,
+	coinBonusPercent,
 	BUILDING_IDS,
 	CAMP_MAX_LEVEL,
 	START_PERK_EXCLUDE,
@@ -105,5 +108,30 @@ describe("reading a saved camp", () => {
 		expect(camp.stones).toBe(12);
 		expect(camp.earned).toBe(12);
 		expect(camp.levels).toEqual({ wall: 2, tower: 3, fire: 0, flag: 0 });
+	});
+});
+
+describe("what the camp gives the whole game", () => {
+	it("adds a share of shop coins from the campfire and nothing without it", () => {
+		const withFire = (fire: number) => ({ ...emptyCamp(), levels: { wall: 3, tower: 3, fire, flag: 3 } });
+		expect(coinBonusPercent(emptyCamp())).toBe(0);
+		expect([0, 1, 2, 3].map((fire) => coinBonusPercent(withFire(fire)))).toEqual([0, 5, 10, 15]);
+		expect([0, 1, 2, 3, 9, -1].map(coinBonusAtLevel)).toEqual([0, 5, 10, 15, 15, 0]);
+	});
+
+	it("rounds the extra coins down and never goes below zero", () => {
+		expect(bonusCoins(100, 10)).toBe(10);
+		expect(bonusCoins(19, 10)).toBe(1);
+		expect(bonusCoins(9, 10)).toBe(0);
+		expect(bonusCoins(0, 15)).toBe(0);
+		expect(bonusCoins(-50, 15)).toBe(0);
+		expect(bonusCoins(200, 0)).toBe(0);
+	});
+
+	it("touches only coins: the camp has no part in a rating or a score", () => {
+		const fs = require("fs");
+		const path = require("path");
+		const source = fs.readFileSync(path.join(__dirname, "Camp.ts"), "utf8");
+		expect(source).not.toMatch(/elo|leaderboard|highscore/i);
 	});
 });
