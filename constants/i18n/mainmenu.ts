@@ -18,6 +18,8 @@ export const mainmenu: ScreenDictionary = {
 
 		"mainmenu.versusTitle": "Versus 1v1",
 		"mainmenu.versusFlavor": "real-time duel",
+		"mainmenu.siegeTitle": "Siege",
+		"mainmenu.siegeFlavor": "survive the nights, build the camp",
 
 		"mainmenu.challengesTitle": "Challenges",
 		"mainmenu.challengesFlavor": "daily, speed & move trials",
@@ -46,6 +48,8 @@ export const mainmenu: ScreenDictionary = {
 
 		"mainmenu.versusTitle": "Дуэль 1на1",
 		"mainmenu.versusFlavor": "дуэль в реальном времени",
+		"mainmenu.siegeTitle": "Осада",
+		"mainmenu.siegeFlavor": "переживи ночи, построй лагерь",
 
 		"mainmenu.challengesTitle": "Испытания",
 		"mainmenu.challengesFlavor": "дневные, на скорость и ходы",

@@ -75,8 +75,8 @@ describe("Rescue and Combo Trial", () => {
 });
 
 describe("Siege mode", () => {
-	it("is a playable card on the challenges screen with an 8x8 board and three pieces", () => {
-		expect(CHALLENGE_MODE_CARDS.some((card) => card.mode === GameModeType.Siege)).toBe(true);
+	it("is a mode of its own (the main menu has its button), not a challenge card, with an 8x8 board and three pieces", () => {
+		expect(CHALLENGE_MODE_CARDS.some((card) => card.mode === GameModeType.Siege)).toBe(false);
 		const config = getGameModeConfig(GameModeType.Siege);
 		expect(config.boardLength).toBe(8);
 		expect(config.handSize).toBe(3);
@@ -95,11 +95,12 @@ describe("Siege mode", () => {
 	it("has its texts in both languages", () => {
 		const { challenges } = require("./i18n/challenges");
 		const { gameover } = require("./i18n/gameover");
+		const { mainmenu } = require("./i18n/mainmenu");
+		const challengeKeys = ["ch.title.siege", "ch.desc.siege", "siege.night", "siege.nextNight", "siege.chooseTitle", "siege.perk.sweep", "siege.perk.sweep.desc", "siege.perk.slow", "siege.perk.slow.desc", "siege.perk.calm", "siege.perk.calm.desc", "siege.perk.wide", "siege.perk.wide.desc"];
 		for (const lang of ["en", "ru"]) {
-			for (const key of ["ch.title.siege", "ch.desc.siege", "siege.night", "siege.nextNight", "siege.chooseTitle", "siege.perk.sweep", "siege.perk.sweep.desc", "siege.perk.slow", "siege.perk.slow.desc", "siege.perk.calm", "siege.perk.calm.desc", "siege.perk.wide", "siege.perk.wide.desc"]) {
-				expect(challenges[lang][key]).toBeTruthy();
-			}
+			for (const key of challengeKeys) expect(challenges[lang][key]).toBeTruthy();
 			for (const key of ["mode.siege", "over.nights", "over.savedLocal", "over.reason.rubble"]) expect(gameover[lang][key]).toBeTruthy();
+			for (const key of ["mainmenu.siegeTitle", "mainmenu.siegeFlavor"]) expect(mainmenu[lang][key]).toBeTruthy();
 		}
 	});
 });

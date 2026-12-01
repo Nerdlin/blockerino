@@ -162,6 +162,14 @@ export default function MainMenu() {
 			title={t("mainmenu.versusTitle")}
 			flavorText={t("mainmenu.versusFlavor")}
 		/>
+		<MainButton
+			onClick={() => appendAppState(MenuStateType.SIEGE_CAMP)}
+			backgroundColor="#4C5BD4"
+			title={t("mainmenu.siegeTitle")}
+			flavorText={t("mainmenu.siegeFlavor")}
+			style={{ borderWidth: 2, borderColor: "#9AA5FF" }}
+			textStyle={{ color: "white" }}
+		/>
 		<FadeInView index={4} delay={250} style={{ width: "100%", alignItems: "center" }}>
 		<View style={[styles.rowWrap, isShortScreen && { marginBottom: 8 }]}>
 			<MainTile

@@ -174,7 +174,6 @@ export const CHALLENGE_MODE_CARDS: ChallengeCard[] = [
 	{ type: "playable", mode: GameModeType.MoveLimit },
 	{ type: "playable", mode: GameModeType.Rescue },
 	{ type: "playable", mode: GameModeType.ComboTrial },
-	{ type: "playable", mode: GameModeType.Siege },
 ];
 
 /** Modes whose results go to a server board. Siege is kept on the device for now (its nights are its record). */
