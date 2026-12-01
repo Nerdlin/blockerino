@@ -1,4 +1,4 @@
-import { Platform, Pressable, UIManager, useWindowDimensions, ScrollView, View, Text, TextInput } from "react-native";
+import { Platform, Pressable, UIManager, useWindowDimensions, ScrollView, View, Text } from "react-native";
 import PixelIcon from "@/components/PixelIcon";
 import FadeInView from "./FadeInView";
 import { useTheme } from "@/constants/Theme";

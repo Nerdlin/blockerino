@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, Platform, StyleSheet, Text, View } from "react-native";
+import { AppState, StyleSheet, Text, View } from "react-native";
 import StylizedButton from "./StylizedButton";
 import UiIcon from "./UiIcon";
 import FadeInView from "./FadeInView";

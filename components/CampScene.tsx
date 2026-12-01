@@ -3,7 +3,7 @@ import { View } from "react-native";
 import Svg, { Rect } from "react-native-svg";
 import type { BuildingId, CampSkinId } from "@/constants/Camp";
 import { CAMP_GRID_H, CAMP_GRID_W, buildingRects, campRects, type PixelRect } from "@/constants/CampArt";
-import { useEffectsProfile } from "@/constants/EffectsProfile";
+import { useReducedFx } from "./SkinFx";
 import CampLife from "./CampLife";
 
 function Rects({ rects }: { rects: PixelRect[] }) {
@@ -45,7 +45,8 @@ export default function CampScene({
 	top?: number;
 	rows?: number;
 }) {
-	const light = useEffectsProfile() === "light";
+	// the light profile and the system's reduced-motion setting both keep the residents still
+	const light = useReducedFx();
 	const rects = useMemo(() => campRects(levels, earned, skin), [levels, earned, skin]);
 	const scale = width / CAMP_GRID_W;
 	const animate = lively ?? !light;

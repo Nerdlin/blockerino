@@ -3,7 +3,7 @@ import { useSetAtom } from "jotai";
 import { deleteAccountOpenAtom } from "./AccountDeleteHost";
 import FadeInView from "./FadeInView";
 import { track } from "@/constants/Analytics";
-import { Platform, StyleSheet, Text, View, TextInput, useWindowDimensions, ScrollView, Image, Pressable } from "react-native";
+import { Platform, StyleSheet, Text, View, TextInput, useWindowDimensions, ScrollView, Pressable } from "react-native";
 import PixelLoader from "@/components/PixelLoader";
 import OfflineNotice from "@/components/OfflineNotice";
 import SavedDataNote from "@/components/SavedDataNote";

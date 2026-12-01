@@ -164,7 +164,7 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 						const owned = id === "night" || camp.skins.includes(id);
 						const worn = camp.skin === id;
 						return (
-							<Pressable key={id} testID={`camp-look-${id}`} onPress={() => void chooseLook(id)} style={[styles.look, { borderColor: worn ? "#B57CFF" : "rgba(255,255,255,0.18)" }]}>
+							<Pressable key={id} testID={`camp-look-${id}`} accessibilityRole="button" accessibilityLabel={`${t(`camp.look.${id}`)}, ${worn ? t("camp.worn") : owned ? t("camp.wear") : t("camp.lookPrice", { n: SKIN_COSTS[id] })}`} accessibilityState={{ selected: worn }} onPress={() => void chooseLook(id)} style={[styles.look, { borderColor: worn ? "#B57CFF" : "rgba(255,255,255,0.18)" }]}>
 								<View style={[styles.swatch, { backgroundColor: swatch.sky }]}>
 									<View style={[styles.swatchGround, { backgroundColor: swatch.ground }]} />
 									<View style={[styles.swatchTent, { backgroundColor: swatch.tent }]} />

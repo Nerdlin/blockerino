@@ -2,7 +2,7 @@ import { getHighScores, HighScore } from "@/constants/Storage";
 import { getGlobalHighScores, GlobalHighScore } from "@/constants/Supabase";
 import SimplePopupView from "./SimplePopupView";
 import { useCallback, useEffect, useState, useRef } from "react";
-import { StyleSheet, Text, View, Pressable, TextInput, useWindowDimensions } from "react-native";
+import { StyleSheet, Text, View, Pressable, useWindowDimensions } from "react-native";
 import PixelLoader from "@/components/PixelLoader";
 import OfflineNotice from "@/components/OfflineNotice";
 import SavedDataNote from "@/components/SavedDataNote";

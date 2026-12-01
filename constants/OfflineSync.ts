@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { reportVersusResult, submitGlobalHighScore, supabase } from "./Supabase";
+import { reportVersusResult, submitGlobalHighScore } from "./Supabase";
 import type { VersusReportOutcome, VersusResult } from "./Supabase";
 import { getAccountSession } from './AccountSession';
 

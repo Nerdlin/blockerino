@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getOwnedHighScores } from './Storage';
 import { LEADERBOARD_GAME_MODES } from './GameModes';
-import { supabase } from './Supabase';
+
 import { submitGlobalHighScoreOrQueue } from './OfflineSync';
 import { getSeasonBoard, getSeasonKey, isSeasonOpenForSubmission, submitSeasonScoreOrQueue } from './SeasonScores';
 import { getAccountSession } from './AccountSession';

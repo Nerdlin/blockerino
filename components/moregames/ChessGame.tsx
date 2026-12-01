@@ -21,7 +21,7 @@ import { EngineHost } from "./chess/EngineHost";
 import { ChessComLink, loadChessComLink } from "@/constants/chess/ChessCom";
 import { chessInviteAtom, makeInviteCode, sendChessInvite } from "@/constants/chess/ChessInvite";
 import { useLanguage } from "@/constants/Localization";
-import { Alert } from "react-native";
+
 import { ChessSearch, FoundMatch } from "./chess/ChessSearch";
 import { styles } from "./styles";
 import { useMoreGamesBack } from "./MoreGamesBack";

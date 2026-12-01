@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase, type GlobalHighScore } from "./Supabase";
-import { getShopItem, normalizeShopState, type ShopState } from "./Shop";
+import { getShopItem } from "./Shop";
 import { getAccountSession } from './AccountSession';
 
 // What happens after a season closes (public.close_season()): final top-10 tables, rewards for
