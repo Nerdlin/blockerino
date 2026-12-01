@@ -74,8 +74,9 @@ export function normalizeCamp(raw: unknown): CampState {
 }
 
 /** The stones a finished Siege run pays: one per night survived. */
-export function stonesForRun(nights: number): number {
-	return toCount(nights);
+export function stonesForRun(nights: number, multiplier = 1): number {
+	const base = toCount(nights);
+	return multiplier > 1 && Number.isFinite(multiplier) ? Math.ceil(base * multiplier) : base;
 }
 
 export function earnStones(camp: CampState, amount: number): CampState {

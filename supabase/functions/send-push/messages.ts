@@ -2,7 +2,7 @@
 // Edge Function and the Jest tests can both load it.
 
 export type Lang = "en" | "ru";
-export type NotificationKind = "overtaken" | "streak_risk" | "season_ending" | "invite";
+export type NotificationKind = "overtaken" | "streak_risk" | "season_ending" | "invite" | "camp_ready" | "siege_event";
 
 export interface PushMessage {
 	title: string;
@@ -32,6 +32,25 @@ export function buildMessage(kind: string, payload: Record<string, unknown>, lan
 		return lang === "ru"
 			? { title: "Приглашение в 1v1", body: `${from} зовёт вас сыграть: ${mode}. Откройте игру, чтобы принять.` }
 			: { title: "1v1 invite", body: `${from} invites you to a ${mode} match. Open the game to accept.` };
+	}
+
+	if (kind === "camp_ready") {
+		const stones = num(payload.stones);
+		return lang === "ru"
+			? { title: "Лагерь ждёт тебя", body: `У тебя ${stones} камней: хватит на улучшение. Зайди в Осаду.` }
+			: { title: "Your camp is waiting", body: `You have ${stones} stones, enough for an upgrade. Visit the Siege.` };
+	}
+
+	if (kind === "siege_event") {
+		const event = str(payload.event, "doubleStones");
+		const rule: Record<Lang, Record<string, string>> = {
+			ru: { doubleStones: "двойные камни за ночи", fastNights: "быстрые ночи и больше камней", longDays: "долгие дни: больше ходов между ночами" },
+			en: { doubleStones: "double stones for nights", fastNights: "fast nights and more stones", longDays: "long days: more moves between nights" },
+		};
+		const text = rule[lang][event] ?? rule[lang].doubleStones;
+		return lang === "ru"
+			? { title: "Новая неделя Осады", body: `Правило недели: ${text}.` }
+			: { title: "A new Siege week", body: `This week: ${text}.` };
 	}
 
 	if (kind === "overtaken") {

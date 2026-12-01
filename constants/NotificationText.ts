@@ -35,6 +35,13 @@ export function describeNotification(notification: AppNotification, t: Translate
 			detail: t("notif.streak.detail", { reward: num(payload.reward) }),
 		};
 	}
+	if (notification.kind === "camp_ready") {
+		return { title: t("notif.camp.title"), detail: t("notif.camp.detail", { stones: num(payload.stones), cost: num(payload.cost) }) };
+	}
+	if (notification.kind === "siege_event") {
+		const event = name(payload.event, "doubleStones");
+		return { title: t("notif.event.title"), detail: t(`siege.event.${["doubleStones", "fastNights", "longDays"].includes(event) ? event : "doubleStones"}.desc`) };
+	}
 	const rank = num(payload.rank, 1);
 	return {
 		title: t("notif.season.title"),
@@ -46,6 +53,8 @@ export function describeNotification(notification: AppNotification, t: Translate
 
 /** Icon (a glyph of the pixel icon set) and accent colour per kind. */
 export function notificationStyle(kind: NotificationKind): { glyph: "swap" | "fire" | "crown"; color: string } {
+	if (kind === "camp_ready") return { glyph: "fire", color: "#7C8CF8" };
+	if (kind === "siege_event") return { glyph: "crown", color: "#4ADE80" };
 	if (kind === "overtaken") return { glyph: "swap", color: "#FF5A5A" };
 	if (kind === "streak_risk") return { glyph: "fire", color: "#FF9F1C" };
 	return { glyph: "crown", color: "#FFD700" };

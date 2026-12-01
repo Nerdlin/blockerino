@@ -30,16 +30,19 @@ export interface SiegeState {
 	calmHands: number;
 	/** The next night's rubble rows have two gaps instead of one. */
 	wideNext: boolean;
+	/** Moves the week's rule adds to (or takes from) the wait between nights (constants/SiegeEvent). */
+	nightShift: number;
 }
 
-export function initialSiegeState(bonus: { firstNightExtra?: number; calmHands?: number } = {}): SiegeState {
-	return { nights: 0, movesToNight: SIEGE_FIRST_NIGHT_MOVES + (bonus.firstNightExtra ?? 0), calmHands: bonus.calmHands ?? 0, wideNext: false };
+export function initialSiegeState(bonus: { firstNightExtra?: number; calmHands?: number; nightShift?: number } = {}): SiegeState {
+	return { nights: 0, movesToNight: SIEGE_FIRST_NIGHT_MOVES + (bonus.firstNightExtra ?? 0), calmHands: bonus.calmHands ?? 0, wideNext: false, nightShift: bonus.nightShift ?? 0 };
 }
 
 /** The wait between night n and night n + 1 (n nights survived): shrinks slowly, never below the floor. */
-export function movesBetweenNights(survived: number): number {
+export function movesBetweenNights(survived: number, shift = 0): number {
 	"worklet";
-	return Math.max(5, 10 - Math.floor(survived / 2));
+	// a week of fast nights may go two moves below the usual floor
+	return Math.max(5 + Math.min(0, shift), 10 - Math.floor(survived / 2) + shift);
 }
 
 /** How many rubble rows night n (1-based) raises. */
@@ -166,7 +169,7 @@ export function siegeAfterMove(state: SiegeState, board: Board, handRefilled: bo
 	const night = state.nights + 1;
 	const raised = raiseRubble(board, rowsForNight(night), state.wideNext ? 2 : 1, rng);
 	return {
-		state: { nights: night, movesToNight: movesBetweenNights(night), calmHands, wideNext: false },
+		state: { nights: night, movesToNight: movesBetweenNights(night, state.nightShift), calmHands, wideNext: false, nightShift: state.nightShift },
 		board: raised.board,
 		night,
 		overflow: raised.overflow,

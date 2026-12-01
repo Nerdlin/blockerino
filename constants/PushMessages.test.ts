@@ -11,6 +11,9 @@ describe("push message texts", () => {
 	});
 
 	it("reminds about a streak with the reward", () => {
+		expect(buildMessage("camp_ready", { stones: 12 }, "ru")?.body).toContain("12");
+		expect(buildMessage("siege_event", { event: "fastNights" }, "en")?.body).toContain("fast nights");
+		expect(buildMessage("siege_event", { event: "bogus" }, "ru")?.title).toBe("Новая неделя Осады");
 		expect(buildMessage("streak_risk", { streak: 6, reward: 110 }, "en")).toEqual({
 			title: "Your 6-day streak is at risk",
 			body: "Play today and collect +110 coins.",

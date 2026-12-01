@@ -2,6 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { atom, useAtom } from "jotai";
 import { useCallback, useEffect } from "react";
 import { getAccountSession } from "./AccountSession";
+import { siegeEventAt } from "./SiegeEvent";
 import { type BuildingId, type CampSkinId, type CampState, buySkin, earnStones, emptyCamp, normalizeCamp, stonesForRun, upgradeBuilding, wearSkin, type UpgradeResult } from "./Camp";
 import { addServerStones, buyServerStones, buySkinOnServer, fetchServerCamp, importServerCamp, upgradeOnServer, wearSkinOnServer, type ServerCamp } from "./CampApi";
 
@@ -124,7 +125,7 @@ export function syncCamp(): Promise<CampView> {
 
 /** Pays the stones of a finished Siege run: into the device camp at once, to the server when it can be reached. */
 export function earnRunStones(nights: number): Promise<number> {
-	const amount = stonesForRun(nights);
+	const amount = stonesForRun(nights, siegeEventAt().stoneMultiplier);
 	if (amount <= 0) return Promise.resolve(0);
 	return serialize(async () => {
 		await saveCamp(earnStones(await loadCamp(), amount));
