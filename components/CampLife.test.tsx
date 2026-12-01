@@ -6,7 +6,7 @@ import SiegeCampStrip from "./game/SiegeCampStrip";
 import { emptyCamp } from "@/constants/Camp";
 
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
-jest.mock("@/constants/CampStore", () => ({ loadCamp: async () => ({ stones: 0, earned: 30, levels: { wall: 2, tower: 2, fire: 1, flag: 0 } }) }));
+jest.mock("@/constants/CampStore", () => ({ loadCamp: async () => ({ stones: 0, earned: 30, levels: { wall: 2, tower: 2, fire: 1, flag: 0 }, skin: "night", skins: [] }) }));
 
 const actors = (tree: TestRenderer.ReactTestRenderer) => {
 	const layer = tree.root.findAll((node) => node.props?.testID === "camp-life" && typeof node.type === "string")[0];

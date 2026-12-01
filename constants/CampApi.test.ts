@@ -3,7 +3,7 @@ jest.mock("./Supabase", () => ({ supabase: { rpc: jest.fn() } }));
 
 import fs from "fs";
 import path from "path";
-import { BUILDING_COSTS, BUILDING_IDS } from "./Camp";
+import { BUILDING_COSTS, BUILDING_IDS, SKIN_COSTS } from "./Camp";
 import { parsePlayerCamp, parseServerCamp } from "./CampApi";
 
 const SQL = fs.readFileSync(path.join(__dirname, "..", "supabase", "migrations", "20261202110000_siege_camps.sql"), "utf8");
@@ -11,12 +11,12 @@ const SQL = fs.readFileSync(path.join(__dirname, "..", "supabase", "migrations",
 describe("the server's camp answer", () => {
 	it("reads a camp with its levels, price and daily limit", () => {
 		const server = parseServerCamp({ status: "ok", stones: 12, earned: 30, levels: { wall: 2, tower: 0, fire: 1, flag: 3 }, bought_today: 1, buy_limit: 3, stone_price: 150 });
-		expect(server).toEqual({ camp: { stones: 12, earned: 30, levels: { wall: 2, tower: 0, fire: 1, flag: 3 } }, boughtToday: 1, buyLimit: 3, stonePrice: 150 });
+		expect(server).toEqual({ camp: { stones: 12, earned: 30, levels: { wall: 2, tower: 0, fire: 1, flag: 3 }, skin: "night", skins: [] }, boughtToday: 1, buyLimit: 3, stonePrice: 150 });
 	});
 
 	it("fixes odd values and falls back on the known price and limit", () => {
 		const server = parseServerCamp({ status: "ok", stones: -4, earned: "x", levels: { wall: 9, tower: "a" } });
-		expect(server?.camp).toEqual({ stones: 0, earned: 0, levels: { wall: 6, tower: 0, fire: 0, flag: 0 } });
+		expect(server?.camp).toEqual({ stones: 0, earned: 0, levels: { wall: 6, tower: 0, fire: 0, flag: 0 }, skin: "night", skins: [] });
 		expect(server?.buyLimit).toBe(3);
 		expect(server?.stonePrice).toBe(150);
 	});
@@ -33,7 +33,7 @@ describe("another player's camp", () => {
 	it("reads a camp, an empty camp, a hidden one and a missing player", () => {
 		expect(parsePlayerCamp({ status: "ok", name: "Ann", has_camp: true, earned: 20, levels: { wall: 1, tower: 2, fire: 0, flag: 3 }, best_nights: 11 })).toEqual({
 			kind: "ok",
-			camp: { name: "Ann", hasCamp: true, earned: 20, levels: { wall: 1, tower: 2, fire: 0, flag: 3 }, bestNights: 11 },
+			camp: { name: "Ann", hasCamp: true, earned: 20, levels: { wall: 1, tower: 2, fire: 0, flag: 3 }, skin: "night", bestNights: 11 },
 		});
 		const empty = parsePlayerCamp({ status: "ok", name: "Bob", has_camp: false });
 		expect(empty.kind === "ok" && empty.camp.hasCamp).toBe(false);
@@ -63,5 +63,34 @@ describe("the migration and the client agree", () => {
 		for (const fn of ["camp_get()", "camp_add_stones(integer)", "camp_upgrade(text)", "camp_buy_stones(integer)"]) {
 			expect(SQL).toContain(`REVOKE ALL ON FUNCTION public.${fn} FROM PUBLIC, anon;`);
 		}
+	});
+});
+
+describe("camp looks and chest stones", () => {
+	const CHEST_SQL = fs.readFileSync(path.join(__dirname, "..", "supabase", "migrations", "20261203100000_chest_camp_stones.sql"), "utf8");
+
+	it("reads the look worn and owned from the server, and ignores junk", () => {
+		const server = parseServerCamp({ status: "ok", stones: 3, earned: 9, levels: {}, skin: "neon", skins: ["neon", "x", "autumn"] });
+		expect(server?.camp.skin).toBe("neon");
+		expect(server?.camp.skins).toEqual(["neon", "autumn"]);
+		expect(parseServerCamp({ status: "ok", skin: 7 })?.camp.skin).toBe("night");
+		const profile = parsePlayerCamp({ status: "ok", name: "Cy", has_camp: true, earned: 3, levels: {}, skin: "winter", best_nights: 2 });
+		expect(profile.kind === "ok" && profile.camp.skin).toBe("winter");
+	});
+
+	it("has the same look prices", () => {
+		const match = /CASE p_skin WHEN 'night' THEN 0 WHEN 'autumn' THEN (\d+) WHEN 'winter' THEN (\d+) WHEN 'desert' THEN (\d+) WHEN 'neon' THEN (\d+)/.exec(SQL);
+		expect(match).not.toBeNull();
+		expect(match!.slice(1).map(Number)).toEqual([SKIN_COSTS.autumn, SKIN_COSTS.winter, SKIN_COSTS.desert, SKIN_COSTS.neon]);
+	});
+
+	it("keeps the look functions behind a sign-in", () => {
+		for (const fn of ["camp_buy_skin(text)", "camp_set_skin(text)"]) {
+			expect(SQL).toContain(`REVOKE ALL ON FUNCTION public.${fn} FROM PUBLIC, anon;`);
+		}
+	});
+
+	it("drops one stone from a small chest and three from a big one", () => {
+		expect(CHEST_SQL).toContain("CASE p_size WHEN 'small' THEN 1 WHEN 'big' THEN 3 ELSE 0 END");
 	});
 });

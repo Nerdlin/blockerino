@@ -27,8 +27,9 @@ export const RARITY_COLORS: Record<Rarity, string> = {
 };
 
 export type ChestPrize =
-	| { size: ChestSize; kind: "coins"; coins: number; rarity: Rarity }
-	| { size: ChestSize; kind: "item"; itemId: string; coins: number; rarity: Rarity };
+	// stones: what the chest also dropped into the Siege camp (the server adds them on top of the prize)
+	| { size: ChestSize; kind: "coins"; coins: number; rarity: Rarity; stones?: number }
+	| { size: ChestSize; kind: "item"; itemId: string; coins: number; rarity: Rarity; stones?: number };
 
 function asRarity(value: unknown): Rarity {
 	return value === "rare" || value === "epic" || value === "legendary" ? value : "common";
@@ -110,8 +111,10 @@ export function parseChest(value: unknown): ChestPrize | null {
 	const size = asChestSize(row.size) ?? "small";
 	const coins = asNumber(row.coins) ?? 0;
 	const rarity = asRarity(row.rarity);
-	if (row.kind === "item" && typeof row.item_id === "string") return { size, kind: "item", itemId: row.item_id, coins, rarity };
-	if (row.kind === "coins") return { size, kind: "coins", coins, rarity };
+	const stones = asNumber(row.stones) ?? 0;
+	const extra = stones > 0 ? { stones } : {};
+	if (row.kind === "item" && typeof row.item_id === "string") return { size, kind: "item", itemId: row.item_id, coins, rarity, ...extra };
+	if (row.kind === "coins") return { size, kind: "coins", coins, rarity, ...extra };
 	return null;
 }
 

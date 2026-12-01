@@ -15,6 +15,10 @@ CREATE TABLE IF NOT EXISTS public.siege_camps (
   tower smallint NOT NULL DEFAULT 0 CHECK (tower BETWEEN 0 AND 6),
   fire smallint NOT NULL DEFAULT 0 CHECK (fire BETWEEN 0 AND 6),
   flag smallint NOT NULL DEFAULT 0 CHECK (flag BETWEEN 0 AND 6),
+  skin text NOT NULL DEFAULT 'night',
+  skins text[] NOT NULL DEFAULT '{}',
+  -- false for a row that only holds stones dropped by chests before the camp itself came to the account (see camp_import)
+  imported boolean NOT NULL DEFAULT true,
   earn_day date,
   earned_today integer NOT NULL DEFAULT 0,
   buy_day date,
@@ -53,6 +57,15 @@ CREATE OR REPLACE FUNCTION public.camp_stone_daily_limit() RETURNS integer LANGU
 -- Nights a day can plausibly pay (thirty runs of five nights).
 CREATE OR REPLACE FUNCTION public.camp_earn_daily_cap() RETURNS integer LANGUAGE sql IMMUTABLE AS $$ SELECT 150 $$;
 
+-- Camp looks: what each costs in stones (night is free and always owned). The client has the same table; a jest test compares both.
+CREATE OR REPLACE FUNCTION public.camp_skin_cost(p_skin text)
+RETURNS integer
+LANGUAGE sql
+IMMUTABLE
+AS $$
+  SELECT CASE p_skin WHEN 'night' THEN 0 WHEN 'autumn' THEN 20 WHEN 'winter' THEN 20 WHEN 'desert' THEN 30 WHEN 'neon' THEN 40 ELSE NULL END
+$$;
+
 CREATE OR REPLACE FUNCTION public.camp_json(r public.siege_camps)
 RETURNS jsonb
 LANGUAGE sql
@@ -63,6 +76,8 @@ AS $$
     'stones', r.stones,
     'earned', r.earned,
     'levels', jsonb_build_object('wall', r.wall, 'tower', r.tower, 'fire', r.fire, 'flag', r.flag),
+    'skin', r.skin,
+    'skins', to_jsonb(r.skins),
     'bought_today', CASE WHEN r.buy_day = (now() AT TIME ZONE 'utc')::date THEN r.bought_today ELSE 0 END,
     'buy_limit', public.camp_stone_daily_limit(),
     'stone_price', public.camp_stone_price_for(r.flag)
@@ -82,7 +97,7 @@ DECLARE
 BEGIN
   IF auth.uid() IS NULL THEN RETURN jsonb_build_object('status', 'unauthenticated'); END IF;
   SELECT * INTO v FROM public.siege_camps WHERE user_id = auth.uid();
-  IF NOT FOUND THEN
+  IF NOT FOUND OR NOT v.imported THEN
     RETURN jsonb_build_object('status', 'none', 'buy_limit', public.camp_stone_daily_limit(), 'stone_price', public.camp_stone_price());
   END IF;
   RETURN public.camp_json(v);
@@ -218,13 +233,15 @@ DECLARE
   l_flag integer := LEAST(GREATEST(COALESCE(p_flag, 0), 0), 6);
   v_spent integer := 0;
   v_earned integer;
+  v_held integer;
   i integer;
 BEGIN
   IF auth.uid() IS NULL THEN RETURN jsonb_build_object('status', 'unauthenticated'); END IF;
   IF NOT EXISTS (SELECT 1 FROM public.profiles WHERE auth_user_id = auth.uid()) THEN RETURN jsonb_build_object('status', 'no_profile'); END IF;
 
   SELECT * INTO v FROM public.siege_camps WHERE user_id = auth.uid();
-  IF FOUND THEN RETURN public.camp_json(v) || jsonb_build_object('imported', false); END IF;
+  IF FOUND AND v.imported THEN RETURN public.camp_json(v) || jsonb_build_object('imported', false); END IF;
+  v_held := CASE WHEN FOUND THEN v.stones ELSE NULL END;
 
   FOR i IN 0 .. l_wall - 1 LOOP v_spent := v_spent + public.camp_building_cost('wall', i); END LOOP;
   FOR i IN 0 .. l_tower - 1 LOOP v_spent := v_spent + public.camp_building_cost('tower', i); END LOOP;
@@ -233,9 +250,18 @@ BEGIN
 
   v_earned := LEAST(GREATEST(COALESCE(p_earned, 0), v_spent), 1500);
 
-  INSERT INTO public.siege_camps (user_id, stones, earned, wall, tower, fire, flag)
-  VALUES (auth.uid(), LEAST(GREATEST(COALESCE(p_stones, 0), 0), GREATEST(v_earned - v_spent, 0)), v_earned, l_wall, l_tower, l_fire, l_flag)
-  RETURNING * INTO v;
+  IF v_held IS NULL THEN
+    INSERT INTO public.siege_camps (user_id, stones, earned, wall, tower, fire, flag)
+    VALUES (auth.uid(), LEAST(GREATEST(COALESCE(p_stones, 0), 0), GREATEST(v_earned - v_spent, 0)), v_earned, l_wall, l_tower, l_fire, l_flag)
+    RETURNING * INTO v;
+  ELSE
+    -- the row held only chest stones: they stay, the device camp is added to them
+    UPDATE public.siege_camps
+       SET stones = v_held + LEAST(GREATEST(COALESCE(p_stones, 0), 0), GREATEST(v_earned - v_spent, 0)), earned = v_earned,
+           wall = l_wall, tower = l_tower, fire = l_fire, flag = l_flag, imported = true, updated_at = now()
+     WHERE user_id = auth.uid()
+    RETURNING * INTO v;
+  END IF;
 
   RETURN public.camp_json(v) || jsonb_build_object('imported', true);
 END;
@@ -289,11 +315,61 @@ BEGIN
     'has_camp', v_camp.user_id IS NOT NULL,
     'earned', COALESCE(v_camp.earned, 0),
     'levels', jsonb_build_object('wall', COALESCE(v_camp.wall, 0), 'tower', COALESCE(v_camp.tower, 0), 'fire', COALESCE(v_camp.fire, 0), 'flag', COALESCE(v_camp.flag, 0)),
+    'skin', COALESCE(v_camp.skin, 'night'),
     'best_nights', COALESCE(v_best, 0)
   );
 END;
 $$;
 
+-- Buys a camp look with stones and puts it on: ok | not_enough | owned | unknown_skin | no_camp | unauthenticated.
+CREATE OR REPLACE FUNCTION public.camp_buy_skin(p_skin text)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $$
+DECLARE
+  v public.siege_camps%ROWTYPE;
+  v_cost integer := public.camp_skin_cost(p_skin);
+BEGIN
+  IF auth.uid() IS NULL THEN RETURN jsonb_build_object('status', 'unauthenticated'); END IF;
+  IF v_cost IS NULL OR v_cost <= 0 THEN RETURN jsonb_build_object('status', 'unknown_skin'); END IF;
+  SELECT * INTO v FROM public.siege_camps WHERE user_id = auth.uid() FOR UPDATE;
+  IF NOT FOUND THEN RETURN jsonb_build_object('status', 'no_camp'); END IF;
+  IF p_skin = ANY (v.skins) THEN RETURN public.camp_json(v) || jsonb_build_object('status', 'owned'); END IF;
+  IF v.stones < v_cost THEN RETURN public.camp_json(v) || jsonb_build_object('status', 'not_enough'); END IF;
+  UPDATE public.siege_camps
+     SET stones = stones - v_cost, skins = array_append(skins, p_skin), skin = p_skin, updated_at = now()
+   WHERE user_id = auth.uid()
+  RETURNING * INTO v;
+  RETURN public.camp_json(v);
+END;
+$$;
+
+-- Puts on a look the camp owns (night is always owned): ok | not_owned | unknown_skin | no_camp | unauthenticated.
+CREATE OR REPLACE FUNCTION public.camp_set_skin(p_skin text)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $$
+DECLARE
+  v public.siege_camps%ROWTYPE;
+BEGIN
+  IF auth.uid() IS NULL THEN RETURN jsonb_build_object('status', 'unauthenticated'); END IF;
+  IF public.camp_skin_cost(p_skin) IS NULL THEN RETURN jsonb_build_object('status', 'unknown_skin'); END IF;
+  SELECT * INTO v FROM public.siege_camps WHERE user_id = auth.uid() FOR UPDATE;
+  IF NOT FOUND THEN RETURN jsonb_build_object('status', 'no_camp'); END IF;
+  IF p_skin <> 'night' AND NOT (p_skin = ANY (v.skins)) THEN RETURN public.camp_json(v) || jsonb_build_object('status', 'not_owned'); END IF;
+  UPDATE public.siege_camps SET skin = p_skin, updated_at = now() WHERE user_id = auth.uid() RETURNING * INTO v;
+  RETURN public.camp_json(v);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.camp_buy_skin(text) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.camp_set_skin(text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.camp_buy_skin(text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.camp_set_skin(text) TO authenticated;
 REVOKE ALL ON FUNCTION public.camp_get() FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.camp_add_stones(integer) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.camp_upgrade(text) FROM PUBLIC, anon;

@@ -13,6 +13,7 @@ jest.mock("./Supabase", () => ({
 
 import {
 	buyStreakFreeze,
+	parseChest,
 	claimDailyReward,
 	fetchDailyRewardStatus,
 	parseDailyRewardClaim,
@@ -124,5 +125,12 @@ describe("streak freezes", () => {
 		await expect(buyStreakFreeze()).resolves.toMatchObject({ status: "not_enough_coins" });
 		mockRpc.mockResolvedValueOnce({ data: { status: "no_profile" }, error: null });
 		await expect(buyStreakFreeze()).resolves.toBeNull();
+	});
+});
+
+describe("stones dropped by a chest", () => {
+	it("are read when there are some and left out when there are none", () => {
+		expect(parseChest({ size: "small", kind: "coins", coins: 500, rarity: "common", stones: 1 })).toEqual({ size: "small", kind: "coins", coins: 500, rarity: "common", stones: 1 });
+		expect(parseChest({ size: "big", kind: "item", item_id: "x", coins: 200, rarity: "epic" })).toEqual({ size: "big", kind: "item", itemId: "x", coins: 200, rarity: "epic" });
 	});
 });

@@ -30,7 +30,7 @@ export default function ProfileCamp({ name }: { name: string }) {
 	return (
 		<View testID="profile-camp" style={styles.wrapper}>
 			<View style={styles.scene}>
-				<CampScene levels={camp.levels} earned={camp.earned} width={SCENE_WIDTH} />
+				<CampScene levels={camp.levels} earned={camp.earned} skin={camp.skin} width={SCENE_WIDTH} />
 			</View>
 			{camp.bestNights > 0 && <Text style={[styles.best, { color: "#7C8CF8" }]}>{t("pp.campNights", { n: camp.bestNights })}</Text>}
 		</View>

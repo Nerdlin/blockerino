@@ -45,7 +45,7 @@ export default function SiegeCampStrip({ nights, movesToNight, surge, width }: {
 	const sceneWidth = CAMP_GRID_W * Math.max(3, Math.min(4, Math.floor(width / CAMP_GRID_W)));
 	return (
 		<Animated.View testID="siege-camp-strip" style={[styles.wrapper, { width: sceneWidth }, shakeStyle]} pointerEvents="none">
-			<CampScene levels={camp.levels} earned={camp.earned} width={sceneWidth} threat={threat} surge={surge} rows={STRIP_ROWS} />
+			<CampScene levels={camp.levels} earned={camp.earned} skin={camp.skin} width={sceneWidth} threat={threat} surge={surge} rows={STRIP_ROWS} />
 			{/* the sky darkens as the night nears */}
 			<View style={[StyleSheet.absoluteFill, { backgroundColor: "#02030F", opacity: threat * 0.45 }]} />
 			<Animated.View style={[StyleSheet.absoluteFill, styles.flash, flashStyle]} />

@@ -99,6 +99,9 @@ export function ChestPrizeCard({ prize, exclusive, pity }: { prize: ChestPrize; 
 					<Text style={[styles.prizeName, { color: "#FFD700" }]}>{t("chest.coinsPrize", { coins: prize.coins })}</Text>
 				</Animated.View>
 			)}
+			{(prize.stones ?? 0) > 0 && (
+				<Animated.Text entering={FadeIn.delay(450)} testID="chest-stones" style={styles.prizeStones}>{t("chest.plusStones", { n: prize.stones ?? 0 })}</Animated.Text>
+			)}
 		</Animated.View>
 	);
 }
@@ -187,6 +190,7 @@ const styles = StyleSheet.create({
 		color: "#FFFFFF",
 		textAlign: "center",
 	},
+	prizeStones: { fontFamily: "Silkscreen", fontSize: 12, color: "#7C8CF8", textAlign: "center" },
 	prizeCoins: {
 		fontFamily: "Silkscreen",
 		fontSize: 13,

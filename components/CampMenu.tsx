@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import StylizedButton from "./StylizedButton";
 import CampScene, { BuildingThumb } from "./CampScene";
 import { useTheme } from "@/constants/Theme";
@@ -7,11 +7,11 @@ import { useLanguage } from "@/constants/Localization";
 import { useSoundSettings } from "@/constants/Sound";
 import { buzz } from "@/constants/Haptic";
 import { track } from "@/constants/Analytics";
-import { BUILDING_IDS, CAMP_MAX_LEVEL, bonusAtLevel, canUpgrade, coinBonusAtLevel, firstGameCoinsAtLevel, medalBonusAtLevel, nextCost, stonePriceAtLevel, type BuildingId } from "@/constants/Camp";
+import { BUILDING_IDS, CAMP_MAX_LEVEL, bonusAtLevel, canUpgrade, coinBonusAtLevel, firstGameCoinsAtLevel, medalBonusAtLevel, nextCost, stonePriceAtLevel, CAMP_SKINS, SKIN_COSTS, type BuildingId, type CampSkinId } from "@/constants/Camp";
 import { useCamp } from "@/constants/CampStore";
 import { loadShopState, useShopState } from "@/constants/Shop";
 import UiIcon from "./UiIcon";
-import { CAMP_GRID_W } from "@/constants/CampArt";
+import { CAMP_GRID_W, skinSwatch } from "@/constants/CampArt";
 
 const COLORS: Record<BuildingId, string> = { wall: "#B8793B", tower: "#7C8CF8", fire: "#FF8A3D", flag: "#4ADE80" };
 
@@ -20,7 +20,7 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 	const { t } = useLanguage();
 	const { currentTheme } = useTheme();
 	const { playSfx } = useSoundSettings();
-	const { camp, meta, upgrade, buy } = useCamp();
+	const { camp, meta, upgrade, buy, buyLook, wearLook } = useCamp();
 	const { commit: commitShopState } = useShopState();
 	const { width } = useWindowDimensions();
 	const [note, setNote] = useState<string | null>(null);
@@ -54,6 +54,26 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 		}
 	};
 
+	const chooseLook = async (id: CampSkinId) => {
+		if (id === camp.skin) return;
+		if (id === "night" || camp.skins.includes(id)) {
+			await wearLook(id);
+			setNote(null);
+			void playSfx("menuClick");
+			return;
+		}
+		const result = await buyLook(id);
+		if (result.ok) {
+			setNote(null);
+			void playSfx("achievement");
+			buzz("success");
+			track("camp_buy_look", { look: id });
+		} else {
+			setNote(result.reason === "stones" ? t("camp.notEnough", { n: SKIN_COSTS[id] }) : result.reason === "offline" ? t("camp.offline") : null);
+			void playSfx("invalidPlacement");
+		}
+	};
+
 	// stones for coins (an account only: the coins and the daily limit are the server's)
 	const stonesLeftToday = Math.max(0, meta.buyLimit - meta.boughtToday);
 	const buyStone = async () => {
@@ -78,7 +98,7 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 				<Text style={[styles.hint, { color: currentTheme.textSecondary }]}>{t("camp.hint")}</Text>
 			</View>
 			<View style={styles.scene}>
-				<CampScene levels={camp.levels} earned={camp.earned} width={sceneWidth} />
+				<CampScene levels={camp.levels} earned={camp.earned} skin={camp.skin} width={sceneWidth} />
 			</View>
 			{BUILDING_IDS.map((id) => {
 				const level = camp.levels[id];
@@ -133,6 +153,29 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 					/>
 				</View>
 			)}
+			<View testID="camp-looks" style={[styles.card, styles.looks, { borderColor: "#B57CFF" }]}>
+				<Text style={[styles.cardTitle, { color: "#B57CFF" }]}>{t("camp.looks")}</Text>
+				<Text style={[styles.next, { color: currentTheme.textSecondary }]}>{t("camp.looksBonus", { n: camp.skins.length })}</Text>
+				<View style={styles.lookRow}>
+					{CAMP_SKINS.map((id) => {
+						const swatch = skinSwatch(id);
+						const owned = id === "night" || camp.skins.includes(id);
+						const worn = camp.skin === id;
+						return (
+							<Pressable key={id} testID={`camp-look-${id}`} onPress={() => void chooseLook(id)} style={[styles.look, { borderColor: worn ? "#B57CFF" : "rgba(255,255,255,0.18)" }]}>
+								<View style={[styles.swatch, { backgroundColor: swatch.sky }]}>
+									<View style={[styles.swatchGround, { backgroundColor: swatch.ground }]} />
+									<View style={[styles.swatchTent, { backgroundColor: swatch.tent }]} />
+								</View>
+								<Text style={[styles.lookName, { color: currentTheme.textPrimary }]} numberOfLines={1}>{t(`camp.look.${id}`)}</Text>
+								<Text style={[styles.lookState, { color: worn ? "#B57CFF" : owned ? currentTheme.textSecondary : "#FACC15" }]} numberOfLines={1}>
+									{worn ? t("camp.worn") : owned ? t("camp.wear") : t("camp.lookPrice", { n: SKIN_COSTS[id] })}
+								</Text>
+							</Pressable>
+						);
+					})}
+				</View>
+			</View>
 			{note && <Text style={[styles.note, { color: "#FF8A8A" }]}>{note}</Text>}
 			{footer}
 			{onPlaySiege && <StylizedButton text={t("camp.play")} onClick={onPlaySiege} backgroundColor="#7C8CF8" style={styles.play} textStyle={styles.buyText} />}
@@ -158,5 +201,13 @@ const styles = StyleSheet.create({
 	buy: { width: 86, minWidth: 86, height: 40, minHeight: 40, margin: 0, paddingHorizontal: 4 },
 	buyText: { fontSize: 11 },
 	note: { fontFamily: "Silkscreen", fontSize: 11, textAlign: "center" },
+	looks: { flexDirection: "column", alignItems: "stretch", gap: 4 },
+	lookRow: { flexDirection: "row", gap: 6, justifyContent: "space-between" },
+	look: { flex: 1, borderWidth: 2, borderRadius: 8, padding: 3, alignItems: "center", gap: 2, backgroundColor: "rgba(0,0,0,0.26)" },
+	swatch: { width: "100%", height: 30, borderRadius: 4, overflow: "hidden" },
+	swatchGround: { position: "absolute", left: 0, right: 0, bottom: 0, height: 9 },
+	swatchTent: { position: "absolute", left: "35%", width: "30%", bottom: 6, height: 12 },
+	lookName: { fontFamily: "SilkscreenBold", fontSize: 8 },
+	lookState: { fontFamily: "Silkscreen", fontSize: 8 },
 	play: { width: 220, height: 44, minHeight: 44, marginTop: 6 },
 });
