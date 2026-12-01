@@ -7,11 +7,12 @@ import { useLanguage } from "@/constants/Localization";
 import { useSoundSettings } from "@/constants/Sound";
 import { buzz } from "@/constants/Haptic";
 import { track } from "@/constants/Analytics";
-import { BUILDING_IDS, CAMP_MAX_LEVEL, bonusAtLevel, canUpgrade, coinBonusAtLevel, firstGameCoinsAtLevel, medalBonusAtLevel, nextCost, stonePriceAtLevel, dailyBonusAtLevel, CAMP_SKINS, SKIN_COSTS, type BuildingId, type CampSkinId } from "@/constants/Camp";
+import { BUILDING_IDS, CAMP_MAX_LEVEL, bonusAtLevel, canUpgrade, coinBonusAtLevel, firstGameCoinsAtLevel, medalBonusAtLevel, nextCost, stonePriceAtLevel, dailyBonusAtLevel, STYLE_IDS, ownedKey, styleCost, type BuildingId, type StyleId } from "@/constants/Camp";
 import { useCamp } from "@/constants/CampStore";
 import { loadShopState, useShopState } from "@/constants/Shop";
 import UiIcon from "./UiIcon";
-import { CAMP_GRID_W, skinSwatch } from "@/constants/CampArt";
+import { CAMP_GRID_W } from "@/constants/CampArt";
+import SegmentedControl from "./SegmentedControl";
 
 const COLORS: Record<BuildingId, string> = { wall: "#B8793B", tower: "#7C8CF8", fire: "#FF8A3D", flag: "#4ADE80" };
 
@@ -24,6 +25,14 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 	const { commit: commitShopState } = useShopState();
 	const { width } = useWindowDimensions();
 	const [note, setNote] = useState<string | null>(null);
+	const [tab, setTab] = useState<"build" | "looks">("build");
+	// the building whose details (what the next level gives) are open
+	const [open, setOpen] = useState<BuildingId | null>(null);
+	// the level the looks are shown at, so every level of a look can be seen before buying
+	const [previewLevel, setPreviewLevel] = useState(CAMP_MAX_LEVEL);
+	// three looks of a building side by side, sized by the room the grid really has
+	const [gridWidth, setGridWidth] = useState(0);
+	const lookWidth = Math.floor(((gridWidth || Math.min(width - 48, 420)) - 16) / 3);
 	// a whole multiple of the grid, so every pixel of the scene is the same whole number of screen pixels
 	const sceneWidth = Math.max(CAMP_GRID_W, Math.floor(Math.min(width - 48, 420) / CAMP_GRID_W) * CAMP_GRID_W);
 
@@ -56,22 +65,22 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 		}
 	};
 
-	const chooseLook = async (id: CampSkinId) => {
-		if (id === camp.skin) return;
-		if (id === "night" || camp.skins.includes(id)) {
-			await wearLook(id);
+	const chooseLook = async (building: BuildingId, style: StyleId) => {
+		if (style === camp.styles[building]) return;
+		if (style === "classic" || camp.ownedStyles.includes(ownedKey(building, style))) {
+			await wearLook(building, style);
 			setNote(null);
 			void playSfx("menuClick");
 			return;
 		}
-		const result = await buyLook(id);
+		const result = await buyLook(building, style);
 		if (result.ok) {
 			setNote(null);
 			void playSfx("achievement");
 			buzz("success");
-			track("camp_buy_look", { look: id });
+			track("camp_buy_look", { building, style });
 		} else {
-			setNote(result.reason === "stones" ? t("camp.notEnough", { n: SKIN_COSTS[id] }) : result.reason === "offline" ? t("camp.offline") : null);
+			setNote(result.reason === "stones" ? t("camp.notEnough", { n: styleCost(building, style) }) : result.reason === "offline" ? t("camp.offline") : null);
 			void playSfx("invalidPlacement");
 		}
 	};
@@ -97,49 +106,69 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 		<ScrollView style={styles.wrapper} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
 			<View style={styles.head}>
 				<Text style={[styles.stones, { color: "#FACC15" }]} testID="camp-stones">{t("camp.stones", { n: camp.stones })}</Text>
-				<Text style={[styles.hint, { color: currentTheme.textSecondary }]}>{t("camp.hint")}</Text>
 			</View>
 			<View style={styles.scene}>
-				<CampScene levels={camp.levels} earned={camp.earned} skin={camp.skin} width={sceneWidth} />
+				<CampScene levels={camp.levels} earned={camp.earned} styles={camp.styles} width={sceneWidth} />
 			</View>
-			{BUILDING_IDS.map((id) => {
+			<View style={{ width: "100%" }}>
+				<SegmentedControl
+					items={[{ key: "build", label: t("camp.tab.build"), color: "#B8793B" }, { key: "looks", label: t("camp.tab.looks"), color: "#B57CFF" }]}
+					value={tab}
+					onChange={(key) => {
+						setTab(key);
+						setNote(null);
+						void playSfx("menuClick");
+					}}
+				/>
+			</View>
+			{tab === "build" && BUILDING_IDS.map((id) => {
 				const level = camp.levels[id];
 				const cost = nextCost(camp, id);
 				const affordable = canUpgrade(camp, id);
+				const expanded = open === id;
 				return (
-					<View key={id} testID={`camp-building-${id}`} style={[styles.card, { borderColor: COLORS[id] }]}>
-						<BuildingThumb id={id} level={Math.max(1, level)} size={64} />
-						<View style={styles.cardMain}>
-							<Text style={[styles.cardTitle, { color: COLORS[id] }]}>{t(`camp.building.${id}`)}</Text>
-							<View style={styles.pips}>
-								{Array.from({ length: CAMP_MAX_LEVEL }, (_, i) => (
-									<View key={i} style={[styles.pip, { backgroundColor: i < level ? COLORS[id] : "rgba(255,255,255,0.14)" }]} />
-								))}
+					<View key={id} testID={`camp-building-${id}`} style={[styles.card, styles.buildingCard, { borderColor: COLORS[id] }]}>
+						<View style={styles.cardRow}>
+							<BuildingThumb id={id} level={Math.max(1, level)} size={56} />
+							<View style={styles.cardMain}>
+								<Text style={[styles.cardTitle, { color: COLORS[id] }]}>{t(`camp.building.${id}`)}</Text>
+								<View style={styles.pips}>
+									{Array.from({ length: CAMP_MAX_LEVEL }, (_, i) => (
+										<View key={i} style={[styles.pip, { backgroundColor: i < level ? COLORS[id] : "rgba(255,255,255,0.14)" }]} />
+									))}
+								</View>
+								<Text style={[styles.effect, { color: currentTheme.textPrimary }]} numberOfLines={3}>{effect(id, level)}</Text>
+								<Text testID={`camp-global-${id}`} style={[styles.effect, { color: "#FACC15" }]} numberOfLines={3}>{globalEffect(id, level)}</Text>
 							</View>
-							<Text style={[styles.effect, { color: currentTheme.textPrimary }]} numberOfLines={2}>{effect(id, level)}</Text>
-							<Text testID={`camp-global-${id}`} style={[styles.effect, { color: "#FACC15" }]} numberOfLines={2}>{globalEffect(id, level)}</Text>
-							{cost !== null && id !== "flag" && (
-								<Text style={[styles.next, { color: currentTheme.textSecondary }]} numberOfLines={2}>{"→ " + effect(id, level + 1)}</Text>
-							)}
-							{cost !== null && (
-								<Text style={[styles.next, { color: currentTheme.textSecondary }]} numberOfLines={2}>{"→ " + globalEffect(id, level + 1)}</Text>
-							)}
+							<View style={styles.cardSide}>
+								{cost !== null ? (
+									<StylizedButton
+										text={t("camp.build", { n: cost })}
+										onClick={() => void build(id)}
+										backgroundColor={affordable ? COLORS[id] : "#3A3F4C"}
+										style={styles.buy}
+										textStyle={styles.buyText}
+									/>
+								) : (
+									<Text style={[styles.max, { color: COLORS[id] }]}>{t("camp.max")}</Text>
+								)}
+								{cost !== null && (
+									<Pressable accessibilityRole="button" accessibilityState={{ expanded }} accessibilityLabel={t("camp.nextLevel")} onPress={() => setOpen(expanded ? null : id)} hitSlop={8}>
+										<Text style={[styles.more, { color: currentTheme.textSecondary }]}>{(expanded ? "▴ " : "▾ ") + t("camp.nextLevel")}</Text>
+									</Pressable>
+								)}
+							</View>
 						</View>
-						{cost === null ? (
-							<Text style={[styles.max, { color: COLORS[id] }]}>{t("camp.max")}</Text>
-						) : (
-							<StylizedButton
-								text={t("camp.upgrade", { n: cost })}
-								onClick={() => void build(id)}
-								backgroundColor={affordable ? COLORS[id] : "#3A3F4C"}
-								style={styles.buy}
-								textStyle={styles.buyText}
-							/>
+						{expanded && cost !== null && (
+							<View style={styles.details} testID={`camp-next-${id}`}>
+								{id !== "flag" && <Text style={[styles.next, { color: currentTheme.textSecondary }]}>{"→ " + effect(id, level + 1)}</Text>}
+								<Text style={[styles.next, { color: currentTheme.textSecondary }]}>{"→ " + globalEffect(id, level + 1)}</Text>
+							</View>
 						)}
 					</View>
 				);
 			})}
-			{meta.signedIn && (
+			{tab === "build" && meta.signedIn && (
 				<View testID="camp-buy-stone" style={[styles.card, { borderColor: "#FACC15" }]}>
 					<UiIcon name="coin" size={28} />
 					<View style={styles.cardMain}>
@@ -155,29 +184,50 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 					/>
 				</View>
 			)}
-			<View testID="camp-looks" style={[styles.card, styles.looks, { borderColor: "#B57CFF" }]}>
-				<Text style={[styles.cardTitle, { color: "#B57CFF" }]}>{t("camp.looks")}</Text>
-				<Text style={[styles.next, { color: currentTheme.textSecondary }]}>{t("camp.looksBonus", { n: camp.skins.length })}</Text>
-				<View style={styles.lookRow}>
-					{CAMP_SKINS.map((id) => {
-						const swatch = skinSwatch(id);
-						const owned = id === "night" || camp.skins.includes(id);
-						const worn = camp.skin === id;
-						return (
-							<Pressable key={id} testID={`camp-look-${id}`} accessibilityRole="button" accessibilityLabel={`${t(`camp.look.${id}`)}, ${worn ? t("camp.worn") : owned ? t("camp.wear") : t("camp.lookPrice", { n: SKIN_COSTS[id] })}`} accessibilityState={{ selected: worn }} onPress={() => void chooseLook(id)} style={[styles.look, { borderColor: worn ? "#B57CFF" : "rgba(255,255,255,0.18)" }]}>
-								<View style={[styles.swatch, { backgroundColor: swatch.sky }]}>
-									<View style={[styles.swatchGround, { backgroundColor: swatch.ground }]} />
-									<View style={[styles.swatchTent, { backgroundColor: swatch.tent }]} />
-								</View>
-								<Text style={[styles.lookName, { color: currentTheme.textPrimary }]} numberOfLines={1}>{t(`camp.look.${id}`)}</Text>
-								<Text style={[styles.lookState, { color: worn ? "#B57CFF" : owned ? currentTheme.textSecondary : "#FACC15" }]} numberOfLines={1}>
-									{worn ? t("camp.worn") : owned ? t("camp.wear") : t("camp.lookPrice", { n: SKIN_COSTS[id] })}
-								</Text>
+			{tab === "looks" && (
+				<View testID="camp-looks" style={styles.looksGrid} onLayout={(event) => setGridWidth(Math.floor(event.nativeEvent.layout.width))}>
+					<Text style={[styles.looksBonus, { color: currentTheme.textSecondary }]}>{t("camp.looksBonus", { n: camp.ownedStyles.length })}</Text>
+					<View style={styles.levelRow}>
+						<Text style={[styles.levelLabel, { color: currentTheme.textSecondary }]}>{t("camp.previewLevel")}</Text>
+						{Array.from({ length: CAMP_MAX_LEVEL }, (_, i) => i + 1).map((lv) => (
+							<Pressable key={lv} testID={`camp-preview-${lv}`} accessibilityRole="button" accessibilityState={{ selected: previewLevel === lv }} onPress={() => setPreviewLevel(lv)} hitSlop={6} style={[styles.levelChip, previewLevel === lv && styles.levelChipOn]}>
+								<Text style={[styles.levelChipText, { color: previewLevel === lv ? "#0B0B14" : currentTheme.textPrimary }]}>{lv}</Text>
 							</Pressable>
-						);
-					})}
+						))}
+					</View>
+					{BUILDING_IDS.map((id) => (
+						<View key={id} testID={`camp-looks-${id}`} style={[styles.card, styles.buildingLooks, { borderColor: COLORS[id] }]}>
+							<Text style={[styles.cardTitle, { color: COLORS[id] }]}>{t(`camp.building.${id}`)}</Text>
+							<View style={styles.lookRow}>
+								{STYLE_IDS.map((style) => {
+									const owned = style === "classic" || camp.ownedStyles.includes(ownedKey(id, style));
+									const worn = camp.styles[id] === style;
+									const stateText = worn ? t("camp.worn") : owned ? t("camp.wear") : t("camp.lookPrice", { n: styleCost(id, style) });
+									return (
+										<Pressable
+											key={style}
+											testID={`camp-look-${id}-${style}`}
+											accessibilityRole="button"
+											accessibilityLabel={`${t(`camp.building.${id}`)}, ${t(`camp.style.${style}`)}, ${stateText}`}
+											accessibilityState={{ selected: worn }}
+											onPress={() => void chooseLook(id, style)}
+											style={[styles.look, { borderColor: worn ? COLORS[id] : "rgba(255,255,255,0.18)", width: lookWidth }]}
+										>
+											<View style={styles.lookPreview}>
+												<BuildingThumb id={id} level={previewLevel} style={style} size={Math.max(48, lookWidth - 16)} />
+											</View>
+											<Text style={[styles.lookName, { color: currentTheme.textPrimary }]} numberOfLines={1}>{t(`camp.style.${style}`)}</Text>
+											<View style={[styles.lookChip, { backgroundColor: worn ? COLORS[id] : owned ? "rgba(255,255,255,0.12)" : "#B8860B" }]}>
+												<Text style={[styles.lookState, { color: worn ? "#0B0B14" : "#FFFFFF" }]} numberOfLines={1}>{stateText}</Text>
+											</View>
+										</Pressable>
+									);
+								})}
+							</View>
+						</View>
+					))}
 				</View>
-			</View>
+			)}
 			{note && <Text style={[styles.note, { color: "#FF8A8A" }]}>{note}</Text>}
 			{footer}
 			{onPlaySiege && <StylizedButton text={t("camp.play")} onClick={onPlaySiege} backgroundColor="#7C8CF8" style={styles.play} textStyle={styles.buyText} />}
@@ -193,6 +243,11 @@ const styles = StyleSheet.create({
 	hint: { fontFamily: "Silkscreen", fontSize: 10, textAlign: "center", paddingHorizontal: 12 },
 	scene: { borderRadius: 10, overflow: "hidden", borderWidth: 2, borderColor: "rgba(255,255,255,0.18)" },
 	card: { width: "100%", flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 2, borderRadius: 12, padding: 8, backgroundColor: "rgba(0,0,0,0.26)" },
+	buildingCard: { flexDirection: "column", alignItems: "stretch", gap: 6 },
+	cardRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+	cardSide: { alignItems: "center", gap: 6 },
+	more: { fontFamily: "Silkscreen", fontSize: 9 },
+	details: { gap: 3, paddingTop: 6, borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.12)" },
 	cardMain: { flex: 1, gap: 3 },
 	cardTitle: { fontFamily: "SilkscreenBold", fontSize: 14 },
 	pips: { flexDirection: "row", gap: 4 },
@@ -203,13 +258,19 @@ const styles = StyleSheet.create({
 	buy: { width: 86, minWidth: 86, height: 40, minHeight: 40, margin: 0, paddingHorizontal: 4 },
 	buyText: { fontSize: 11 },
 	note: { fontFamily: "Silkscreen", fontSize: 11, textAlign: "center" },
-	looks: { flexDirection: "column", alignItems: "stretch", gap: 4 },
-	lookRow: { flexDirection: "row", gap: 6, justifyContent: "space-between" },
-	look: { flex: 1, borderWidth: 2, borderRadius: 8, padding: 3, alignItems: "center", gap: 2, backgroundColor: "rgba(0,0,0,0.26)" },
-	swatch: { width: "100%", height: 30, borderRadius: 4, overflow: "hidden" },
-	swatchGround: { position: "absolute", left: 0, right: 0, bottom: 0, height: 9 },
-	swatchTent: { position: "absolute", left: "35%", width: "30%", bottom: 6, height: 12 },
-	lookName: { fontFamily: "SilkscreenBold", fontSize: 8 },
-	lookState: { fontFamily: "Silkscreen", fontSize: 8 },
+	looksGrid: { width: "100%", gap: 8 },
+	looksBonus: { fontFamily: "Silkscreen", fontSize: 10, textAlign: "center" },
+	lookRow: { flexDirection: "row", gap: 8, justifyContent: "center" },
+	buildingLooks: { flexDirection: "column", alignItems: "stretch", gap: 6 },
+	levelRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
+	levelLabel: { fontFamily: "Silkscreen", fontSize: 10, marginRight: 4 },
+	levelChip: { width: 28, height: 28, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.12)" },
+	levelChipOn: { backgroundColor: "#B57CFF" },
+	levelChipText: { fontFamily: "SilkscreenBold", fontSize: 12 },
+	look: { borderWidth: 2, borderRadius: 10, padding: 4, alignItems: "center", gap: 4, backgroundColor: "rgba(0,0,0,0.26)" },
+	lookPreview: { borderRadius: 6, overflow: "hidden", minHeight: 64, justifyContent: "center" },
+	lookName: { fontFamily: "SilkscreenBold", fontSize: 10 },
+	lookChip: { alignSelf: "stretch", alignItems: "center", borderRadius: 8, paddingVertical: 5 },
+	lookState: { fontFamily: "SilkscreenBold", fontSize: 10 },
 	play: { width: 220, height: 44, minHeight: 44, marginTop: 6 },
 });

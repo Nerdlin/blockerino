@@ -3,7 +3,7 @@ jest.mock("./Supabase", () => ({ supabase: { rpc: jest.fn() } }));
 
 import fs from "fs";
 import path from "path";
-import { BUILDING_COSTS, BUILDING_IDS, SKIN_COSTS } from "./Camp";
+import { BUILDING_COSTS, BUILDING_IDS, STYLE_COSTS } from "./Camp";
 import { parsePlayerCamp, parseServerCamp } from "./CampApi";
 
 const SQL = fs.readFileSync(path.join(__dirname, "..", "supabase", "migrations", "20261202110000_siege_camps.sql"), "utf8");
@@ -11,12 +11,12 @@ const SQL = fs.readFileSync(path.join(__dirname, "..", "supabase", "migrations",
 describe("the server's camp answer", () => {
 	it("reads a camp with its levels, price and daily limit", () => {
 		const server = parseServerCamp({ status: "ok", stones: 12, earned: 30, levels: { wall: 2, tower: 0, fire: 1, flag: 3 }, bought_today: 1, buy_limit: 3, stone_price: 150 });
-		expect(server).toEqual({ camp: { stones: 12, earned: 30, levels: { wall: 2, tower: 0, fire: 1, flag: 3 }, skin: "night", skins: [] }, boughtToday: 1, buyLimit: 3, stonePrice: 150 });
+		expect(server).toEqual({ camp: { stones: 12, earned: 30, levels: { wall: 2, tower: 0, fire: 1, flag: 3 }, styles: { wall: "classic", tower: "classic", fire: "classic", flag: "classic" }, ownedStyles: [] }, boughtToday: 1, buyLimit: 3, stonePrice: 150 });
 	});
 
 	it("fixes odd values and falls back on the known price and limit", () => {
 		const server = parseServerCamp({ status: "ok", stones: -4, earned: "x", levels: { wall: 9, tower: "a" } });
-		expect(server?.camp).toEqual({ stones: 0, earned: 0, levels: { wall: 6, tower: 0, fire: 0, flag: 0 }, skin: "night", skins: [] });
+		expect(server?.camp).toEqual({ stones: 0, earned: 0, levels: { wall: 6, tower: 0, fire: 0, flag: 0 }, styles: { wall: "classic", tower: "classic", fire: "classic", flag: "classic" }, ownedStyles: [] });
 		expect(server?.buyLimit).toBe(3);
 		expect(server?.stonePrice).toBe(150);
 	});
@@ -33,7 +33,7 @@ describe("another player's camp", () => {
 	it("reads a camp, an empty camp, a hidden one and a missing player", () => {
 		expect(parsePlayerCamp({ status: "ok", name: "Ann", has_camp: true, earned: 20, levels: { wall: 1, tower: 2, fire: 0, flag: 3 }, best_nights: 11 })).toEqual({
 			kind: "ok",
-			camp: { name: "Ann", hasCamp: true, earned: 20, levels: { wall: 1, tower: 2, fire: 0, flag: 3 }, skin: "night", bestNights: 11 },
+			camp: { name: "Ann", hasCamp: true, earned: 20, levels: { wall: 1, tower: 2, fire: 0, flag: 3 }, styles: { wall: "classic", tower: "classic", fire: "classic", flag: "classic" }, bestNights: 11 },
 		});
 		const empty = parsePlayerCamp({ status: "ok", name: "Bob", has_camp: false });
 		expect(empty.kind === "ok" && empty.camp.hasCamp).toBe(false);
@@ -69,23 +69,23 @@ describe("the migration and the client agree", () => {
 describe("camp looks and chest stones", () => {
 	const CHEST_SQL = fs.readFileSync(path.join(__dirname, "..", "supabase", "migrations", "20261203100000_chest_camp_stones.sql"), "utf8");
 
-	it("reads the look worn and owned from the server, and ignores junk", () => {
-		const server = parseServerCamp({ status: "ok", stones: 3, earned: 9, levels: {}, skin: "neon", skins: ["neon", "x", "autumn"] });
-		expect(server?.camp.skin).toBe("neon");
-		expect(server?.camp.skins).toEqual(["neon", "autumn"]);
-		expect(parseServerCamp({ status: "ok", skin: 7 })?.camp.skin).toBe("night");
-		const profile = parsePlayerCamp({ status: "ok", name: "Cy", has_camp: true, earned: 3, levels: {}, skin: "winter", best_nights: 2 });
-		expect(profile.kind === "ok" && profile.camp.skin).toBe("winter");
+	it("reads the looks worn and owned from the server, and ignores junk", () => {
+		const server = parseServerCamp({ status: "ok", stones: 3, earned: 9, levels: {}, styles: { wall: "dark", tower: "frost", fire: "neon", flag: "dark" }, owned_styles: ["wall:dark", "tower:frost", "fire:neon", "junk"] });
+		// flag:dark is worn but not owned, fire:neon is no look: both fall back to classic
+		expect(server?.camp.styles).toEqual({ wall: "dark", tower: "frost", fire: "classic", flag: "classic" });
+		expect(server?.camp.ownedStyles).toEqual(["wall:dark", "tower:frost"]);
+		expect(parseServerCamp({ status: "ok", styles: 7 })?.camp.styles.wall).toBe("classic");
+		const profile = parsePlayerCamp({ status: "ok", name: "Cy", has_camp: true, earned: 3, levels: {}, styles: { wall: "frost", tower: "dark" }, best_nights: 2 });
+		expect(profile.kind === "ok" && profile.camp.styles).toEqual({ wall: "frost", tower: "dark", fire: "classic", flag: "classic" });
 	});
 
 	it("has the same look prices", () => {
-		const match = /CASE p_skin WHEN 'night' THEN 0 WHEN 'autumn' THEN (\d+) WHEN 'winter' THEN (\d+) WHEN 'desert' THEN (\d+) WHEN 'neon' THEN (\d+)/.exec(SQL);
-		expect(match).not.toBeNull();
-		expect(match!.slice(1).map(Number)).toEqual([SKIN_COSTS.autumn, SKIN_COSTS.winter, SKIN_COSTS.desert, SKIN_COSTS.neon]);
+		expect(SQL).toContain("WHEN p_style IN ('dark', 'frost') THEN CASE p_building WHEN 'wall' THEN 25 WHEN 'tower' THEN 30 WHEN 'fire' THEN 25 ELSE 20 END");
+		expect(STYLE_COSTS).toEqual({ wall: 25, tower: 30, fire: 25, flag: 20 });
 	});
 
 	it("keeps the look functions behind a sign-in", () => {
-		for (const fn of ["camp_buy_skin(text)", "camp_set_skin(text)"]) {
+		for (const fn of ["camp_buy_style(text, text)", "camp_set_style(text, text)"]) {
 			expect(SQL).toContain(`REVOKE ALL ON FUNCTION public.${fn} FROM PUBLIC, anon;`);
 		}
 	});

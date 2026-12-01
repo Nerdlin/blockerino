@@ -27,35 +27,66 @@ export interface CampState {
 	/** Every stone ever earned (the camp's age). */
 	earned: number;
 	levels: Record<BuildingId, number>;
-	/** The look the camp wears (one of CAMP_SKINS) and the looks it owns besides the free one. */
-	skin: CampSkinId;
-	skins: CampSkinId[];
+	/** The look each building wears (STYLE_IDS) and the looks bought so far, as "building:style". */
+	styles: CampStyles;
+	ownedStyles: string[];
 }
 
 export function emptyCamp(): CampState {
-	return { stones: 0, earned: 0, levels: { wall: 0, tower: 0, fire: 0, flag: 0 }, skin: "night", skins: [] };
+	return { stones: 0, earned: 0, levels: { wall: 0, tower: 0, fire: 0, flag: 0 }, styles: defaultStyles(), ownedStyles: [] };
 }
 
-/** Camp looks (palettes of the scene, constants/CampArt.ts) and what each costs in stones; the server has the same table (camp_skin_cost). */
-export const CAMP_SKINS = ["night", "autumn", "winter", "desert", "neon"] as const;
-export type CampSkinId = (typeof CAMP_SKINS)[number];
-export const SKIN_COSTS: Record<CampSkinId, number> = { night: 0, autumn: 20, winter: 20, desert: 30, neon: 40 };
+/**
+ * Looks of the buildings: each building has a few, and a look is one set of art for all six levels of that building
+ * (constants/CampArt.ts). A look is bought for one building only; the server has the same table (camp_style_cost).
+ */
+export const STYLE_IDS = ["classic", "dark", "frost"] as const;
+export type StyleId = (typeof STYLE_IDS)[number];
+export type CampStyles = Record<BuildingId, StyleId>;
+/** What a bought look costs in stones, by building (classic is free). */
+export const STYLE_COSTS: Record<BuildingId, number> = { wall: 25, tower: 30, fire: 25, flag: 20 };
 
-export function isSkinId(value: unknown): value is CampSkinId {
-	return typeof value === "string" && (CAMP_SKINS as readonly string[]).includes(value);
+export function defaultStyles(): CampStyles {
+	return { wall: "classic", tower: "classic", fire: "classic", flag: "classic" };
 }
 
-/** The owned looks in a stored camp: known ids only, no repeats, never the free one. */
-export function skinsOf(raw: unknown): CampSkinId[] {
+export function isStyleId(value: unknown): value is StyleId {
+	return typeof value === "string" && (STYLE_IDS as readonly string[]).includes(value);
+}
+
+export function styleCost(building: BuildingId, style: StyleId): number {
+	return style === "classic" ? 0 : STYLE_COSTS[building];
+}
+
+export const ownedKey = (building: BuildingId, style: StyleId): string => building + ":" + style;
+
+/** The looks owned in a stored camp: known "building:style" pairs only, no repeats, never the free look. */
+export function ownedStylesOf(raw: unknown): string[] {
 	if (!Array.isArray(raw)) return [];
-	const owned: CampSkinId[] = [];
-	for (const id of raw) if (isSkinId(id) && id !== "night" && !owned.includes(id)) owned.push(id);
+	const owned: string[] = [];
+	for (const key of raw) {
+		if (typeof key !== "string") continue;
+		const [building, style] = key.split(":");
+		if (!(BUILDING_IDS as readonly string[]).includes(building) || !isStyleId(style) || style === "classic" || owned.includes(key)) continue;
+		owned.push(key);
+	}
 	return owned;
 }
 
+/** The look worn by each building; a look that is not owned (or unknown) falls back to classic. */
+export function stylesOf(raw: unknown, owned: readonly string[]): CampStyles {
+	const source = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+	const styles = defaultStyles();
+	for (const id of BUILDING_IDS) {
+		const style = source[id];
+		if (isStyleId(style) && (style === "classic" || owned.includes(ownedKey(id, style)))) styles[id] = style;
+	}
+	return styles;
+}
+
 /** A coin bonus on top of the campfire's: one percent of the score coins for every look the camp owns. */
-export function skinBonusPercent(camp: Pick<CampState, "skins">): number {
-	return camp.skins.length;
+export function styleBonusPercent(camp: Pick<CampState, "ownedStyles">): number {
+	return camp.ownedStyles.length;
 }
 
 const toCount = (value: unknown): number => (typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0);
@@ -68,9 +99,8 @@ export function normalizeCamp(raw: unknown): CampState {
 	const stored = source.levels && typeof source.levels === "object" ? (source.levels as Record<string, unknown>) : {};
 	for (const id of BUILDING_IDS) levels[id] = Math.min(CAMP_MAX_LEVEL, toCount(stored[id]));
 	const stones = toCount(source.stones);
-	const skins = skinsOf(source.skins);
-	const skin = isSkinId(source.skin) && (source.skin === "night" || skins.includes(source.skin)) ? source.skin : "night";
-	return { stones, earned: Math.max(toCount(source.earned), stones), levels, skin, skins };
+	const ownedStyles = ownedStylesOf(source.ownedStyles);
+	return { stones, earned: Math.max(toCount(source.earned), stones), levels, styles: stylesOf(source.styles, ownedStyles), ownedStyles };
 }
 
 /** The stones a finished Siege run pays: one per night survived. */
@@ -150,7 +180,7 @@ export const MIN_STONE_PRICE = 120;
 
 /** The extra share (percent) of the coins a finished solo game pays for its score, from the campfire. */
 export function coinBonusPercent(camp: CampState): number {
-	return FIRE_COIN_PERCENT[clampLevel(camp.levels.fire)] + skinBonusPercent(camp);
+	return FIRE_COIN_PERCENT[clampLevel(camp.levels.fire)] + styleBonusPercent(camp);
 }
 
 export function coinBonusAtLevel(level: number): number {
@@ -201,21 +231,23 @@ export function campPayout(camp: CampState, scoreCoins: number, medalCoins: numb
 	};
 }
 
-export type SkinResult = { ok: true; camp: CampState } | { ok: false; camp: CampState; reason: "owned" | "stones" | "unknown" };
+export type StyleResult = { ok: true; camp: CampState } | { ok: false; camp: CampState; reason: "owned" | "stones" | "unknown" };
 
-/** Buys a look with stones and puts it on. */
-export function buySkin(camp: CampState, id: CampSkinId): SkinResult {
-	const cost = SKIN_COSTS[id];
-	if (!isSkinId(id) || !(cost > 0)) return { ok: false, camp, reason: "unknown" };
-	if (camp.skins.includes(id)) return { ok: false, camp, reason: "owned" };
+/** Buys a look of one building with stones and puts it on. */
+export function buyStyle(camp: CampState, building: BuildingId, style: StyleId): StyleResult {
+	if (!(BUILDING_IDS as readonly string[]).includes(building) || !isStyleId(style) || style === "classic") return { ok: false, camp, reason: "unknown" };
+	const key = ownedKey(building, style);
+	if (camp.ownedStyles.includes(key)) return { ok: false, camp, reason: "owned" };
+	const cost = styleCost(building, style);
 	if (camp.stones < cost) return { ok: false, camp, reason: "stones" };
-	return { ok: true, camp: { ...camp, stones: camp.stones - cost, skins: [...camp.skins, id], skin: id } };
+	return { ok: true, camp: { ...camp, stones: camp.stones - cost, ownedStyles: [...camp.ownedStyles, key], styles: { ...camp.styles, [building]: style } } };
 }
 
-/** Puts on a look the camp owns (the free one always counts). */
-export function wearSkin(camp: CampState, id: CampSkinId): CampState {
-	if (!isSkinId(id) || (id !== "night" && !camp.skins.includes(id))) return camp;
-	return { ...camp, skin: id };
+/** Puts on a look the camp owns for that building (classic always counts). */
+export function wearStyle(camp: CampState, building: BuildingId, style: StyleId): CampState {
+	if (!(BUILDING_IDS as readonly string[]).includes(building) || !isStyleId(style)) return camp;
+	if (style !== "classic" && !camp.ownedStyles.includes(ownedKey(building, style))) return camp;
+	return { ...camp, styles: { ...camp.styles, [building]: style } };
 }
 
 /** Coins the banner adds to the daily reward, 5 per level (the server pays it: camp_daily_bonus). */
