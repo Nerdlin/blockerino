@@ -164,10 +164,10 @@ export default function MainMenu() {
 		/>
 		<MainButton
 			onClick={() => appendAppState(MenuStateType.SIEGE_CAMP)}
-			backgroundColor="#4C5BD4"
+			backgroundColor="#1E9E57"
 			title={t("mainmenu.siegeTitle")}
 			flavorText={t("mainmenu.siegeFlavor")}
-			style={{ borderWidth: 2, borderColor: "#9AA5FF" }}
+			style={{ borderWidth: 2, borderColor: "#7BE3A5" }}
 			textStyle={{ color: "white" }}
 		/>
 		<FadeInView index={4} delay={250} style={{ width: "100%", alignItems: "center" }}>
