@@ -1,11 +1,13 @@
 import {
-	CAMP_SKINS,
 	dailyBonusAtLevel,
-	SKIN_COSTS,
-	buySkin,
-	skinBonusPercent,
-	skinsOf,
-	wearSkin,
+	STYLE_COSTS,
+	buyStyle,
+	defaultStyles,
+	ownedStylesOf,
+	styleBonusPercent,
+	styleCost,
+	stylesOf,
+	wearStyle,
 	BUILDING_COSTS,
 	bonusCoins,
 	campPayout,
@@ -185,49 +187,55 @@ describe("a bonus from every building", () => {
 });
 
 describe("camp looks", () => {
-	it("start with the free night look and own nothing", () => {
-		expect(emptyCamp().skin).toBe("night");
-		expect(emptyCamp().skins).toEqual([]);
+	it("start classic on every building and own nothing", () => {
+		expect(emptyCamp().styles).toEqual({ wall: "classic", tower: "classic", fire: "classic", flag: "classic" });
+		expect(emptyCamp().ownedStyles).toEqual([]);
 	});
 
-	it("are bought with stones, put on at once, and only once", () => {
-		const camp = { ...emptyCamp(), stones: 25, earned: 25 };
-		const bought = buySkin(camp, "autumn");
+	it("are bought for one building with stones, put on at once, and only once", () => {
+		const camp = { ...emptyCamp(), stones: 35, earned: 35 };
+		const bought = buyStyle(camp, "tower", "dark");
 		expect(bought.ok).toBe(true);
 		if (bought.ok) {
 			expect(bought.camp.stones).toBe(5);
-			expect(bought.camp.skin).toBe("autumn");
-			expect(bought.camp.skins).toEqual(["autumn"]);
-			expect(buySkin(bought.camp, "autumn")).toEqual({ ok: false, camp: bought.camp, reason: "owned" });
+			expect(bought.camp.styles).toEqual({ wall: "classic", tower: "dark", fire: "classic", flag: "classic" });
+			expect(bought.camp.ownedStyles).toEqual(["tower:dark"]);
+			expect(buyStyle(bought.camp, "tower", "dark")).toEqual({ ok: false, camp: bought.camp, reason: "owned" });
+			// the same look of another building is another purchase
+			expect(buyStyle(bought.camp, "wall", "dark")).toMatchObject({ ok: false, reason: "stones" });
 		}
-		expect(buySkin(camp, "neon")).toEqual({ ok: false, camp, reason: "stones" });
-		expect(buySkin(camp, "night")).toEqual({ ok: false, camp, reason: "unknown" });
+		expect(buyStyle(camp, "tower", "classic")).toEqual({ ok: false, camp, reason: "unknown" });
+		expect(buyStyle(camp, "moat" as never, "dark")).toEqual({ ok: false, camp, reason: "unknown" });
 	});
 
-	it("can be worn only when owned, and the free one always", () => {
-		const camp = { ...emptyCamp(), skins: ["winter" as const], skin: "winter" as const };
-		expect(wearSkin(camp, "night").skin).toBe("night");
-		expect(wearSkin(camp, "neon").skin).toBe("winter");
-		expect(wearSkin({ ...camp, skin: "night" }, "winter").skin).toBe("winter");
+	it("can be worn only on the building they were bought for, and classic always", () => {
+		const camp = { ...emptyCamp(), ownedStyles: ["wall:frost"], styles: { ...defaultStyles(), wall: "frost" as const } };
+		expect(wearStyle(camp, "wall", "classic").styles.wall).toBe("classic");
+		expect(wearStyle(camp, "tower", "frost").styles.tower).toBe("classic");
+		expect(wearStyle(camp, "wall", "dark").styles.wall).toBe("frost");
+		expect(wearStyle({ ...camp, styles: defaultStyles() }, "wall", "frost").styles.wall).toBe("frost");
 	});
 
 	it("are read from storage safely", () => {
-		expect(skinsOf(["autumn", "autumn", "night", "x", 4, "neon"])).toEqual(["autumn", "neon"]);
-		expect(skinsOf("autumn")).toEqual([]);
-		expect(normalizeCamp({ skin: "neon", skins: ["autumn"] }).skin).toBe("night");
-		expect(normalizeCamp({ skin: "autumn", skins: ["autumn"] }).skin).toBe("autumn");
-		expect(normalizeCamp({ skin: "bogus" }).skin).toBe("night");
+		expect(ownedStylesOf(["wall:dark", "wall:dark", "tower:classic", "moat:dark", "fire:neon", 4, "flag:frost"])).toEqual(["wall:dark", "flag:frost"]);
+		expect(ownedStylesOf("wall:dark")).toEqual([]);
+		expect(stylesOf({ wall: "dark", tower: "frost" }, ["wall:dark"])).toEqual({ wall: "dark", tower: "classic", fire: "classic", flag: "classic" });
+		expect(stylesOf(null, [])).toEqual(defaultStyles());
+		expect(normalizeCamp({ styles: { fire: "frost" }, ownedStyles: ["fire:frost"] }).styles.fire).toBe("frost");
+		expect(normalizeCamp({ styles: { fire: "frost" } }).styles.fire).toBe("classic");
 	});
 
 	it("add a percent of score coins for each one owned", () => {
-		const camp = { ...emptyCamp(), skins: ["autumn" as const, "winter" as const] };
-		expect(skinBonusPercent(camp)).toBe(2);
+		const camp = { ...emptyCamp(), ownedStyles: ["wall:dark", "tower:frost"] };
+		expect(styleBonusPercent(camp)).toBe(2);
 		expect(coinBonusPercent(camp)).toBe(2);
 		expect(coinBonusPercent(emptyCamp())).toBe(0);
 	});
 
-	it("cost 20, 20, 30 and 40 stones", () => {
-		expect(CAMP_SKINS.map((id) => SKIN_COSTS[id])).toEqual([0, 20, 20, 30, 40]);
+	it("cost 25, 30, 25 and 20 stones by building", () => {
+		expect(STYLE_COSTS).toEqual({ wall: 25, tower: 30, fire: 25, flag: 20 });
+		expect(styleCost("wall", "classic")).toBe(0);
+		expect(styleCost("tower", "frost")).toBe(30);
 	});
 });
 

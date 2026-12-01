@@ -1,5 +1,5 @@
 import { BUILDING_IDS, CAMP_MAX_LEVEL, type BuildingId } from "./Camp";
-import { CAMP_GRID_H, CAMP_GRID_W, buildingRects, campRects, skinSwatch, type PixelRect } from "./CampArt";
+import { CAMP_GRID_H, CAMP_GRID_W, buildingRects, campRects, type PixelRect } from "./CampArt";
 
 const levelsOf = (level: number): Record<BuildingId, number> => ({ wall: level, tower: level, fire: level, flag: level });
 const area = (rects: PixelRect[]) => rects.reduce((sum, [, , w, h]) => sum + w * h, 0);
@@ -53,22 +53,53 @@ describe("camp scene art", () => {
 });
 
 describe("camp looks", () => {
-	it("recolour the sky and the ground and keep every rectangle in place", () => {
-		const night = campRects(levelsOf(2), 10);
-		for (const skin of ["autumn", "winter", "desert", "neon"] as const) {
-			const look = campRects(levelsOf(2), 10, skin);
-			expect(look.length).toBe(night.length);
-			expect(look.map((r) => r.slice(0, 4).join())).toEqual(night.map((r) => r.slice(0, 4).join()));
-			expect(look[0][4]).not.toBe(night[0][4]);
-			for (const rect of look) expect(rect[4]).toMatch(/^#[0-9A-F]{6}$/i);
+	const looks = ["dark", "frost"] as const;
+
+	it("give every building every level its own art: whole, visible and inside the scene", () => {
+		for (const id of BUILDING_IDS) {
+			for (const style of looks) {
+				for (let level = 0; level <= CAMP_MAX_LEVEL; level++) {
+					const rects = buildingRects(id, level, style);
+					expect(rects.length).toBeGreaterThan(0);
+					for (const [x, y, w, h, color] of rects) {
+						expect(Number.isInteger(x) && Number.isInteger(y) && Number.isInteger(w) && Number.isInteger(h)).toBe(true);
+						expect(x).toBeGreaterThanOrEqual(0);
+						expect(y).toBeGreaterThanOrEqual(0);
+						expect(x + w).toBeLessThanOrEqual(CAMP_GRID_W);
+						expect(y + h).toBeLessThanOrEqual(CAMP_GRID_H);
+						expect(color).toMatch(/^#[0-9A-F]{6}$/i);
+					}
+				}
+			}
 		}
-		expect(campRects(levelsOf(2), 10, "night")).toEqual(night);
 	});
 
-	it("give a swatch of three colours for each look", () => {
-		for (const skin of ["night", "autumn", "winter", "desert", "neon"] as const) {
-			const swatch = skinSwatch(skin);
-			expect(Object.values(swatch).every((c) => /^#[0-9A-F]{6}$/i.test(c))).toBe(true);
+	it("look different from classic at every level of every building, and from each other", () => {
+		const key = (rects: PixelRect[]) => JSON.stringify(rects);
+		for (const id of BUILDING_IDS) {
+			for (let level = 1; level <= CAMP_MAX_LEVEL; level++) {
+				const classic = key(buildingRects(id, level));
+				const dark = key(buildingRects(id, level, "dark"));
+				const frost = key(buildingRects(id, level, "frost"));
+				expect(new Set([classic, dark, frost]).size).toBe(3);
+			}
 		}
+	});
+
+	it("keep the shape of the level: classic is the default and a look only adds to it", () => {
+		expect(buildingRects("tower", 4, "classic")).toEqual(buildingRects("tower", 4));
+		for (const id of BUILDING_IDS) {
+			expect(buildingRects(id, 6, "dark").length).toBeGreaterThanOrEqual(buildingRects(id, 6).length);
+		}
+	});
+
+	it("dress only the buildings that wear them", () => {
+		const levels = levelsOf(4);
+		const plain = campRects(levels, 10);
+		const dressed = campRects(levels, 10, { wall: "classic", tower: "dark", fire: "classic", flag: "classic" });
+		expect(dressed).not.toEqual(plain);
+		// the sky is first in both and stays the same
+		expect(dressed[0]).toEqual(plain[0]);
+		expect(campRects(levels, 10, { wall: "classic", tower: "classic", fire: "classic", flag: "classic" })).toEqual(plain);
 	});
 });

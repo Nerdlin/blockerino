@@ -3,8 +3,8 @@ import { atom, useAtom } from "jotai";
 import { useCallback, useEffect } from "react";
 import { getAccountSession } from "./AccountSession";
 import { siegeEventAt } from "./SiegeEvent";
-import { type BuildingId, type CampSkinId, type CampState, buySkin, earnStones, emptyCamp, normalizeCamp, stonesForRun, upgradeBuilding, wearSkin, type UpgradeResult } from "./Camp";
-import { addServerStones, buyServerStones, buySkinOnServer, fetchServerCamp, importServerCamp, upgradeOnServer, wearSkinOnServer, type ServerCamp } from "./CampApi";
+import { type BuildingId, type CampState, type StyleId, buyStyle, earnStones, emptyCamp, normalizeCamp, stonesForRun, upgradeBuilding, wearStyle, type UpgradeResult } from "./Camp";
+import { addServerStones, buyServerStones, buyStyleOnServer, fetchServerCamp, importServerCamp, upgradeOnServer, wearStyleOnServer, type ServerCamp } from "./CampApi";
 
 // The camp on this device is the copy a game reads (it works offline). For a signed-in player the server holds the real
 // camp: stones earned offline wait in PENDING until they are sent, a camp made before the account is imported once, and
@@ -158,18 +158,18 @@ export function upgradeSavedBuilding(id: BuildingId): Promise<CampUpgrade & { me
 	});
 }
 
-export type SkinBuy = { ok: true; camp: CampState; meta?: CampMeta } | { ok: false; camp: CampState; reason: "owned" | "stones" | "offline" | "unknown" };
+export type StyleBuy = { ok: true; camp: CampState; meta?: CampMeta } | { ok: false; camp: CampState; reason: "owned" | "stones" | "offline" | "unknown" };
 
-/** Buys a look with stones (the server decides for a signed-in player) and puts it on. */
-export function buySavedSkin(id: CampSkinId): Promise<SkinBuy> {
+/** Buys a look of one building with stones (the server decides for a signed-in player) and puts it on. */
+export function buySavedStyle(building: BuildingId, style: StyleId): Promise<StyleBuy> {
 	return serialize(async () => {
 		if (!(await isSignedIn())) {
-			const result = buySkin(await loadCamp(), id);
+			const result = buyStyle(await loadCamp(), building, style);
 			if (result.ok) await saveCamp(result.camp);
 			return result;
 		}
 		const view = await syncNow();
-		const called = await buySkinOnServer(id);
+		const called = await buyStyleOnServer(building, style);
 		if (called.kind === "ok") {
 			await saveCamp(called.server.camp);
 			return { ok: true, camp: called.server.camp, meta: viewOf(called.server).meta };
@@ -180,16 +180,16 @@ export function buySavedSkin(id: CampSkinId): Promise<SkinBuy> {
 	});
 }
 
-/** Puts on a look the camp owns. */
-export function wearSavedSkin(id: CampSkinId): Promise<{ camp: CampState; meta?: CampMeta }> {
+/** Puts on a look of a building that the camp owns. */
+export function wearSavedStyle(building: BuildingId, style: StyleId): Promise<{ camp: CampState; meta?: CampMeta }> {
 	return serialize(async () => {
 		if (!(await isSignedIn())) {
-			const camp = wearSkin(await loadCamp(), id);
+			const camp = wearStyle(await loadCamp(), building, style);
 			await saveCamp(camp);
 			return { camp };
 		}
 		const view = await syncNow();
-		const called = await wearSkinOnServer(id);
+		const called = await wearStyleOnServer(building, style);
 		if (called.kind === "ok") {
 			await saveCamp(called.server.camp);
 			return { camp: called.server.camp, meta: viewOf(called.server).meta };
@@ -251,16 +251,16 @@ export function useCamp() {
 		[setView]
 	);
 	const buyLook = useCallback(
-		async (id: CampSkinId) => {
-			const result = await buySavedSkin(id);
+		async (building: BuildingId, style: StyleId) => {
+			const result = await buySavedStyle(building, style);
 			setView((current) => ({ camp: result.camp, meta: (result.ok && result.meta) || current?.meta || DEFAULT_META }));
 			return result;
 		},
 		[setView]
 	);
 	const wearLook = useCallback(
-		async (id: CampSkinId) => {
-			const result = await wearSavedSkin(id);
+		async (building: BuildingId, style: StyleId) => {
+			const result = await wearSavedStyle(building, style);
 			setView((current) => ({ camp: result.camp, meta: result.meta ?? current?.meta ?? DEFAULT_META }));
 			return result;
 		},

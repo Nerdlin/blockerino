@@ -43,8 +43,8 @@ describe("a camp on the device (a guest)", () => {
 	});
 
 	it("keeps what was saved", async () => {
-		await saveCamp({ stones: 7, earned: 9, levels: { wall: 1, tower: 0, fire: 2, flag: 0 }, skin: "night", skins: [] });
-		expect(await loadCamp()).toEqual({ stones: 7, earned: 9, levels: { wall: 1, tower: 0, fire: 2, flag: 0 }, skin: "night", skins: [] });
+		await saveCamp({ stones: 7, earned: 9, levels: { wall: 1, tower: 0, fire: 2, flag: 0 }, styles: { wall: "classic", tower: "classic", fire: "classic", flag: "classic" }, ownedStyles: [] });
+		expect(await loadCamp()).toEqual({ stones: 7, earned: 9, levels: { wall: 1, tower: 0, fire: 2, flag: 0 }, styles: { wall: "classic", tower: "classic", fire: "classic", flag: "classic" }, ownedStyles: [] });
 	});
 
 	it("pays a run's stones, one per night, and never asks the server", async () => {
@@ -100,11 +100,11 @@ describe("a camp in an account", () => {
 	});
 
 	it("moves a camp made before the account in once", async () => {
-		await saveCamp({ stones: 5, earned: 9, levels: { wall: 1, tower: 0, fire: 0, flag: 0 }, skin: "night", skins: [] });
+		await saveCamp({ stones: 5, earned: 9, levels: { wall: 1, tower: 0, fire: 0, flag: 0 }, styles: { wall: "classic", tower: "classic", fire: "classic", flag: "classic" }, ownedStyles: [] });
 		mockFetch.mockResolvedValue({ kind: "none" });
 		mockImport.mockResolvedValue({ kind: "ok", server: serverCamp(5, { wall: 1 }) });
 		const view = await syncCamp();
-		expect(mockImport).toHaveBeenCalledWith({ stones: 5, earned: 9, levels: { wall: 1, tower: 0, fire: 0, flag: 0 }, skin: "night", skins: [] });
+		expect(mockImport).toHaveBeenCalledWith({ stones: 5, earned: 9, levels: { wall: 1, tower: 0, fire: 0, flag: 0 }, styles: { wall: "classic", tower: "classic", fire: "classic", flag: "classic" }, ownedStyles: [] });
 		expect(view.camp.levels.wall).toBe(1);
 		mockFetch.mockResolvedValue({ kind: "ok", server: serverCamp(5, { wall: 1 }) });
 		await syncCamp();

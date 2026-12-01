@@ -1,7 +1,7 @@
 import React, { useMemo } from "react";
 import { View } from "react-native";
 import Svg, { Rect } from "react-native-svg";
-import type { BuildingId, CampSkinId } from "@/constants/Camp";
+import type { BuildingId, CampStyles, StyleId } from "@/constants/Camp";
 import { CAMP_GRID_H, CAMP_GRID_W, buildingRects, campRects, type PixelRect } from "@/constants/CampArt";
 import { useReducedFx } from "./SkinFx";
 import CampLife from "./CampLife";
@@ -25,7 +25,7 @@ function Rects({ rects }: { rects: PixelRect[] }) {
 export default function CampScene({
 	levels,
 	earned,
-	skin = "night",
+	styles,
 	width,
 	threat = 0,
 	surge = 0,
@@ -35,8 +35,8 @@ export default function CampScene({
 }: {
 	levels: Record<BuildingId, number>;
 	earned: number;
-	/** The look of the camp (constants/Camp.CAMP_SKINS). */
-	skin?: CampSkinId;
+	/** The look of each building (constants/Camp.STYLE_IDS); classic by default. */
+	styles?: CampStyles;
 	width: number;
 	threat?: number;
 	surge?: number;
@@ -47,7 +47,7 @@ export default function CampScene({
 }) {
 	// the light profile and the system's reduced-motion setting both keep the residents still
 	const light = useReducedFx();
-	const rects = useMemo(() => campRects(levels, earned, skin), [levels, earned, skin]);
+	const rects = useMemo(() => campRects(levels, earned, styles), [levels, earned, styles]);
 	const scale = width / CAMP_GRID_W;
 	const animate = lively ?? !light;
 	return (
@@ -71,8 +71,8 @@ const THUMB_VIEW: Record<BuildingId, readonly [number, number, number, number]> 
 };
 
 /** One building at one level, small, for its card. */
-export function BuildingThumb({ id, level, size }: { id: BuildingId; level: number; size: number }) {
-	const rects = useMemo(() => buildingRects(id, level), [id, level]);
+export function BuildingThumb({ id, level, size, style = "classic" }: { id: BuildingId; level: number; size: number; style?: StyleId }) {
+	const rects = useMemo(() => buildingRects(id, level, style), [id, level, style]);
 	const view = THUMB_VIEW[id];
 	return (
 		<Svg width={size} height={Math.round((size * view[3]) / view[2])} viewBox={`${view[0]} ${view[1]} ${view[2]} ${view[3]}`}>

@@ -15,8 +15,12 @@ CREATE TABLE IF NOT EXISTS public.siege_camps (
   tower smallint NOT NULL DEFAULT 0 CHECK (tower BETWEEN 0 AND 6),
   fire smallint NOT NULL DEFAULT 0 CHECK (fire BETWEEN 0 AND 6),
   flag smallint NOT NULL DEFAULT 0 CHECK (flag BETWEEN 0 AND 6),
-  skin text NOT NULL DEFAULT 'night',
-  skins text[] NOT NULL DEFAULT '{}',
+  -- the look of each building (classic is free; the others are bought, see camp_style_cost) and the looks owned as 'building:style'
+  wall_style text NOT NULL DEFAULT 'classic',
+  tower_style text NOT NULL DEFAULT 'classic',
+  fire_style text NOT NULL DEFAULT 'classic',
+  flag_style text NOT NULL DEFAULT 'classic',
+  owned_styles text[] NOT NULL DEFAULT '{}',
   -- false for a row that only holds stones dropped by chests before the camp itself came to the account (see camp_import)
   imported boolean NOT NULL DEFAULT true,
   earn_day date,
@@ -57,13 +61,19 @@ CREATE OR REPLACE FUNCTION public.camp_stone_daily_limit() RETURNS integer LANGU
 -- Nights a day can plausibly pay (thirty runs of five nights).
 CREATE OR REPLACE FUNCTION public.camp_earn_daily_cap() RETURNS integer LANGUAGE sql IMMUTABLE AS $$ SELECT 150 $$;
 
--- Camp looks: what each costs in stones (night is free and always owned). The client has the same table; a jest test compares both.
-CREATE OR REPLACE FUNCTION public.camp_skin_cost(p_skin text)
+-- Looks of a building (one set of art for all six levels): what each costs in stones; classic is free and always owned.
+-- The client has the same table (constants/Camp.ts); a jest test compares both.
+CREATE OR REPLACE FUNCTION public.camp_style_cost(p_building text, p_style text)
 RETURNS integer
 LANGUAGE sql
 IMMUTABLE
 AS $$
-  SELECT CASE p_skin WHEN 'night' THEN 0 WHEN 'autumn' THEN 20 WHEN 'winter' THEN 20 WHEN 'desert' THEN 30 WHEN 'neon' THEN 40 ELSE NULL END
+  SELECT CASE
+    WHEN p_building NOT IN ('wall', 'tower', 'fire', 'flag') THEN NULL
+    WHEN p_style = 'classic' THEN 0
+    WHEN p_style IN ('dark', 'frost') THEN CASE p_building WHEN 'wall' THEN 25 WHEN 'tower' THEN 30 WHEN 'fire' THEN 25 ELSE 20 END
+    ELSE NULL
+  END
 $$;
 
 CREATE OR REPLACE FUNCTION public.camp_json(r public.siege_camps)
@@ -76,8 +86,8 @@ AS $$
     'stones', r.stones,
     'earned', r.earned,
     'levels', jsonb_build_object('wall', r.wall, 'tower', r.tower, 'fire', r.fire, 'flag', r.flag),
-    'skin', r.skin,
-    'skins', to_jsonb(r.skins),
+    'styles', jsonb_build_object('wall', r.wall_style, 'tower', r.tower_style, 'fire', r.fire_style, 'flag', r.flag_style),
+    'owned_styles', to_jsonb(r.owned_styles),
     'bought_today', CASE WHEN r.buy_day = (now() AT TIME ZONE 'utc')::date THEN r.bought_today ELSE 0 END,
     'buy_limit', public.camp_stone_daily_limit(),
     'stone_price', public.camp_stone_price_for(r.flag)
@@ -315,14 +325,14 @@ BEGIN
     'has_camp', v_camp.user_id IS NOT NULL,
     'earned', COALESCE(v_camp.earned, 0),
     'levels', jsonb_build_object('wall', COALESCE(v_camp.wall, 0), 'tower', COALESCE(v_camp.tower, 0), 'fire', COALESCE(v_camp.fire, 0), 'flag', COALESCE(v_camp.flag, 0)),
-    'skin', COALESCE(v_camp.skin, 'night'),
+    'styles', jsonb_build_object('wall', COALESCE(v_camp.wall_style, 'classic'), 'tower', COALESCE(v_camp.tower_style, 'classic'), 'fire', COALESCE(v_camp.fire_style, 'classic'), 'flag', COALESCE(v_camp.flag_style, 'classic')),
     'best_nights', COALESCE(v_best, 0)
   );
 END;
 $$;
 
--- Buys a camp look with stones and puts it on: ok | not_enough | owned | unknown_skin | no_camp | unauthenticated.
-CREATE OR REPLACE FUNCTION public.camp_buy_skin(p_skin text)
+-- Buys a look of a building with stones and puts it on: ok | not_enough | owned | unknown_style | no_camp | unauthenticated.
+CREATE OR REPLACE FUNCTION public.camp_buy_style(p_building text, p_style text)
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -330,24 +340,31 @@ SET search_path TO 'public'
 AS $$
 DECLARE
   v public.siege_camps%ROWTYPE;
-  v_cost integer := public.camp_skin_cost(p_skin);
+  v_cost integer := public.camp_style_cost(p_building, p_style);
+  v_key text := p_building || ':' || p_style;
 BEGIN
   IF auth.uid() IS NULL THEN RETURN jsonb_build_object('status', 'unauthenticated'); END IF;
-  IF v_cost IS NULL OR v_cost <= 0 THEN RETURN jsonb_build_object('status', 'unknown_skin'); END IF;
+  IF v_cost IS NULL OR v_cost <= 0 THEN RETURN jsonb_build_object('status', 'unknown_style'); END IF;
   SELECT * INTO v FROM public.siege_camps WHERE user_id = auth.uid() FOR UPDATE;
   IF NOT FOUND THEN RETURN jsonb_build_object('status', 'no_camp'); END IF;
-  IF p_skin = ANY (v.skins) THEN RETURN public.camp_json(v) || jsonb_build_object('status', 'owned'); END IF;
+  IF v_key = ANY (v.owned_styles) THEN RETURN public.camp_json(v) || jsonb_build_object('status', 'owned'); END IF;
   IF v.stones < v_cost THEN RETURN public.camp_json(v) || jsonb_build_object('status', 'not_enough'); END IF;
   UPDATE public.siege_camps
-     SET stones = stones - v_cost, skins = array_append(skins, p_skin), skin = p_skin, updated_at = now()
+     SET stones = stones - v_cost,
+         owned_styles = array_append(owned_styles, v_key),
+         wall_style = CASE WHEN p_building = 'wall' THEN p_style ELSE wall_style END,
+         tower_style = CASE WHEN p_building = 'tower' THEN p_style ELSE tower_style END,
+         fire_style = CASE WHEN p_building = 'fire' THEN p_style ELSE fire_style END,
+         flag_style = CASE WHEN p_building = 'flag' THEN p_style ELSE flag_style END,
+         updated_at = now()
    WHERE user_id = auth.uid()
   RETURNING * INTO v;
   RETURN public.camp_json(v);
 END;
 $$;
 
--- Puts on a look the camp owns (night is always owned): ok | not_owned | unknown_skin | no_camp | unauthenticated.
-CREATE OR REPLACE FUNCTION public.camp_set_skin(p_skin text)
+-- Puts on a look the camp owns (classic is always owned): ok | not_owned | unknown_style | no_camp | unauthenticated.
+CREATE OR REPLACE FUNCTION public.camp_set_style(p_building text, p_style text)
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -357,19 +374,28 @@ DECLARE
   v public.siege_camps%ROWTYPE;
 BEGIN
   IF auth.uid() IS NULL THEN RETURN jsonb_build_object('status', 'unauthenticated'); END IF;
-  IF public.camp_skin_cost(p_skin) IS NULL THEN RETURN jsonb_build_object('status', 'unknown_skin'); END IF;
+  IF public.camp_style_cost(p_building, p_style) IS NULL THEN RETURN jsonb_build_object('status', 'unknown_style'); END IF;
   SELECT * INTO v FROM public.siege_camps WHERE user_id = auth.uid() FOR UPDATE;
   IF NOT FOUND THEN RETURN jsonb_build_object('status', 'no_camp'); END IF;
-  IF p_skin <> 'night' AND NOT (p_skin = ANY (v.skins)) THEN RETURN public.camp_json(v) || jsonb_build_object('status', 'not_owned'); END IF;
-  UPDATE public.siege_camps SET skin = p_skin, updated_at = now() WHERE user_id = auth.uid() RETURNING * INTO v;
+  IF p_style <> 'classic' AND NOT ((p_building || ':' || p_style) = ANY (v.owned_styles)) THEN
+    RETURN public.camp_json(v) || jsonb_build_object('status', 'not_owned');
+  END IF;
+  UPDATE public.siege_camps
+     SET wall_style = CASE WHEN p_building = 'wall' THEN p_style ELSE wall_style END,
+         tower_style = CASE WHEN p_building = 'tower' THEN p_style ELSE tower_style END,
+         fire_style = CASE WHEN p_building = 'fire' THEN p_style ELSE fire_style END,
+         flag_style = CASE WHEN p_building = 'flag' THEN p_style ELSE flag_style END,
+         updated_at = now()
+   WHERE user_id = auth.uid()
+  RETURNING * INTO v;
   RETURN public.camp_json(v);
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.camp_buy_skin(text) FROM PUBLIC, anon;
-REVOKE ALL ON FUNCTION public.camp_set_skin(text) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.camp_buy_skin(text) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.camp_set_skin(text) TO authenticated;
+REVOKE ALL ON FUNCTION public.camp_buy_style(text, text) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.camp_set_style(text, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.camp_buy_style(text, text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.camp_set_style(text, text) TO authenticated;
 REVOKE ALL ON FUNCTION public.camp_get() FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.camp_add_stones(integer) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.camp_upgrade(text) FROM PUBLIC, anon;

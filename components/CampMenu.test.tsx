@@ -56,39 +56,51 @@ describe("camp screen", () => {
 		await act(async () => tree.unmount());
 	});
 
-	it("buys a look with stones, wears it and keeps it", async () => {
-		await saveCamp({ ...emptyCamp(), stones: 25, earned: 25 });
+	it("buys the look of one building with stones, wears it and keeps it", async () => {
+		await saveCamp({ ...emptyCamp(), stones: 40, earned: 40 });
 		let tree!: TestRenderer.ReactTestRenderer;
 		await act(async () => {
 			tree = TestRenderer.create(<CampMenu />);
 		});
 		await flush();
+		// the looks are on their own tab
+		expect(tree.root.findAll((node) => node.props?.testID === "camp-looks").length).toBe(0);
+		const tab = tree.root.findAll((node) => typeof node.props?.onPress === "function" && node.findAll((inner) => (inner.type as unknown) === "Text" && /Looks|Облики/.test(inner.children.join(""))).length > 0)[0];
+		await act(async () => {
+			tab.props.onPress();
+		});
+		await flush();
 		expect(tree.root.findAll((node) => node.props?.testID === "camp-looks").length).toBeGreaterThan(0);
-		// not enough for neon: nothing changes
+		for (const id of ["wall", "tower", "fire", "flag"]) {
+			expect(tree.root.findAll((node) => node.props?.testID === `camp-looks-${id}`).length).toBeGreaterThan(0);
+		}
+		// not enough for the tower's dark look (30): 40 stones buy one, then the next is too dear
 		await act(async () => {
-			await pressIn(tree, "camp-look-neon")();
+			await pressIn(tree, "camp-look-tower-dark")();
 		});
 		await flush();
-		expect((await loadCamp()).skins).toEqual([]);
+		let saved = await loadCamp();
+		expect(saved.styles).toEqual({ wall: "classic", tower: "dark", fire: "classic", flag: "classic" });
+		expect(saved.ownedStyles).toEqual(["tower:dark"]);
+		expect(saved.stones).toBe(10);
 		await act(async () => {
-			await pressIn(tree, "camp-look-autumn")();
+			await pressIn(tree, "camp-look-wall-dark")();
 		});
 		await flush();
-		const saved = await loadCamp();
-		expect(saved.skin).toBe("autumn");
-		expect(saved.skins).toEqual(["autumn"]);
-		expect(saved.stones).toBe(5);
-		// back to the free look, then the owned one again at no cost
+		expect((await loadCamp()).ownedStyles).toEqual(["tower:dark"]);
+		// back to classic, then the owned look again at no cost
 		await act(async () => {
-			await pressIn(tree, "camp-look-night")();
+			await pressIn(tree, "camp-look-tower-classic")();
 		});
 		await flush();
-		expect((await loadCamp()).skin).toBe("night");
+		expect((await loadCamp()).styles.tower).toBe("classic");
 		await act(async () => {
-			await pressIn(tree, "camp-look-autumn")();
+			await pressIn(tree, "camp-look-tower-dark")();
 		});
 		await flush();
-		expect(await loadCamp()).toMatchObject({ skin: "autumn", stones: 5 });
+		saved = await loadCamp();
+		expect(saved.styles.tower).toBe("dark");
+		expect(saved.stones).toBe(10);
 		await act(async () => tree.unmount());
 	});
 
@@ -142,7 +154,7 @@ describe("camp screen", () => {
 });
 
 describe("camp screen of a signed-in player", () => {
-	const server = (stones: number, boughtToday = 0) => ({ camp: { stones, earned: 30, levels: { wall: 0, tower: 0, fire: 0, flag: 0 }, skin: "night", skins: [] }, boughtToday, buyLimit: 3, stonePrice: 150 });
+	const server = (stones: number, boughtToday = 0) => ({ camp: { stones, earned: 30, levels: { wall: 0, tower: 0, fire: 0, flag: 0 }, styles: { wall: "classic", tower: "classic", fire: "classic", flag: "classic" }, ownedStyles: [] }, boughtToday, buyLimit: 3, stonePrice: 150 });
 
 	beforeEach(async () => {
 		await AsyncStorage.clear();

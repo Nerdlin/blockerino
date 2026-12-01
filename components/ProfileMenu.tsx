@@ -19,6 +19,7 @@ import { ProfileBanner, ScoreBadge } from "./ProfileDesign";
 import { useAvatarColor } from "@/constants/AvatarColor";
 import { MonthlyMedalsRow } from "./MonthlyQuestCard";
 import StreakCard from "./StreakCard";
+import OwnCampCard from "./OwnCampCard";
 import { useMonthlyQuest } from "@/constants/MonthlyQuest";
 import { getMySeasonTitles, type SeasonTitle } from "@/constants/SeasonResults";
 import { useLeaderboardPerk } from "@/constants/LeaderboardPerks";
@@ -697,6 +698,7 @@ export default function ProfileMenu() {
 							</View>
 						</ProfileBanner>
 						{session ? <StreakCard /> : null}
+						<OwnCampCard />
 						<SeasonTitleBadges titles={seasonTitles} />
 						<MonthlyMedalsRow medals={monthlyQuest?.medals ?? []} />
 

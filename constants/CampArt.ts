@@ -1,4 +1,4 @@
-import type { BuildingId, CampSkinId } from "./Camp";
+import { defaultStyles, type BuildingId, type CampStyles, type StyleId } from "./Camp";
 
 // The camp scene as a list of pixel rectangles on a 64 x 34 grid (drawn by components/CampScene.tsx). Every building
 // has four looks, one per level 0..3, so a visit shows how far the camp has come.
@@ -124,7 +124,7 @@ const DARK = "#10172A";
 
 // Levels 4 to 6 build on the look of level 3: the stone wall gets torches, a gate and a gilded top; the tower a second
 // window, a side turret and a golden banner; the campfire a ring of stones, a second fire and sparks; the banner more cloth.
-export function wallRects(level: number): PixelRect[] {
+function wallBuilt(level: number): PixelRect[] {
 	const rects = wallBase(Math.min(level, 3));
 	const base = 24;
 	if (level >= 4) rects.push([4, base - 13, 1, 2, WOOD], [4, base - 14, 1, 1, FLAME_MID], [12, base - 13, 1, 2, WOOD], [12, base - 14, 1, 1, FLAME_MID], [20, base - 13, 1, 2, WOOD], [20, base - 14, 1, 1, FLAME_MID]);
@@ -133,7 +133,7 @@ export function wallRects(level: number): PixelRect[] {
 	return rects;
 }
 
-export function towerRects(level: number): PixelRect[] {
+function towerBuilt(level: number): PixelRect[] {
 	const rects = towerBase(Math.min(level, 3));
 	const x = 46;
 	const base = 24;
@@ -143,7 +143,7 @@ export function towerRects(level: number): PixelRect[] {
 	return rects;
 }
 
-export function fireRects(level: number): PixelRect[] {
+function fireBuilt(level: number): PixelRect[] {
 	const rects = fireBase(Math.min(level, 3));
 	const x = 39;
 	const base = 24;
@@ -153,7 +153,7 @@ export function fireRects(level: number): PixelRect[] {
 	return rects;
 }
 
-export function flagRects(level: number): PixelRect[] {
+function flagBuilt(level: number): PixelRect[] {
 	const rects = flagBase(Math.min(level, 3));
 	const x = 60;
 	const base = 24;
@@ -163,43 +163,99 @@ export function flagRects(level: number): PixelRect[] {
 	return rects;
 }
 
-// A look swaps the colours of the sky, the ground, the tent and the moon; everything built stays as it is.
-const SKIN_SWAPS: Record<CampSkinId, Record<string, string>> = {
-	night: {},
-	autumn: { [SKY]: "#2A1230", [SKY_LOW]: "#4A2040", [GROUND]: "#4A3A1E", [GROUND_TOP]: "#8A6325", "#2F7F86": "#B5532B", "#38929A": "#CE6B3A", "#10272B": "#2E1408", "#F4F1DE": "#FFD59A", "#E9E4C8": "#F5BE78" },
-	winter: { [SKY]: "#0E1A33", [SKY_LOW]: "#1E3358", [GROUND]: "#B9C9DE", [GROUND_TOP]: "#EAF2FB", "#2F7F86": "#7FA6CF", "#38929A": "#9BBFE3", "#10272B": "#1B2D45" },
-	desert: { [SKY]: "#2B1738", [SKY_LOW]: "#6B2F4A", [GROUND]: "#8A6A3A", [GROUND_TOP]: "#C09A55", "#2F7F86": "#C9A04D", "#38929A": "#DDB863", "#10272B": "#3A2A12", "#F4F1DE": "#FFD9A0", "#E9E4C8": "#F5C27A" },
-	neon: { [SKY]: "#05010F", [SKY_LOW]: "#1A0840", [GROUND]: "#0F1F2A", [GROUND_TOP]: "#18D6C8", "#2F7F86": "#C026D3", "#38929A": "#E879F9", "#10272B": "#2A0638", "#F4F1DE": "#7DF9FF", "#E9E4C8": "#3DD6E0" },
+// ---- Looks ------------------------------------------------------------------------------------------------------
+// A look is one set of art for a building at all six levels: the level's own shapes, recoloured, with a few extra pixels of
+// its own from level 3 on (spikes on the dark wall, icicles on the frost one). The same code draws every level, so a look
+// cannot lose a level.
+
+const STONE_C = STONE;
+const SWAPS: Record<Exclude<StyleId, "classic">, Record<string, string>> = {
+	// dark fantasy: black stone, violet fire, blood-red cloth, silver where there was gold
+	dark: {
+		[STONE_C]: "#3A2F4A", [STONE_DARK]: "#241C33", [STONE_LIGHT]: "#5A4A75",
+		[WOOD]: "#3B2A2A", [WOOD_DARK]: "#241818", [WOOD_LIGHT]: "#5A3A3A",
+		[FLAME_OUTER]: "#6D28D9", [FLAME_MID]: "#A855F7", [FLAME_CORE]: "#E9D5FF",
+		"#A0462E": "#4A1D5C", "#3B6FD4": "#9B1C1C", "#2B4F9E": "#4C0F0F",
+		"#F5C542": "#C7CAD6", "#B8860B": "#6B7280", "#10172A": "#0A0612", "#1B2440": "#1A1026",
+	},
+	// frost: pale ice, cyan fire, white-blue cloth
+	frost: {
+		[STONE_C]: "#9CC5E8", [STONE_DARK]: "#5B86B0", [STONE_LIGHT]: "#DDF1FF",
+		[WOOD]: "#B6CFE3", [WOOD_DARK]: "#7390AB", [WOOD_LIGHT]: "#DDF1FF",
+		[FLAME_OUTER]: "#38BDF8", [FLAME_MID]: "#7DD3FC", [FLAME_CORE]: "#F0F9FF",
+		"#A0462E": "#7DD3FC", "#3B6FD4": "#22D3EE", "#2B4F9E": "#0E7490",
+		"#F5C542": "#E0F2FE", "#B8860B": "#7DD3FC", "#10172A": "#0B2540", "#1B2440": "#12335A",
+	},
 };
 
-/** The sky, the ground and the tent colours of a look, for its swatch. */
-export function skinSwatch(skin: CampSkinId): { sky: string; ground: string; tent: string } {
-	const swaps = SKIN_SWAPS[skin] ?? {};
-	return { sky: swaps[SKY] ?? SKY_LOW, ground: swaps[GROUND_TOP] ?? GROUND_TOP, tent: swaps["#38929A"] ?? "#38929A" };
+/** The extra pixels a look adds to a building at a level (the shapes of the level itself are drawn first). */
+function extras(building: BuildingId, style: Exclude<StyleId, "classic">, level: number): PixelRect[] {
+	const base = 24;
+	const rects: PixelRect[] = [];
+	if (style === "dark") {
+		const spike = "#241C33";
+		const glow = "#A855F7";
+		if (building === "wall") {
+			if (level >= 3) for (const x of [2, 6, 10, 14, 18]) rects.push([x, base - 13, 1, 2, spike]);
+			if (level >= 5) rects.push([6, base - 5, 1, 2, glow], [16, base - 5, 1, 2, glow], [11, base - 4, 1, 1, "#E9D5FF"]);
+		} else if (building === "tower") {
+			const x = 46;
+			if (level >= 3) rects.push([x - 2, base - 23, 1, 3, spike], [x + 8, base - 23, 1, 3, spike]);
+			if (level >= 5) rects.push([x + 3, base - 9, 1, 1, "#E9D5FF"], [x + 5, base - 9, 1, 1, "#E9D5FF"]);
+		} else if (building === "fire") {
+			const x = 39;
+			if (level >= 4) rects.push([x + 2, base - 15, 1, 1, "#E9D5FF"], [x + 5, base - 12, 1, 1, glow]);
+		} else if (level >= 1) {
+			const x = 60;
+			rects.push([x + 1, base - 13, 3, 2, "#E5E7EB"], [x + 1, base - 12, 1, 1, "#4C0F0F"], [x + 3, base - 12, 1, 1, "#4C0F0F"]);
+		}
+	} else {
+		const ice = "#DDF1FF";
+		const snow = "#F0F9FF";
+		if (building === "wall") {
+			if (level >= 3) for (const x of [4, 8, 12, 16, 20]) rects.push([x, base - 8, 1, 2, ice]);
+			if (level >= 5) rects.push([2, base - 10, 21, 1, snow]);
+		} else if (building === "tower") {
+			const x = 46;
+			if (level >= 3) for (const dx of [0, 3, 6, 8]) rects.push([x + dx, base - 17, 1, 2, ice]);
+			if (level >= 5) rects.push([x - 2, base - 21, 3, 1, snow], [x + 6, base - 21, 3, 1, snow]);
+		} else if (building === "fire") {
+			const x = 39;
+			if (level >= 4) rects.push([x - 3, base - 3, 1, 2, ice], [x + 8, base - 3, 1, 2, ice]);
+		} else if (level >= 3) {
+			const x = 60;
+			rects.push([x - 4, base - 8, 1, 2, ice], [x - 1, base - 8, 1, 2, ice]);
+		}
+	}
+	return rects;
 }
 
-function withSkin(rects: PixelRect[], skin: CampSkinId): PixelRect[] {
-	const swaps = SKIN_SWAPS[skin];
-	if (!swaps || skin === "night") return rects;
-	return rects.map((rect) => (swaps[rect[4]] ? ([rect[0], rect[1], rect[2], rect[3], swaps[rect[4]]] as const) : rect));
+function styled(building: BuildingId, style: StyleId, level: number, rects: PixelRect[]): PixelRect[] {
+	if (style === "classic" || !SWAPS[style]) return rects;
+	const swaps = SWAPS[style];
+	return [...rects.map((rect) => (swaps[rect[4]] ? ([rect[0], rect[1], rect[2], rect[3], swaps[rect[4]]] as const) : rect)), ...extras(building, style, level)];
 }
 
-const DRAW: Record<BuildingId, (level: number) => PixelRect[]> = { wall: wallRects, tower: towerRects, fire: fireRects, flag: flagRects };
+export const wallRects = (level: number, style: StyleId = "classic"): PixelRect[] => styled("wall", style, level, wallBuilt(level));
+export const towerRects = (level: number, style: StyleId = "classic"): PixelRect[] => styled("tower", style, level, towerBuilt(level));
+export const fireRects = (level: number, style: StyleId = "classic"): PixelRect[] => styled("fire", style, level, fireBuilt(level));
+export const flagRects = (level: number, style: StyleId = "classic"): PixelRect[] => styled("flag", style, level, flagBuilt(level));
+
+const DRAW: Record<BuildingId, (level: number, style?: StyleId) => PixelRect[]> = { wall: wallRects, tower: towerRects, fire: fireRects, flag: flagRects };
 
 /** Everything in the scene, back to front. */
-export function campRects(levels: Record<BuildingId, number>, earned = 0, skin: CampSkinId = "night"): PixelRect[] {
-	return withSkin([
-		
+export function campRects(levels: Record<BuildingId, number>, earned = 0, styles: CampStyles = defaultStyles()): PixelRect[] {
+	return [
 		...skyRects(earned),
-		...wallRects(levels.wall),
+		...wallRects(levels.wall, styles.wall),
 		...tentRects(),
-		...fireRects(levels.fire),
-		...towerRects(levels.tower),
-		...flagRects(levels.flag),
-	], skin);
+		...fireRects(levels.fire, styles.fire),
+		...towerRects(levels.tower, styles.tower),
+		...flagRects(levels.flag, styles.flag),
+	];
 }
 
-/** The rectangles of one building at a level (for its card). */
-export function buildingRects(id: BuildingId, level: number): PixelRect[] {
-	return DRAW[id](level);
+/** The rectangles of one building at a level in a look (for its card). */
+export function buildingRects(id: BuildingId, level: number, style: StyleId = "classic"): PixelRect[] {
+	return DRAW[id](level, style);
 }

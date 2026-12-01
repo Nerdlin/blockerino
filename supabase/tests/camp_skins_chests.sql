@@ -11,9 +11,9 @@ insert into profiles (id, player_name, auth_user_id, player_id, coins) values
 
 do $$
 begin
-  assert camp_skin_cost('night') = 0 and camp_skin_cost('autumn') = 20 and camp_skin_cost('winter') = 20
-     and camp_skin_cost('desert') = 30 and camp_skin_cost('neon') = 40, 'look prices';
-  assert camp_skin_cost('rainbow') is null, 'unknown look';
+  assert camp_style_cost('wall', 'classic') = 0 and camp_style_cost('wall', 'dark') = 25 and camp_style_cost('tower', 'frost') = 30
+     and camp_style_cost('fire', 'dark') = 25 and camp_style_cost('flag', 'frost') = 20, 'look prices';
+  assert camp_style_cost('wall', 'rainbow') is null and camp_style_cost('moat', 'dark') is null, 'unknown look or building';
   assert chest_stones('small') = 1 and chest_stones('big') = 3 and chest_stones('huge') = 0, 'stones per chest';
 end $$;
 
@@ -33,7 +33,7 @@ begin
   c := camp_import(5, 5, 0, 0, 0, 0);
   assert c ->> 'status' = 'ok' and (c ->> 'imported')::boolean, 'the device camp is imported over the waiting stones';
   assert (c ->> 'stones')::integer = 6, 'chest stone plus the device stones';
-  assert c ->> 'skin' = 'night' and c -> 'skins' = '[]'::jsonb, 'a new camp wears the night look and owns none';
+  assert c -> 'styles' = '{"wall": "classic", "tower": "classic", "fire": "classic", "flag": "classic"}'::jsonb and c -> 'owned_styles' = '[]'::jsonb, 'a new camp wears the classic look everywhere and owns none';
 
   -- a big chest drops three
   r := buy_chest('big');
@@ -44,29 +44,34 @@ end $$;
 do $$
 declare r jsonb;
 begin
-  r := camp_buy_skin('neon');
-  assert r ->> 'status' = 'not_enough', 'nine stones do not buy a forty-stone look';
-  assert camp_buy_skin('rainbow') ->> 'status' = 'unknown_skin', 'unknown look';
-  assert camp_buy_skin('night') ->> 'status' = 'unknown_skin', 'the free look is not for sale';
-  assert camp_set_skin('autumn') ->> 'status' = 'not_owned', 'a look has to be bought first';
+  r := camp_buy_style('tower', 'dark');
+  assert r ->> 'status' = 'not_enough', 'nine stones do not buy a thirty-stone look';
+  assert camp_buy_style('tower', 'rainbow') ->> 'status' = 'unknown_style', 'unknown look';
+  assert camp_buy_style('tower', 'classic') ->> 'status' = 'unknown_style', 'the free look is not for sale';
+  assert camp_buy_style('moat', 'dark') ->> 'status' = 'unknown_style', 'unknown building';
+  assert camp_set_style('tower', 'dark') ->> 'status' = 'not_owned', 'a look has to be bought first';
 end $$;
 
 reset role;
-update siege_camps set stones = 60 where user_id = 'a0000000-0000-0000-0000-0000000000d1';
+update siege_camps set stones = 90 where user_id = 'a0000000-0000-0000-0000-0000000000d1';
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"a0000000-0000-0000-0000-0000000000d1","role":"authenticated"}', true);
 
 do $$
 declare r jsonb;
 begin
-  r := camp_buy_skin('autumn');
-  assert r ->> 'status' = 'ok' and r ->> 'skin' = 'autumn', 'bought and put on';
-  assert (r ->> 'stones')::integer = 40 and r -> 'skins' = '["autumn"]'::jsonb, 'twenty stones paid';
-  assert camp_buy_skin('autumn') ->> 'status' = 'owned', 'bought once';
-  assert (camp_get() ->> 'stones')::integer = 40, 'an owned look costs nothing again';
-  assert camp_set_skin('night') ->> 'skin' = 'night', 'the free look can always be put back on';
-  assert camp_set_skin('autumn') ->> 'skin' = 'autumn', 'an owned look can be put on again';
-  assert camp_set_skin('neon') ->> 'status' = 'not_owned', 'not an unowned one';
+  r := camp_buy_style('tower', 'dark');
+  assert r ->> 'status' = 'ok' and r -> 'styles' ->> 'tower' = 'dark', 'bought and put on';
+  assert r -> 'styles' ->> 'wall' = 'classic', 'the other buildings keep their look';
+  assert (r ->> 'stones')::integer = 60 and r -> 'owned_styles' = '["tower:dark"]'::jsonb, 'thirty stones paid';
+  assert camp_buy_style('tower', 'dark') ->> 'status' = 'owned', 'bought once';
+  assert (camp_get() ->> 'stones')::integer = 60, 'an owned look costs nothing again';
+  assert camp_set_style('tower', 'classic') -> 'styles' ->> 'tower' = 'classic', 'the free look can always be put back on';
+  assert camp_set_style('tower', 'dark') -> 'styles' ->> 'tower' = 'dark', 'an owned look can be put on again';
+  assert camp_set_style('tower', 'frost') ->> 'status' = 'not_owned', 'not an unowned one';
+  assert camp_set_style('wall', 'dark') ->> 'status' = 'not_owned', 'a look of the tower does not dress the wall';
+  r := camp_buy_style('wall', 'frost');
+  assert r -> 'styles' ->> 'wall' = 'frost' and r -> 'styles' ->> 'tower' = 'dark', 'each building has its own look';
 end $$;
 
 reset role;
@@ -75,12 +80,12 @@ select set_config('request.jwt.claims', '', true);
 do $$
 begin
   begin
-    perform camp_buy_skin('autumn');
+    perform camp_buy_style('wall', 'dark');
     assert false, 'a signed-out caller must not buy';
   exception when insufficient_privilege then
     null;
   end;
-  assert get_player_camp('LooksPlayer') ->> 'skin' = 'autumn', 'a profile shows the look worn';
+  assert get_player_camp('LooksPlayer') -> 'styles' ->> 'tower' = 'dark', 'a profile shows the looks worn';
   raise notice 'camp looks and chest stones ok';
 end $$;
 
