@@ -56,6 +56,42 @@ describe("camp screen", () => {
 		await act(async () => tree.unmount());
 	});
 
+	it("buys a look with stones, wears it and keeps it", async () => {
+		await saveCamp({ ...emptyCamp(), stones: 25, earned: 25 });
+		let tree!: TestRenderer.ReactTestRenderer;
+		await act(async () => {
+			tree = TestRenderer.create(<CampMenu />);
+		});
+		await flush();
+		expect(tree.root.findAll((node) => node.props?.testID === "camp-looks").length).toBeGreaterThan(0);
+		// not enough for neon: nothing changes
+		await act(async () => {
+			await pressIn(tree, "camp-look-neon")();
+		});
+		await flush();
+		expect((await loadCamp()).skins).toEqual([]);
+		await act(async () => {
+			await pressIn(tree, "camp-look-autumn")();
+		});
+		await flush();
+		const saved = await loadCamp();
+		expect(saved.skin).toBe("autumn");
+		expect(saved.skins).toEqual(["autumn"]);
+		expect(saved.stones).toBe(5);
+		// back to the free look, then the owned one again at no cost
+		await act(async () => {
+			await pressIn(tree, "camp-look-night")();
+		});
+		await flush();
+		expect((await loadCamp()).skin).toBe("night");
+		await act(async () => {
+			await pressIn(tree, "camp-look-autumn")();
+		});
+		await flush();
+		expect(await loadCamp()).toMatchObject({ skin: "autumn", stones: 5 });
+		await act(async () => tree.unmount());
+	});
+
 	it("builds a level when the stones cover it, and saves it", async () => {
 		await saveCamp({ ...emptyCamp(), stones: 10, earned: 10 });
 		let tree!: TestRenderer.ReactTestRenderer;
@@ -106,7 +142,7 @@ describe("camp screen", () => {
 });
 
 describe("camp screen of a signed-in player", () => {
-	const server = (stones: number, boughtToday = 0) => ({ camp: { stones, earned: 30, levels: { wall: 0, tower: 0, fire: 0, flag: 0 } }, boughtToday, buyLimit: 3, stonePrice: 150 });
+	const server = (stones: number, boughtToday = 0) => ({ camp: { stones, earned: 30, levels: { wall: 0, tower: 0, fire: 0, flag: 0 }, skin: "night", skins: [] }, boughtToday, buyLimit: 3, stonePrice: 150 });
 
 	beforeEach(async () => {
 		await AsyncStorage.clear();

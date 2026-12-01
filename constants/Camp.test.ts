@@ -1,4 +1,10 @@
 import {
+	CAMP_SKINS,
+	SKIN_COSTS,
+	buySkin,
+	skinBonusPercent,
+	skinsOf,
+	wearSkin,
 	BUILDING_COSTS,
 	bonusCoins,
 	campPayout,
@@ -174,5 +180,52 @@ describe("a bonus from every building", () => {
 	it("never pays a bonus on a game that paid nothing", () => {
 		expect(bonusCoins(0, 60)).toBe(0);
 		expect(campPayout(camp(6, 6, 6, 6), 0, 0, false).extra).toBe(0);
+	});
+});
+
+describe("camp looks", () => {
+	it("start with the free night look and own nothing", () => {
+		expect(emptyCamp().skin).toBe("night");
+		expect(emptyCamp().skins).toEqual([]);
+	});
+
+	it("are bought with stones, put on at once, and only once", () => {
+		const camp = { ...emptyCamp(), stones: 25, earned: 25 };
+		const bought = buySkin(camp, "autumn");
+		expect(bought.ok).toBe(true);
+		if (bought.ok) {
+			expect(bought.camp.stones).toBe(5);
+			expect(bought.camp.skin).toBe("autumn");
+			expect(bought.camp.skins).toEqual(["autumn"]);
+			expect(buySkin(bought.camp, "autumn")).toEqual({ ok: false, camp: bought.camp, reason: "owned" });
+		}
+		expect(buySkin(camp, "neon")).toEqual({ ok: false, camp, reason: "stones" });
+		expect(buySkin(camp, "night")).toEqual({ ok: false, camp, reason: "unknown" });
+	});
+
+	it("can be worn only when owned, and the free one always", () => {
+		const camp = { ...emptyCamp(), skins: ["winter" as const], skin: "winter" as const };
+		expect(wearSkin(camp, "night").skin).toBe("night");
+		expect(wearSkin(camp, "neon").skin).toBe("winter");
+		expect(wearSkin({ ...camp, skin: "night" }, "winter").skin).toBe("winter");
+	});
+
+	it("are read from storage safely", () => {
+		expect(skinsOf(["autumn", "autumn", "night", "x", 4, "neon"])).toEqual(["autumn", "neon"]);
+		expect(skinsOf("autumn")).toEqual([]);
+		expect(normalizeCamp({ skin: "neon", skins: ["autumn"] }).skin).toBe("night");
+		expect(normalizeCamp({ skin: "autumn", skins: ["autumn"] }).skin).toBe("autumn");
+		expect(normalizeCamp({ skin: "bogus" }).skin).toBe("night");
+	});
+
+	it("add a percent of score coins for each one owned", () => {
+		const camp = { ...emptyCamp(), skins: ["autumn" as const, "winter" as const] };
+		expect(skinBonusPercent(camp)).toBe(2);
+		expect(coinBonusPercent(camp)).toBe(2);
+		expect(coinBonusPercent(emptyCamp())).toBe(0);
+	});
+
+	it("cost 20, 20, 30 and 40 stones", () => {
+		expect(CAMP_SKINS.map((id) => SKIN_COSTS[id])).toEqual([0, 20, 20, 30, 40]);
 	});
 });

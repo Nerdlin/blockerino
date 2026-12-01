@@ -27,10 +27,35 @@ export interface CampState {
 	/** Every stone ever earned (the camp's age). */
 	earned: number;
 	levels: Record<BuildingId, number>;
+	/** The look the camp wears (one of CAMP_SKINS) and the looks it owns besides the free one. */
+	skin: CampSkinId;
+	skins: CampSkinId[];
 }
 
 export function emptyCamp(): CampState {
-	return { stones: 0, earned: 0, levels: { wall: 0, tower: 0, fire: 0, flag: 0 } };
+	return { stones: 0, earned: 0, levels: { wall: 0, tower: 0, fire: 0, flag: 0 }, skin: "night", skins: [] };
+}
+
+/** Camp looks (palettes of the scene, constants/CampArt.ts) and what each costs in stones; the server has the same table (camp_skin_cost). */
+export const CAMP_SKINS = ["night", "autumn", "winter", "desert", "neon"] as const;
+export type CampSkinId = (typeof CAMP_SKINS)[number];
+export const SKIN_COSTS: Record<CampSkinId, number> = { night: 0, autumn: 20, winter: 20, desert: 30, neon: 40 };
+
+export function isSkinId(value: unknown): value is CampSkinId {
+	return typeof value === "string" && (CAMP_SKINS as readonly string[]).includes(value);
+}
+
+/** The owned looks in a stored camp: known ids only, no repeats, never the free one. */
+export function skinsOf(raw: unknown): CampSkinId[] {
+	if (!Array.isArray(raw)) return [];
+	const owned: CampSkinId[] = [];
+	for (const id of raw) if (isSkinId(id) && id !== "night" && !owned.includes(id)) owned.push(id);
+	return owned;
+}
+
+/** A coin bonus on top of the campfire's: one percent of the score coins for every look the camp owns. */
+export function skinBonusPercent(camp: Pick<CampState, "skins">): number {
+	return camp.skins.length;
 }
 
 const toCount = (value: unknown): number => (typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0);
@@ -43,7 +68,9 @@ export function normalizeCamp(raw: unknown): CampState {
 	const stored = source.levels && typeof source.levels === "object" ? (source.levels as Record<string, unknown>) : {};
 	for (const id of BUILDING_IDS) levels[id] = Math.min(CAMP_MAX_LEVEL, toCount(stored[id]));
 	const stones = toCount(source.stones);
-	return { stones, earned: Math.max(toCount(source.earned), stones), levels };
+	const skins = skinsOf(source.skins);
+	const skin = isSkinId(source.skin) && (source.skin === "night" || skins.includes(source.skin)) ? source.skin : "night";
+	return { stones, earned: Math.max(toCount(source.earned), stones), levels, skin, skins };
 }
 
 /** The stones a finished Siege run pays: one per night survived. */
@@ -122,7 +149,7 @@ export const MIN_STONE_PRICE = 120;
 
 /** The extra share (percent) of the coins a finished solo game pays for its score, from the campfire. */
 export function coinBonusPercent(camp: CampState): number {
-	return FIRE_COIN_PERCENT[clampLevel(camp.levels.fire)];
+	return FIRE_COIN_PERCENT[clampLevel(camp.levels.fire)] + skinBonusPercent(camp);
 }
 
 export function coinBonusAtLevel(level: number): number {
@@ -171,4 +198,21 @@ export function campPayout(camp: CampState, scoreCoins: number, medalCoins: numb
 		extra: bonusCoins(scoreCoins, coinBonusPercent(camp)) + bonusCoins(medalCoins, medalBonusPercent(camp)) + (firstGame ? firstGameCoins(camp) : 0),
 		firstGame,
 	};
+}
+
+export type SkinResult = { ok: true; camp: CampState } | { ok: false; camp: CampState; reason: "owned" | "stones" | "unknown" };
+
+/** Buys a look with stones and puts it on. */
+export function buySkin(camp: CampState, id: CampSkinId): SkinResult {
+	const cost = SKIN_COSTS[id];
+	if (!isSkinId(id) || !(cost > 0)) return { ok: false, camp, reason: "unknown" };
+	if (camp.skins.includes(id)) return { ok: false, camp, reason: "owned" };
+	if (camp.stones < cost) return { ok: false, camp, reason: "stones" };
+	return { ok: true, camp: { ...camp, stones: camp.stones - cost, skins: [...camp.skins, id], skin: id } };
+}
+
+/** Puts on a look the camp owns (the free one always counts). */
+export function wearSkin(camp: CampState, id: CampSkinId): CampState {
+	if (!isSkinId(id) || (id !== "night" && !camp.skins.includes(id))) return camp;
+	return { ...camp, skin: id };
 }

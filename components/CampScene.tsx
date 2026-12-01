@@ -1,7 +1,7 @@
 import React, { useMemo } from "react";
 import { View } from "react-native";
 import Svg, { Rect } from "react-native-svg";
-import type { BuildingId } from "@/constants/Camp";
+import type { BuildingId, CampSkinId } from "@/constants/Camp";
 import { CAMP_GRID_H, CAMP_GRID_W, buildingRects, campRects, type PixelRect } from "@/constants/CampArt";
 import { useEffectsProfile } from "@/constants/EffectsProfile";
 import CampLife from "./CampLife";
@@ -25,6 +25,7 @@ function Rects({ rects }: { rects: PixelRect[] }) {
 export default function CampScene({
 	levels,
 	earned,
+	skin = "night",
 	width,
 	threat = 0,
 	surge = 0,
@@ -34,6 +35,8 @@ export default function CampScene({
 }: {
 	levels: Record<BuildingId, number>;
 	earned: number;
+	/** The look of the camp (constants/Camp.CAMP_SKINS). */
+	skin?: CampSkinId;
 	width: number;
 	threat?: number;
 	surge?: number;
@@ -43,7 +46,7 @@ export default function CampScene({
 	rows?: number;
 }) {
 	const light = useEffectsProfile() === "light";
-	const rects = useMemo(() => campRects(levels, earned), [levels, earned]);
+	const rects = useMemo(() => campRects(levels, earned, skin), [levels, earned, skin]);
 	const scale = width / CAMP_GRID_W;
 	const animate = lively ?? !light;
 	return (

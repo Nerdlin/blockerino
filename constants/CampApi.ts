@@ -1,5 +1,5 @@
 import { supabase } from "./Supabase";
-import { BUILDING_IDS, CAMP_MAX_LEVEL, emptyCamp, type BuildingId, type CampState } from "./Camp";
+import { BUILDING_IDS, CAMP_MAX_LEVEL, emptyCamp, isSkinId, skinsOf, type BuildingId, type CampSkinId, type CampState } from "./Camp";
 
 // The camp on the server (supabase/migrations/20261202110000_siege_camps.sql). This file only asks and reads the answers;
 // the server decides what is allowed (prices, daily limits, who may see a camp).
@@ -30,7 +30,7 @@ export function parseServerCamp(data: unknown): ServerCamp | null {
 	if (row.status !== "ok") return null;
 	const stones = count(row.stones);
 	return {
-		camp: { stones, earned: Math.max(count(row.earned), stones), levels: levelsOf(row.levels) },
+		camp: { stones, earned: Math.max(count(row.earned), stones), levels: levelsOf(row.levels), skin: isSkinId(row.skin) ? row.skin : "night", skins: skinsOf(row.skins) },
 		boughtToday: count(row.bought_today),
 		buyLimit: count(row.buy_limit) || DEFAULT_LIMIT,
 		stonePrice: count(row.stone_price) || DEFAULT_PRICE,
@@ -104,6 +104,25 @@ export async function upgradeOnServer(id: BuildingId): Promise<UpgradeCall> {
 	}
 }
 
+export type SkinCall = { kind: "ok"; server: ServerCamp } | { kind: "not_enough" | "owned" | "not_owned" | "no_camp" | "error"; server?: ServerCamp };
+
+async function skinCall(fn: "camp_buy_skin" | "camp_set_skin", id: CampSkinId): Promise<SkinCall> {
+	try {
+		const { data, error } = await supabase.rpc(fn, { p_skin: id });
+		if (error) return { kind: "error" };
+		const status = statusOf(data);
+		const server = parseServerCamp({ ...(data as object), status: "ok" }) ?? undefined;
+		if (status === "ok") return server ? { kind: "ok", server } : { kind: "error" };
+		if (status === "not_enough" || status === "owned" || status === "not_owned" || status === "no_camp") return { kind: status, server };
+		return { kind: "error" };
+	} catch {
+		return { kind: "error" };
+	}
+}
+
+export const buySkinOnServer = (id: CampSkinId) => skinCall("camp_buy_skin", id);
+export const wearSkinOnServer = (id: CampSkinId) => skinCall("camp_set_skin", id);
+
 export type BuyCall =
 	| { kind: "ok"; server: ServerCamp; coins: number }
 	| { kind: "daily_limit" | "not_enough_coins"; server?: ServerCamp; coins?: number }
@@ -130,6 +149,7 @@ export interface PlayerCamp {
 	hasCamp: boolean;
 	earned: number;
 	levels: CampState["levels"];
+	skin: CampSkinId;
 	bestNights: number;
 }
 
@@ -143,7 +163,7 @@ export function parsePlayerCamp(data: unknown): PlayerCampLoad {
 	if (row.status !== "ok" || typeof row.name !== "string") return { kind: "error" };
 	return {
 		kind: "ok",
-		camp: { name: row.name, hasCamp: row.has_camp === true, earned: count(row.earned), levels: levelsOf(row.levels), bestNights: count(row.best_nights) },
+		camp: { name: row.name, hasCamp: row.has_camp === true, earned: count(row.earned), levels: levelsOf(row.levels), skin: isSkinId(row.skin) ? row.skin : "night", bestNights: count(row.best_nights) },
 	};
 }
 

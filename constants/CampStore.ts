@@ -2,8 +2,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { atom, useAtom } from "jotai";
 import { useCallback, useEffect } from "react";
 import { getAccountSession } from "./AccountSession";
-import { type BuildingId, type CampState, earnStones, emptyCamp, normalizeCamp, stonesForRun, upgradeBuilding, type UpgradeResult } from "./Camp";
-import { addServerStones, buyServerStones, fetchServerCamp, importServerCamp, upgradeOnServer, type ServerCamp } from "./CampApi";
+import { type BuildingId, type CampSkinId, type CampState, buySkin, earnStones, emptyCamp, normalizeCamp, stonesForRun, upgradeBuilding, wearSkin, type UpgradeResult } from "./Camp";
+import { addServerStones, buyServerStones, buySkinOnServer, fetchServerCamp, importServerCamp, upgradeOnServer, wearSkinOnServer, type ServerCamp } from "./CampApi";
 
 // The camp on this device is the copy a game reads (it works offline). For a signed-in player the server holds the real
 // camp: stones earned offline wait in PENDING until they are sent, a camp made before the account is imported once, and
@@ -157,6 +157,46 @@ export function upgradeSavedBuilding(id: BuildingId): Promise<CampUpgrade & { me
 	});
 }
 
+export type SkinBuy = { ok: true; camp: CampState; meta?: CampMeta } | { ok: false; camp: CampState; reason: "owned" | "stones" | "offline" | "unknown" };
+
+/** Buys a look with stones (the server decides for a signed-in player) and puts it on. */
+export function buySavedSkin(id: CampSkinId): Promise<SkinBuy> {
+	return serialize(async () => {
+		if (!(await isSignedIn())) {
+			const result = buySkin(await loadCamp(), id);
+			if (result.ok) await saveCamp(result.camp);
+			return result;
+		}
+		const view = await syncNow();
+		const called = await buySkinOnServer(id);
+		if (called.kind === "ok") {
+			await saveCamp(called.server.camp);
+			return { ok: true, camp: called.server.camp, meta: viewOf(called.server).meta };
+		}
+		if (called.kind === "error" || called.kind === "no_camp") return { ok: false, camp: view.camp, reason: "offline" } as const;
+		const camp = called.server?.camp ?? view.camp;
+		return { ok: false, camp, reason: called.kind === "owned" ? "owned" : "stones" } as const;
+	});
+}
+
+/** Puts on a look the camp owns. */
+export function wearSavedSkin(id: CampSkinId): Promise<{ camp: CampState; meta?: CampMeta }> {
+	return serialize(async () => {
+		if (!(await isSignedIn())) {
+			const camp = wearSkin(await loadCamp(), id);
+			await saveCamp(camp);
+			return { camp };
+		}
+		const view = await syncNow();
+		const called = await wearSkinOnServer(id);
+		if (called.kind === "ok") {
+			await saveCamp(called.server.camp);
+			return { camp: called.server.camp, meta: viewOf(called.server).meta };
+		}
+		return { camp: view.camp, meta: view.meta };
+	});
+}
+
 export type BuyResult =
 	| { ok: true; view: CampView; coins: number }
 	| { ok: false; reason: "daily_limit" | "not_enough_coins" | "offline" | "guest"; view: CampView };
@@ -209,6 +249,22 @@ export function useCamp() {
 		},
 		[setView]
 	);
+	const buyLook = useCallback(
+		async (id: CampSkinId) => {
+			const result = await buySavedSkin(id);
+			setView((current) => ({ camp: result.camp, meta: (result.ok && result.meta) || current?.meta || DEFAULT_META }));
+			return result;
+		},
+		[setView]
+	);
+	const wearLook = useCallback(
+		async (id: CampSkinId) => {
+			const result = await wearSavedSkin(id);
+			setView((current) => ({ camp: result.camp, meta: result.meta ?? current?.meta ?? DEFAULT_META }));
+			return result;
+		},
+		[setView]
+	);
 	const buy = useCallback(
 		async (count: number) => {
 			const result = await buyStones(count);
@@ -217,5 +273,5 @@ export function useCamp() {
 		},
 		[setView]
 	);
-	return { camp: view?.camp ?? null, meta: view?.meta ?? DEFAULT_META, upgrade, buy };
+	return { camp: view?.camp ?? null, meta: view?.meta ?? DEFAULT_META, upgrade, buy, buyLook, wearLook };
 }

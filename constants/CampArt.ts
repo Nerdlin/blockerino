@@ -1,4 +1,4 @@
-import type { BuildingId } from "./Camp";
+import type { BuildingId, CampSkinId } from "./Camp";
 
 // The camp scene as a list of pixel rectangles on a 64 x 34 grid (drawn by components/CampScene.tsx). Every building
 // has four looks, one per level 0..3, so a visit shows how far the camp has come.
@@ -163,18 +163,40 @@ export function flagRects(level: number): PixelRect[] {
 	return rects;
 }
 
+// A look swaps the colours of the sky, the ground, the tent and the moon; everything built stays as it is.
+const SKIN_SWAPS: Record<CampSkinId, Record<string, string>> = {
+	night: {},
+	autumn: { [SKY]: "#2A1230", [SKY_LOW]: "#4A2040", [GROUND]: "#4A3A1E", [GROUND_TOP]: "#8A6325", "#2F7F86": "#B5532B", "#38929A": "#CE6B3A", "#10272B": "#2E1408", "#F4F1DE": "#FFD59A", "#E9E4C8": "#F5BE78" },
+	winter: { [SKY]: "#0E1A33", [SKY_LOW]: "#1E3358", [GROUND]: "#B9C9DE", [GROUND_TOP]: "#EAF2FB", "#2F7F86": "#7FA6CF", "#38929A": "#9BBFE3", "#10272B": "#1B2D45" },
+	desert: { [SKY]: "#2B1738", [SKY_LOW]: "#6B2F4A", [GROUND]: "#8A6A3A", [GROUND_TOP]: "#C09A55", "#2F7F86": "#C9A04D", "#38929A": "#DDB863", "#10272B": "#3A2A12", "#F4F1DE": "#FFD9A0", "#E9E4C8": "#F5C27A" },
+	neon: { [SKY]: "#05010F", [SKY_LOW]: "#1A0840", [GROUND]: "#0F1F2A", [GROUND_TOP]: "#18D6C8", "#2F7F86": "#C026D3", "#38929A": "#E879F9", "#10272B": "#2A0638", "#F4F1DE": "#7DF9FF", "#E9E4C8": "#3DD6E0" },
+};
+
+/** The sky, the ground and the tent colours of a look, for its swatch. */
+export function skinSwatch(skin: CampSkinId): { sky: string; ground: string; tent: string } {
+	const swaps = SKIN_SWAPS[skin] ?? {};
+	return { sky: swaps[SKY] ?? SKY_LOW, ground: swaps[GROUND_TOP] ?? GROUND_TOP, tent: swaps["#38929A"] ?? "#38929A" };
+}
+
+function withSkin(rects: PixelRect[], skin: CampSkinId): PixelRect[] {
+	const swaps = SKIN_SWAPS[skin];
+	if (!swaps || skin === "night") return rects;
+	return rects.map((rect) => (swaps[rect[4]] ? ([rect[0], rect[1], rect[2], rect[3], swaps[rect[4]]] as const) : rect));
+}
+
 const DRAW: Record<BuildingId, (level: number) => PixelRect[]> = { wall: wallRects, tower: towerRects, fire: fireRects, flag: flagRects };
 
 /** Everything in the scene, back to front. */
-export function campRects(levels: Record<BuildingId, number>, earned = 0): PixelRect[] {
-	return [
+export function campRects(levels: Record<BuildingId, number>, earned = 0, skin: CampSkinId = "night"): PixelRect[] {
+	return withSkin([
+		
 		...skyRects(earned),
 		...wallRects(levels.wall),
 		...tentRects(),
 		...fireRects(levels.fire),
 		...towerRects(levels.tower),
 		...flagRects(levels.flag),
-	];
+	], skin);
 }
 
 /** The rectangles of one building at a level (for its card). */
