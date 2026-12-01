@@ -16,7 +16,7 @@ describe("the server's camp answer", () => {
 
 	it("fixes odd values and falls back on the known price and limit", () => {
 		const server = parseServerCamp({ status: "ok", stones: -4, earned: "x", levels: { wall: 9, tower: "a" } });
-		expect(server?.camp).toEqual({ stones: 0, earned: 0, levels: { wall: 3, tower: 0, fire: 0, flag: 0 } });
+		expect(server?.camp).toEqual({ stones: 0, earned: 0, levels: { wall: 6, tower: 0, fire: 0, flag: 0 } });
 		expect(server?.buyLimit).toBe(3);
 		expect(server?.stonePrice).toBe(150);
 	});
@@ -47,9 +47,9 @@ describe("another player's camp", () => {
 describe("the migration and the client agree", () => {
 	it("has the same building prices", () => {
 		for (const id of BUILDING_IDS) {
-			const match = new RegExp(String.raw`WHEN '${id}' THEN \(ARRAY\[(\d+), (\d+), (\d+)\]\)`).exec(SQL);
+			const match = new RegExp(String.raw`WHEN '${id}' THEN \(ARRAY\[([\d, ]+)\]\)`).exec(SQL);
 			expect(match).not.toBeNull();
-			expect([Number(match![1]), Number(match![2]), Number(match![3])]).toEqual([...BUILDING_COSTS[id]]);
+			expect(match![1].split(",").map((n) => Number(n.trim()))).toEqual([...BUILDING_COSTS[id]]);
 		}
 	});
 

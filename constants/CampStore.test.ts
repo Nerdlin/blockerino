@@ -18,7 +18,7 @@ jest.mock("./CampApi", () => ({
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { emptyCamp, type CampState } from "./Camp";
-import { buyStones, earnRunStones, loadCamp, saveCamp, syncCamp, upgradeSavedBuilding } from "./CampStore";
+import { buyStones, claimFirstGameOfDay, earnRunStones, loadCamp, saveCamp, syncCamp, upgradeSavedBuilding } from "./CampStore";
 
 const serverCamp = (stones: number, levels: Partial<CampState["levels"]> = {}, boughtToday = 0) => ({
 	camp: { stones, earned: stones + 40, levels: { ...emptyCamp().levels, ...levels } },
@@ -178,5 +178,16 @@ describe("a camp in an account", () => {
 		mockBuy.mockResolvedValue({ kind: "error" });
 		const lost = await buyStones(1);
 		if (!lost.ok) expect(lost.reason).toBe("offline");
+	});
+});
+
+describe("the first game of the day", () => {
+	it("is claimed once a UTC day", async () => {
+		const noon = new Date("2026-12-02T12:00:00Z");
+		const evening = new Date("2026-12-02T23:30:00Z");
+		const nextDay = new Date("2026-12-03T00:10:00Z");
+		expect(await claimFirstGameOfDay(noon)).toBe(true);
+		expect(await claimFirstGameOfDay(evening)).toBe(false);
+		expect(await claimFirstGameOfDay(nextDay)).toBe(true);
 	});
 });
