@@ -17,15 +17,12 @@ export default function CampSummary({
 	earned,
 	looks,
 	bestNights,
-	owned,
 	width = CAMP_GRID_W * 4,
 }: {
 	levels: Record<BuildingId, number>;
 	earned: number;
 	looks: CampStyles;
 	bestNights: number;
-	/** Looks owned out of the paid ones (only the owner sees this). */
-	owned?: number;
 	width?: number;
 }) {
 	const { t } = useLanguage();
@@ -48,7 +45,7 @@ export default function CampSummary({
 			<View style={styles.facts}>
 				<Text style={[styles.fact, { color: "#7C8CF8" }]}>{bestNights > 0 ? t("pp.campNights", { n: bestNights }) : t("pp.campNoRuns")}</Text>
 				<Text style={[styles.fact, { color: currentTheme.textSecondary }]}>{t("pp.campLevels", { n: total, max: BUILDING_IDS.length * CAMP_MAX_LEVEL })}</Text>
-				<Text style={[styles.fact, { color: "#B57CFF" }]}>{t("pp.campLook", { n: dressed, max: BUILDING_IDS.length })}{owned !== undefined ? ` · ${t("pp.campOwned", { n: owned })}` : ""}</Text>
+				<Text style={[styles.fact, { color: "#B57CFF" }]}>{t("pp.campLook", { n: dressed, max: BUILDING_IDS.length })}</Text>
 			</View>
 		</View>
 	);

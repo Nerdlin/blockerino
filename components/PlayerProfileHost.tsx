@@ -300,7 +300,11 @@ function Details({ profile }: { profile: PublicProfile; language: string }) {
 				</View>
 			</Section>
 
-			<Section label={t("pp.highScores")} index={1}>
+			<Section label={t("pp.campTitle")} index={1}>
+				<ProfileCamp name={profile.name} />
+			</Section>
+
+			<Section label={t("pp.highScores")} index={2}>
 				{scores.length === 0 ? (
 					<Text style={[styles.cardNote, { color: currentTheme.textSecondary }]}>{t("pp.noScores")}</Text>
 				) : (
@@ -312,7 +316,7 @@ function Details({ profile }: { profile: PublicProfile; language: string }) {
 				)}
 			</Section>
 
-			<Section label={t("pp.gamesTitle")} index={2}>
+			<Section label={t("pp.gamesTitle")} index={3}>
 				<SegmentedControl
 					small
 					items={[{ key: "people", label: t("record.people") }, { key: "bots", label: t("record.bots") }]}
@@ -328,7 +332,7 @@ function Details({ profile }: { profile: PublicProfile; language: string }) {
 				)}
 			</Section>
 
-			<Section label={t("pp.achTitle")} index={3}>
+			<Section label={t("pp.achTitle")} index={4}>
 				{profile.achievements.length === 0 ? (
 					<Text style={[styles.cardNote, { color: currentTheme.textSecondary }]}>{t("pp.noAchievements")}</Text>
 				) : (
@@ -347,10 +351,6 @@ function Details({ profile }: { profile: PublicProfile; language: string }) {
 						})}
 					</ScrollView>
 				)}
-			</Section>
-
-			<Section label={t("pp.campTitle")} index={4}>
-				<ProfileCamp name={profile.name} />
 			</Section>
 		</>
 	);
