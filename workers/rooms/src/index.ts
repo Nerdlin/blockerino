@@ -10,6 +10,7 @@ import { DurableObject } from "cloudflare:workers";
 //                   "ping"                                 answered with "pong" without waking the object
 //   room -> client  {t:"ps", s:{key:[meta]}}               presence state, sent once on join
 //                   {t:"b", e, p} {t:"ack", a}
+//                   {t:"err", a, r:"rate"|"size"}    a broadcast with an ack id was dropped (over the limits)
 //                   {t:"pj", k, p} {t:"pl", k, p}          presence join / leave
 
 export interface Env {
@@ -100,7 +101,20 @@ export class Room extends DurableObject<Env> {
 
 	async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
 		this.lastMessage.set(ws, Date.now());
-		if (typeof message !== "string" || message.length > MAX_FRAME || this.limited(ws)) return;
+		if (typeof message !== "string") return;
+		const tooBig = message.length > MAX_FRAME;
+		if (tooBig || this.limited(ws)) {
+			// Tell a sender that waits for an ack instead of letting it time out; the client puts the ack id last.
+			const a = /"a":(\d+)\}\s*$/.exec(message.slice(-32))?.[1];
+			if (a) {
+				try {
+					ws.send(JSON.stringify({ t: "err", a: Number(a), r: tooBig ? "size" : "rate" }));
+				} catch {
+					// closing
+				}
+			}
+			return;
+		}
 		let msg: { t?: string; e?: unknown; p?: unknown; a?: unknown; k?: unknown };
 		try {
 			msg = JSON.parse(message);

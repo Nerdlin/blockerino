@@ -37,7 +37,8 @@ export async function fetchMyChessRatings(): Promise<ChessRatings> {
 	}
 }
 
-export type ReportStatus = "applied" | "pending" | "disputed" | "too_short" | "opponent_unknown" | "unauthenticated" | "failed";
+// capped: the same two players already had 10 rated games today, so this one is not rated
+export type ReportStatus = "applied" | "pending" | "capped" | "disputed" | "too_short" | "opponent_unknown" | "unauthenticated" | "failed";
 
 export interface ReportOutcome {
 	status: ReportStatus;
@@ -48,7 +49,7 @@ export interface ReportOutcome {
 export function parseReport(data: unknown): ReportOutcome {
 	if (!data || typeof data !== "object") return { status: "failed" };
 	const row = data as Record<string, unknown>;
-	const known: ReportStatus[] = ["applied", "pending", "disputed", "too_short", "opponent_unknown", "unauthenticated"];
+	const known: ReportStatus[] = ["applied", "pending", "capped", "disputed", "too_short", "opponent_unknown", "unauthenticated"];
 	const status = known.includes(row.status as ReportStatus) ? (row.status as ReportStatus) : "failed";
 	return {
 		status,
@@ -57,12 +58,24 @@ export function parseReport(data: unknown): ReportOutcome {
 	};
 }
 
-/** Tells the server this player sat down at the board of a room; a one-sided result is only rated for seated players. */
-export async function joinChessGame(roomCode: string): Promise<void> {
-	try {
-		await supabase.rpc("chess_join_game", { p_room_code: roomCode });
-	} catch {
-		// unrated at worst
+export type SeatResult = "seated" | "not_rated" | "failed";
+const SEAT_RETRY_MS = [1000, 3000];
+
+/**
+ * Tells the server this player sat down at the board of a room; a one-sided result is only rated for seated players.
+ * Retries a network failure twice. "not_rated": the server answered but will not rate this player (a guest, a full
+ * room); "failed": the server could not be reached, so the game may end up unrated.
+ */
+export async function joinChessGame(roomCode: string, wait: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))): Promise<SeatResult> {
+	for (let attempt = 0; ; attempt++) {
+		try {
+			const { data, error } = await supabase.rpc("chess_join_game", { p_room_code: roomCode });
+			if (!error) return (data as { status?: unknown } | null)?.status === "seated" ? "seated" : "not_rated";
+		} catch {
+			// network trouble: try again below
+		}
+		if (attempt >= SEAT_RETRY_MS.length) return "failed";
+		await wait(SEAT_RETRY_MS[attempt]);
 	}
 }
 

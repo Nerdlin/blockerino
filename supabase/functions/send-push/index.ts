@@ -85,6 +85,12 @@ Deno.serve(async (req) => {
 
 	let sent = 0;
 	const deadTokens: string[] = [];
+	// Notifications in a batch Expo did not take (network error or 5xx): left unmarked, so the next run (every minute)
+	// tries again until they are delivered or too old (MAX_AGE_MS / INVITE_MAX_AGE_MS above).
+	const retry = new Set<number>();
+	const keepForRetry = (batch: Record<string, unknown>[]) => {
+		for (const message of batch) retry.add(Number((message.data as { notificationId: number }).notificationId));
+	};
 	for (let i = 0; i < messages.length; i += BATCH) {
 		const batch = messages.slice(i, i + BATCH);
 		try {
@@ -95,6 +101,7 @@ Deno.serve(async (req) => {
 			});
 			if (!response.ok) {
 				console.error("Expo push request failed:", response.status);
+				keepForRetry(batch);
 				continue;
 			}
 			const body = await response.json();
@@ -105,7 +112,7 @@ Deno.serve(async (req) => {
 			});
 		} catch (err) {
 			console.error("Expo push request error:", err);
-			// The batch stays unsent; the notifications below are still marked, see the comment there.
+			keepForRetry(batch);
 		}
 	}
 
@@ -113,14 +120,17 @@ Deno.serve(async (req) => {
 		await supabase.from("push_tokens").delete().in("token", deadTokens);
 	}
 
-	// Every notification is marked handled, also when it had no token (the player may have push switched
-	// off) or the Expo call failed: the in-app inbox still has it, and retrying forever would spam later.
-	await supabase
-		.from("user_notifications")
-		.update({ pushed_at: new Date().toISOString() })
-		.in("id", notifications.map((n) => n.id));
+	// Marked handled: delivered, too old, or without a token (the player may have push switched off; the in-app inbox
+	// still has it). Only the ones whose batch Expo did not take wait for the next run.
+	const handled = notifications.map((n) => n.id).filter((id) => !retry.has(id));
+	if (handled.length > 0) {
+		await supabase
+			.from("user_notifications")
+			.update({ pushed_at: new Date().toISOString() })
+			.in("id", handled);
+	}
 
-	return json({ pending: notifications.length, sent, removedTokens: deadTokens.length });
+	return json({ pending: notifications.length, sent, removedTokens: deadTokens.length, retry: retry.size });
 });
 
 function json(body: unknown, status = 200): Response {
