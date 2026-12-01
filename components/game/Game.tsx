@@ -22,6 +22,7 @@ import { nightDepth } from '@/constants/NightSky';
 import { SIEGE_FIRST_NIGHT_MOVES, applyPerk, initialSiegeState, pickPerkOffer, siegeAfterMove, siegeDifficulty, type SiegePerk, type SiegeState } from '@/constants/Siege';
 import { recordNights } from '@/constants/SiegeRecord';
 import { earnRunStones, loadCamp } from '@/constants/CampStore';
+import { syncSiegeNights } from '@/constants/SiegeSync';
 import { START_PERK_EXCLUDE, siegeBonuses } from '@/constants/Camp';
 import SiegeHud from './SiegeHud';
 import SiegePerkModal from './SiegePerkModal';
@@ -413,7 +414,7 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 		recordAchievementProgress({ soloGamesFinished: 1 });
 		if (isSiege) {
 			const survived = siege.value.nights;
-			void recordNights(survived);
+			void recordNights(survived).then(() => syncSiegeNights());
 			void earnRunStones(survived);
 			track("siege_over", { nights: survived, score: Math.floor(score.value), reason: reason ?? null });
 		}

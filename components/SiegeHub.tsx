@@ -4,6 +4,7 @@ import Animated, { FadeIn } from "react-native-reanimated";
 import SimplePopupView from "./SimplePopupView";
 import StylizedButton from "./StylizedButton";
 import CampMenu from "./CampMenu";
+import SiegeBoard from "./SiegeBoard";
 import { GameModeType, useAppState } from "@/hooks/useAppState";
 import { useTheme } from "@/constants/Theme";
 import { useLanguage } from "@/constants/Localization";
@@ -48,7 +49,7 @@ export default function SiegeHub() {
 					{bestNights > 0 ? t("siege.bestNights", { n: bestNights }) : t("siege.noNights")}
 				</Text>
 				<StylizedButton text={t("camp.play")} onClick={play} backgroundColor={SIEGE_COLOR} style={styles.play} textStyle={styles.playText} />
-				<CampMenu />
+				<CampMenu footer={<SiegeBoard />} />
 			</Animated.View>
 		</SimplePopupView>
 	);
