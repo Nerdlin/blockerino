@@ -58,7 +58,7 @@ function buildWeb(anonKey) {
 		cwd: root,
 		stdio: "inherit",
 		shell: isWindows,
-		env: { ...process.env, EXPO_PUBLIC_SUPABASE_URL: LOCAL_API, EXPO_PUBLIC_SUPABASE_ANON_KEY: anonKey },
+		env: { ...process.env, EXPO_PUBLIC_SUPABASE_URL: LOCAL_API, EXPO_PUBLIC_SUPABASE_ANON_KEY: anonKey, EXPO_PUBLIC_REALTIME_BACKEND: "supabase" },
 	});
 	if (result.status !== 0) throw new Error("Web export failed.");
 	assertBundleIsLocal();
