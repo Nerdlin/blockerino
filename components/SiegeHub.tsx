@@ -48,6 +48,12 @@ export default function SiegeHub() {
 				<Text style={[styles.best, { color: bestNights > 0 ? SIEGE_COLOR : currentTheme.textSecondary }]} testID="siege-hub-best">
 					{bestNights > 0 ? t("siege.bestNights", { n: bestNights }) : t("siege.noNights")}
 				</Text>
+				<View style={[styles.rules, { borderColor: SIEGE_COLOR }]} testID="siege-rules">
+					<Text style={[styles.rulesTitle, { color: SIEGE_COLOR }]}>{t("siege.rules.title")}</Text>
+					{["siege.rules.1", "siege.rules.2", "siege.rules.3"].map((key) => (
+						<Text key={key} style={[styles.rule, { color: currentTheme.textSecondary }]}>{t(key)}</Text>
+					))}
+				</View>
 				<StylizedButton text={t("camp.play")} onClick={play} backgroundColor={SIEGE_COLOR} style={styles.play} textStyle={styles.playText} />
 				<CampMenu footer={<SiegeBoard />} />
 			</Animated.View>
@@ -62,6 +68,9 @@ const styles = StyleSheet.create({
 	topBtnText: { fontSize: 12 },
 	header: { flex: 1, textAlign: "center", fontFamily: "SilkscreenBold", fontSize: 20 },
 	best: { fontFamily: "Silkscreen", fontSize: 12 },
+	rules: { width: "100%", borderWidth: 1, borderRadius: 8, padding: 8, gap: 3 },
+	rulesTitle: { fontFamily: "SilkscreenBold", fontSize: 11 },
+	rule: { fontFamily: "Silkscreen", fontSize: 10, lineHeight: 14 },
 	play: { width: 240, height: 50, minHeight: 50, margin: 0 },
 	playText: { fontSize: 16 },
 });
