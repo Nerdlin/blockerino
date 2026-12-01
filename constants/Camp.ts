@@ -216,3 +216,8 @@ export function wearSkin(camp: CampState, id: CampSkinId): CampState {
 	if (!isSkinId(id) || (id !== "night" && !camp.skins.includes(id))) return camp;
 	return { ...camp, skin: id };
 }
+
+/** Coins the banner adds to the daily reward, 5 per level (the server pays it: camp_daily_bonus). */
+export function dailyBonusAtLevel(level: number): number {
+	return 5 * clampLevel(level);
+}

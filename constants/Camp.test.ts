@@ -1,5 +1,6 @@
 import {
 	CAMP_SKINS,
+	dailyBonusAtLevel,
 	SKIN_COSTS,
 	buySkin,
 	skinBonusPercent,
@@ -227,5 +228,13 @@ describe("camp looks", () => {
 
 	it("cost 20, 20, 30 and 40 stones", () => {
 		expect(CAMP_SKINS.map((id) => SKIN_COSTS[id])).toEqual([0, 20, 20, 30, 40]);
+	});
+});
+
+describe("the banner and the daily reward", () => {
+	it("adds five coins per level", () => {
+		expect([0, 1, 3, 6].map(dailyBonusAtLevel)).toEqual([0, 5, 15, 30]);
+		expect(dailyBonusAtLevel(99)).toBe(30);
+		expect(dailyBonusAtLevel(NaN)).toBe(0);
 	});
 });
