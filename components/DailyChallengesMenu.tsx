@@ -14,7 +14,8 @@ import { cssColors } from "@/constants/Color";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import { shouldCheckConnectionBeforeStart } from "@/constants/GameStart";
-import { CHALLENGE_MODE_CARDS, ChallengeCard, getGameModeConfig } from "@/constants/GameModes";
+import { CHALLENGE_MODE_CARDS, ChallengeCard, getGameModeConfig, hasGlobalBoard } from "@/constants/GameModes";
+import { loadBestNights } from "@/constants/SiegeRecord";
 import { useLanguage } from "@/constants/Localization";
 import UiIcon from "./UiIcon";
 import LevelMap from "./LevelMap";
@@ -38,6 +39,12 @@ export default function DailyChallengesMenu() {
     // the level map first; the five old challenges live under "Modes"
     const [tab, setTab] = useState<"levels" | "modes">("levels");
     const [streak, setStreak] = useState(0);
+    const [bestNights, setBestNights] = useState(0);
+    useEffect(() => {
+        let alive = true;
+        void loadBestNights().then((n) => alive && setBestNights(n));
+        return () => { alive = false; };
+    }, []);
     // the three-star coins of today's Daily Puzzle: paid by the server once per puzzle day
     const { commit: commitShopState } = useShopState();
     const { playSfx } = useSoundSettings();
@@ -116,7 +123,7 @@ export default function DailyChallengesMenu() {
                 const scores = await getHighScores(card.mode, true, true, 1);
                 const local = scores[0]?.score ?? 0;
                 // a fresh install or another device has no local record: the account's record from the server counts too
-                const server = await getMyServerHighScore(card.mode);
+                const server = hasGlobalBoard(card.mode) ? await getMyServerHighScore(card.mode) : null;
                 return [card.mode, Math.max(local, server ?? 0)] as const;
             })
         ).then((entries) => {
@@ -172,6 +179,13 @@ export default function DailyChallengesMenu() {
                     <Text style={[styles.cardDesc, { color: currentTheme.textPrimary }]} numberOfLines={2}>
                         {t(`ch.desc.${card.mode}`)}
                     </Text>
+                    {card.mode === GameModeType.Siege ? (
+                        <View style={styles.starRow}>
+                            <Text style={[styles.goalText, { color: bestNights > 0 ? color : currentTheme.textSecondary }]}>
+                                {bestNights > 0 ? t("siege.bestNights", { n: bestNights }) : t("siege.noNights")}
+                            </Text>
+                        </View>
+                    ) : (
                     <View style={styles.starRow}>
                         {[0, 1, 2].map((slot) => (
                             <View key={slot} style={{ opacity: slot < stars ? 1 : 0.22 }}>
@@ -182,6 +196,7 @@ export default function DailyChallengesMenu() {
                             {goal === null ? t("ch.allStars") : t("ch.goals", { goals: CHALLENGE_GOALS[card.mode].join(" \u00B7 ") })}
                         </Text>
                     </View>
+                    )}
                     {isDaily && (
                         <View style={styles.dailyMeta}>
                             {streak > 0 && (

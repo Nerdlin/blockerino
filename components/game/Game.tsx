@@ -19,6 +19,10 @@ import { movedBeyondDropTarget, useWebDragRelease } from '@/hooks/useWebDragRele
 import HandPieces from '@/components/game/HandPieces';
 import { GameModeType, activeComboAtom, nightDepthAtom } from '@/hooks/useAppState';
 import { nightDepth } from '@/constants/NightSky';
+import { SIEGE_FIRST_NIGHT_MOVES, applyPerk, initialSiegeState, pickPerkOffer, siegeAfterMove, siegeDifficulty, type SiegePerk, type SiegeState } from '@/constants/Siege';
+import { recordNights } from '@/constants/SiegeRecord';
+import SiegeHud from './SiegeHud';
+import SiegePerkModal from './SiegePerkModal';
 import { createHighScore, HighScoreId, updateHighScore, SavedGameState, saveActiveGame, clearActiveGame } from '@/constants/Storage';
 import { useSoundSettings } from '@/constants/Sound';
 import GameOverModal from '../GameOverModal';
@@ -94,6 +98,8 @@ function runPiecePlacedHaptic() {
 
 export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initialState?: SavedGameState}) => {
 	const modeConfig = getGameModeConfig(gameMode);
+	// Siege (constants/Siege.ts): night falls every few moves and raises rubble from below
+	const isSiege = gameMode === GameModeType.Siege;
 	// A level of the map brings its own board, pieces, goal and limit (constants/Levels.ts).
 	const levelId = useAtomValue(currentLevelAtom);
 	const level = gameMode === GameModeType.Level && levelId ? getLevel(levelId) : undefined;
@@ -226,6 +232,36 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 		[gameMode]
 	);
 	useEffect(() => () => setNightDepth(0), [setNightDepth]);
+
+	// Siege: the state lives on the UI thread with the board; the screen mirrors what it shows.
+	const siege = useSharedValue<SiegeState>(initialSiegeState());
+	const [siegeView, setSiegeView] = useState({ nights: 0, movesToNight: SIEGE_FIRST_NIGHT_MOVES });
+	const [siegeOffer, setSiegeOffer] = useState<{ night: number; perks: SiegePerk[] } | null>(null);
+	// the offer waits a moment so the rising rubble can be seen before the choice covers it
+	const [siegeOfferShown, setSiegeOfferShown] = useState(false);
+	const siegeChoosing = siegeOffer !== null;
+	const onSiegeStep = (state: SiegeState, night: number, overflow: boolean) => {
+		if (!isMountedRef.current) return;
+		setSiegeView({ nights: state.nights, movesToNight: state.movesToNight });
+		if (night <= 0) return;
+		playSfx('invalidPlacement');
+		buzz('heavy');
+		track("siege_night", { night, score: Math.floor(score.value), overflow });
+		if (overflow) return;
+		setSiegeOffer({ night, perks: pickPerkOffer() });
+		setTimeout(() => isMountedRef.current && setSiegeOfferShown(true), 900);
+	};
+	const pickSiegePerk = (perk: SiegePerk) => {
+		if (!siegeOffer) return;
+		const result = applyPerk(siege.value, board.value, perk);
+		siege.value = result.state;
+		board.value = result.board;
+		setSiegeView({ nights: result.state.nights, movesToNight: result.state.movesToNight });
+		track("siege_perk", { night: siegeOffer.night, perk });
+		setSiegeOffer(null);
+		setSiegeOfferShown(false);
+		playSfx('achievement');
+	};
 	// First launch only: the hint stays until the first block is placed (or the game is left).
 	const [coachActive, setCoachActive] = useAtom(firstRunCoachAtom);
 	const coachActiveRef = useRef(coachActive);
@@ -315,7 +351,7 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 		nextMovesRemaining = movesRemaining.value,
 		immediate = false,
 	) => {
-		if (isGameOverRef.current || level) return;
+		if (isGameOverRef.current || level || isSiege) return;
 		saveActiveGame({
 			gameMode,
 			// a save made mid-drag must not keep the dragged piece's shadow
@@ -342,6 +378,11 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 		setGameOverReason(reason ?? null);
 		setIsGameOver(true);
 		recordAchievementProgress({ soloGamesFinished: 1 });
+		if (isSiege) {
+			const survived = siege.value.nights;
+			void recordNights(survived);
+			track("siege_over", { nights: survived, score: Math.floor(score.value), reason: reason ?? null });
+		}
 		recordSeasonPassGame(sourceForGameMode(gameMode), { score: Math.floor(score.value), durationMs: Date.now() - gameStartedAtRef.current });
 		if (gameMode === GameModeType.Rescue) recordQuestProgress('rescue');
 		if (gameMode === GameModeType.ComboTrial) recordQuestProgress('combo');
@@ -499,6 +540,12 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 			board: () => board.value.map((row) => row.map((cell) => cell.blockType === BoardBlockType.FILLED ? 1 : 0)),
 			hand: () => hand.value.map((piece) => piece ? piece.matrix : null),
 			blockSize: GRID_BLOCK_SIZE,
+			// development checks only (this hook does not exist in a production build): look at the score-driven parts
+			score: () => score.value,
+			setScore: (value: number) => { score.value = value; },
+			siege: () => siege.value,
+			setSiege: (patch: Partial<SiegeState>) => { siege.value = { ...siege.value, ...patch }; },
+			fillTopCell: () => { const next = board.value.map((row) => row.map((cell) => ({ ...cell }))); next[0][0].blockType = BoardBlockType.FILLED; board.value = next; },
 		};
 		return () => { delete (window as any).__blockerino; };
 	}, [GRID_BLOCK_SIZE]);
@@ -516,7 +563,7 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 			}
 			const piece = hand.value[draggingPiece.value];
 			const cleanBoard = board.value;
-			if (!piece || !canPlacePiece(cleanBoard, piece, dropX, dropY) || isGameOver || secondChanceReason) {
+			if (!piece || !canPlacePiece(cleanBoard, piece, dropX, dropY) || isGameOver || secondChanceReason || siegeChoosing) {
 				draggingPiece.value = null;
 				possibleBoardDropSpots.value = emptyPossibleBoardSpots(boardLength);
 				return;
@@ -535,7 +582,7 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 			// Звук размещения блока
 			runOnJS(playSfx)('placeBlock');
 
-			const newBoard = cloneBoard(cleanBoard);
+			let newBoard = cloneBoard(cleanBoard);
 			placePieceOntoBoard(newBoard, piece, dropX, dropY, BoardBlockType.FILLED);
 
 			const cleared: ClearedLines = { rows: [], columns: [] };
@@ -619,14 +666,28 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 					handCount.value += 1;
 					nextHand = createSeededHand(handSize, dailySeed + 1 + handCount.value);
 				} else {
-					nextHand = createRandomHandWorklet(handSize, gameMode, getDifficulty(gameMode, score.value));
+					nextHand = createRandomHandWorklet(handSize, gameMode, isSiege ? siegeDifficulty(siege.value) : getDifficulty(gameMode, score.value));
 				}
 			} else {
 				nextHand = newHand;
 			}
+			// Siege: every move counts down to the night; when it falls the whole board is pushed up by rubble
+			let siegeNight = 0;
+			let siegeOver = false;
+			if (isSiege) {
+				const step = siegeAfterMove(siege.value, newBoard, empty);
+				siege.value = step.state;
+				if (step.night) {
+					newBoard = step.board;
+					siegeNight = step.night;
+					siegeOver = step.overflow;
+				}
+				runOnJS(onSiegeStep)(step.state, step.night ?? 0, step.overflow);
+			}
 			hand.value = nextHand;
 			
-			lineClear.value = linesBroken > 0 ? cleared : null;
+			// the cleared rows of a move that brought the night are gone with the shifted board: no clear animation then
+			lineClear.value = linesBroken > 0 && siegeNight === 0 ? cleared : null;
 			board.value = newBoard;
 			const nowDanger = isDangerFill(countFilled(newBoard), boardLength * boardLength);
 			if (nowDanger !== danger.value) {
@@ -655,7 +716,9 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 			runOnJS(saveCurrentGame)(newBoard, nextHand, secondChancesUsed.value, nextMovesRemaining);
 			
 			// Проверка игры на окончание после обновления руки
-			if (isMoveLimitComplete(gameMode, nextMovesRemaining)) {
+			if (siegeOver) {
+				runOnJS(finishGame)("rubble");
+			} else if (isMoveLimitComplete(gameMode, nextMovesRemaining)) {
 				runOnJS(finishGame)("move_limit");
 			} else if (!hasAnyPossibleMove(newBoard, nextHand)) {
 				runOnJS(startSecondChanceOrFinish)("moves");
@@ -720,6 +783,7 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 					<DndProvider shouldDropWorklet={pieceOverlapsRectangle} springConfig={SPRING_CONFIG_MISSED_DRAG} onBegin={handleBegin} onFinalize={handleFinalize} onDragEnd={handleDragEnd} onUpdate={handleUpdate}>
 						<StatsGameHud score={score} combo={combo} lastBrokenLine={lastBrokenLine} handSize={handSize} gameMode={gameMode} timeRemaining={timeRemaining} movesRemaining={movesRemaining} />
 						{level && <LevelHud level={level} score={score} lines={levelLines} bestCombo={levelBestCombo} gemsLeft={levelGems} movesRemaining={movesRemaining} timeRemaining={timeRemaining} width={GRID_BLOCK_SIZE * boardLength + 6} />}
+						{isSiege && <SiegeHud nights={siegeView.nights} movesToNight={siegeView.movesToNight} width={GRID_BLOCK_SIZE * boardLength + 6} />}
 						{hasRunGoals(gameMode) && <RunGoalBar gameMode={gameMode} score={score} initialScore={validInitialState ? validInitialState.score : 0} width={GRID_BLOCK_SIZE * boardLength + 6} />}
 						<View style={{ position: 'relative', alignSelf: 'center' }}>
 							<BlockGrid board={board} placementPreview={placementPreview} lineClear={lineClear} possibleBoardDropSpots={possibleBoardDropSpots} hand={hand} draggingPiece={draggingPiece} combo={combo}></BlockGrid>
@@ -774,7 +838,10 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 						<LevelResultModal level={level} won={levelResult.won} stars={levelResult.stars} score={Math.floor(score.value)} />
 					)}
 					{isGameOver && !level && (
-						<GameOverModal score={Math.floor(score.value)} gameMode={gameMode} reason={gameOverReason} />
+						<GameOverModal score={Math.floor(score.value)} gameMode={gameMode} reason={gameOverReason} nights={isSiege ? siege.value.nights : undefined} />
+					)}
+					{isSiege && siegeOffer && siegeOfferShown && !isGameOver && (
+						<SiegePerkModal night={siegeOffer.night} perks={siegeOffer.perks} onPick={pickSiegePerk} />
 					)}
 					{momentOpen && (
 						<MomentShareModal

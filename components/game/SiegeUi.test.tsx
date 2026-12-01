@@ -1,0 +1,50 @@
+import React from "react";
+import TestRenderer, { act } from "react-test-renderer";
+import SiegeHud from "./SiegeHud";
+import SiegePerkModal from "./SiegePerkModal";
+
+jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
+
+const texts = (tree: TestRenderer.ReactTestRenderer) =>
+	tree.root.findAll((node) => (node.type as unknown) === "Text").map((node) => node.children.join(""));
+
+describe("Siege screen parts", () => {
+	it("shows the night you are on and the moves left before the next", () => {
+		let tree!: TestRenderer.ReactTestRenderer;
+		act(() => {
+			tree = TestRenderer.create(<SiegeHud nights={2} movesToNight={6} width={300} />);
+		});
+		const lines = texts(tree);
+		expect(lines.some((line) => line.includes("3"))).toBe(true);
+		expect(lines.some((line) => line.includes("6"))).toBe(true);
+		act(() => tree.unmount());
+	});
+
+	it("warns when the night is close", () => {
+		let calm!: TestRenderer.ReactTestRenderer;
+		let close!: TestRenderer.ReactTestRenderer;
+		act(() => {
+			calm = TestRenderer.create(<SiegeHud nights={0} movesToNight={8} width={300} />);
+			close = TestRenderer.create(<SiegeHud nights={0} movesToNight={1} width={300} />);
+		});
+		expect(JSON.stringify(calm.toJSON())).not.toBe(JSON.stringify(close.toJSON()));
+		act(() => calm.unmount());
+		act(() => close.unmount());
+	});
+
+	it("lists the three perks and hands back the one that is pressed", () => {
+		const picked: string[] = [];
+		let tree!: TestRenderer.ReactTestRenderer;
+		act(() => {
+			tree = TestRenderer.create(<SiegePerkModal night={3} perks={["sweep", "slow", "wide"]} onPick={(perk) => picked.push(perk)} />);
+		});
+		for (const perk of ["sweep", "slow", "wide"]) {
+			expect(tree.root.findAll((node) => node.props?.testID === `siege-perk-${perk}`).length).toBeGreaterThan(0);
+		}
+		expect(tree.root.findAll((node) => node.props?.testID === "siege-perk-calm").length).toBe(0);
+		const card = tree.root.findAll((node) => node.props?.testID === "siege-perk-slow" && typeof node.props.onPress === "function")[0];
+		act(() => card.props.onPress());
+		expect(picked).toEqual(["slow"]);
+		act(() => tree.unmount());
+	});
+});

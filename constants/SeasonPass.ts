@@ -138,6 +138,7 @@ export function sourceForGameMode(gameMode: string): ReportedSource | null {
 		case "move_limit":
 		case "rescue":
 		case "combo_trial":
+		case "siege":
 			return "challenge";
 		default:
 			return null;

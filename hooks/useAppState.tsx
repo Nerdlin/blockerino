@@ -24,6 +24,7 @@ export enum GameModeType {
 	MoveLimit = 'move_limit',
 	Rescue = 'rescue',
 	ComboTrial = 'combo_trial',
+	Siege = 'siege',
 	Level = 'level'
 }
 

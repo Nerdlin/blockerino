@@ -24,7 +24,7 @@ function Star({ i, w, h }: { i: number; w: number; h: number }) {
 		);
 		return () => cancelAnimation(twinkle);
 	}, [i, twinkle]);
-	const size = i % 5 === 0 ? 4 : 2;
+	const size = i % 5 === 0 ? 5 : 3;
 	const style = useAnimatedStyle(() => ({ opacity: twinkle.value }));
 	return <Animated.View style={[styles.star, { left: seeded(i, 1) * w, top: seeded(i, 2) * h * 0.75, width: size, height: size }, style]} />;
 }

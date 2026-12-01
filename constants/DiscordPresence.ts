@@ -48,20 +48,20 @@ export interface DiscordPresenceContent {
 
 type TextKey =
   | 'inGame' | 'inMenu' | 'inMatch' | 'searching' | 'versus' | 'points' | 'streak'
-  | 'classic' | 'chaos' | 'daily' | 'speed' | 'moveLimit' | 'rescue' | 'comboTrial' | 'levels';
+  | 'classic' | 'chaos' | 'daily' | 'speed' | 'moveLimit' | 'rescue' | 'comboTrial' | 'siege' | 'levels';
 
 const TEXTS: Record<PresenceLang, Record<TextKey, string>> = {
   en: {
     inGame: 'In game', inMenu: 'In menu', inMatch: 'In a match', searching: 'Searching for an opponent', versus: 'Versus',
     points: 'points', streak: 'day streak',
     classic: 'Classic 8x8', chaos: 'Chaos 10x10', daily: 'Daily Puzzle', speed: 'Speed Game', moveLimit: 'Move Limit',
-    rescue: 'Rescue', comboTrial: 'Combo Trial', levels: 'Levels',
+    rescue: 'Rescue', comboTrial: 'Combo Trial', siege: 'Siege', levels: 'Levels',
   },
   ru: {
     inGame: 'В игре', inMenu: 'В меню', inMatch: 'В матче', searching: 'Ищет соперника', versus: 'Дуэль',
     points: 'очков', streak: 'серия',
     classic: 'Классика 8x8', chaos: 'Хаос 10x10', daily: 'Ежедневная головоломка', speed: 'Скоростная игра', moveLimit: 'Лимит ходов',
-    rescue: 'Спасение', comboTrial: 'Комбо-испытание', levels: 'Уровни',
+    rescue: 'Спасение', comboTrial: 'Комбо-испытание', siege: 'Осада', levels: 'Уровни',
   },
 };
 
@@ -73,6 +73,7 @@ const MODE_TEXT_KEYS: Record<GameModeType, TextKey> = {
   [GameModeType.MoveLimit]: 'moveLimit',
   [GameModeType.Rescue]: 'rescue',
   [GameModeType.ComboTrial]: 'comboTrial',
+  [GameModeType.Siege]: 'siege',
   [GameModeType.Level]: 'levels',
 };
 
@@ -84,6 +85,7 @@ const MODE_ASSET_KEYS: Record<GameModeType, keyof typeof DISCORD_PRESENCE_ASSETS
   [GameModeType.MoveLimit]: 'moveLimit',
   [GameModeType.Rescue]: 'rescue',
   [GameModeType.ComboTrial]: 'comboTrial',
+  [GameModeType.Siege]: 'classic',
   [GameModeType.Level]: 'daily',
 };
 
