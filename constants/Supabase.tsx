@@ -514,6 +514,41 @@ export async function getDailyPuzzleLeaderboard(day: string, limit: number = 50)
     }
 }
 
+/** The best Siege run (nights survived) of the signed-in player goes to the nights board; the server keeps the greatest. */
+export async function submitSiegeNights(nights: number): Promise<boolean> {
+    try {
+        const { data: { session } } = await getAccountSession();
+        if (!session?.user || !(nights > 0)) return false;
+        const { data, error } = await supabase.rpc('submit_siege_nights', { p_nights: Math.floor(nights) });
+        return !error && data === true;
+    } catch {
+        return false;
+    }
+}
+
+export interface SiegeBoardRow {
+    player_name: string;
+    avatar_url?: string;
+    nights: number;
+    is_me: boolean;
+}
+
+/** The nights board, best first. Empty when the server does not have it (yet). */
+export async function getSiegeLeaderboard(limit: number = 10): Promise<SiegeBoardRow[]> {
+    try {
+        const { data, error } = await supabase.rpc('get_siege_leaderboard', { p_limit: limit });
+        if (error || !Array.isArray(data)) return [];
+        return (data as { player_name?: string; avatar_url?: string | null; nights?: number; is_me?: boolean }[]).map((row) => ({
+            player_name: row.player_name || 'Player',
+            avatar_url: row.avatar_url ?? undefined,
+            nights: Number(row.nights) || 0,
+            is_me: Boolean(row.is_me),
+        }));
+    } catch {
+        return [];
+    }
+}
+
 export interface EloRating {
     id?: number | string;
     player_name: string;

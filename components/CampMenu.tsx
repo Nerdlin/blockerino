@@ -14,7 +14,7 @@ import { CAMP_GRID_W } from "@/constants/CampArt";
 const COLORS: Record<BuildingId, string> = { wall: "#B8793B", tower: "#7C8CF8", fire: "#FF8A3D", flag: "#4ADE80" };
 
 /** The camp: what the nights of Siege have built, and what the stones can still build. */
-export default function CampMenu({ onPlaySiege }: { onPlaySiege?: () => void } = {}) {
+export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => void; footer?: React.ReactNode } = {}) {
 	const { t } = useLanguage();
 	const { currentTheme } = useTheme();
 	const { playSfx } = useSoundSettings();
@@ -84,6 +84,7 @@ export default function CampMenu({ onPlaySiege }: { onPlaySiege?: () => void } =
 				);
 			})}
 			{note && <Text style={[styles.note, { color: "#FF8A8A" }]}>{note}</Text>}
+			{footer}
 			{onPlaySiege && <StylizedButton text={t("camp.play")} onClick={onPlaySiege} backgroundColor="#7C8CF8" style={styles.play} textStyle={styles.buyText} />}
 		</ScrollView>
 	);
