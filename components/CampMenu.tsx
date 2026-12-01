@@ -9,6 +9,8 @@ import { buzz } from "@/constants/Haptic";
 import { track } from "@/constants/Analytics";
 import { BUILDING_IDS, CAMP_MAX_LEVEL, bonusAtLevel, canUpgrade, nextCost, type BuildingId } from "@/constants/Camp";
 import { useCamp } from "@/constants/CampStore";
+import { loadShopState, useShopState } from "@/constants/Shop";
+import UiIcon from "./UiIcon";
 import { CAMP_GRID_W } from "@/constants/CampArt";
 
 const COLORS: Record<BuildingId, string> = { wall: "#B8793B", tower: "#7C8CF8", fire: "#FF8A3D", flag: "#4ADE80" };
@@ -18,7 +20,8 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 	const { t } = useLanguage();
 	const { currentTheme } = useTheme();
 	const { playSfx } = useSoundSettings();
-	const { camp, upgrade } = useCamp();
+	const { camp, meta, upgrade, buy } = useCamp();
+	const { commit: commitShopState } = useShopState();
 	const { width } = useWindowDimensions();
 	const [note, setNote] = useState<string | null>(null);
 	// a whole multiple of the grid, so every pixel of the scene is the same whole number of screen pixels
@@ -36,7 +39,24 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 			buzz("success");
 			track("camp_upgrade", { building: id, level: result.camp.levels[id] });
 		} else {
-			setNote(result.reason === "stones" ? t("camp.notEnough", { n: nextCost(camp, id) ?? 0 }) : null);
+			setNote(result.reason === "stones" ? t("camp.notEnough", { n: nextCost(camp, id) ?? 0 }) : result.reason === "offline" ? t("camp.offline") : null);
+			void playSfx("invalidPlacement");
+		}
+	};
+
+	// stones for coins (an account only: the coins and the daily limit are the server's)
+	const stonesLeftToday = Math.max(0, meta.buyLimit - meta.boughtToday);
+	const buyStone = async () => {
+		const result = await buy(1);
+		if (result.ok) {
+			const latest = await loadShopState();
+			await commitShopState({ ...latest, balance: result.coins }, []);
+			setNote(null);
+			void playSfx("achievement");
+			buzz("success");
+			track("camp_buy_stone", { price: meta.stonePrice, bought_today: result.view.meta.boughtToday });
+		} else {
+			setNote(result.reason === "daily_limit" ? t("camp.dayLimit") : result.reason === "not_enough_coins" ? t("camp.notEnoughCoins", { n: meta.stonePrice }) : result.reason === "offline" ? t("camp.offline") : null);
 			void playSfx("invalidPlacement");
 		}
 	};
@@ -83,6 +103,22 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 					</View>
 				);
 			})}
+			{meta.signedIn && (
+				<View testID="camp-buy-stone" style={[styles.card, { borderColor: "#FACC15" }]}>
+					<UiIcon name="coin" size={28} />
+					<View style={styles.cardMain}>
+						<Text style={[styles.cardTitle, { color: "#FACC15" }]}>{t("camp.buyStone")}</Text>
+						<Text style={[styles.effect, { color: currentTheme.textSecondary }]}>{t("camp.buyStoneInfo", { price: meta.stonePrice, left: stonesLeftToday })}</Text>
+					</View>
+					<StylizedButton
+						text={t("camp.buyButton", { price: meta.stonePrice })}
+						onClick={() => void buyStone()}
+						backgroundColor={stonesLeftToday > 0 ? "#B8860B" : "#3A3F4C"}
+						style={styles.buy}
+						textStyle={styles.buyText}
+					/>
+				</View>
+			)}
 			{note && <Text style={[styles.note, { color: "#FF8A8A" }]}>{note}</Text>}
 			{footer}
 			{onPlaySiege && <StylizedButton text={t("camp.play")} onClick={onPlaySiege} backgroundColor="#7C8CF8" style={styles.play} textStyle={styles.buyText} />}

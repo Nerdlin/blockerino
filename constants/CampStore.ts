@@ -1,10 +1,15 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { atom, useAtom } from "jotai";
 import { useCallback, useEffect } from "react";
+import { getAccountSession } from "./AccountSession";
 import { type BuildingId, type CampState, earnStones, emptyCamp, normalizeCamp, stonesForRun, upgradeBuilding, type UpgradeResult } from "./Camp";
+import { addServerStones, buyServerStones, fetchServerCamp, importServerCamp, upgradeOnServer, type ServerCamp } from "./CampApi";
 
-// The camp on this device (Siege has no account board). One writer at a time: updates read the latest saved camp first.
+// The camp on this device is the copy a game reads (it works offline). For a signed-in player the server holds the real
+// camp: stones earned offline wait in PENDING until they are sent, a camp made before the account is imported once, and
+// buildings and stones bought with coins are always done by the server (it has the prices and the daily limits).
 const CAMP_KEY = "CAMP_STATE_V1";
+const PENDING_KEY = "CAMP_PENDING_STONES_V1";
 
 export async function loadCamp(): Promise<CampState> {
 	try {
@@ -23,6 +28,33 @@ export async function saveCamp(camp: CampState): Promise<void> {
 	}
 }
 
+async function loadPending(): Promise<number> {
+	try {
+		const value = Number(await AsyncStorage.getItem(PENDING_KEY));
+		return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+	} catch {
+		return 0;
+	}
+}
+
+async function savePending(amount: number): Promise<void> {
+	try {
+		if (amount > 0) await AsyncStorage.setItem(PENDING_KEY, String(Math.floor(amount)));
+		else await AsyncStorage.removeItem(PENDING_KEY);
+	} catch {
+		// same as the camp itself
+	}
+}
+
+async function isSignedIn(): Promise<boolean> {
+	try {
+		const { data } = await getAccountSession();
+		return !!data.session?.user;
+	} catch {
+		return false;
+	}
+}
+
 let queue: Promise<unknown> = Promise.resolve();
 function serialize<T>(task: () => Promise<T>): Promise<T> {
 	const next = queue.then(task, task);
@@ -30,44 +62,147 @@ function serialize<T>(task: () => Promise<T>): Promise<T> {
 	return next;
 }
 
-const campAtom = atom<CampState | null>(null);
+/** What a screen needs besides the camp: the server's price and limits, and whether the account has a server camp. */
+export interface CampMeta {
+	signedIn: boolean;
+	boughtToday: number;
+	buyLimit: number;
+	stonePrice: number;
+}
 
-/** Pays the stones of a finished Siege run into the saved camp; returns the stones earned. */
+export interface CampView {
+	camp: CampState;
+	meta: CampMeta;
+}
+
+const DEFAULT_META: CampMeta = { signedIn: false, boughtToday: 0, buyLimit: 3, stonePrice: 150 };
+
+function viewOf(server: ServerCamp): CampView {
+	return { camp: server.camp, meta: { signedIn: true, boughtToday: server.boughtToday, buyLimit: server.buyLimit, stonePrice: server.stonePrice } };
+}
+
+/**
+ * Brings the device copy and the server together (signed-in players only): imports a camp made before the account,
+ * sends stones that waited, and keeps what the server says. Without a connection the device copy stands.
+ */
+async function syncNow(): Promise<CampView> {
+	const local = await loadCamp();
+	if (!(await isSignedIn())) return { camp: local, meta: DEFAULT_META };
+	const found = await fetchServerCamp();
+	if (found.kind === "ok") {
+		let server = found.server;
+		const pending = await loadPending();
+		if (pending > 0) {
+			const sent = await addServerStones(pending);
+			if (sent.kind === "ok") {
+				server = sent.server;
+				await savePending(0);
+			} else {
+				// still offline: show what the server has plus what is waiting
+				server = { ...server, camp: earnStones(server.camp, pending) };
+			}
+		}
+		await saveCamp(server.camp);
+		return viewOf(server);
+	}
+	if (found.kind === "none") {
+		// the stones that waited are already part of the device camp
+		const imported = await importServerCamp(local);
+		if (imported.kind === "ok") {
+			await savePending(0);
+			await saveCamp(imported.server.camp);
+			return viewOf(imported.server);
+		}
+	}
+	return { camp: local, meta: { ...DEFAULT_META, signedIn: found.kind !== "unauthenticated" } };
+}
+
+export function syncCamp(): Promise<CampView> {
+	return serialize(syncNow);
+}
+
+/** Pays the stones of a finished Siege run: into the device camp at once, to the server when it can be reached. */
 export function earnRunStones(nights: number): Promise<number> {
 	const amount = stonesForRun(nights);
 	if (amount <= 0) return Promise.resolve(0);
 	return serialize(async () => {
-		const camp = earnStones(await loadCamp(), amount);
-		await saveCamp(camp);
+		await saveCamp(earnStones(await loadCamp(), amount));
+		if (await isSignedIn()) {
+			await savePending((await loadPending()) + amount);
+			await syncNow();
+		}
 		return amount;
 	});
 }
 
-export function upgradeSavedBuilding(id: BuildingId): Promise<UpgradeResult> {
+export type CampUpgrade = UpgradeResult | { ok: false; camp: CampState; reason: "offline" };
+
+export function upgradeSavedBuilding(id: BuildingId): Promise<CampUpgrade & { meta?: CampMeta }> {
 	return serialize(async () => {
-		const result = upgradeBuilding(await loadCamp(), id);
-		if (result.ok) await saveCamp(result.camp);
-		return result;
+		if (!(await isSignedIn())) {
+			const result = upgradeBuilding(await loadCamp(), id);
+			if (result.ok) await saveCamp(result.camp);
+			return result;
+		}
+		const view = await syncNow();
+		const called = await upgradeOnServer(id);
+		if (called.kind === "ok") {
+			await saveCamp(called.server.camp);
+			return { ok: true, camp: called.server.camp, meta: viewOf(called.server).meta };
+		}
+		if (called.kind === "error" || called.kind === "no_camp") return { ok: false, camp: view.camp, reason: "offline" } as const;
+		const camp = called.server?.camp ?? view.camp;
+		return { ok: false, camp, reason: called.kind === "max" ? "max" : "stones" } as const;
 	});
 }
 
-/** The camp for a screen: loads once, and follows upgrades made through it. */
+export type BuyResult =
+	| { ok: true; view: CampView; coins: number }
+	| { ok: false; reason: "daily_limit" | "not_enough_coins" | "offline" | "guest"; view: CampView };
+
+/** Stones for coins (the server takes the coins and keeps the daily limit). Only for signed-in players. */
+export function buyStones(count: number): Promise<BuyResult> {
+	return serialize(async () => {
+		if (!(await isSignedIn())) return { ok: false, reason: "guest", view: { camp: await loadCamp(), meta: DEFAULT_META } } as const;
+		const view = await syncNow();
+		const called = await buyServerStones(count);
+		if (called.kind === "ok") {
+			await saveCamp(called.server.camp);
+			return { ok: true, view: viewOf(called.server), coins: called.coins } as const;
+		}
+		if (called.kind === "error") return { ok: false, reason: "offline", view } as const;
+		return { ok: false, reason: called.kind, view: called.server ? viewOf(called.server) : view } as const;
+	});
+}
+
+const viewAtom = atom<CampView | null>(null);
+
+/** The camp for a screen: the device copy at once, then whatever the server says; follows upgrades and purchases. */
 export function useCamp() {
-	const [camp, setCamp] = useAtom(campAtom);
+	const [view, setView] = useAtom(viewAtom);
 	useEffect(() => {
 		let alive = true;
-		void loadCamp().then((loaded) => alive && setCamp(loaded));
+		void loadCamp().then((camp) => alive && setView((current) => current ?? { camp, meta: DEFAULT_META }));
+		void syncCamp().then((synced) => alive && setView(synced));
 		return () => {
 			alive = false;
 		};
-	}, [setCamp]);
+	}, [setView]);
 	const upgrade = useCallback(
 		async (id: BuildingId) => {
 			const result = await upgradeSavedBuilding(id);
-			setCamp(result.camp);
+			setView((current) => ({ camp: result.camp, meta: result.meta ?? current?.meta ?? DEFAULT_META }));
 			return result;
 		},
-		[setCamp]
+		[setView]
 	);
-	return { camp, upgrade };
+	const buy = useCallback(
+		async (count: number) => {
+			const result = await buyStones(count);
+			setView(result.view);
+			return result;
+		},
+		[setView]
+	);
+	return { camp: view?.camp ?? null, meta: view?.meta ?? DEFAULT_META, upgrade, buy };
 }

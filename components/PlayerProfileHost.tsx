@@ -21,6 +21,7 @@ import { RECORDED_GAME_IDS, emptyGameRecord, gamesPlayed } from "@/constants/Gam
 import { useAvatarColor } from "@/constants/AvatarColor";
 import { useLeaderboardPerk } from "@/constants/LeaderboardPerks";
 import { nameFontFamily } from "@/constants/NameFont";
+import ProfileCamp from "./ProfileCamp";
 import { reportAvatar, type AvatarReportReason } from "@/constants/AvatarUpload";
 import {
 	acceptFriendRequest,
@@ -347,6 +348,10 @@ function Details({ profile }: { profile: PublicProfile; language: string }) {
 						})}
 					</ScrollView>
 				)}
+			</Section>
+
+			<Section label={t("pp.campTitle")} index={4}>
+				<ProfileCamp name={profile.name} />
 			</Section>
 		</>
 	);
