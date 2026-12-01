@@ -1,7 +1,10 @@
 import React, { useMemo } from "react";
+import { View } from "react-native";
 import Svg, { Rect } from "react-native-svg";
 import type { BuildingId } from "@/constants/Camp";
 import { CAMP_GRID_H, CAMP_GRID_W, buildingRects, campRects, type PixelRect } from "@/constants/CampArt";
+import { useEffectsProfile } from "@/constants/EffectsProfile";
+import CampLife from "./CampLife";
 
 function Rects({ rects }: { rects: PixelRect[] }) {
 	return (
@@ -13,13 +16,45 @@ function Rects({ rects }: { rects: PixelRect[] }) {
 	);
 }
 
-/** The whole camp at night: the tent, the fire, the wall, the tower and the banner, each as built so far. */
-export default function CampScene({ levels, earned, width }: { levels: Record<BuildingId, number>; earned: number; width: number }) {
+/**
+ * The whole camp at night: the tent, the fire, the wall, the tower and the banner, each as built so far, with its
+ * villagers, guards and archers moving about (and the monsters, when `threat` says the night is near). `width` should
+ * be a whole multiple of the grid so every pixel is the same size. `rows` crops the scene to a strip (from the top row
+ * `top`), as the game does above the board.
+ */
+export default function CampScene({
+	levels,
+	earned,
+	width,
+	threat = 0,
+	surge = 0,
+	lively,
+	top = 0,
+	rows = CAMP_GRID_H,
+}: {
+	levels: Record<BuildingId, number>;
+	earned: number;
+	width: number;
+	threat?: number;
+	surge?: number;
+	/** Force the animation on or off; by default it is off on weak devices. */
+	lively?: boolean;
+	top?: number;
+	rows?: number;
+}) {
+	const light = useEffectsProfile() === "light";
 	const rects = useMemo(() => campRects(levels, earned), [levels, earned]);
+	const scale = width / CAMP_GRID_W;
+	const animate = lively ?? !light;
 	return (
-		<Svg testID="camp-scene" width={width} height={Math.round((width * CAMP_GRID_H) / CAMP_GRID_W)} viewBox={`0 0 ${CAMP_GRID_W} ${CAMP_GRID_H}`}>
-			<Rects rects={rects} />
-		</Svg>
+		<View testID="camp-scene" style={{ width, height: Math.round(rows * scale), overflow: "hidden" }}>
+			<View style={{ position: "absolute", left: 0, top: -Math.round(top * scale), width, height: Math.round(CAMP_GRID_H * scale) }}>
+				<Svg width={width} height={Math.round(CAMP_GRID_H * scale)} viewBox={`0 0 ${CAMP_GRID_W} ${CAMP_GRID_H}`}>
+					<Rects rects={rects} />
+				</Svg>
+				<CampLife camp={{ earned, levels }} scale={scale} threat={threat} surge={surge} lively={animate} />
+			</View>
+		</View>
 	);
 }
 

@@ -25,6 +25,7 @@ import { earnRunStones, loadCamp } from '@/constants/CampStore';
 import { syncSiegeNights } from '@/constants/SiegeSync';
 import { START_PERK_EXCLUDE, siegeBonuses } from '@/constants/Camp';
 import SiegeHud from './SiegeHud';
+import SiegeCampStrip from './SiegeCampStrip';
 import SiegePerkModal from './SiegePerkModal';
 import { createHighScore, HighScoreId, updateHighScore, SavedGameState, saveActiveGame, clearActiveGame } from '@/constants/Storage';
 import { useSoundSettings } from '@/constants/Sound';
@@ -239,6 +240,8 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 	// Siege: the state lives on the UI thread with the board; the screen mirrors what it shows.
 	const siege = useSharedValue<SiegeState>(initialSiegeState());
 	const [siegeView, setSiegeView] = useState({ nights: 0, movesToNight: SIEGE_FIRST_NIGHT_MOVES });
+	// goes up by one every time a night falls: the camp strip storms the wall and flashes on it
+	const [siegeSurge, setSiegeSurge] = useState(0);
 	const [siegeOffer, setSiegeOffer] = useState<{ night: number; perks: SiegePerk[] } | null>(null);
 	// the offer waits a moment so the rising rubble can be seen before the choice covers it
 	const [siegeOfferShown, setSiegeOfferShown] = useState(false);
@@ -247,6 +250,7 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 		if (!isMountedRef.current) return;
 		setSiegeView({ nights: state.nights, movesToNight: state.movesToNight });
 		if (night <= 0) return;
+		setSiegeSurge((n) => n + 1);
 		playSfx('invalidPlacement');
 		buzz('heavy');
 		track("siege_night", { night, score: Math.floor(score.value), overflow });
@@ -818,6 +822,7 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 					<DndProvider shouldDropWorklet={pieceOverlapsRectangle} springConfig={SPRING_CONFIG_MISSED_DRAG} onBegin={handleBegin} onFinalize={handleFinalize} onDragEnd={handleDragEnd} onUpdate={handleUpdate}>
 						<StatsGameHud score={score} combo={combo} lastBrokenLine={lastBrokenLine} handSize={handSize} gameMode={gameMode} timeRemaining={timeRemaining} movesRemaining={movesRemaining} />
 						{level && <LevelHud level={level} score={score} lines={levelLines} bestCombo={levelBestCombo} gemsLeft={levelGems} movesRemaining={movesRemaining} timeRemaining={timeRemaining} width={GRID_BLOCK_SIZE * boardLength + 6} />}
+						{isSiege && <SiegeCampStrip nights={siegeView.nights} movesToNight={siegeView.movesToNight} surge={siegeSurge} width={GRID_BLOCK_SIZE * boardLength + 6} />}
 						{isSiege && <SiegeHud nights={siegeView.nights} movesToNight={siegeView.movesToNight} width={GRID_BLOCK_SIZE * boardLength + 6} />}
 						{hasRunGoals(gameMode) && <RunGoalBar gameMode={gameMode} score={score} initialScore={validInitialState ? validInitialState.score : 0} width={GRID_BLOCK_SIZE * boardLength + 6} />}
 						<View style={{ position: 'relative', alignSelf: 'center' }}>
