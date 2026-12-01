@@ -99,5 +99,24 @@ export function bonusAtLevel(id: BuildingId, level: number): number {
 	return id === "wall" ? WALL_EXTRA[at] : id === "tower" ? TOWER_PICKS[at] : id === "fire" ? FIRE_CALM[at] : 0;
 }
 
+// What the camp gives the whole game, not only Siege. Only the economy: no ranked board, rating or score is touched,
+// so a camp never decides who wins. The campfire adds a share to the shop coins every finished solo game pays.
+const FIRE_COIN_PERCENT = [0, 5, 10, 15] as const;
+
+/** The extra share (percent) of shop coins a finished solo game pays, from the campfire. */
+export function coinBonusPercent(camp: CampState): number {
+	return FIRE_COIN_PERCENT[camp.levels.fire];
+}
+
+/** What a campfire level adds, for its card (0 at level 0). */
+export function coinBonusAtLevel(level: number): number {
+	return FIRE_COIN_PERCENT[Math.max(0, Math.min(CAMP_MAX_LEVEL, level))];
+}
+
+/** The extra coins on a base payout (whole coins, rounded down, never negative). */
+export function bonusCoins(base: number, percent: number): number {
+	return base > 0 && percent > 0 ? Math.floor((Math.floor(base) * percent) / 100) : 0;
+}
+
 /** Perks that make sense before the first move: sweeping an empty board is no gift. */
 export const START_PERK_EXCLUDE: readonly SiegePerk[] = ["sweep"];
