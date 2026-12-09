@@ -41,6 +41,7 @@ import { pickAndUploadAvatar, removeAvatarFiles } from "@/constants/AvatarUpload
 import { consumeProfileAuthIntent } from "@/constants/ProfileIntent";
 import MatchHistoryList from "./MatchHistoryList";
 import FriendsList from "./FriendsList";
+import ReferralCard from "./ReferralCard";
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { isDiscordActivityLocation } from "@/constants/DiscordEnvironment";
 import { signInWithDiscordNative } from "@/constants/DiscordNativeAuth";
@@ -735,6 +736,7 @@ export default function ProfileMenu() {
 
 						{activeTab === "friends" && (
 							<FadeInView key="friends" style={styles.tabContentContainer}>
+								{session && <ReferralCard />}
 								<FriendsList userId={session?.user?.id || playerName} />
 							</FadeInView>
 						)}

@@ -26,6 +26,7 @@ import { seasonpass } from "./seasonpass";
 import { options } from "./options";
 import { discord } from "./discord";
 import { offline } from "./offline";
+import { referral } from "./referral";
 
 export type ScreenDictionary = { en: Record<string, string>; ru: Record<string, string> };
 
@@ -55,6 +56,7 @@ const modules: ScreenDictionary[] = [
 	options,
 	discord,
 	offline,
+	referral,
 ];
 
 export const moduleTranslations: Record<Language, Record<string, string>> = {

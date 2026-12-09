@@ -65,6 +65,7 @@ import AccountDeleteHost from "@/components/AccountDeleteHost";
 import GameDialogHost from "@/components/GameDialogHost";
 import OtaUpdateHost from "@/components/OtaUpdateHost";
 import GiftHost from "@/components/GiftHost";
+import ReferralHost from "@/components/ReferralHost";
 import ScreenLayer from "@/components/ScreenLayer";
 import EmailConfirmHost from "@/components/EmailConfirmHost";
 import PasswordRecoveryHost from "@/components/PasswordRecoveryHost";
@@ -354,6 +355,7 @@ function AppContent({ bootLanguage }: { bootLanguage: Language }) {
 			<AccountDeleteHost />
 			<OtaUpdateHost />
 			<GiftHost />
+			<ReferralHost />
 			<EmailConfirmHost />
 			<PasswordRecoveryHost />
 			<JoinLinkHost />
