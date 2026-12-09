@@ -2,18 +2,19 @@ import { useEffect, useState } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useLanguage } from "@/constants/Localization";
-import { PLAY_STORE_URL } from "@/constants/PlayStore";
-import { openExternalLink } from "@/hooks/useDiscordSDK";
+import { playStoreUrl } from "@/constants/PlayStore";
+import { track } from "@/constants/Analytics";
+import { isDiscordSdkAvailable, openExternalLink } from "@/hooks/useDiscordSDK";
 
 const DISMISSED_KEY = "ANDROID_PLAY_BANNER_DISMISSED";
 
-// Web and Discord only: points players on an Android phone to the game's page in Google Play.
+// Web and Discord only (not iPhone/iPad, the app is Android): points players to the game's page in Google Play.
 export default function AndroidPlayBanner() {
 	const { t } = useLanguage();
 	const [visible, setVisible] = useState(false);
 
 	useEffect(() => {
-		if (Platform.OS !== "web" || typeof navigator === "undefined" || !/Android/i.test(navigator.userAgent)) return;
+		if (Platform.OS !== "web" || typeof navigator === "undefined" || /iPhone|iPad|iPod/i.test(navigator.userAgent)) return;
 		let active = true;
 		AsyncStorage.getItem(DISMISSED_KEY)
 			.then((value) => { if (active && value !== "1") setVisible(true); })
@@ -30,7 +31,11 @@ export default function AndroidPlayBanner() {
 
 	return (
 		<View style={styles.card}>
-			<Pressable style={styles.headerPress} onPress={() => void openExternalLink(PLAY_STORE_URL)} accessibilityRole="link">
+			<Pressable style={styles.headerPress} onPress={() => {
+				const source = isDiscordSdkAvailable() ? "discord_banner" : "web_banner";
+				track("play_banner_click", { source });
+				void openExternalLink(playStoreUrl(source));
+			}} accessibilityRole="link">
 				<Text style={styles.title}>{t("play.bannerTitle")}</Text>
 			</Pressable>
 			<Pressable onPress={dismiss} hitSlop={10} accessibilityLabel={t("play.dismiss")}>

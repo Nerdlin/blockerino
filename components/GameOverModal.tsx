@@ -23,6 +23,7 @@ import { claimFirstGameOfDay, loadCamp } from "@/constants/CampStore";
 import { calculateCoinsForScore } from "@/constants/Shop";
 import { useLanguage } from "@/constants/Localization";
 import { track } from "@/constants/Analytics";
+import { noteFinishedGame } from "@/constants/RatePrompt";
 import { getHighScores } from "@/constants/Storage";
 import ShareCard, { SHARE_CARD_WIDTH } from "./ShareCard";
 import { buildShareText, shareScoreCard } from "@/constants/ShareScore";
@@ -65,6 +66,12 @@ export default function GameOverModal({ score, gameMode, reason, nights, newReco
     // the last moves of this game, ready to be made into a GIF; null when nothing was recorded (a level, a restored game)
     const [momentLog] = useState(() => getMomentSnapshot());
     const [momentOpen, setMomentOpen] = useState(false);
+
+    useEffect(() => {
+        const timer = setTimeout(() => void noteFinishedGame((key) => t(key)), 1800);
+        return () => clearTimeout(timer);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     useEffect(() => {
         let active = true;
