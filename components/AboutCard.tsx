@@ -6,13 +6,14 @@ import { openExternalLink } from "@/hooks/useDiscordSDK";
 import { updateService } from "@/constants/UpdateService";
 import { PLAY_STORE_URL } from "@/constants/PlayStore";
 import AboutIcon, { type AboutIconName } from "./AboutIcon";
+import BrandIcon, { type BrandName } from "./BrandIcon";
 import { useLanguage } from "@/constants/Localization";
 import { useTheme } from "@/constants/Theme";
 
 const SITE_URL = "https://blockerino.aionerdlin.me";
 const CONTACT_EMAIL = "nerdlinnut@gmail.com";
 // Where the game lives outside the app. Each one opens through openExternalLink, so it also works in a Discord Activity.
-const SOCIALS: { key: string; icon: AboutIconName; color: string; url: string; label: string }[] = [
+const SOCIALS: { key: string; icon: BrandName; color: string; url: string; label: string }[] = [
 	{ key: "tg", icon: "telegram", color: "#229ed9", url: "https://t.me/Blockerino", label: "Telegram" },
 	{ key: "dc", icon: "discord", color: "#5865f2", url: "https://discord.gg/YxC7t46BFb", label: "Discord" },
 	{ key: "yt", icon: "youtube", color: "#ff3b3b", url: "https://www.youtube.com/@nerdlinn", label: "YouTube" },
@@ -111,7 +112,7 @@ export default function AboutCard({ playSfx }: { playSfx: (name: "menuClick") =>
 			<View style={styles.socials}>
 				{SOCIALS.map((s) => (
 					<Pressable key={s.key} onPress={() => open(s.url)} accessibilityRole="link" accessibilityLabel={s.label} style={({ pressed }) => [styles.social, { borderColor: s.color }, pressed && { opacity: 0.6 }]}>
-						<AboutIcon name={s.icon} color={s.color} cell={3} />
+						<BrandIcon name={s.icon} color={s.color} />
 					</Pressable>
 				))}
 			</View>
