@@ -2,6 +2,8 @@ import type { ScreenDictionary } from "./index";
 
 export const options: ScreenDictionary = {
 	en: {
+		"settings.controls": "Controls & feedback",
+		"settings.interface": "Interface",
 		"settings.haptics": "Vibration",
 		"settings.hapticsDesc": "Short buzzes when you place blocks and clear lines",
 		"settings.hapticsLevel": "Strength",
@@ -29,6 +31,8 @@ export const options: ScreenDictionary = {
 		"about.community": "Find us",
 	},
 	ru: {
+		"settings.controls": "Управление и отклик",
+		"settings.interface": "Интерфейс",
 		"settings.haptics": "Вибрация",
 		"settings.hapticsDesc": "Короткие отклики при постановке блоков и очистке линий",
 		"settings.hapticsLevel": "Сила",
