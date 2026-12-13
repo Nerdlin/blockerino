@@ -6,7 +6,7 @@ import {
 	View,
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
-import { useFonts } from "expo-font";
+import { FontDisplay, useFonts } from "expo-font";
 import { setRussianTypography } from "@/constants/RuTypography";
 import Animated, {
 	FadeIn,
@@ -110,6 +110,10 @@ export default function App() {
 	return <AppContent bootLanguage={bootLanguage} />;
 }
 
+// On the web the page paints text right away in a fallback face and swaps in the pixel font when it arrives,
+// so the first paint does not wait for five font files (PageSpeed "font display").
+const swapOnWeb = (module: number) => (Platform.OS === "web" ? { uri: module, display: FontDisplay.SWAP } : module);
+
 function AppContent({ bootLanguage }: { bootLanguage: Language }) {
 	const { initialize: initSounds } = useSoundSettings({ manageMusicPlayback: true });
 	useShopBootstrap();
@@ -123,16 +127,16 @@ function AppContent({ bootLanguage }: { bootLanguage: Language }) {
 	// and gentler sizes for it (constants/RuTypography.ts), set before the first screen draws
 	setRussianTypography(useCyrillicPixelFont);
 	const [loaded] = useFonts({
-		"Press-Start-2P": require("../assets/fonts/PressStart2P-Regular.ttf"),
+		"Press-Start-2P": swapOnWeb(require("../assets/fonts/PressStart2P-Regular.ttf")),
 		// For nicknames with Cyrillic letters in the English app (see constants/NameFont.ts).
-		PixelifySans: require("../assets/fonts/PixelifySans-Ru.ttf"),
-		SpaceMono: require("../assets/fonts/SpaceMono-Regular.ttf"),
+		PixelifySans: swapOnWeb(require("../assets/fonts/PixelifySans-Ru.ttf")),
+		SpaceMono: swapOnWeb(require("../assets/fonts/SpaceMono-Regular.ttf")),
 		Silkscreen: useCyrillicPixelFont
-			? require("../assets/fonts/PixelifySans-Ru.ttf")
-			: require("../assets/fonts/Silkscreen-Regular.ttf"),
+			? swapOnWeb(require("../assets/fonts/PixelifySans-Ru.ttf"))
+			: swapOnWeb(require("../assets/fonts/Silkscreen-Regular.ttf")),
 		SilkscreenBold: useCyrillicPixelFont
-			? require("../assets/fonts/PixelifySans-Ru.ttf")
-			: require("../assets/fonts/Silkscreen-Bold.ttf"),
+			? swapOnWeb(require("../assets/fonts/PixelifySans-Ru.ttf"))
+			: swapOnWeb(require("../assets/fonts/Silkscreen-Bold.ttf")),
 	});
 
 	const [ appState, setAppState, appendAppState, popAppState ] = useAppState();
