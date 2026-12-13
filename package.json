@@ -3,6 +3,7 @@
   "main": "index.js",
   "version": "2.0.9",
   "scripts": {
+    "postinstall": "node scripts/patch-dnd.js",
     "start": "expo start",
     "reset-project": "node ./scripts/reset-project.js",
     "android": "expo run:android",

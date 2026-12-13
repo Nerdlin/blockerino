@@ -1,5 +1,6 @@
 import { LeaderboardAvatar } from "@/components/LeaderboardPodium";
 import { usePlayerAvatar } from "@/constants/PlayerAvatars";
+import { useDragGain } from "@/constants/DragGain";
 import { markOnlineRoom } from "@/constants/OutgoingInvite";
 import { getBlockCount } from '@/constants/Piece';
 import { DndProvider, DndProviderProps, Rectangle } from '@mgcrea/react-native-dnd';
@@ -142,6 +143,7 @@ export default function MultiplayerGame({ roomId, myRole, opponentName, gameMode
     // Local player states
 	const [opening] = useState(() => ({ board: newEmptyBoard(boardLength), hand: createRandomHand(handSize, gameMode) }));
 	const board = useSharedValue(opening.board);
+	const dragGain = useDragGain();
 	const placementPreview = useSharedValue<PlacementPreview | null>(null);
 	const lineClear = useSharedValue<ClearedLines | null>(null);
 	const draggingPiece = useSharedValue<number | null>(null);
@@ -1278,7 +1280,7 @@ export default function MultiplayerGame({ roomId, myRole, opponentName, gameMode
 									<Text style={[styles.myMiniName, { color: currentTheme.textPrimary }]} numberOfLines={1}>{playerNameRef.current}</Text>
 								</View>
 							)}
-							<DndProvider shouldDropWorklet={pieceOverlapsRectangle} springConfig={SPRING_CONFIG_MISSED_DRAG} onBegin={handleBegin} onFinalize={handleFinalize} onDragEnd={handleDragEnd} onUpdate={handleUpdate}>
+							<DndProvider dragGain={dragGain} shouldDropWorklet={pieceOverlapsRectangle} springConfig={SPRING_CONFIG_MISSED_DRAG} onBegin={handleBegin} onFinalize={handleFinalize} onDragEnd={handleDragEnd} onUpdate={handleUpdate}>
 								<StatsGameHud score={score} combo={combo} lastBrokenLine={lastBrokenLine} handSize={handSize} />
 								<View style={{ position: 'relative', alignSelf: 'center' }}>
                                     <BlockGrid board={board} placementPreview={placementPreview} lineClear={lineClear} possibleBoardDropSpots={possibleBoardDropSpots} hand={hand} draggingPiece={draggingPiece} combo={combo}></BlockGrid>

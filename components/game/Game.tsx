@@ -1,4 +1,5 @@
 import { getBlockCount } from '@/constants/Piece';
+import { useDragGain } from "@/constants/DragGain";
 import { DndProvider, DndProviderProps, Rectangle } from '@mgcrea/react-native-dnd';
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
@@ -132,6 +133,7 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 				: createRandomHand(handSize, gameMode));
 		return { board, hand, handCount, danger: isDangerFill(countFilled(board), boardLength * boardLength) };
 	});
+	const dragGain = useDragGain();
 	const handCount = useSharedValue(opening.handCount);
 	const board = useSharedValue(opening.board);
 	const placementPreview = useSharedValue<PlacementPreview | null>(null);
@@ -706,7 +708,7 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 			<GestureHandlerRootView style={styles.root}>
 				<View style={styles.root}>
 					<StickyGameHud gameMode={gameMode} score={score}></StickyGameHud>
-					<DndProvider shouldDropWorklet={pieceOverlapsRectangle} springConfig={SPRING_CONFIG_MISSED_DRAG} onBegin={handleBegin} onFinalize={handleFinalize} onDragEnd={handleDragEnd} onUpdate={handleUpdate}>
+					<DndProvider dragGain={dragGain} shouldDropWorklet={pieceOverlapsRectangle} springConfig={SPRING_CONFIG_MISSED_DRAG} onBegin={handleBegin} onFinalize={handleFinalize} onDragEnd={handleDragEnd} onUpdate={handleUpdate}>
 						<StatsGameHud score={score} combo={combo} lastBrokenLine={lastBrokenLine} handSize={handSize} gameMode={gameMode} timeRemaining={timeRemaining} movesRemaining={movesRemaining} />
 						{level && <LevelHud level={level} score={score} lines={levelLines} bestCombo={levelBestCombo} gemsLeft={levelGems} movesRemaining={movesRemaining} timeRemaining={timeRemaining} width={GRID_BLOCK_SIZE * boardLength + 6} />}
 						{hasRunGoals(gameMode) && <RunGoalBar gameMode={gameMode} score={score} initialScore={validInitialState ? validInitialState.score : 0} width={GRID_BLOCK_SIZE * boardLength + 6} />}
