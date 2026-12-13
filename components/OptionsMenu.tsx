@@ -203,8 +203,8 @@ export default function OptionsMenu() {
 	return (
 		<SimplePopupView footer={buttons} style={[
 			{ backgroundColor: opaqueColor(currentTheme.menuBackground), justifyContent: "flex-start" },
-			isMobile && { width: '92%', height: '85%', paddingHorizontal: 10 }
-		]}>
+			isMobile && { width: '97%', height: '88%', paddingHorizontal: 4 }
+		]} contentStyle={{ paddingHorizontal: 4 }}>
 			<View style={styles.topBar}>
 				<StylizedButton
 					onClick={handleButtonPress}
@@ -416,7 +416,7 @@ export default function OptionsMenu() {
 					)}
 				</View>
 
-				<View style={styles.settingSection}>
+				<View style={[styles.settingSection, { borderWidth: 0, backgroundColor: 'transparent', paddingHorizontal: 0 }]}>
 					<Text style={[styles.sectionLabel, { color: currentTheme.accent }]}>{t("settings.about")}</Text>
 					<AboutCard playSfx={playSfx} />
 					{isAdmin && (
@@ -550,7 +550,7 @@ const styles = StyleSheet.create({
 		marginVertical: 10,
 	},
 	settingSection: {
-		width: '94%',
+		width: '100%',
 		alignItems: 'center',
 		marginBottom: 12,
 		paddingVertical: 12,
