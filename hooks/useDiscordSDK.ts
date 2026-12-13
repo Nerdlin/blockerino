@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import type { DiscordSDK } from './discordSdk';
 import { supabase } from '@/constants/Supabase';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -40,6 +40,13 @@ export async function openExternalLink(url: string): Promise<void> {
   }
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
     window.open(url, '_blank', 'noopener,noreferrer');
+    return;
+  }
+  // the installed app: hand the link to the phone (browser, Telegram, Play Store, mail)
+  try {
+    await Linking.openURL(url);
+  } catch (e) {
+    console.error('openURL failed:', e);
   }
 }
 
