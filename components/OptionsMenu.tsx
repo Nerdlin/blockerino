@@ -2,6 +2,7 @@ import { useIsAdmin } from "@/constants/Admin";
 import { MenuStateType, useAppState } from "@/hooks/useAppState";
 import { Linking, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions, Platform } from "react-native";
 import SimplePopupView from "./SimplePopupView";
+import AboutCard from "./AboutCard";
 import StylizedButton from "./StylizedButton";
 import SegmentedControl from "./SegmentedControl";
 import { useCallback, useEffect, useState } from "react";
@@ -75,6 +76,7 @@ export default function OptionsMenu() {
 		}
 	};
 
+	void handleCheckUpdates;
 	const handleButtonPress = useCallback(() => {
 		playSfx('menuClick');
 		popAppState();
@@ -417,41 +419,9 @@ export default function OptionsMenu() {
 
 				<View style={styles.settingSection}>
 					<Text style={[styles.sectionLabel, { color: currentTheme.accent }]}>{t("settings.about")}</Text>
-					<StylizedButton
-						text={t("settings.licenses")}
-						onClick={() => router.push("/licenses" as Href)}
-						backgroundColor={currentTheme.buttonSecondary}
-						style={isMobile ? { minWidth: 200, margin: 4 } : { minWidth: 240, margin: 4 }}
-					/>
+					<AboutCard playSfx={playSfx} />
 					{isAdmin && (
-						// only the admin account sees it; the server checks every admin call itself
-						<StylizedButton
-							text="Админ-панель"
-							onClick={() => appendAppState(MenuStateType.ADMIN)}
-							backgroundColor="#7C3AED"
-							style={isMobile ? { minWidth: 200, margin: 4 } : { minWidth: 240, margin: 4 }}
-						/>
-					)}
-					<StylizedButton
-						text={t("settings.github")}
-						onClick={() => void Linking.openURL("https://github.com/Nerdlin/blockerino")}
-						backgroundColor={currentTheme.buttonSecondary}
-						style={isMobile ? { minWidth: 200, margin: 4 } : { minWidth: 240, margin: 4 }}
-					/>
-				</View>
-
-				<View style={styles.settingSection}>
-					<Text style={[styles.sectionLabel, { color: currentTheme.accent }]}>{t("settings.updates")}</Text>
-					<Text style={[styles.settingDesc, { color: currentTheme.textSecondary, marginBottom: 8 }]}>
-						{`${t("settings.version")}: ${Application.nativeApplicationVersion || '2.0.9'} (${Application.nativeBuildVersion ? `build ${Application.nativeBuildVersion}` : 'latest'})`}
-					</Text>
-					{Platform.OS === 'android' && (
-						<StylizedButton
-							text={isCheckingUpdates ? t("settings.checkingUpdates") : t("settings.checkUpdates")}
-							onClick={handleCheckUpdates}
-							backgroundColor={currentTheme.buttonPrimary}
-							style={isMobile ? { minWidth: 160, marginVertical: 4 } : { minWidth: 190, marginVertical: 4 }}
-						/>
+						<StylizedButton text="Админ-панель" onClick={() => appendAppState(MenuStateType.ADMIN)} backgroundColor="#7C3AED" style={{ minWidth: isMobile ? 200 : 240, marginTop: 10 }} />
 					)}
 				</View>
 			</ScrollView>
