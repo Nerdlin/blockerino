@@ -289,7 +289,7 @@ export default function OptionsMenu() {
 				</View>
 
 				<View style={styles.settingSection}>
-					<Text style={[styles.sectionLabel, { color: currentTheme.accent }]}>{t("settings.haptics")}</Text>
+					<Text style={[styles.sectionLabel, { color: currentTheme.accent }]}>{t("settings.controls")}</Text>
 					<SettingLabel
 						title={t("settings.haptics")}
 						description={t("settings.hapticsDesc")}
@@ -344,20 +344,19 @@ export default function OptionsMenu() {
 				</View>
 
 				<View style={styles.settingSection}>
-					<Text style={[styles.sectionLabel, { color: currentTheme.accent }]}>{t("settings.effects")}</Text>
-					<Text style={[styles.settingDesc, { color: currentTheme.textSecondary, marginBottom: 10, textAlign: "center" }]}>{t("settings.effectsDesc")}</Text>
+					<Text style={[styles.sectionLabel, { color: currentTheme.accent }]}>{t("settings.interface")}</Text>
+
+					<Text style={[styles.settingTitle, { color: currentTheme.textPrimary, alignSelf: "flex-start", marginLeft: "4%" }]}>{t("settings.effects")}</Text>
+					<Text style={[styles.settingDesc, { color: currentTheme.textSecondary, marginTop: 4, marginBottom: 10, textAlign: "center" }]}>{t("settings.effectsDesc")}</Text>
 					<SegmentedControl
 						items={[{ key: "full", label: t("settings.effectsFull") }, { key: "light", label: t("settings.effectsLight") }]}
 						value={effectsProfile}
 						onChange={(key: string) => effectsProfileSetting.set(key as EffectsProfile)}
 						small
 					/>
-				</View>
 
-				<View style={styles.settingSection}>
-					<Text style={[styles.sectionLabel, { color: currentTheme.accent }]}>{t("settings.language")}</Text>
-					<Text style={[styles.settingDesc, { color: currentTheme.textSecondary, marginBottom: 10 }]}>{t("settings.languageDesc")}</Text>
-
+					<Text style={[styles.settingTitle, { color: currentTheme.textPrimary, alignSelf: "flex-start", marginLeft: "4%", marginTop: 18 }]}>{t("settings.language")}</Text>
+					<Text style={[styles.settingDesc, { color: currentTheme.textSecondary, marginTop: 4, marginBottom: 10 }]}>{t("settings.languageDesc")}</Text>
 					<SegmentedControl
 						items={SUPPORTED_LANGUAGES.map((lang) => ({ key: lang, label: LANGUAGE_LABELS[lang] }))}
 						value={language}
