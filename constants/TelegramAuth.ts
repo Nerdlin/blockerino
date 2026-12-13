@@ -56,12 +56,25 @@ export async function requestTelegramLinkUrl(): Promise<{ url: string } | { erro
 	return { url: `https://t.me/${TELEGRAM_BOT_USERNAME}?startapp=${data.token}` };
 }
 
+/**
+ * In full-screen mode Telegram draws its own buttons (Close, menu) over the top of the page and tells the page how
+ * much room they take through CSS variables. Push the game below them so the two never overlap.
+ */
+export function applyTelegramSafeArea(): void {
+	if (typeof document === "undefined" || document.getElementById("tg-safe-area")) return;
+	const style = document.createElement("style");
+	style.id = "tg-safe-area";
+	style.textContent = "#root { box-sizing: border-box; padding-top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px)); }";
+	document.head.appendChild(style);
+}
+
 export type TelegramSignIn = { status: "not_telegram" } | { status: "already" } | { status: "signed_in"; newPlayer: boolean } | { status: "error"; message: string };
 
 /** Makes the Mini App fill the screen and signs the player in (once); safe to call on every start. */
 export async function startTelegramMiniApp(): Promise<TelegramSignIn> {
 	if (!isTelegramMiniApp()) return { status: "not_telegram" };
 	const app = await loadSdk();
+	applyTelegramSafeArea();
 	try {
 		app?.ready();
 		app?.expand();
