@@ -5,18 +5,19 @@ import * as Application from "expo-application";
 import { openExternalLink } from "@/hooks/useDiscordSDK";
 import { updateService } from "@/constants/UpdateService";
 import { PLAY_STORE_URL } from "@/constants/PlayStore";
+import AboutIcon, { type AboutIconName } from "./AboutIcon";
 import { useLanguage } from "@/constants/Localization";
 import { useTheme } from "@/constants/Theme";
 
 const SITE_URL = "https://blockerino.aionerdlin.me";
 const CONTACT_EMAIL = "nerdlinnut@gmail.com";
 // Where the game lives outside the app. Each one opens through openExternalLink, so it also works in a Discord Activity.
-const SOCIALS: { key: string; icon: string; color: string; url: string; label: string }[] = [
-	{ key: "tg", icon: "TG", color: "#229ed9", url: "https://t.me/Blockerino", label: "Telegram" },
-	{ key: "dc", icon: "DC", color: "#5865f2", url: "https://discord.gg/YxC7t46BFb", label: "Discord" },
-	{ key: "yt", icon: "YT", color: "#ff3b3b", url: "https://www.youtube.com/@nerdlinn", label: "YouTube" },
-	{ key: "tt", icon: "TT", color: "#25f4ee", url: "https://www.tiktok.com/@blockerino_pixel_duels", label: "TikTok" },
-	{ key: "gh", icon: "GH", color: "#e6edf3", url: "https://github.com/Nerdlin/blockerino", label: "GitHub" },
+const SOCIALS: { key: string; icon: AboutIconName; color: string; url: string; label: string }[] = [
+	{ key: "tg", icon: "telegram", color: "#229ed9", url: "https://t.me/Blockerino", label: "Telegram" },
+	{ key: "dc", icon: "discord", color: "#5865f2", url: "https://discord.gg/YxC7t46BFb", label: "Discord" },
+	{ key: "yt", icon: "youtube", color: "#ff3b3b", url: "https://www.youtube.com/@nerdlinn", label: "YouTube" },
+	{ key: "tt", icon: "tiktok", color: "#25f4ee", url: "https://www.tiktok.com/@blockerino_pixel_duels", label: "TikTok" },
+	{ key: "gh", icon: "github", color: "#e6edf3", url: "https://github.com/Nerdlin/blockerino", label: "GitHub" },
 ];
 
 /** "About the game" in one card: version and updates, contact and sharing, our pages, the legal pages. */
@@ -68,18 +69,18 @@ export default function AboutCard({ playSfx }: { playSfx: (name: "menuClick") =>
 		}
 	};
 
-	const rows: { key: string; icon: string; label: string; hint?: string; onPress: () => void }[] = [
+	const rows: { key: string; icon: AboutIconName; label: string; hint?: string; onPress: () => void }[] = [
 		...(Platform.OS === "android"
-			? [{ key: "upd", icon: "↻", label: checking ? t("settings.checkingUpdates") : t("settings.checkUpdates"), onPress: () => void checkUpdates() }]
+			? [{ key: "upd", icon: "download" as const, label: checking ? t("settings.checkingUpdates") : t("settings.checkUpdates"), onPress: () => void checkUpdates() }]
 			: []),
-		{ key: "play", icon: "★", label: t("about.rate"), hint: t("about.rateHint"), onPress: () => open(PLAY_STORE_URL) },
-		{ key: "notes", icon: "✦", label: t("about.releaseNotes"), onPress: () => open("https://github.com/Nerdlin/blockerino/releases") },
-		{ key: "share", icon: "➤", label: t("about.share"), hint: shareNote || undefined, onPress: () => void share() },
-		{ key: "contact", icon: "✉", label: t("about.contact"), hint: CONTACT_EMAIL, onPress: () => open(`mailto:${CONTACT_EMAIL}`) },
-		{ key: "terms", icon: "T", label: t("about.terms"), onPress: () => go("/terms") },
-		{ key: "privacy", icon: "◆", label: t("about.privacy"), onPress: () => go("/privacy") },
-		{ key: "licenses", icon: "L", label: t("settings.licenses"), onPress: () => go("/licenses") },
-		{ key: "delete", icon: "✕", label: t("about.deleteAccount"), onPress: () => go("/delete-account") },
+		{ key: "play", icon: "star", label: t("about.rate"), hint: t("about.rateHint"), onPress: () => open(PLAY_STORE_URL) },
+		{ key: "notes", icon: "sparkle", label: t("about.releaseNotes"), onPress: () => open("https://github.com/Nerdlin/blockerino/releases") },
+		{ key: "share", icon: "share", label: t("about.share"), hint: shareNote || undefined, onPress: () => void share() },
+		{ key: "contact", icon: "mail", label: t("about.contact"), hint: CONTACT_EMAIL, onPress: () => open(`mailto:${CONTACT_EMAIL}`) },
+		{ key: "terms", icon: "doc", label: t("about.terms"), onPress: () => go("/terms") },
+		{ key: "privacy", icon: "shield", label: t("about.privacy"), onPress: () => go("/privacy") },
+		{ key: "licenses", icon: "info", label: t("settings.licenses"), onPress: () => go("/licenses") },
+		{ key: "delete", icon: "trash", label: t("about.deleteAccount"), onPress: () => go("/delete-account") },
 	];
 
 	return (
@@ -96,7 +97,7 @@ export default function AboutCard({ playSfx }: { playSfx: (name: "menuClick") =>
 			{rows.map((row) => (
 				<Pressable key={row.key} onPress={row.onPress} accessibilityRole="button" accessibilityLabel={row.label} style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}>
 					<View style={[styles.rowIcon, { backgroundColor: "rgba(255,255,255,0.08)" }]}>
-						<Text style={[styles.glyph, { color: currentTheme.accent }]}>{row.icon}</Text>
+						<AboutIcon name={row.icon} color={currentTheme.accent} />
 					</View>
 					<View style={styles.rowText}>
 						<Text style={[styles.rowLabel, { color: currentTheme.textPrimary }]} numberOfLines={1}>{row.label}</Text>
@@ -110,7 +111,7 @@ export default function AboutCard({ playSfx }: { playSfx: (name: "menuClick") =>
 			<View style={styles.socials}>
 				{SOCIALS.map((s) => (
 					<Pressable key={s.key} onPress={() => open(s.url)} accessibilityRole="link" accessibilityLabel={s.label} style={({ pressed }) => [styles.social, { borderColor: s.color }, pressed && { opacity: 0.6 }]}>
-						<Text style={[styles.socialText, { color: s.color }]}>{s.icon}</Text>
+						<AboutIcon name={s.icon} color={s.color} cell={3} />
 					</Pressable>
 				))}
 			</View>
