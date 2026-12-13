@@ -776,13 +776,15 @@ export default function ProfileMenu() {
 							<>
 								{!session.user?.is_anonymous && (
 									<>
-										<StylizedButton
-											onClick={() => { playSfx('menuClick'); setLinksOpen((v) => !v); }}
-											text={t("profile.linkedAccounts")}
-											backgroundColor="rgb(34, 140, 200)"
-											style={styles.footerButton}
-											textStyle={{ fontSize: 12 }}
-										/>
+										<View style={styles.linksButtonWrap}>
+											<StylizedButton
+												onClick={() => { playSfx('menuClick'); setLinksOpen((v) => !v); }}
+												text={t("profile.linkedAccounts")}
+												backgroundColor="rgb(34, 140, 200)"
+												style={styles.footerButton}
+												textStyle={{ fontSize: 12 }}
+											/>
+										</View>
 										{linksOpen && (
 											<View style={styles.linksCard}>
 												{([
@@ -1187,6 +1189,11 @@ const styles = StyleSheet.create({
 		justifyContent: 'center',
 		marginTop: 14,
 		width: '100%',
+	},
+	linksButtonWrap: {
+		width: "100%",
+		marginTop: 22,
+		marginBottom: 18,
 	},
 	linksCard: {
 		width: "100%",
