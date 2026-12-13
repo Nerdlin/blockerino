@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { corsHeaders } from '../_shared/cors.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { readLinkToken } from '../_shared/tglink.ts';
 
 // Signs a player in from a Telegram Mini App. The client sends `initData` (the query string Telegram gives the
 // Mini App); it is signed with the bot token, so only Telegram can have produced it. We check the signature and its
@@ -39,7 +40,8 @@ export async function verifyInitData(initData: string, botToken: string, nowSeco
   if (!Number.isFinite(authDate) || nowSeconds - authDate > MAX_AGE_SECONDS || authDate - nowSeconds > 300) throw new Error('initData is too old');
   const user = JSON.parse(params.get('user') ?? 'null');
   if (!user || typeof user.id !== 'number' || !Number.isSafeInteger(user.id) || user.id <= 0) throw new Error('initData has no user');
-  return user as { id: number; first_name?: string; last_name?: string; username?: string; photo_url?: string; language_code?: string };
+  const startParam = params.get('start_param') ?? '';
+  return { ...user, start_param: startParam } as { start_param: string; id: number; first_name?: string; last_name?: string; username?: string; photo_url?: string; language_code?: string };
 }
 
 serve(async (req) => {
@@ -60,29 +62,70 @@ serve(async (req) => {
       auth: { autoRefreshToken: false, persistSession: false },
     });
 
-    const email = `telegram_${telegramId}@blockerino.app`;
+    const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+    const findLinked = async (): Promise<{ id: string; email: string } | null> => {
+      for (let page = 1; ; page++) {
+        const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+        if (error) throw error;
+        const hit = data.users.find((u) => String(u.app_metadata?.telegram_id ?? '') === telegramId && u.email);
+        if (hit) return { id: hit.id, email: hit.email! };
+        if (data.users.length < 1000) return null;
+      }
+    };
+
+    let email = `telegram_${telegramId}@blockerino.app`;
     const userMeta = { player_name: baseName, avatar_url: avatarUrl, telegram_id: telegramId, name: baseName };
 
     let userId: string | null = null;
     let isNew = false;
-    const { data: created, error: createError } = await admin.auth.admin.createUser({
-      email,
-      password: crypto.randomUUID() + crypto.randomUUID(),
-      email_confirm: true,
-      user_metadata: userMeta,
-    });
-    if (created?.user) {
-      userId = created.user.id;
-      isNew = true;
-    } else if (createError) {
-      // already registered: find it by its e-mail
-      for (let page = 1; !userId; page++) {
-        const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
-        if (error) throw error;
-        userId = data.users.find((u) => u.email === email)?.id ?? null;
-        if (data.users.length < 1000) break;
+    let linkedExisting = false;
+
+    // 1. "Link my Telegram": the start parameter carries a token our server signed for a signed-in player.
+    const linkTarget = tgUser.start_param ? await readLinkToken(serviceKey, tgUser.start_param) : null;
+    if (linkTarget) {
+      const { data: target, error: targetError } = await admin.auth.admin.getUserById(linkTarget);
+      if (targetError || !target.user?.email) throw new Error('The account to link is unavailable');
+      const already = target.user.app_metadata?.telegram_id;
+      if (already && String(already) !== telegramId) throw new Error('This account is linked to another Telegram');
+      const other = await findLinked();
+      if (other && other.id !== linkTarget) throw new Error('This Telegram is already linked to another account');
+      if (!already) {
+        const { error: updateError } = await admin.auth.admin.updateUserById(linkTarget, { app_metadata: { ...target.user.app_metadata, telegram_id: telegramId } });
+        if (updateError) throw updateError;
       }
-      if (!userId) throw createError;
+      userId = linkTarget;
+      email = target.user.email;
+      linkedExisting = true;
+    } else {
+      // 2. A Telegram that was linked to an existing account signs into that account.
+      const linked = await findLinked();
+      if (linked) {
+        userId = linked.id;
+        email = linked.email;
+        linkedExisting = true;
+      }
+    }
+
+    if (!userId) {
+      const { data: created, error: createError } = await admin.auth.admin.createUser({
+        email,
+        password: crypto.randomUUID() + crypto.randomUUID(),
+        email_confirm: true,
+        user_metadata: userMeta,
+      });
+      if (created?.user) {
+        userId = created.user.id;
+        isNew = true;
+      } else if (createError) {
+        // already registered: find it by its e-mail
+        for (let page = 1; !userId; page++) {
+          const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+          if (error) throw error;
+          userId = data.users.find((u) => u.email === email)?.id ?? null;
+          if (data.users.length < 1000) break;
+        }
+        if (!userId) throw createError;
+      }
     }
 
     let playerName = baseName;
@@ -107,7 +150,7 @@ serve(async (req) => {
 
     const { data: login, error: loginError } = await admin.auth.admin.generateLink({ type: 'magiclink', email });
     if (loginError || !login?.properties?.hashed_token) throw new Error('Unable to create a session');
-    return new Response(JSON.stringify({ token_hash: login.properties.hashed_token, player_name: playerName, new_player: isNew }), {
+    return new Response(JSON.stringify({ token_hash: login.properties.hashed_token, player_name: playerName, new_player: isNew, linked: linkedExisting }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       status: 200,
     });

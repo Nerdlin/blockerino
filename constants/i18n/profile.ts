@@ -37,6 +37,7 @@ export const profile: ScreenDictionary = {
 
 		// Buttons
 		"profile.logOut": "Log Out",
+		"profile.linkTelegram": "Link Telegram",
 		"profile.back": "Back",
 		"profile.logIn": "Log In",
 		"profile.register": "Register",
@@ -135,6 +136,7 @@ export const profile: ScreenDictionary = {
 
 		// Buttons
 		"profile.logOut": "Выйти",
+		"profile.linkTelegram": "Привязать Telegram",
 		"profile.back": "Назад",
 		"profile.logIn": "Войти",
 		"profile.register": "Регистрация",

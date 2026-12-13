@@ -3,7 +3,7 @@ import { useSetAtom } from "jotai";
 import { deleteAccountOpenAtom } from "./AccountDeleteHost";
 import FadeInView from "./FadeInView";
 import { track } from "@/constants/Analytics";
-import { Platform, StyleSheet, Text, View, TextInput, useWindowDimensions, ScrollView, Image, Pressable } from "react-native";
+import { Linking, Platform, StyleSheet, Text, View, TextInput, useWindowDimensions, ScrollView, Image, Pressable } from "react-native";
 import PixelLoader from "@/components/PixelLoader";
 import OfflineNotice from "@/components/OfflineNotice";
 import SavedDataNote from "@/components/SavedDataNote";
@@ -44,6 +44,7 @@ import FriendsList from "./FriendsList";
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { isDiscordActivityLocation } from "@/constants/DiscordEnvironment";
 import { signInWithDiscordNative } from "@/constants/DiscordNativeAuth";
+import { isTelegramMiniApp, requestTelegramLinkUrl } from "@/constants/TelegramAuth";
 import { getAccountSession, accountSessionOf } from '@/constants/AccountSession';
 
 // Inside a Discord Activity the page may not navigate to other sites (Discord ends the activity),
@@ -583,6 +584,17 @@ export default function ProfileMenu() {
 
 	const setDeleteAccountOpen = useSetAtom(deleteAccountOpenAtom);
 
+	const handleLinkTelegram = async () => {
+		playSfx('menuClick');
+		const result = await requestTelegramLinkUrl();
+		if ("error" in result) {
+			setErrorMessage(result.error);
+			return;
+		}
+		if (Platform.OS === "web" && typeof window !== "undefined") window.open(result.url, "_blank", "noopener");
+		else await Linking.openURL(result.url).catch(() => undefined);
+	};
+
 	const handleLogout = async () => {
 		playSfx('menuClick');
 		setAuthLoading(true);
@@ -741,6 +753,15 @@ export default function ProfileMenu() {
 
 						{session ? (
 							<>
+								{!isTelegramMiniApp() && !session.user?.is_anonymous && (
+									<StylizedButton
+										onClick={handleLinkTelegram}
+										text={t("profile.linkTelegram")}
+										backgroundColor="rgb(34, 140, 200)"
+										style={styles.footerButton}
+										textStyle={{ fontSize: 12 }}
+									/>
+								)}
 								<View style={styles.footerRow}>
 									<StylizedButton
 										onClick={handleLogout}

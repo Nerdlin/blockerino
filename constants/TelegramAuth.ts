@@ -37,6 +37,25 @@ function loadSdk(): Promise<TelegramWebApp | null> {
 	});
 }
 
+export const TELEGRAM_BOT_USERNAME = "Blockerino_bot";
+
+/** The start parameter Telegram passed (t.me/<bot>?startapp=<value>), or "" when there is none. */
+export function telegramStartParam(initData: string): string {
+	return new URLSearchParams(initData).get("start_param") ?? "";
+}
+
+/**
+ * "Link my Telegram": asks the server for a short-lived token tied to the signed-in account and returns the Telegram
+ * link that opens the Mini App with it, so Telegram then signs into this very account instead of making a new one.
+ */
+export async function requestTelegramLinkUrl(): Promise<{ url: string } | { error: string }> {
+	const { data, error } = await supabase.functions.invoke("telegram-link", { body: {} });
+	if (error || data?.error || typeof data?.token !== "string") {
+		return { error: String(data?.error || error?.message || "Could not start linking") };
+	}
+	return { url: `https://t.me/${TELEGRAM_BOT_USERNAME}?startapp=${data.token}` };
+}
+
 export type TelegramSignIn = { status: "not_telegram" } | { status: "already" } | { status: "signed_in"; newPlayer: boolean } | { status: "error"; message: string };
 
 /** Makes the Mini App fill the screen and signs the player in (once); safe to call on every start. */
@@ -52,11 +71,12 @@ export async function startTelegramMiniApp(): Promise<TelegramSignIn> {
 	} catch {
 		// the shell tweaks are cosmetic
 	}
-	const { data: session } = await supabase.auth.getSession();
-	if (session.session) return { status: "already" };
-
 	const initData = telegramInitDataFromHash(window.location.hash);
 	if (!initData) return { status: "not_telegram" };
+	// a link token must always run, even when another session exists: it switches this Telegram to the linked account
+	const linking = telegramStartParam(initData).startsWith("lk");
+	const { data: session } = await supabase.auth.getSession();
+	if (session.session && !linking) return { status: "already" };
 	const { data, error } = await supabase.functions.invoke("telegram-auth", { body: { init_data: initData } });
 	if (error || data?.error || typeof data?.token_hash !== "string") {
 		return { status: "error", message: String(data?.error || error?.message || "Telegram did not sign you in") };
