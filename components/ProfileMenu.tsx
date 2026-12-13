@@ -584,6 +584,27 @@ export default function ProfileMenu() {
 
 	const setDeleteAccountOpen = useSetAtom(deleteAccountOpenAtom);
 
+	const [linksOpen, setLinksOpen] = useState(false);
+
+	const handleLinkProvider = async (provider: "google" | "discord") => {
+		playSfx('menuClick');
+		setErrorMessage("");
+		if (Platform.OS !== "web" || typeof window === "undefined") {
+			setErrorMessage(t("profile.linkOnWeb"));
+			return;
+		}
+		clearWebAuthCallbackParams();
+		const { data, error } = await supabase.auth.linkIdentity({
+			provider,
+			options: { redirectTo: getWebOAuthRedirectTo(), skipBrowserRedirect: true },
+		});
+		if (error || !data?.url) {
+			setErrorMessage(error?.message || t("profile.linkFailed"));
+			return;
+		}
+		window.location.assign(data.url);
+	};
+
 	const handleLinkTelegram = async () => {
 		playSfx('menuClick');
 		const result = await requestTelegramLinkUrl();
@@ -753,14 +774,34 @@ export default function ProfileMenu() {
 
 						{session ? (
 							<>
-								{!isTelegramMiniApp() && !session.user?.is_anonymous && (
-									<StylizedButton
-										onClick={handleLinkTelegram}
-										text={t("profile.linkTelegram")}
-										backgroundColor="rgb(34, 140, 200)"
-										style={styles.footerButton}
-										textStyle={{ fontSize: 12 }}
-									/>
+								{!session.user?.is_anonymous && (
+									<>
+										<StylizedButton
+											onClick={() => { playSfx('menuClick'); setLinksOpen((v) => !v); }}
+											text={t("profile.linkedAccounts")}
+											backgroundColor="rgb(34, 140, 200)"
+											style={styles.footerButton}
+											textStyle={{ fontSize: 12 }}
+										/>
+										{linksOpen && (
+											<View style={styles.linksCard}>
+												{([
+													{ key: "google", label: "Google", linked: !!session.user?.identities?.some((i) => i.provider === "google"), act: () => handleLinkProvider("google"), hidden: false },
+													{ key: "discord", label: "Discord", linked: !!session.user?.identities?.some((i) => i.provider === "discord"), act: () => handleLinkProvider("discord"), hidden: false },
+													{ key: "telegram", label: "Telegram", linked: !!session.user?.app_metadata?.telegram_id, act: handleLinkTelegram, hidden: isTelegramMiniApp() },
+												]).filter((row) => !row.hidden).map((row) => (
+													<View key={row.key} style={styles.linkRow}>
+														<Text style={styles.linkName}>{row.label}</Text>
+														{row.linked ? (
+															<Text style={styles.linkDone}>{t("profile.linkedState")}</Text>
+														) : (
+															<StylizedButton onClick={row.act} text={t("profile.linkAction")} backgroundColor="rgb(34, 140, 200)" style={styles.linkButton} textStyle={{ fontSize: 11 }} />
+														)}
+													</View>
+												))}
+											</View>
+										)}
+									</>
 								)}
 								<View style={styles.footerRow}>
 									<StylizedButton
@@ -1146,6 +1187,37 @@ const styles = StyleSheet.create({
 		justifyContent: 'center',
 		marginTop: 14,
 		width: '100%',
+	},
+	linksCard: {
+		width: "100%",
+		gap: 8,
+		padding: 12,
+		marginVertical: 8,
+		borderRadius: 12,
+		borderWidth: 2,
+		borderColor: "rgb(34, 140, 200)",
+		backgroundColor: "rgba(34, 140, 200, 0.1)",
+	},
+	linkRow: {
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "space-between",
+		gap: 8,
+	},
+	linkName: {
+		color: "#fff",
+		fontFamily: "PixelifySans",
+		fontSize: 14,
+	},
+	linkDone: {
+		color: "#7CFF9B",
+		fontFamily: "PixelifySans",
+		fontSize: 12,
+	},
+	linkButton: {
+		minWidth: 110,
+		minHeight: 32,
+		margin: 0,
 	},
 	footerButton: {
 		flex: 1,
