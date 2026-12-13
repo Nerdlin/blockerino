@@ -11,6 +11,7 @@ import { syncLocalHighScores } from "@/constants/LocalScoreSync";
 import { startAnalytics } from "@/constants/Analytics";
 import { startCrashReporting } from "@/constants/CrashReports";
 import { startPlayGamesSync } from "@/constants/PlayGamesSync";
+import { startTelegramMiniApp } from "@/constants/TelegramAuth";
 import { setupNotifications } from "@/constants/Notifications";
 import { isOnline } from "@/constants/NetworkStatus";
 
@@ -59,6 +60,7 @@ export default function RootLayout() {
 		// and every 30 minutes while it stays open, so a new release is announced.
 		updateService.checkForUpdates();
 		const stopPlayGamesSync = startPlayGamesSync();
+		void startTelegramMiniApp(); // a no-op unless Telegram opened the page
 		const updateAppStateSub = AppState.addEventListener('change', (nextState) => {
 			if (nextState === 'active') updateService.checkForUpdates();
 		});
