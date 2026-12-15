@@ -25,7 +25,22 @@ function isActivityRuntime(): boolean {
 // The app's router drops the query string while it starts, so the constructor, which now runs after the chunk is fetched,
 // would find nothing and throw "frame_id query param is not defined". The address is remembered here, at module load,
 // and put back for the moment of the constructor call.
-const activitySearch = isActivityRuntime() ? window.location.search : '';
+// A reload (the language switch reloads the page) starts from the cleared address, so the parameters are kept for the tab's life.
+const ACTIVITY_SEARCH_KEY = 'DISCORD_ACTIVITY_SEARCH';
+function rememberActivitySearch(): string {
+  if (!isActivityRuntime()) return '';
+  const here = window.location.search;
+  try {
+    if (/[?&]frame_id=/.test(here) && /[?&]instance_id=/.test(here)) {
+      window.sessionStorage.setItem(ACTIVITY_SEARCH_KEY, here);
+      return here;
+    }
+    return here || window.sessionStorage.getItem(ACTIVITY_SEARCH_KEY) || '';
+  } catch {
+    return here;
+  }
+}
+const activitySearch = rememberActivitySearch();
 
 function createDiscordSdk(Sdk: typeof DiscordSDK, clientId: string): DiscordSDK {
   if (!activitySearch || window.location.search) return new Sdk(clientId);
