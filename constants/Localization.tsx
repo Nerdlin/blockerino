@@ -3,6 +3,7 @@ import { useCallback } from "react";
 import { Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { moduleTranslations } from "./i18n";
+import { isDiscordActivityRuntime } from "./DiscordEnvironment";
 
 export type Language = "en" | "ru";
 
@@ -241,7 +242,10 @@ function reloadAppForFont() {
 	// The pixel font family is chosen at startup based on the saved language, so a
 	// reload is needed to swap Latin (Silkscreen) <-> Cyrillic (Pixelify) glyphs.
 	if (Platform.OS === "web") {
-		if (typeof window !== "undefined" && window.location) {
+		// Inside a Discord Activity a reload cannot be done: Discord does not answer the SDK's handshake a second time in the
+		// same frame ("connection timed out"), so the player would lose the account. The strings switch at once and the font
+		// follows the next time the Activity is opened.
+		if (typeof window !== "undefined" && window.location && !isDiscordActivityRuntime()) {
 			window.location.reload();
 		}
 		return;
