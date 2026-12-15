@@ -1,5 +1,6 @@
 import { createAudioPlayer, AudioPlayer, setAudioModeAsync } from 'expo-audio';
 import { playlistForPack, songUrl } from './MusicCatalog';
+import { isDiscordActivityRuntime } from './DiscordEnvironment';
 import { resolveMusicSource } from './MusicCache';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { atom, useAtom, useAtomValue } from 'jotai';
@@ -756,7 +757,7 @@ class SoundManager {
       if (key.startsWith('remote:')) {
         const songId = key.slice('remote:'.length);
         // a song played before is on the device; offline and never played, there is nothing to load
-        const uri = await resolveMusicSource(songId, songUrl(songId, Platform.OS === 'web'));
+        const uri = await resolveMusicSource(songId, songUrl(songId, isDiscordActivityRuntime()));
         if (!uri) {
           console.log(`Song "${songId}" is not saved and there is no network`);
           return null;
