@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { AppState, Platform } from "react-native";
 import * as Updates from "expo-updates";
+import { restartApp } from "@/constants/AppRestart";
 import { useLanguage } from "@/constants/Localization";
 import { gameAlert } from "@/constants/GameDialog";
 import { MenuStateType, useAppStateValue } from "@/hooks/useAppState";
@@ -58,7 +59,7 @@ export default function OtaUpdateHost() {
 		const id = downloadedUpdate?.updateId ?? "pending";
 		if (asked.current === id) return;
 		asked.current = id;
-		const restart = { text: t("update.otaRestart"), onPress: () => void Updates.reloadAsync().catch(() => undefined) };
+		const restart = { text: t("update.otaRestart"), onPress: () => void restartApp() };
 		void updateIsMandatory().then((mandatory) => {
 			if (mandatory) {
 				asked.current = null; // ask again next time the player is in the menu
