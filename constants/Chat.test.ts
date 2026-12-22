@@ -3,7 +3,7 @@ jest.mock("./AccountSession", () => ({ getAccountSession: jest.fn() }));
 import { isBigEmoji } from "./PixelEmoji";
 import fs from "fs";
 import path from "path";
-import { CHAT_EMOJI, CHAT_TERMS_VERSION, canModerate, emblemEmoji, globalRoomFor, insertAt, mergeMessages, parseGuildDetails, parseMessages, parseRooms, previewText, type ChatMessage } from "./Chat";
+import { CHAT_EMOJI, CHAT_TERMS_VERSION, canModerate, emblemEmoji, globalRoomFor, caretAfterEdit, insertAt, mergeMessages, parseGuildDetails, parseMessages, parseRooms, previewText, type ChatMessage } from "./Chat";
 
 const msg = (id: number): ChatMessage => ({ id, sender: "u", name: "A", avatar: null, body: `m${id}`, image: null, at: "", mine: false });
 
@@ -62,5 +62,13 @@ describe("emoji", () => {
 		expect(insertAt("ab", "🔥", 1)).toBe("a🔥b");
 		expect(insertAt("ab", "🔥", 99)).toBe("ab🔥");
 		expect(insertAt("abc", "🔥", 3, 4)).toBe("abc");
+	});
+	it("follows the cursor through an edit without key presses", () => {
+		expect(caretAfterEdit("", "hello")).toBe(5);
+		expect(caretAfterEdit("ab", "aXYb")).toBe(3);
+		expect(caretAfterEdit("aXYb", "ab")).toBe(1);
+		expect(caretAfterEdit("aa", "aaa")).toBe(3);
+		expect(caretAfterEdit("one two", "one three")).toBe(9);
+		expect(caretAfterEdit("abc", "")).toBe(0);
 	});
 });
