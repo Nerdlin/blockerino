@@ -4,7 +4,7 @@ import LegalPage, { LegalBullet, LegalHeading, LegalParagraph } from '@/componen
 export default function PrivacyPolicy() {
     return (
         <LegalPage title="Privacy Policy">
-                <LegalParagraph>Effective Date: December 23, 2026</LegalParagraph>
+                <LegalParagraph>Effective Date: December 22, 2026</LegalParagraph>
                 <LegalHeading>1. Information We Collect</LegalHeading>
                 <LegalParagraph>
                     Blockerino collects only what it needs to run the game. Depending on how you sign in and play, this includes:

@@ -4,7 +4,7 @@ import LegalPage, { LegalBullet, LegalHeading, LegalParagraph } from '@/componen
 export default function TermsOfService() {
     return (
         <LegalPage title="Terms of Service">
-                <LegalParagraph>Effective Date: December 23, 2026</LegalParagraph>
+                <LegalParagraph>Effective Date: December 22, 2026</LegalParagraph>
                 <LegalHeading>1. Acceptance of Terms</LegalHeading>
                 <LegalParagraph>
                     By signing in with Discord, Google or email, or by using Blockerino in any other way, you agree to these Terms of Service. If you do not agree, do not use the application.

@@ -6,7 +6,7 @@ describe('legal pages', () => {
     it(`${page} lists the support contact and current date`, () => {
       const source = fs.readFileSync(path.join(__dirname, '..', 'app', `${page}.tsx`), 'utf8');
       expect(source).toContain('nerdlinnut@gmail.com');
-      expect(source).toContain('Effective Date: December 23, 2026');
+      expect(source).toContain('Effective Date: December 22, 2026');
     });
   }
   it('privacy discloses Discord rich presence permission', () => {
