@@ -186,6 +186,16 @@ export function insertAt(draft: string, text: string, at: number, max: number = 
 	return draft.slice(0, place) + text + draft.slice(place);
 }
 
+/** Where the cursor stands after an edit: right after the changed part. */
+export function caretAfterEdit(before: string, after: string): number {
+	const shorter = Math.min(before.length, after.length);
+	let same = 0;
+	while (same < shorter && before[same] === after[same]) same++;
+	let tail = 0;
+	while (tail < shorter - same && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail++;
+	return after.length - tail;
+}
+
 /** Messages already shown are kept; new ones join at the end in order, without repeats. */
 export function mergeMessages(current: ChatMessage[], incoming: ChatMessage[]): ChatMessage[] {
 	if (incoming.length === 0) return current;
