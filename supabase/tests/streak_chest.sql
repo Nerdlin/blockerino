@@ -47,7 +47,7 @@ end $$;
 
 reset role;
 
--- day 28: the big chest gives an item and 300 coins
+-- day 28: the big chest gives an item and 200 coins
 update profiles set streak_count = 27, streak_last_day = (now() at time zone 'utc')::date - 1, coins = 0
  where id = 'b0000000-0000-0000-0000-0000000000c7';
 set local role authenticated;
@@ -58,12 +58,12 @@ begin
   r := claim_daily_reward();
   assert (r ->> 'streak')::int = 28 and r -> 'chest' ->> 'size' = 'big' and r -> 'chest' ->> 'kind' = 'item', format('big chest: %s', r);
   select coins into v_coins from profiles where id = 'b0000000-0000-0000-0000-0000000000c7';
-  assert v_coins = 125 + 300, format('big chest coins, got %s', v_coins);
+  assert v_coins = 125 + 200, format('big chest coins, got %s', v_coins);
 end $$;
 reset role;
 
--- a missed day or a new season starts over at day 1
-update profiles set streak_count = 10, streak_last_day = (now() at time zone 'utc')::date - 2
+-- a missed day or a new season starts over at day 1 (no freeze left to cover the day)
+update profiles set streak_count = 10, streak_last_day = (now() at time zone 'utc')::date - 2, streak_freezes = 0
  where id = 'b0000000-0000-0000-0000-0000000000c7';
 set local role authenticated;
 do $$
@@ -105,18 +105,18 @@ do $$
 declare c jsonb; v_all text[];
 begin
   c := open_chest('small', '{}', 0.10);
-  assert c ->> 'kind' = 'coins' and (c ->> 'coins')::int between 250 and 600, format('small low roll: coins, got %s', c);
+  assert c ->> 'kind' = 'coins' and (c ->> 'coins')::int between 400 and 800, format('small low roll: coins, got %s', c);
   c := open_chest('small', '{}', 0.97);
   assert c ->> 'kind' = 'item' and c ->> 'rarity' = 'legendary', format('small top roll: legendary, got %s', c);
   c := open_chest('big', '{}', 0.10);
-  assert c ->> 'kind' = 'item' and c ->> 'rarity' = 'rare' and (c ->> 'coins')::int = 300, format('big low roll: rare + 300, got %s', c);
+  assert c ->> 'kind' = 'item' and c ->> 'rarity' = 'epic' and (c ->> 'coins')::int = 200, format('big low roll: epic + 200, got %s', c);
   assert item_rarity(300) = 'common' and item_rarity(301) = 'rare' and item_rarity(900) = 'epic' and item_rarity(901) = 'legendary', 'rarity by price';
   select array_agg(item_id) into v_all from shop_catalog where item_rarity(price) = 'legendary';
   c := open_chest('big', v_all, 0.95);
   assert c ->> 'rarity' = 'epic', format('no legendary left: the next lower one, got %s', c);
   select array_agg(item_id) into v_all from shop_catalog;
   c := open_chest('big', v_all, 0.95);
-  assert c ->> 'kind' = 'coins' and (c ->> 'coins')::int = 1800, format('nothing left: coins by rarity, got %s', c);
+  assert c ->> 'kind' = 'coins' and (c ->> 'coins')::int = 1700, format('nothing left: coins by rarity, got %s', c);
 end $$;
 
 select 'streak chest ok';

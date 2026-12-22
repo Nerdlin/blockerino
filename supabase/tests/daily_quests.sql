@@ -33,7 +33,7 @@ begin
   -- now the bonus works, once
   r := claim_daily_quests(current_date, array['bonus']);
   assert (r->'granted') = '["bonus"]'::jsonb, 'bonus granted';
-  assert (r->>'coins')::int = 120, 'bonus paid';
+  assert (r->>'coins')::int = 145, 'bonus paid';
   r := claim_daily_quests(current_date, array['bonus']);
   assert jsonb_array_length(r->'granted') = 0, 'bonus once';
 
@@ -45,11 +45,11 @@ begin
 
   -- another day pays again
   r := claim_daily_quests(current_date + 1, array['lines_40']);
-  assert (r->>'coins')::int = 160, 'next day pays';
+  assert (r->>'coins')::int = 185, 'next day pays';
 
   -- ids added by 20261028100000_daily_quest_pool.sql pay too
   r := claim_daily_quests(current_date + 1, array['chessWin_1']);
-  assert (r->>'coins')::int = 190, 'pool v2 quest pays 30';
+  assert (r->>'coins')::int = 220, 'pool v2 quest pays 35';
 end $$;
 
 -- a client cannot touch the claims table
