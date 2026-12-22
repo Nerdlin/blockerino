@@ -19,9 +19,11 @@ import { movedBeyondDropTarget, useWebDragRelease } from '@/hooks/useWebDragRele
 import HandPieces from '@/components/game/HandPieces';
 import { GameModeType, activeComboAtom, nightDepthAtom } from '@/hooks/useAppState';
 import { nightDepth } from '@/constants/NightSky';
-import { SIEGE_FIRST_NIGHT_MOVES, applyPerk, initialSiegeState, pickPerkOffer, siegeAfterMove, siegeDifficulty, type SiegePerk, type SiegeState } from '@/constants/Siege';
+import { SIEGE_FIRST_NIGHT_MOVES, applyPerk, buyPerk, initialSiegeState, pickPerkOffer, siegeLines, siegeAfterMove, siegeDifficulty, type SiegePerk, type SiegeState } from '@/constants/Siege';
 import { recordNights } from '@/constants/SiegeRecord';
-import { earnRunStones, loadCamp } from '@/constants/CampStore';
+import { forfeitShopCoins, shopStateAtom } from "@/constants/Shop";
+import { frontAtom, freshFront } from '@/constants/CampFront';
+import { earnRunStones, loadCamp, loseCamp, viewAtom } from '@/constants/CampStore';
 import { syncSiegeNights } from '@/constants/SiegeSync';
 import { START_PERK_EXCLUDE, siegeBonuses } from '@/constants/Camp';
 import { siegeEventAt } from '@/constants/SiegeEvent';
@@ -228,6 +230,9 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 	const scoreStorageId = useSharedValue<HighScoreId | undefined>(validInitialState ? validInitialState.scoreStorageId : undefined);
 	const { playSfx, playComboSound, initialize } = useSoundSettings();
 
+	const setShop = useSetAtom(shopStateAtom);
+	const setCampView = useSetAtom(viewAtom);
+	const setFront = useSetAtom(frontAtom);
 	const setActiveCombo = useSetAtom(activeComboAtom);
 	// The background darkens as a Classic or Chaos run grows (a few updates per run: the depth moves in steps).
 	const setNightDepth = useSetAtom(nightDepthAtom);
@@ -242,16 +247,20 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 
 	// Siege: the state lives on the UI thread with the board; the screen mirrors what it shows.
 	const siege = useSharedValue<SiegeState>(initialSiegeState());
-	const [siegeView, setSiegeView] = useState({ nights: 0, movesToNight: SIEGE_FIRST_NIGHT_MOVES });
+	const [siegeView, setSiegeView] = useState<SiegeState>(() => initialSiegeState());
 	// goes up by one every time a night falls: the camp strip storms the wall and flashes on it
 	const [siegeSurge, setSiegeSurge] = useState(0);
 	const [siegeRecord, setSiegeRecord] = useState(false);
-	const [siegeOffer, setSiegeOffer] = useState<{ night: number; perks: SiegePerk[] } | null>(null);
+	const [siegeOffer, setSiegeOffer] = useState<{ night: number; perks: SiegePerk[]; stolen?: number; proceeds?: number; shot?: number } | null>(null);
 	// the offer waits a moment so the rising rubble can be seen before the choice covers it
 	const [siegeOfferShown, setSiegeOfferShown] = useState(false);
 	// the first run ever starts with a short explanation; the board waits for it
 	const [siegeIntro, setSiegeIntro] = useState(false);
-	const siegeChoosing = siegeOffer !== null || siegeIntro;
+	// Lock immediately on the UI thread, including the delay before the offer mounts.
+	const siegeLocked = useSharedValue(false);
+	useEffect(() => {
+		siegeLocked.value = siegeOffer !== null || siegeIntro || isGameOver;
+	}, [siegeLocked, siegeOffer, siegeIntro, isGameOver]);
 	useEffect(() => {
 		if (!isSiege) return;
 		let alive = true;
@@ -265,26 +274,39 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 		void markSiegeIntroSeen();
 		track("siege_intro_done", {});
 	};
-	const onSiegeStep = (state: SiegeState, night: number, overflow: boolean) => {
+	const onSiegeStep = (state: SiegeState, night: number, overflow: boolean, stolen: number, proceeds: number, shot: number) => {
 		if (!isMountedRef.current) return;
-		setSiegeView({ nights: state.nights, movesToNight: state.movesToNight });
-		if (night <= 0) return;
+		setSiegeView(state);
+		if (night <= 0) {
+			if (state.coins > siegeView.coins) playSfx('coinIn');
+			return;
+		}
 		setSiegeSurge((n) => n + 1);
-		playSfx('invalidPlacement');
+		playSfx('siegeHorn');
 		buzz('heavy');
 		track("siege_night", { night, score: Math.floor(score.value), overflow });
 		if (overflow) return;
-		setSiegeOffer({ night, perks: pickPerkOffer() });
+		setSiegeOffer({ night, stolen, proceeds, shot, perks: pickPerkOffer() });
 		setTimeout(() => isMountedRef.current && setSiegeOfferShown(true), 900);
 	};
 	// The camp (constants/Camp.ts) gives a run a later first night, calm hands and free perk picks before the first move.
 	const freePicksLeftRef = useRef(0);
+	const buySiegePerk = (perk: SiegePerk) => {
+		if (!siegeOffer || !siegeOffer.night) return;
+		const bought = buyPerk(siege.value, board.value, perk);
+		if (!bought) return;
+		siege.value = bought.state;
+		board.value = bought.board;
+		setSiegeView(bought.state);
+		track("siege_buy", { night: siege.value.nights, perk });
+		playSfx('coinOut');
+	};
 	const pickSiegePerk = (perk: SiegePerk) => {
 		if (!siegeOffer) return;
 		const result = applyPerk(siege.value, board.value, perk);
 		siege.value = result.state;
 		board.value = result.board;
-		setSiegeView({ nights: result.state.nights, movesToNight: result.state.movesToNight });
+		setSiegeView(result.state);
 		track("siege_perk", { night: siegeOffer.night, perk });
 		playSfx('achievement');
 		if (siegeOffer.night === 0 && freePicksLeftRef.current > 1) {
@@ -304,8 +326,8 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 			const bonus = siegeBonuses(camp);
 			// a move was already made (a slow device): the bonuses are for the start of the run only
 			if (siege.value.nights > 0 || siege.value.movesToNight !== SIEGE_FIRST_NIGHT_MOVES) return;
-			siege.value = initialSiegeState({ firstNightExtra: bonus.firstNightExtra, calmHands: bonus.calmHands, nightShift: siegeEventAt().nightShift });
-			setSiegeView({ nights: 0, movesToNight: siege.value.movesToNight });
+			siege.value = { ...initialSiegeState({ firstNightExtra: bonus.firstNightExtra, calmHands: bonus.calmHands, nightShift: siegeEventAt().nightShift }), districts: camp.districts };
+			setSiegeView(siege.value);
 			track("siege_start", { event: siegeEventAt().id, wall: camp.levels.wall, tower: camp.levels.tower, fire: camp.levels.fire, stones: camp.stones });
 			if (bonus.freePicks > 0) {
 				freePicksLeftRef.current = bonus.freePicks;
@@ -441,7 +463,12 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 				if (isMountedRef.current) setSiegeRecord(isRecord);
 				return syncSiegeNights();
 			});
-			void earnRunStones(survived);
+			if (reason === "crown") {
+				setFront(freshFront);
+				setCampView(null);
+				void forfeitShopCoins().then(setShop);
+				void loseCamp().catch(() => track("siege_reset_offline", {}));
+			} else void earnRunStones(survived);
 			track("siege_over", { nights: survived, score: Math.floor(score.value), reason: reason ?? null });
 		}
 		recordSeasonPassGame(sourceForGameMode(gameMode), { score: Math.floor(score.value), durationMs: Date.now() - gameStartedAtRef.current });
@@ -624,7 +651,7 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 			}
 			const piece = hand.value[draggingPiece.value];
 			const cleanBoard = board.value;
-			if (!piece || !canPlacePiece(cleanBoard, piece, dropX, dropY) || isGameOver || secondChanceReason || siegeChoosing) {
+			if (!piece || !canPlacePiece(cleanBoard, piece, dropX, dropY) || isGameOver || secondChanceReason || (isSiege && siegeLocked.value)) {
 				draggingPiece.value = null;
 				possibleBoardDropSpots.value = emptyPossibleBoardSpots(boardLength);
 				return;
@@ -736,14 +763,15 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 			let siegeNight = 0;
 			let siegeOver = false;
 			if (isSiege) {
-				const step = siegeAfterMove(siege.value, newBoard, empty);
+				const step = siegeAfterMove(siegeLines(siege.value, cleared.rows.length, cleared.columns.length), newBoard, empty);
 				siege.value = step.state;
 				if (step.night) {
+					siegeLocked.value = true;
 					newBoard = step.board;
 					siegeNight = step.night;
 					siegeOver = step.overflow;
 				}
-				runOnJS(onSiegeStep)(step.state, step.night ?? 0, step.overflow);
+				runOnJS(onSiegeStep)(step.state, step.night ?? 0, step.overflow, step.stolen, step.proceeds ?? 0, step.shot ?? 0);
 			}
 			hand.value = nextHand;
 			
@@ -778,7 +806,7 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 			
 			// Проверка игры на окончание после обновления руки
 			if (siegeOver) {
-				runOnJS(finishGame)("rubble");
+				runOnJS(finishGame)("crown");
 			} else if (isMoveLimitComplete(gameMode, nextMovesRemaining)) {
 				runOnJS(finishGame)("move_limit");
 			} else if (!hasAnyPossibleMove(newBoard, nextHand)) {
@@ -836,7 +864,18 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 		placementPreview.value = canFit ? getPlacementPreview(board.value, piece, dropX, dropY) : null;
 	};
 	
-	return (        
+	const shareMoment = momentOffer && !isGameOver && !secondChanceReason && !momentOpen && (
+		<MomentToast compact={isSiege}
+			offerId={momentOffer.id}
+			onPress={() => {
+				setMomentOpen({ log: momentOffer.log, caption: t("moment.captionCombo") });
+				setMomentOffer(null);
+			}}
+			onExpire={() => setMomentOffer(null)}
+		/>
+	);
+
+	return (
 		<SafeAreaView style={[styles.root, { backgroundColor: 'transparent' }]}>
 			<GestureHandlerRootView style={styles.root}>
 				<View style={styles.root}>
@@ -844,22 +883,13 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 					<DndProvider shouldDropWorklet={pieceOverlapsRectangle} springConfig={SPRING_CONFIG_MISSED_DRAG} onBegin={handleBegin} onFinalize={handleFinalize} onDragEnd={handleDragEnd} onUpdate={handleUpdate}>
 						<StatsGameHud score={score} combo={combo} lastBrokenLine={lastBrokenLine} handSize={handSize} gameMode={gameMode} timeRemaining={timeRemaining} movesRemaining={movesRemaining} />
 						{level && <LevelHud level={level} score={score} lines={levelLines} bestCombo={levelBestCombo} gemsLeft={levelGems} movesRemaining={movesRemaining} timeRemaining={timeRemaining} width={GRID_BLOCK_SIZE * boardLength + 6} />}
-						{isSiege && <SiegeCampStrip nights={siegeView.nights} movesToNight={siegeView.movesToNight} surge={siegeSurge} width={GRID_BLOCK_SIZE * boardLength + 6} />}
-						{isSiege && <SiegeHud nights={siegeView.nights} movesToNight={siegeView.movesToNight} width={GRID_BLOCK_SIZE * boardLength + 6} />}
+						{isSiege && !isGameOver && <SiegeCampStrip activity={{ charge: siegeView.charge, route: siegeView.route, deposit: siegeView.deposit, shot: siegeOffer?.shot, proceeds: siegeOffer?.proceeds }} coins={siegeView.coins} stolen={siegeOffer?.stolen} nights={siegeView.nights} movesToNight={siegeView.movesToNight} surge={siegeSurge} farms={siegeView.farms} builders={siegeView.builders} width={GRID_BLOCK_SIZE * boardLength + 6} />}
+						{isSiege && <SiegeHud share={shareMoment} orders={siegeView} relief={(siegeView.volley ?? 0) + (siegeView.repairs ?? 0)} coins={siegeView.coins} farms={siegeView.farms} builders={siegeView.builders} wall={siegeView.wallNext} nights={siegeView.nights} movesToNight={siegeView.movesToNight} width={GRID_BLOCK_SIZE * boardLength + 6} />}
 						{hasRunGoals(gameMode) && <RunGoalBar gameMode={gameMode} score={score} initialScore={validInitialState ? validInitialState.score : 0} width={GRID_BLOCK_SIZE * boardLength + 6} />}
 						<View style={{ position: 'relative', alignSelf: 'center' }}>
 							<BlockGrid board={board} placementPreview={placementPreview} lineClear={lineClear} possibleBoardDropSpots={possibleBoardDropSpots} hand={hand} draggingPiece={draggingPiece} combo={combo}></BlockGrid>
 							<DangerFrame active={dangerOn && !isGameOver} />
-							{momentOffer && !isGameOver && !secondChanceReason && !momentOpen && (
-								<MomentToast
-									offerId={momentOffer.id}
-									onPress={() => {
-										setMomentOpen({ log: momentOffer.log, caption: t("moment.captionCombo") });
-										setMomentOffer(null);
-									}}
-									onExpire={() => setMomentOffer(null)}
-								/>
-							)}
+							{!isSiege && shareMoment}
 							<View style={[StyleSheet.absoluteFill, { pointerEvents: 'none', zIndex: 9999 }]}>
 								{scorePopups.map(popup => (
 									<ScorePopup 
@@ -900,11 +930,11 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 						<LevelResultModal level={level} won={levelResult.won} stars={levelResult.stars} score={Math.floor(score.value)} />
 					)}
 					{isGameOver && !level && (
-						<GameOverModal score={Math.floor(score.value)} gameMode={gameMode} reason={gameOverReason} nights={isSiege ? siege.value.nights : undefined} newRecord={isSiege && siegeRecord} />
+						<GameOverModal score={Math.floor(score.value)} gameMode={gameMode} reason={gameOverReason} nights={isSiege ? siege.value.nights : undefined} crew={isSiege ? siegeView : undefined} newRecord={isSiege && siegeRecord} />
 					)}
 					{isSiege && siegeIntro && !isGameOver && <SiegeIntroModal onDone={finishSiegeIntro} />}
 					{isSiege && siegeOffer && siegeOfferShown && !siegeIntro && !isGameOver && (
-						<SiegePerkModal night={siegeOffer.night} perks={siegeOffer.perks} onPick={pickSiegePerk} />
+						<SiegePerkModal orders={siegeView} proceeds={siegeOffer.proceeds} shot={siegeOffer.shot} stolen={siegeOffer.stolen} night={siegeOffer.night} perks={siegeOffer.perks} onPick={pickSiegePerk} coins={siegeView.coins} onBuy={buySiegePerk} />
 					)}
 					{momentOpen && (
 						<MomentShareModal

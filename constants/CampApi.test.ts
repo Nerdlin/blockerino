@@ -11,12 +11,12 @@ const SQL = fs.readFileSync(path.join(__dirname, "..", "supabase", "migrations",
 describe("the server's camp answer", () => {
 	it("reads a camp with its levels, price and daily limit", () => {
 		const server = parseServerCamp({ status: "ok", stones: 12, earned: 30, levels: { wall: 2, tower: 0, fire: 1, flag: 3 }, bought_today: 1, buy_limit: 3, stone_price: 150 });
-		expect(server).toEqual({ camp: { stones: 12, earned: 30, levels: { wall: 2, tower: 0, fire: 1, flag: 3 }, styles: { wall: "classic", tower: "classic", fire: "classic", flag: "classic" }, ownedStyles: [] }, boughtToday: 1, buyLimit: 3, stonePrice: 150 });
+		expect(server).toEqual({ camp: { stones: 12, earned: 30, levels: { wall: 2, tower: 0, fire: 1, flag: 3 }, styles: { wall: "classic", tower: "classic", fire: "classic", flag: "classic" }, ownedStyles: [], hero: { legend: "silver", mount: "chestnut", cape: "red", body: "human", outfit: "king", weapon: "sword" }, ownedHero: [] }, boughtToday: 1, buyLimit: 3, stonePrice: 150 });
 	});
 
 	it("fixes odd values and falls back on the known price and limit", () => {
 		const server = parseServerCamp({ status: "ok", stones: -4, earned: "x", levels: { wall: 9, tower: "a" } });
-		expect(server?.camp).toEqual({ stones: 0, earned: 0, levels: { wall: 6, tower: 0, fire: 0, flag: 0 }, styles: { wall: "classic", tower: "classic", fire: "classic", flag: "classic" }, ownedStyles: [] });
+		expect(server?.camp).toEqual({ stones: 0, earned: 0, levels: { wall: 6, tower: 0, fire: 0, flag: 0 }, styles: { wall: "classic", tower: "classic", fire: "classic", flag: "classic" }, ownedStyles: [], hero: { legend: "silver", mount: "chestnut", cape: "red", body: "human", outfit: "king", weapon: "sword" }, ownedHero: [] });
 		expect(server?.buyLimit).toBe(3);
 		expect(server?.stonePrice).toBe(150);
 	});
@@ -33,7 +33,7 @@ describe("another player's camp", () => {
 	it("reads a camp, an empty camp, a hidden one and a missing player", () => {
 		expect(parsePlayerCamp({ status: "ok", name: "Ann", has_camp: true, earned: 20, levels: { wall: 1, tower: 2, fire: 0, flag: 3 }, best_nights: 11 })).toEqual({
 			kind: "ok",
-			camp: { name: "Ann", hasCamp: true, earned: 20, levels: { wall: 1, tower: 2, fire: 0, flag: 3 }, styles: { wall: "classic", tower: "classic", fire: "classic", flag: "classic" }, bestNights: 11 },
+			camp: { name: "Ann", hasCamp: true, earned: 20, levels: { wall: 1, tower: 2, fire: 0, flag: 3 }, styles: { wall: "classic", tower: "classic", fire: "classic", flag: "classic" }, hero: { legend: "silver", mount: "chestnut", cape: "red", body: "human", outfit: "king", weapon: "sword" }, bestNights: 11 },
 		});
 		const empty = parsePlayerCamp({ status: "ok", name: "Bob", has_camp: false });
 		expect(empty.kind === "ok" && empty.camp.hasCamp).toBe(false);
@@ -70,17 +70,17 @@ describe("camp looks and chest stones", () => {
 	const CHEST_SQL = fs.readFileSync(path.join(__dirname, "..", "supabase", "migrations", "20261203100000_chest_camp_stones.sql"), "utf8");
 
 	it("reads the looks worn and owned from the server, and ignores junk", () => {
-		const server = parseServerCamp({ status: "ok", stones: 3, earned: 9, levels: {}, styles: { wall: "dark", tower: "frost", fire: "neon", flag: "dark" }, owned_styles: ["wall:dark", "tower:frost", "fire:neon", "junk"] });
-		// flag:dark is worn but not owned, fire:neon is no look: both fall back to classic
-		expect(server?.camp.styles).toEqual({ wall: "dark", tower: "frost", fire: "classic", flag: "classic" });
-		expect(server?.camp.ownedStyles).toEqual(["wall:dark", "tower:frost"]);
+		const server = parseServerCamp({ status: "ok", stones: 3, earned: 9, levels: {}, styles: { wall: "ember", tower: "jade", fire: "neon", flag: "ember" }, owned_styles: ["wall:ember", "tower:jade", "fire:neon", "junk"] });
+		// flag:ember is worn but not owned, fire:neon is no look: both fall back to classic
+		expect(server?.camp.styles).toEqual({ wall: "ember", tower: "jade", fire: "classic", flag: "classic" });
+		expect(server?.camp.ownedStyles).toEqual(["wall:ember", "tower:jade"]);
 		expect(parseServerCamp({ status: "ok", styles: 7 })?.camp.styles.wall).toBe("classic");
-		const profile = parsePlayerCamp({ status: "ok", name: "Cy", has_camp: true, earned: 3, levels: {}, styles: { wall: "frost", tower: "dark" }, best_nights: 2 });
-		expect(profile.kind === "ok" && profile.camp.styles).toEqual({ wall: "frost", tower: "dark", fire: "classic", flag: "classic" });
+		const profile = parsePlayerCamp({ status: "ok", name: "Cy", has_camp: true, earned: 3, levels: {}, styles: { wall: "jade", tower: "ember" }, best_nights: 2 });
+		expect(profile.kind === "ok" && profile.camp.styles).toEqual({ wall: "jade", tower: "ember", fire: "classic", flag: "classic" });
 	});
 
 	it("has the same look prices", () => {
-		expect(SQL).toContain("WHEN p_style IN ('dark', 'frost') THEN CASE p_building WHEN 'wall' THEN 25 WHEN 'tower' THEN 30 WHEN 'fire' THEN 25 ELSE 20 END");
+		expect(SQL).toContain("WHEN p_style IN ('ember', 'jade', 'bone', 'royal', 'crystal') THEN CASE p_building WHEN 'wall' THEN 25 WHEN 'tower' THEN 30 WHEN 'fire' THEN 25 ELSE 20 END");
 		expect(STYLE_COSTS).toEqual({ wall: 25, tower: 30, fire: 25, flag: 20 });
 	});
 

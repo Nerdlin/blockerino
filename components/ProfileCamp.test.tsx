@@ -26,7 +26,7 @@ describe("a camp on a profile", () => {
 	beforeEach(() => mockFetch.mockReset());
 
 	it("draws the camp and the best run of a player who has one", async () => {
-		mockFetch.mockResolvedValue({ kind: "ok", camp: { name: "Ann", hasCamp: true, earned: 20, levels: { wall: 2, tower: 1, fire: 0, flag: 3 }, styles: { wall: "frost", tower: "dark", fire: "classic", flag: "classic" }, bestNights: 11 } });
+		mockFetch.mockResolvedValue({ kind: "ok", camp: { name: "Ann", hasCamp: true, earned: 20, levels: { wall: 2, tower: 1, fire: 0, flag: 3 }, styles: { wall: "jade", tower: "ember", fire: "classic", flag: "classic" }, bestNights: 11 } });
 		const tree = await render();
 		expect(mockFetch).toHaveBeenCalledWith("Ann");
 		expect(tree.root.findAll((node) => node.props?.testID === "camp-scene").length).toBeGreaterThan(0);
@@ -56,7 +56,7 @@ describe("what the camp summary shows", () => {
 	beforeEach(() => mockFetch.mockReset());
 
 	it("lists the level of every building, the total and the look worn", async () => {
-		mockFetch.mockResolvedValue({ kind: "ok", camp: { name: "Ann", hasCamp: true, earned: 20, levels: { wall: 2, tower: 1, fire: 0, flag: 3 }, styles: { wall: "frost", tower: "dark", fire: "classic", flag: "classic" }, bestNights: 11 } });
+		mockFetch.mockResolvedValue({ kind: "ok", camp: { name: "Ann", hasCamp: true, earned: 20, levels: { wall: 2, tower: 1, fire: 0, flag: 3 }, styles: { wall: "jade", tower: "ember", fire: "classic", flag: "classic" }, bestNights: 11 } });
 		const tree = await render();
 		const lines = textsOf(tree);
 		for (const level of ["2/6", "1/6", "0/6", "3/6"]) expect(lines).toContain(level);

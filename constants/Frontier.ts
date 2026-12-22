@@ -1,0 +1,68 @@
+import type { Front, Assault, Attacker } from "./CampFront";
+import { borders, type Flank, type WorldProp } from "./CampWorld";
+
+export const plots = [
+	{x:175, type:"farm"}, {x:148, type:"tower"}, {x:119, type:"wall"},
+	{x:418, type:"farm"}, {x:430, type:"tower"}, {x:455, type:"wall"},
+] as const;
+export type Clearing = {cleared: number; built: number; job?: {index:number; due:number}};
+export const emptyLand: Clearing = {cleared:0,built:0};
+// Include the fixed oaks and pines by the range, not just the forest atlas.
+export function overlapsPlot(prop:WorldProp,cleared:number) {
+ const tree=prop.motion==="wind" && prop.h>9;
+ if(!tree && prop.woodlandIndex===undefined)return false;
+ const center=prop.x+prop.w/2;
+ return plots.some(({x,type},i)=>{
+  const radius=type==="wall"?12:type==="farm"?8:5;
+  const clearance=tree && (cleared & (1<<i)) ? radius+Math.max(8,prop.w/2) : 7;
+  return Math.abs(x-center)<clearance;
+ });
+}
+export function plotAt(x:number) {
+	"worklet";
+	return plots.findIndex(p=>Math.abs(x-p.x)<3.5);
+}
+export function orderPlot(front:Front, i:number, now:number) {
+	const land=front.land ?? emptyLand;
+	if (!plots[i] || land.job || (land.built & (1<<i)) || front.bomb || front.sailing || front.assault) return front;
+	return {...front,land:{...land,job:{index:i,due:now+((land.cleared & (1<<i))?5200:3500)}}};
+}
+export function settlePlot(front:Front, now:number): Front {
+	const land=front.land;
+	if(!land?.job || land.job.due>now) return front;
+	const bit=1<<land.job.index;
+	const regrowth=[...(front.regrowth??[0,0,0,0,0,0])];
+ regrowth[land.job.index]=land.job.due;
+ return {...front,regrowth,land:{cleared:land.cleared|bit,built:land.built|(land.cleared & bit)}};
+}
+export function frontier(level:number, engine:boolean, built=0) {
+	const inner=borders(level,engine);
+	return {west:built&4?plots[2].x-4:inner.west,east:built&32?plots[5].x+4:inner.east};
+}
+export function squadPosition(order:Assault, now:number) {
+	"worklet";
+	const elapsed=now-order.start;
+	const p=Math.max(0,Math.min(1,elapsed/24000,(54000-elapsed)/24000));
+	const from=order.origin ?? 347;
+	const phase = elapsed >= 24000 && elapsed < 30000 ? (elapsed - 24000) % 2000 : 0;
+ const lunge = order.charge ? Math.max(0, 1 - Math.abs(phase - 250) / 250) * (order.side === "east" ? 5 : -5) : 0;
+ return lunge+from+((order.target ?? (order.side==="east"?622:18))+(order.side==="east"?-7:7)-from)*p;
+}
+export function clash(front: Front, side:Flank, x:number, kind:Attacker, now:number) {
+	const order=front.assault;
+	const team=order?.squad;
+	if (!team || !order || order.side!==side || kind==="flyer") return;
+	const dx=(x-squadPosition(order,now))*(side==="east"?1:-1);
+	if(dx < -17 || dx > (team.archers?18:4)) return;
+	if(dx>4) return {weapon:"arrow",damage:1} as const;
+	return {weapon:"blade",damage:team.knight?3:1} as const;
+}
+export function takeBlow(front:Front, side:Flank, now:number):Front {
+	const order=front.assault;
+	const team=order?.squad;
+	if(!order || !team || order.side!==side || now-(order.lastHit??0)<800) return front;
+	const wounded=team.armour?{...team,armour:team.armour-1}
+		:team.archers?{...team,archers:team.archers-1}:{...team,knight:false};
+	return {...front,squads:front.squads?.map(t=>t===team?wounded:t),
+		assault:!team.armour&&!team.archers&&!team.knight?undefined:{...order,squad:wounded,lastHit:now}};
+}

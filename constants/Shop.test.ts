@@ -1,4 +1,5 @@
 import {
+	afterCrownLoss,
 	SHOP_ITEMS,
 	calculateCoinsForScore,
 	createDefaultShopState,
@@ -250,4 +251,13 @@ describe("shop catalog and wallet", () => {
 		expect(ender.count).toBeLessThan(classic.count);
 		expect(ender.maxOpacity).toBeLessThan(classic.maxOpacity);
 	});
+});
+
+it("forfeits coins at crown loss without reissuing the starter grant or erasing purchases", () => {
+	const current = createDefaultShopState();
+	const owned = SHOP_ITEMS.find(item => !current.ownedItemIds.includes(item.id))!.id;
+	const saved = afterCrownLoss({ ...current, balance: 275, ownedItemIds: [...current.ownedItemIds, owned],
+		dirtyProfileFields: ["coins", "owned_item_ids"] });
+	expect(normalizeShopState(saved)).toMatchObject({ balance: 0, starterGrantClaimed: true, dirtyProfileFields: ["owned_item_ids"] });
+	expect(saved.ownedItemIds).toContain(owned);
 });

@@ -1,6 +1,10 @@
+import type { VillageActivity } from "./VillageOrdersScene";
 import React, { useEffect, useState } from "react";
+import Svg, { Path, Rect } from "react-native-svg";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
+import SiegePurse from "../SiegePurse";
+import { caveOpen } from "@/constants/Camp";
 import CampScene from "../CampScene";
 import { CAMP_GRID_W } from "@/constants/CampArt";
 import { emptyCamp, type CampState } from "@/constants/Camp";
@@ -13,22 +17,53 @@ import { useReducedFx } from "../SkinFx";
 
 const STRIP_ROWS = 28;
 
+/** A fleeing raider carries the actual loss across the bank, then stops at the edge. */
+function Raider({ crown, width, reduced }: { crown: boolean; width: number; reduced: boolean }) {
+	const t = useSharedValue(0);
+	useEffect(() => {
+		t.value = reduced ? 1 : withTiming(1, { duration: crown ? 1750 : 840, easing: Easing.linear });
+	}, [t, crown, reduced]);
+	const walk = useAnimatedStyle(() => ({ transform: [{ translateX: (width / 2 - 10) * (1 - t.value) + 5 * t.value }] }));
+	const frames = useAnimatedStyle(() => ({ transform: [{ translateX: -(Math.floor(t.value * 24) % 8) * 20 }] }));
+	const loot = useAnimatedStyle(() => ({ transform: [{ translateY: 5 - Math.abs(Math.sin(t.value * Math.PI * 6)) }] }));
+	return (
+		<Animated.View testID={crown ? "siege-crown-lost" : "siege-coin-stolen"} style={[{ position: "absolute", bottom: crown ? "29%" : "14%", width: 20 }, walk]}>
+			<Animated.View style={loot}>
+				<Svg width={20} height={14} viewBox="0 0 20 14">
+					{crown ? <>
+						<Path fill="#381928" d="M0 1H4V3H6V5H7V3H8V0H12V3H13V5H14V3H16V1H20V6H19V10H18V14H2V10H1V6H0Z" />
+						<Path fill="#C57221" d="M1 2H3V4H5V6H8V4H9V1H11V4H12V6H15V4H17V2H19V5H18V9H17V13H3V9H2V5H1Z" />
+						<Path fill="#FFCD39" d="M2 3H3V5H5V7H9V3H11V7H15V5H17V3H18V5H17V9H3V5H2ZM4 10H16V12H4Z" />
+						<Path fill="#FFF9AD" d="M1 2H3V4H1ZM9 1H11V3H9ZM17 2H19V4H17ZM4 10H8V11H4Z" />
+						<Rect x={8} y={6} width={4} height={5} fill="#922143" />
+					</> : <Rect x={5} y={3} width={10} height={10} rx={4} fill="#FFCE3A" stroke="#FFF4BC" />}
+					<Rect x={9} y={7} width={2} height={3} fill={crown ? "#CB3452" : "#FFF3B2"} />
+				</Svg>
+			</Animated.View>
+			<View style={{ width: 20, height: 20, overflow: "hidden", transform: [{ scaleX: -1 }] }}>
+				<Animated.Image source={require("../../assets/kingdom/greed-walk.png")} resizeMode="stretch" style={[{ width: 160, height: 20 }, frames]} />
+			</View>
+		</Animated.View>
+	);
+}
+
 /**
  * Your camp above the board in Siege: it darkens and monsters gather at the wall as the night nears, and when a night falls
  * they storm the wall while the screen flashes. Hidden on short screens, where the board needs the room.
  */
-export default function SiegeCampStrip({ nights, movesToNight, surge, width }: { nights: number; movesToNight: number; surge: number; width: number }) {
+export default function SiegeCampStrip({ activity, nights, movesToNight, surge, width, farms = 0, builders = 0, summary = false, fallen = false, stolen = 0, coins = 0 }: { activity?: VillageActivity; coins?: number; stolen?: number; fallen?: boolean; summary?: boolean; nights: number; movesToNight: number; surge: number; width: number; farms?: number; builders?: number }) {
 	const { t } = useLanguage();
 	const { height } = useWindowDimensions();
 	const reduced = useReducedFx();
 	const [camp, setCamp] = useState<CampState>(emptyCamp());
 	useEffect(() => {
+		if (fallen) { setCamp(emptyCamp()); return; }
 		let alive = true;
 		void loadCamp().then((loaded) => alive && setCamp(loaded));
 		return () => {
 			alive = false;
 		};
-	}, []);
+	}, [fallen]);
 
 	const threat = threatOf(movesToNight, Math.max(movesBetweenNights(nights, siegeEventAt().nightShift), movesToNight));
 	const flash = useSharedValue(0);
@@ -49,15 +84,18 @@ export default function SiegeCampStrip({ nights, movesToNight, surge, width }: {
 	const shakeStyle = useAnimatedStyle(() => ({ transform: [{ translateX: shake.value }] }));
 	const bannerStyle = useAnimatedStyle(() => ({ opacity: banner.value, transform: [{ scale: 0.8 + banner.value * 0.25 }] }));
 
-	if (height < 700) return null;
-	const sceneWidth = CAMP_GRID_W * Math.max(3, Math.min(4, Math.floor(width / CAMP_GRID_W)));
+	if (height < 700 && !summary) return null;
+	const sceneWidth = Math.min(width, summary ? 256 : 420);
 	return (
-		<Animated.View testID="siege-camp-strip" style={[styles.wrapper, { width: sceneWidth }, shakeStyle]} pointerEvents="none">
-			<CampScene levels={camp.levels} earned={camp.earned} styles={camp.styles} width={sceneWidth} threat={threat} surge={surge} rows={STRIP_ROWS} />
+		<Animated.View testID={summary ? "siege-camp-summary" : "siege-camp-strip"} style={[styles.wrapper, { width: sceneWidth }, shakeStyle]} pointerEvents="none">
+			<CampScene activity={summary ? undefined : activity} districts={camp.districts} cavern={caveOpen(camp) && !camp.caveUntil} lively={fallen ? false : undefined} levels={camp.levels} earned={camp.earned} styles={camp.styles} width={sceneWidth} worldScale={Math.min(4, sceneWidth / CAMP_GRID_W)} hero={camp.hero} threat={threat} surge={surge} rows={summary ? 34 : STRIP_ROWS} crew={{ farmers: farms, builders }} wide raids={false} />
+			{fallen && <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(17,9,34,0.45)" }]} />}
 			{/* the sky darkens as the night nears */}
-			<View style={[StyleSheet.absoluteFill, { backgroundColor: "#02030F", opacity: threat * 0.45 }]} />
+			<View style={[StyleSheet.absoluteFill, { backgroundColor: "#02030F", opacity: threat * 0.14 }]} />
 			<Animated.View style={[StyleSheet.absoluteFill, styles.flash, flashStyle]} />
-			<Animated.Text style={[styles.banner, bannerStyle]}>{t("siege.nightFalls", { n: nights })}</Animated.Text>
+			{!summary && <View style={{ position: "absolute", top: 3, right: 4 }}><SiegePurse coins={coins} size={30} /></View>}
+			{(fallen || stolen > 0) && <Raider key={surge} crown={fallen} width={sceneWidth} reduced={reduced} />}
+			<Animated.Text style={[styles.banner, bannerStyle]}>{surge > 0 ? t("siege.nightFalls", { n: nights }) : null}</Animated.Text>
 		</Animated.View>
 	);
 }
@@ -65,5 +103,5 @@ export default function SiegeCampStrip({ nights, movesToNight, surge, width }: {
 const styles = StyleSheet.create({
 	wrapper: { alignSelf: "center", borderRadius: 8, overflow: "hidden", marginBottom: 4, borderWidth: 2, borderColor: "rgba(124,140,248,0.35)" },
 	flash: { backgroundColor: "#FF2D2D" },
-	banner: { position: "absolute", left: 0, right: 0, top: "35%", textAlign: "center", fontFamily: "SilkscreenBold", fontSize: 20, color: "#FFFFFF", textShadowColor: "#000", textShadowRadius: 6 },
+	banner: { position: "absolute", left: 0, right: 0, top: "5%", textAlign: "center", fontFamily: "SilkscreenBold", fontSize: 15, color: "#FFFFFF", textShadowColor: "#000", textShadowRadius: 6 },
 });

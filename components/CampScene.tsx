@@ -1,20 +1,180 @@
-import React, { useMemo } from "react";
-import { View } from "react-native";
-import Svg, { Rect } from "react-native-svg";
-import type { BuildingId, CampStyles, StyleId } from "@/constants/Camp";
-import { CAMP_GRID_H, CAMP_GRID_W, buildingRects, campRects, type PixelRect } from "@/constants/CampArt";
+import {SIZE,wallStretch,mirrorScene,buildingCrop} from "@/constants/SceneScale";
+import {Shore,Disc,Water} from "./Shore";
+import { frontier, plots, overlapsPlot, plotAt, orderPlot, settlePlot, emptyLand, takeBlow, type Clearing } from "@/constants/Frontier";
+import { wilds } from "@/constants/IslandAtlas";
+import { IslandArt, Detail, Swallow } from "./IslandArt";
+import { useLanguage } from "@/constants/Localization";
+import Svg, { Path } from "react-native-svg";
+import { useAtom } from "jotai";
+import CampExpedition from "./CampExpedition";
+import { PIER_X, finishSword, SMITH_MS, gateDamage, settleAtDawn, resolveChase, portalX, advanceExpedition, expeditionAction, gems, landmark, type Landmark, ASSAULT_MS, canPayAt, posts, purchaseAt, stationAt, islandOf, type Station, resolveAssault, frontAtom, damageFront, freshFront } from "@/constants/CampFront";
+import CampPayment from "./CampPayment";
+import VillageOrdersScene, { type VillageActivity } from "./game/VillageOrdersScene";
+import { moonForNight, siegeSeason } from "@/constants/Siege";
+import SiegePurse from "./SiegePurse";
+import React, { useEffect } from "react";
+import Animated, { Easing, runOnJS, cancelAnimation, useAnimatedStyle, useFrameCallback, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
+import { StyleSheet, View } from "react-native";
+import { Image } from "react-native";
+import type { ImageSourcePropType } from "react-native";
+import type { SharedValue } from "react-native-reanimated";
+import { DISTRICT_ART, DISTRICT_X } from "@/constants/DistrictArt";
+import { DISTRICTS, type Districts, STYLE_IDS, type BuildingId, type CampStyles, type StyleId } from "@/constants/Camp";
+import { CAMP_GRID_H, CAMP_GRID_W, WATER_TOP } from "@/constants/CampArt";
+import { campSprite } from "@/constants/CampSprites";
+import { CAMP_TENTS } from "@/constants/CampTents";
+import { campFlame, type FlameSheet } from "@/constants/CampFlames";
 import { useReducedFx } from "./SkinFx";
-import CampLife from "./CampLife";
+import CampTreesSway from "./CampTreesSway";
+import type { HeroWear } from "@/constants/CampHero";
+import CampLife, { CampWorldLife, type GreedStage } from "./CampLife";
+import { RIFT_EAST, IMPACT_MS, borders, nearbyRift, RIFT_HP, type RiftHealth, type Flank, TENT_X, VILLAGE_OFFSET, MARCH_MS, OPEN_MS, constructionSites, SCAFFOLD, HIRE_MS, siegeWeather, TOWER_SCALE, WALL_SCALE, WALL_DECK, standAt, type Stand, CAMERA_MARGIN, CORE_X, FOREST, mountStats, coast, freshRide, rideStep, HERO_RUN, HERO_TROT, keepFor, GROUND_Y, WORLD_PROPS, WORLD_W, cameraStops } from "@/constants/CampWorld";
+import { Platform, Pressable, Text } from "react-native";
+import { withDelay, withSequence } from "react-native-reanimated";
+import { defaultHero } from "@/constants/CampHero";
 
-function Rects({ rects }: { rects: PixelRect[] }) {
+/** How far the fire moves left to stand in the gate of the keep: the keep's middle, less the fire's own (cell 42 of the old scene). */
+function fireShift(levels: Record<BuildingId, number>): number {
+	const k = keepFor(levels);
+	return 2 + k.w / 2 - 42;
+}
+
+/** Six finishes in the atlas, with the platform height shared by defenders and torches. */
+function Rampart({ damage = 0, level, look, scale, left, right = false, animate = false }: {
+	damage?: number; level: number; look: StyleId; scale: number; left: number; right?: boolean; animate?: boolean;
+}) {
+	const tremor = useSharedValue(0);
+	useEffect(() => {
+		if (!damage || !animate) return;
+		tremor.value = withSequence(withTiming(.24, {duration: 45}), withTiming(-.15, {duration: 60}), withTiming(0, {duration: 110}));
+		return () => cancelAnimation(tremor);
+	}, [animate, damage, tremor]);
+	const impact = useAnimatedStyle(() => ({left: (left + tremor.value) * scale}));
+	const torch = campFlame("classic", 1);
+	if (!level) return null;
+	const w = 16 * scale, h = 18 * scale;
+	return (
+		<Animated.View {...siegeTag({ siege: "build" })} style={[impact, { position: "absolute", top: 6 * scale + 2, width: w, height: h - 2, overflow: "hidden", transformOrigin: "50% 100%", transform: [{ scaleX: right ? -1 : 1 }, { scaleY: wallStretch(level) }] }]}>
+			<Image source={require("../assets/camp/ramparts.png")} resizeMode="stretch" style={[{
+				position: "absolute", opacity: damage === 1 ? 0 : 1, left: -(level - 1) * w, top: -STYLE_IDS.indexOf(look) * h - 2, width: 6 * w, height: 6 * h,
+			}, PIXELATED]} />
+			{damage > 0 && Array.from({length: damage === 1 ? 14 : Math.ceil(9 * damage)}, (_, i) =>
+				<View testID={i === 0 ? "rampart-impact" : undefined} key={i} style={{
+					position: "absolute", backgroundColor: damage < 1 ? "#241C26" : ["#614937", "#433643", "#947660"][i%3],
+					bottom: scale * (damage === 1 ? (i % 4) * .23 : .65 + i * .29),
+					left: scale * (damage === 1 ? i * .84 : 2 + (i % 3) * .25),
+					width: scale * (damage === 1 ? 1.3 : .4), height: scale * (damage === 1 ? .7 : .32),
+				}}/>)}
+			{damage < 1 && torch && level >= 4 && <Flame torch animate={animate} scale={scale} sheet={{ ...torch, x: (35 + (level - 1) * 5 + 2) / 6 - 1.4, y: 18 - (WALL_DECK[level] + 17) / 6 - 3.1, w: 2.8, h: 3.6 }} />}
+		</Animated.View>
+	);
+}
+
+/** A new move may update threat but must not cancel a wave already in progress. */
+export function useBoardWave(active: boolean, surge: number, threat: number): GreedStage {
+	const [wave, setWave] = React.useState<GreedStage | null>(null);
+	useEffect(() => {
+		if (!active || !surge) {
+			setWave(null);
+			return;
+		}
+		setWave("attack");
+		const fall = setTimeout(() => setWave("die"), 750);
+		const clear = setTimeout(() => setWave(null), 2550);
+		return () => { clearTimeout(fall); clearTimeout(clear); };
+	}, [active, surge]);
+	return wave ?? (threat >= 0.8 ? "attack" : threat >= 0.2 ? "walk" : "away");
+}
+
+const DRAW_ORDER: readonly BuildingId[] = ["wall", "fire", "tower", "flag"];
+
+/** The buildings as built so far, back to front, each its baked sprite (constants/CampSprites.ts) on the scene grid. */
+const SKY = require("../assets/images/camp-sky.png");
+const SKY_TILE_CELLS = 320 / 6; // the width of the seamless sky strip, in cells
+const SKY_ROWS = 112 / 6;
+
+/** The clouds of the backdrop drifting sideways: the sky strip repeats, so its loop has no seam. */
+function SkyDrift({ skyRows = 0, scale, animate, tiles = 3 }: { skyRows?: number; scale: number; animate: boolean; tiles?: number }) {
+	const x = useSharedValue(0);
+	const tile = SKY_TILE_CELLS * scale;
+	useEffect(() => {
+		if (!animate) return;
+		x.value = 0;
+		x.value = withRepeat(withTiming(-tile, { duration: 170000, easing: Easing.linear }), -1, false);
+		return () => cancelAnimation(x);
+	}, [animate, tile, x]);
+	const style = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
+	const h = (SKY_ROWS + skyRows) * scale;
+	return (
+		<Animated.View pointerEvents="none" style={[{ position: "absolute", left: 0, top: -skyRows * scale, width: tile * tiles, height: h, flexDirection: "row" }, style]}>
+			{Array.from({ length: tiles }, (_, i) => i).map((i) => (
+				<Image key={i} source={SKY} resizeMode="stretch" style={[{ width: tile, height: h }, PIXELATED]} />
+			))}
+		</Animated.View>
+	);
+}
+
+/** The canvas tents behind the buildings. */
+function Tents({ scale, wide = false }: { scale: number; wide?: boolean }) {
 	return (
 		<>
-			{rects.map(([x, y, w, h, color], i) => (
-				<Rect key={i} x={x} y={y} width={w} height={h} fill={color} />
-			))}
+			{CAMP_TENTS.map((t, i) => (wide ? null : (
+				<Image key={i} source={t.src} resizeMode="stretch" style={[{ position: "absolute", left: t.x * scale, top: t.y * scale, width: t.w * scale, height: t.h * scale }, PIXELATED]} />
+			)))}
 		</>
 	);
 }
+
+/** The flame of the campfire: eight frames of its dance, shown ten times a second. */
+function Flame({ sheet, scale, animate, dx = 0, torch = false }: { torch?: boolean; sheet: FlameSheet; scale: number; animate: boolean; dx?: number }) {
+	const t = useSharedValue(0);
+	useEffect(() => {
+		if (!animate) return;
+		t.value = withRepeat(withTiming(1, { duration: 800, easing: Easing.linear }), -1, false);
+		return () => cancelAnimation(t);
+	}, [animate, t]);
+	const w = sheet.w * scale;
+	const style = useAnimatedStyle(() => ({ transform: [{ translateX: -Math.min(sheet.frames - 1, Math.floor(t.value * sheet.frames)) * w }] }));
+	return (
+		<Animated.View {...siegeTag({ siege: "fire", siegeLight: torch ? "torch" : "fire" })} style={{ position: "absolute", left: (sheet.x + dx) * scale, top: sheet.y * scale, width: w, height: sheet.h * scale, overflow: "hidden" }}>
+			<Animated.Image source={sheet.src} resizeMode="stretch" style={[{ width: w * sheet.frames, height: sheet.h * scale }, PIXELATED, style]} />
+		</Animated.View>
+	);
+}
+
+function BuildingImage({world=false,id,look,level,k,x,ground,onLoad}:{world?:boolean;id:BuildingId;look:StyleId;level:number;k:number;x:number;ground:number;onLoad?:()=>void}){
+ const art=campSprite(id,look,level);
+ const {rows,gap}=buildingCrop(id,look,level);
+ if(world && rows && (id==="flag"||id==="tower")) k*=6*(id==="tower"?SIZE.tower(level):SIZE.banner(level))/rows;
+ const width=art.w*k,height=art.h*k;
+ const visible=rows?rows*k/6:height;
+ return <View {...siegeTag(id==="tower"?{siegeLight:"window"}:{})} style={{position:"absolute",left:x-width/2,top:ground-visible,width,height:visible,overflow:"hidden"}}>
+  <Image source={art.src} onLoad={onLoad} resizeMode="stretch" style={[PIXELATED,{position:"absolute",bottom:-gap*k/6,width,height}]}/>
+ </View>;
+}
+function Buildings({ onTower, levels, styles, scale, animate = true, wide = false }: { levels: Record<BuildingId, number>; styles?: CampStyles; scale: number; animate?: boolean; wide?: boolean; onTower?: (key: string) => void }) {
+	// in the wide camp the fire burns in the gate of the keep
+	const factor = wide ? 0.38 : 1;
+	const fireDx = wide ? (fireShift(levels) + 42) / factor - 42 : 0;
+	return (
+		<>
+			{DRAW_ORDER.filter((id) => !(wide && (id === "wall" || (id==="fire" && levels.wall+levels.tower+levels.fire+levels.flag>4)))).map((id) => {
+				const sprite = campSprite(id, styles?.[id] ?? "classic", levels[id]);
+				const flame = id === "fire" ? campFlame(styles?.fire ?? "classic", levels.fire) : undefined;
+				if (flame) return (
+					<View key={id} style={{ position: "absolute", top: GROUND_Y * (1 - factor) * scale, left: 0 }}>
+						<BuildingImage id={id} look={styles?.fire??"classic"} level={levels.fire} k={scale*factor} ground={24*scale*factor} x={(sprite.x+fireDx+sprite.w/2)*scale*factor}/>
+						<Flame sheet={flame} scale={scale * factor} animate={animate} dx={fireDx} />
+					</View>
+				);
+				return <BuildingImage world={wide} key={id} id={id} look={styles?.[id]??"classic"} level={levels[id]} k={scale} ground={24*scale} x={(sprite.x+sprite.w/2)*scale} onLoad={id==="tower"&&onTower?()=>onTower((styles?.tower??"classic")+levels.tower):undefined}/>;
+			})}
+		</>
+	);
+}
+
+// the sprites are scaled by whole-ish factors: keep their pixels hard on the web
+const PIXELATED = { imageRendering: "pixelated" } as object;
 
 /**
  * The whole camp at night: the tent, the fire, the wall, the tower and the banner, each as built so far, with its
@@ -22,7 +182,43 @@ function Rects({ rects }: { rects: PixelRect[] }) {
  * be a whole multiple of the grid so every pixel is the same size. `rows` crops the scene to a strip (from the top row
  * `top`), as the game does above the board.
  */
-export default function CampScene({
+import {CoastActions} from "./Coast";
+import { DAWN, dawnLength, roman, type DawnMoment } from "@/constants/DawnCounter";
+import { DawnCounter } from "./DawnCounter";
+import {trained,blessing,passenger} from "@/constants/CampFront";
+import CaveTunnel from "./CaveTunnel";
+import { SiegeStage, useSiegeEngine } from "@/siege-engine/SiegeStage";
+import { SiegeEngineContext, siegeTag, useSiegeEngineOn } from "@/siege-engine/tag";
+import { fitView } from "@/siege-engine/sim";
+import { SIEGE_CONFIG } from "@/siege-engine/config";
+import { PixelRatio, useWindowDimensions } from "react-native";
+import {CONVOY_MS,enterTunnel} from "@/constants/CaveRaid";
+
+type SceneProps=Omit<React.ComponentProps<typeof SurfaceScene>,"zoom">;
+/** The wide camp and the cave are drawn by the WebGL renderer (siege-engine) where there is one, on whole screen pixels. */
+export default function CampScene(props:SceneProps){
+ const engine=useSiegeEngine(!!props.wide);
+ useWindowDimensions(); // another browser zoom is another pixel size
+ if(!engine)return <PlainScene {...props}/>;
+ const {width,rows=CAMP_GRID_H,worldScale}=props;
+ const fit=fitView(width,rows*(worldScale??width/CAMP_GRID_W),PixelRatio.get());
+ return <SiegeEngineContext.Provider value={true}>
+  <PlainScene {...props} width={fit.width} worldScale={fit.scale} rows={fit.height/fit.scale} zoom={fit.zoom}/>
+ </SiegeEngineContext.Provider>;
+}
+function PlainScene(props:React.ComponentProps<typeof SurfaceScene>){
+ const [front]=useAtom(frontAtom);
+ const quiet=useReducedFx();
+ const {shop,width,worldScale,rows=CAMP_GRID_H,hero,earned}=props;
+ if(props.wide&&shop?.expedition&&front.tunnel&&!front.defeated){
+  if(props.lively===false)return <View style={{width,height:rows*(worldScale??width/CAMP_GRID_W)}}/>;
+  return <CaveTunnel zoom={props.zoom} width={width} scale={worldScale??width/CAMP_GRID_W} rows={rows} quiet={quiet} earned={earned}
+   hero={front.mounted||front.steed?{...(hero??defaultHero()),legend:"none",mount:front.steed??islandOf(front).mount}:hero??defaultHero()}
+   finish={shop.expedition.finish} defeat={shop.defeat} sound={shop.sound}/>;
+ }
+ return <SurfaceScene {...props}/>;
+}
+function SurfaceScene({
 	levels,
 	earned,
 	styles,
@@ -30,9 +226,18 @@ export default function CampScene({
 	threat = 0,
 	surge = 0,
 	lively,
+	hero,
 	top = 0,
 	rows = CAMP_GRID_H,
+	wide = false,
+	worldScale,
+	districts, cavern,
+	crew, activity,
+	raids = true,
+	shop, zoom = 0,
 }: {
+	/** screen pixels to a pixel of the WebGL picture; 0 when the scene draws itself */
+	zoom?: number;
 	levels: Record<BuildingId, number>;
 	earned: number;
 	/** The look of each building (constants/Camp.STYLE_IDS); classic by default. */
@@ -42,25 +247,1091 @@ export default function CampScene({
 	surge?: number;
 	/** Force the animation on or off; by default it is off on weak devices. */
 	lively?: boolean;
+	/** The look of the hero riding along the bank (constants/CampHero); none by default. */
+	hero?: HeroWear;
 	top?: number;
 	rows?: number;
+	/** The whole wide camp (walls on both sides, fields, portals) with a camera panning over it, `width` being the view. */
+	wide?: boolean;
+	worldScale?: number;
+	/** workers hired in a Siege run, walking about the camp */
+	activity?: VillageActivity;
+	crew?: { farmers: number; builders: number };
+	/** The scene stages its own raids and takes the reins; off, the raid follows `threat` (the night nearing on the board) and nothing can be steered. */
+	raids?: boolean;
+	/** Called when you pay at a stand yourself: the stones are spent there. */
+	districts?: Districts; cavern?: boolean;
+	shop?: { owned?:string[]; defeat?: () => Promise<void>; defeatText?: string; retryText?: string; expedition?: { pier: string; cave: string; victory?: string; ready: boolean; finish: () => Promise<boolean>; labels: Record<Landmark | "sail" | "withdraw", string> }; hire?: () => Promise<boolean>; recruitLabel?: string; stationLabels?: Record<Station, string>; districts?: Districts; cavern?: boolean; coins: number; pickup?: () => void; price: (stand: Stand) => number | null; sound?: (cue: "bowLoose" | "woodHit" | "coinOut" | "caveBlast" | "dawnBell" | "dogBark") => void; buy: (stand: Stand) => Promise<boolean>; label: (stand: Stand) => string | null };
 }) {
 	// the light profile and the system's reduced-motion setting both keep the residents still
 	const light = useReducedFx();
-	const rects = useMemo(() => campRects(levels, earned, styles), [levels, earned, styles]);
-	const scale = width / CAMP_GRID_W;
-	const animate = lively ?? !light;
+	const scale = worldScale ?? width / CAMP_GRID_W;
+	// a low strip on whole pixels shows fewer rows: the sky gives way, never the ground and the water's edge
+	const skyRows = zoom && rows < WATER_TOP + 1 ? Math.floor(rows - WATER_TOP - 1) : Math.max(0, Math.round((rows - CAMP_GRID_H) * 0.56));
+	const depth = Math.max(CAMP_GRID_H, rows - skyRows);
+	const active = lively !== false;
+	const animate = active && !light;
+	const engine = zoom > 0;
+	// An explicitly suspended scene sits behind a fullscreen instance. Only the
+	// foreground hub accepts input, including when ambient motion is reduced.
+	const [front, setFront] = useAtom(frontAtom);
+	const lost = !!shop && !!front.defeated;
+	const interactive = wide && raids && lively !== false && !lost;
+	const previousLevels = React.useRef(levels);
+	const [sites, setSites] = React.useState<number[]>([]);
+	useEffect(() => {
+		const upgraded = DRAW_ORDER.find(id => levels[id] > previousLevels.current[id]);
+		previousLevels.current = levels;
+		if (upgraded && interactive && animate) setSites(constructionSites(upgraded, levels));
+	}, [levels, interactive, animate]);
+	useEffect(() => {
+		if (!sites.length) return;
+		if (!interactive || !animate) {
+			setSites([]);
+			return;
+		}
+		const done = setTimeout(() => setSites([]), 5200);
+		return () => clearTimeout(done);
+	}, [sites, interactive, animate]);
+	const heroX = useSharedValue(shop && front.detonated && Date.now()-(front.escapedAt??0)<1500 ? portalX(front,"east")-8 : CORE_X + 24);
+	const manual = useSharedValue(1);
+	const [near, setNear] = React.useState<Stand | null>(null);
+	const lastStand = useSharedValue<Stand | null>(null);
+	const [payment, setPayment] = React.useState<{ id: Stand; from: number; time: number }>();
+	useEffect(() => {
+		if (!payment) return;
+		const done = setTimeout(() => setPayment(undefined), HIRE_MS);
+		return () => clearTimeout(done);
+	}, [payment]);
+	const spending = React.useRef(false);
+	const pay = async (id: Stand) => {
+		const from = heroX.value;
+		if (!shop || payment || spending.current || standAt(from) !== id || !manual.value || dir.value) return;
+		spending.current = true;
+		try {
+			if (await shop.buy(id) && animate) setPayment({ id, from, time: Date.now() });
+		} finally {
+			spending.current = false;
+		}
+	};
+	const dir = useSharedValue(0);
+	const gallop = useSharedValue(0);
+	const [side, setSide] = React.useState<"left" | "right">("left");
+	// a raid: the creatures walk out of the dark to the walls, hit them while the archers loose arrows, and are struck down;
+	// Raids change guard priorities without taking control of the rider.
+	const [raidStage, setStage] = React.useState<GreedStage>("away");
+	const boardStage = useBoardWave(wide && active && !raids, surge, threat);
+	const phase = lost ? "away" : raids ? raidStage : boardStage;
+	// Keep the same attack window without the automatic camera ride or long march.
+
+	const hubEngine = interactive && !!shop && !!front.engine;
+	const hasEngine = activity?.charge !== undefined || hubEngine;
+	const raidsSeen = React.useRef(0);
+	const own = !!shop || !raids;
+	const [visitDay, setVisitDay] = React.useState(0);
+	const cycle = own ? front.days ?? 0 : visitDay;
+	const day = raids ? cycle : surge;
+	const night = raids ? (raidStage === "die" ? cycle : cycle + 1) : Math.max(1, boardStage === "attack" && surge ? surge : surge + 1);
+	const moon = moonForNight(night);
+	const stage = !active || moon === "rest" || (!animate && phase === "walk") ? "away" : phase;
+	const season = siegeSeason(day);
+	const weather = siegeWeather(day);
+	const dark = moon !== "rest" && (phase !== "away" || threat > 0.45);
+	// One daylight clock drives both the sprites and the reflected field.
+	const [harvest, setHarvest] = React.useState(false);
+	const growthMs = season === "summer" ? 5800 : season === "autumn" ? 8600 : 7300;
+	const grow = wide && active && earned >= 15 && !dark;
+	useEffect(() => {
+		setHarvest(false);
+		if (!grow) return;
+		const cut = setTimeout(() => setHarvest(true), growthMs);
+		return () => clearTimeout(cut);
+	}, [grow, day, growthMs]);
+	const crop = useSharedValue(1);
+	useEffect(() => {
+		if (season === "winter") crop.value = .04;
+		else if (grow && animate && !harvest) {
+			crop.value = .24;
+			crop.value = withTiming(1, { duration: growthMs - 1100, easing: Easing.linear });
+		} else crop.value = animate && harvest ? withTiming(.24, { duration: 420 }) : grow && !harvest ? 1 : .24;
+		return () => cancelAnimation(crop);
+	}, [grow, harvest, animate, crop, day, season, growthMs]);
+	// A visit to somebody else's camp must never damage our own gates.
+	const [visit, setVisit] = React.useState(freshFront);
+	const { assault, hp: rifts, fallen, recruits = [] } = own ? front : visit;
+	const setRifts = own ? setFront : setVisit;
+	const [atRift, setAtRift] = React.useState<Flank | null>(null);
+	const [underRock, setUnderRock] = React.useState(false);
+	const sheltered = useSharedValue(false);
+	const [spot, setSpot] = React.useState<Landmark | null>(null);
+	const lastSpot = useSharedValue<Landmark | null>(null);
+	const mission = expeditionAction(front, spot, levels.tower, !!shop?.expedition?.ready && !!front.detonated);
+	const [wonHere, setWonHere] = React.useState(!!front.detonated && Date.now()-(front.escapedAt??0)<1500);
+ const [collapse,setCollapse]=React.useState(wonHere && animate);
+ useEffect(()=>{
+  if(!collapse)return;
+  const timer=setTimeout(()=>setCollapse(false),1050);
+  return ()=>clearTimeout(timer);
+ },[collapse]);
+	const [treasure, setTreasure] = React.useState(false);
+	useEffect(() => {
+		if (!treasure) return;
+		const timer = setTimeout(() => setTreasure(false), 4500);
+		return () => clearTimeout(timer);
+	}, [treasure]);
+	const actHere = async () => {
+		if (!mission || spending.current || !shop?.expedition || !manual.value || landmark(heroX.value, inset) !== spot) return;
+		spending.current = true;
+		try {
+			if (mission === "sail") {
+				cancelAnimation(heroX);
+				setFront(prev => ({ ...prev, sailing: Date.now() }));
+				return;
+			}
+			if (mission === "treasure") setTreasure(true);
+			if (mission === "heart") {
+				if (await shop.expedition.finish()) {
+					setWonHere(true);
+					shop.sound?.("coinOut");
+				}
+				return;
+			}
+			if (mission === "shrine" && !(await shop.hire?.())) return;
+			setFront(prev => advanceExpedition(prev, mission));
+			shop.sound?.("woodHit");
+		} finally {
+			spending.current = false;
+		}
+	};
+	const tier = Math.ceil((levels.wall + levels.tower + levels.fire + levels.flag) / 4);
+	const land = own ? front.land ?? emptyLand : emptyLand;
+	const boundary = frontier(levels.wall, hasEngine, land.built);
+	const { t,language } = useLanguage();
+	const [plot,setPlot] = React.useState(-1);
+	const lastPlot = useSharedValue(-1);
+	const job = land.job;
+	useEffect(()=>{
+		if (!job || !own || !active) return;
+		const timer = setTimeout(()=>setFront(prev=>settlePlot(prev,Date.now())),Math.max(0,job.due-Date.now())+25);
+		return ()=>clearTimeout(timer);
+	},[job,own,active,setFront]);
+	const plotAvailable = plot>=0 && !!levels.wall && !job && !(land.built & (1<<plot)) && !front.sailing && !front.assault && !front.bomb;
+	const develop = async () => {
+		if (!plotAvailable || spending.current || !shop?.hire || plotAt(heroX.value)!==plot || dir.value) return;
+		spending.current=true;
+		try {
+			if (await shop.hire()) {
+				setFront(prev=>orderPlot(prev,plot,Date.now()));
+				shop.sound?.("woodHit");
+			}
+		} finally {spending.current=false;}
+	};
+	const clashHit = React.useCallback((side: Flank) => {
+		const now=Date.now();
+		setFront(prev=>takeBlow(prev,side,now));
+	},[setFront]);
+	const stations = React.useMemo(() => posts(boundary.west, boundary.east), [boundary.west, boundary.east]);
+	const [slot, setSlot] = React.useState<Station | null>(null);
+	const previousSlot = useSharedValue<Station | null>(null);
+	const withdraw = () => {
+		if (spending.current || !shop?.pickup || !front.proceeds || stationAt(heroX.value, stations) !== "deposit") return;
+		spending.current = true;
+		setFront(prev => ({ ...prev, proceeds: Math.max(0, (prev.proceeds ?? 0) - 1) }));
+		shop.pickup();
+		spending.current = false;
+	};
+	const purchasable = !!slot && (slot!=="bomb" || !!shop?.expedition?.ready) && !!shop?.stationLabels && canPayAt(front, slot, tier, levels.flag);
+	const buyStation = async (id: Station) => {
+		if (spending.current || !shop?.hire || !purchasable || !manual.value || dir.value || stationAt(heroX.value, stations) !== id) return;
+		spending.current = true;
+		try {
+			if (!await shop.hire()) return;
+			const now = Date.now();
+			setFront(prev => purchaseAt(prev, id, tier, levels.flag, now, stations[id]));
+			shop.sound?.(id.endsWith("Flag") ? "bowLoose" : "woodHit");
+		} finally {
+			spending.current = false;
+		}
+	};
+	const island = islandOf(own ? front : freshFront);
+	const inset = island.inset;
+	useEffect(() => {
+		if (!own || !wide || !active || !front.sailing) return;
+		manual.value = 1;
+		const age = Math.max(0, Date.now() - front.sailing);
+		const deck = PIER_X + inset + 7;
+		cancelAnimation(heroX);
+		if (age >= 2200) heroX.value = deck - 38 * Math.min(1, (age - 2200) / 3300);
+		if (!animate) heroX.value = deck;
+		else heroX.value = withSequence(
+			withTiming(age < 2200 ? deck : heroX.value, {duration: Math.max(0, 2200 - age)}),
+			withTiming(deck - 38, {duration: Math.max(0, 5500 - Math.max(age, 2200)), easing: Easing.linear})
+		);
+		const timer = setTimeout(() => {
+			setFront(prev => prev.sailing ? advanceExpedition(prev, "sail") : prev);
+			cancelAnimation(heroX);
+			heroX.value = CORE_X + 21;
+		}, Math.max(0, front.sailing + 5500 - Date.now()));
+		return () => clearTimeout(timer);
+	}, [active, own, wide, front.sailing, setFront, heroX, manual, inset, animate]);
+	useEffect(() => {
+		if (!interactive || !shop?.expedition || !front.bomb || front.chase) return;
+		const timer = setTimeout(() => {
+			setFront(prev => prev.bomb && !prev.chase ? { ...prev, bomb: undefined, tunnel: enterTunnel() } : prev);
+		}, Math.max(0, front.bomb + CONVOY_MS - Date.now()));
+		return () => clearTimeout(timer);
+	}, [front.bomb, front.chase, interactive, !!shop?.expedition, setFront]);
+	const [stoneShot, setStoneShot] = React.useState(0);
+	const [ignited, setIgnited] = React.useState(false);
+	const [burning, setBurning] = React.useState(0);
+	useEffect(() => {
+		if (!own || !active || !wide || !front.forging) return;
+		const complete = front.forging.start + SMITH_MS;
+		const timer = setTimeout(() => {
+			setFront(prev => finishSword(prev, Math.max(Date.now(), complete)));
+		}, Math.max(0, complete - Date.now()));
+		return () => clearTimeout(timer);
+	}, [own, active, wide, front.forging, setFront]);
+	const [repairs, setRepairs] = React.useState({west: 0, east: 0});
+	const repair = React.useCallback((side: Flank) => {
+		setRepairs(prev => ({...prev, [side]: prev[side] + 1}));
+	}, []);
+	const [blows, setBlows] = React.useState(0);
+	useEffect(() => {
+		if (stage !== "attack") { setBlows(0); setRepairs({west: 0, east: 0}); return; }
+		const times = [300, 1600, 3200, 4800, 6100].map((delay, i) => setTimeout(() => setBlows(i + 1), delay));
+		return () => times.forEach(clearTimeout);
+	}, [stage]);
+	const wear = (side: Flank) => gateDamage(own ? front : visit, side, levels.wall, night, moon === "blood", Math.max(0, blows - repairs[side]));
+	const westWear = wear("west"), eastWear = wear("east");
+	const shotNight = React.useRef(-1);
+	useEffect(() => {
+		if (!own || !active || !wide || stage !== "attack" || shotNight.current === night) return;
+		shotNight.current = night;
+		const fire = front.barrel && rifts.west > 0;
+		if (fire) setBurning(Date.now());
+		else if (hubEngine && rifts.west) setStoneShot(Date.now());
+		setFront(prev => ({
+			...prev, barrel: fire ? false : prev.barrel,
+			// Shield coins are spent on actual contact, never at wave start.
+		}));
+	}, [active, own, wide, stage, night, front.barrel, front.hermit, front.island, hubEngine, rifts.west, setFront]);
+	useEffect(() => {
+		if (!burning) return;
+		const impact = setTimeout(() => setIgnited(true), IMPACT_MS);
+		const end = setTimeout(() => { setIgnited(false); setBurning(0); }, 4100);
+		return () => { clearTimeout(impact); clearTimeout(end); };
+	}, [burning]);
+	useEffect(() => {
+		if (!active || !wide || !assault) return;
+		const next = assault.hits < RIFT_HP ? ASSAULT_MS + (assault.hits + 1) * 2000 : ASSAULT_MS * 2 + 6000;
+		const timer = setTimeout(() => {
+			const now = Date.now();
+			setRifts(value => resolveAssault(value, now));
+		}, Math.max(0, next + assault.start - Date.now()) + 10);
+		return () => clearTimeout(timer);
+	}, [active, wide, assault, setRifts]);
+	const [atTent, setAtTent] = React.useState(false);
+	const lastTent = useSharedValue(false);
+	const recruit = async () => {
+		if (!shop?.hire || spending.current || recruits.length >= 3 || !manual.value || dir.value || Math.abs(heroX.value - TENT_X + 8) > 7) return;
+		spending.current = true;
+		try {
+			if (await shop.hire()) {
+				const now = Date.now();
+				setRifts(prev => ({ ...prev, recruits: [...(prev.recruits ?? []), now] }));
+			}
+		} finally {
+			spending.current = false;
+		}
+	};
+	const lastRift = useSharedValue<Flank | null>(null);
+	const until = Math.max(fallen.west ?? 0, fallen.east ?? 0) + MARCH_MS + 6800;
+	const [retaliating, setRetaliating] = React.useState(false);
+	useEffect(() => {
+		const remaining = until - Date.now();
+		setRetaliating(remaining > 0);
+		if (remaining <= 0) return;
+		const timer = setTimeout(() => setRetaliating(false), remaining);
+		return () => clearTimeout(timer);
+	}, [until]);
+	const canSwing = !!front.bomb || !!front.chase || retaliating || stage === "walk" || stage === "attack" || !!(atRift && rifts[atRift]);
+	const [strike, setStrike] = React.useState(0);
+	const [swinging, setSwinging] = React.useState(false);
+	const immuneUntil = React.useRef(0);
+	const [settling, setSettling] = React.useState(false);
+	const latest = React.useRef({ shop, interactive, swinging, front });
+	latest.current = { shop, interactive, swinging, front };
+	const contact = React.useCallback(async (x: number, side: Flank) => {
+		const view = latest.current;
+		const market = view.shop;
+		if (!market?.defeat || !view.interactive || !manual.value || view.swinging || view.front.chase || view.front.defeated || view.front.sailing || spending.current || Date.now() < immuneUntil.current) return;
+		if (Math.abs(heroX.value - x) > 4 || (Platform.OS === "web" && typeof document !== "undefined" && document.hidden)) return;
+		spending.current = true;
+		immuneUntil.current = Date.now() + 3000;
+		try {
+			const crown = market.coins === 0;
+			if (!crown && !await market.hire?.()) return;
+			const start = Date.now();
+			setFront(prev => prev.chase || prev.defeated ? prev : { ...prev, chase: { start, x, portal: portalX(prev, side), crown } });
+			market.sound?.("woodHit");
+		} finally {
+			spending.current = false;
+		}
+	}, [setFront, heroX, manual]);
+	useEffect(() => {
+		const chase = front.chase;
+		if (!interactive || !chase) return;
+		const finish = chase.start + 950 + Math.abs(chase.portal - chase.x) * 100;
+		const timer = setTimeout(() => {
+			if (latest.current.front.chase !== chase || !latest.current.interactive) return;
+			setFront(prev => resolveChase(prev, Math.max(Date.now(), finish)));
+			if (chase.crown) {
+				setSettling(true);
+				void latest.current.shop?.defeat?.().finally(() => setSettling(false));
+			}
+		}, Math.max(0, finish - Date.now()) + 20);
+		return () => clearTimeout(timer);
+	}, [interactive, front.chase, setFront]);
+	const swing = React.useCallback(() => {
+		if (swinging || !canSwing) return;
+		const x = heroX.value;
+		if (front.chase) {
+			const next = resolveChase(front, Date.now(), x);
+			if (next !== front && !next.defeated) {
+				if (!front.chase.crown) shop?.pickup?.();
+				setFront(next);
+			}
+		} else if (manual.value && nearbyRift(x, inset)) {
+			const now = Date.now();
+			setRifts(previous => damageFront(previous, x, now));
+		}
+		shop?.sound?.("woodHit");
+		setStrike((n) => n + 1);
+		setSwinging(true);
+	}, [canSwing, swinging, shop, heroX, manual, setRifts, inset, front, setFront]);
+	// Match the first bow release. Keep the latest callback without restarting
+	// the timer when a purchase or an audio setting changes.
+	const sound = React.useRef(shop?.sound);
+	sound.current = shop?.sound;
+	const canShoot = levels.wall > 0 && levels.tower > 0 && !!(rifts.west || rifts.east);
+	useEffect(() => {
+		if (!interactive || stage !== "attack" || !canShoot) return;
+		const release = setTimeout(() => sound.current?.("bowLoose"), 1050);
+		return () => clearTimeout(release);
+	}, [stage, interactive, canShoot]);
+	useEffect(() => {
+		if (!swinging) return;
+		const done = setTimeout(() => setSwinging(false), 380);
+		return () => clearTimeout(done);
+	}, [swinging]);
+
+	// Advance only the foreground raid clock.
+	useEffect(() => {
+		if (!interactive) return;
+		const plan: [GreedStage, number][] = [["away", 12000], ["walk", MARCH_MS], ["attack", 7000], ["die", 1800]];
+		let i = 0;
+		let timer: ReturnType<typeof setTimeout>;
+		const next = () => {
+			if (plan[i][0] === "die") {
+				if (own) setFront(prev => prev.defeated ? prev : { ...settleAtDawn(prev), days: (prev.days ?? 0) + 1 });
+				else setVisitDay(n => n + 1);
+			}
+			setStage(plan[i][0]);
+			timer = setTimeout(next, plan[i][1]);
+			i = (i + 1) % plan.length;
+		};
+		next();
+		return () => clearTimeout(timer);
+	}, [interactive, own, setFront]);
+	useEffect(()=>{
+    if(stage!=="walk") return;
+    setSide(hasEngine || front.barrel || raidsSeen.current++%2===0?"left":"right");
+  },[stage,hasEngine,front.barrel]);
+  // you take the reins: hold the left or the right of the scene (or the arrow keys) to ride, then stop at the selected post
+	const ride = useSharedValue(freshRide());
+	const localMount = own && (!!front.mounted||!!front.steed);
+ const steed=localMount ? front.steed??island.mount : hero?.legend === "none" ? hero.mount : "chestnut";
+	// The morning: yesterday's number comes up over the camp, the bell rings and it turns into today's. Coming in shows today's alone.
+	const previousDay = React.useRef<number | null>(null);
+	const [dawn, setDawn] = React.useState<DawnMoment | null>(null);
+	useEffect(() => {
+		if (!interactive) return;
+		const before = previousDay.current;
+		previousDay.current = cycle;
+		if (before === cycle) return;
+		const morning = before !== null && before < cycle;
+		const moment = { from: morning ? roman(Math.min(3999, before + 1)) : null, to: roman(Math.min(3999, cycle + 1)), start: Date.now() };
+		setDawn(moment);
+		const bell = morning ? setTimeout(() => latest.current.shop?.sound?.("dawnBell"), animate ? DAWN.bell : 0) : undefined;
+		const over = setTimeout(() => setDawn(null), dawnLength(moment, !animate));
+		return () => { clearTimeout(bell); clearTimeout(over); setDawn(null); };
+	}, [cycle, interactive, animate]);
+ useEffect(()=>{
+  if(interactive&&front.dog&&stage==="walk"&&(rifts.west||rifts.east))latest.current.shop?.sound?.("dogBark");
+ },[interactive,front.dog,stage]);
+ useEffect(()=>{
+  if(!interactive||!front.bread)return;
+  const timer=setTimeout(()=>setFront(f=>!f.bread?f:{...f,bread:undefined,recruits:[...(f.recruits??[]),Date.now()].slice(0,3)}),Math.max(0,front.bread+2600-Date.now()));
+  return ()=>clearTimeout(timer);
+ },[front.bread,interactive,setFront]);
+	const stats = mountStats(steed);
+	const velocity = useSharedValue(0);
+	const lead = useSharedValue(0);
+	// Ride beside the escort. A direction press cancels the route, leaving the crew on duty.
+	const navigate = React.useCallback((destination: number, duration?: number) => {
+		cancelAnimation(heroX);
+		manual.value = 1;
+		dir.value = velocity.value = lead.value = 0;
+		gallop.value = 1;
+		const ms = duration ?? Math.abs(heroX.value - destination) * 1000 / HERO_RUN;
+		heroX.value = withTiming(destination, {duration: ms, easing: Easing.linear}, finished => {
+			if (finished) gallop.value = 0;
+		});
+	}, [manual, heroX, dir, velocity, lead, gallop]);
+	useEffect(() => {
+		if (!interactive || !own || !front.bomb || front.chase) return;
+		const remaining = Math.max(0, front.bomb + CONVOY_MS - Date.now());
+		const target = RIFT_EAST - inset + 6;
+		heroX.value = target - (target - CORE_X - 42) * Math.min(1, remaining / CONVOY_MS);
+		navigate(target, remaining);
+	}, [interactive, own, front.bomb, front.chase, inset, heroX, navigate]);
+	const shift = useSharedValue(false);
+	const doubleTap = useSharedValue(false);
+	const lastTap = React.useRef({ time: 0, dir: 0 });
+	const endurance = useAnimatedStyle(() => ({ opacity: ride.value.stamina < 1 ? 1 : 0 }));
+	const reserve = useAnimatedStyle(() => ({
+		width: (ride.value.stamina * 100 + "%") as `${number}%`,
+		backgroundColor: ride.value.tired ? "#FF9567" : "#93EDB1",
+	}));
+	useFrameCallback((frame) => {
+		const location = manual.value && !dir.value && !velocity.value ? landmark(heroX.value, inset) : null;
+		if (location !== lastSpot.value) {
+			lastSpot.value = location;
+			runOnJS(setSpot)(location);
+		}
+		const parcel = manual.value && !velocity.value && !dir.value ? plotAt(heroX.value) : -1;
+		if(parcel !== lastPlot.value) {
+			lastPlot.value = parcel;
+			runOnJS(setPlot)(parcel);
+		}
+		const service = manual.value && !velocity.value && !dir.value ? stationAt(heroX.value, stations) : null;
+		if (service !== previousSlot.value) {
+			previousSlot.value = service;
+			runOnJS(setSlot)(service);
+		}
+		const tent = !!manual.value && !dir.value && !velocity.value && Math.abs(heroX.value - TENT_X + 8) <= 7;
+		if (tent !== lastTent.value) {
+			lastTent.value = tent;
+			runOnJS(setAtTent)(tent);
+		}
+		const inside = heroX.value >= RIFT_EAST - inset - 43;
+		if (inside !== sheltered.value) {
+			sheltered.value = inside;
+			runOnJS(setUnderRock)(inside);
+		}
+		const rift = manual.value ? nearbyRift(heroX.value, inset) : null;
+		if (rift !== lastRift.value) {
+			lastRift.value = rift;
+			runOnJS(setAtRift)(rift);
+		}
+		const stand = manual.value && !dir.value && !velocity.value ? standAt(heroX.value) : null;
+		if (stand !== lastStand.value) {
+			lastStand.value = stand;
+			runOnJS(setNear)(stand);
+		}
+		if (!dir.value && !velocity.value && !lead.value && !ride.value.held && ride.value.stamina === 1) return;
+		const dt = Math.min(100, frame.timeSincePreviousFrame ?? 16) / 1000;
+		const edge = CAMERA_MARGIN + 6 + inset;
+		const moving = dir.value < 0 ? heroX.value > edge : dir.value > 0 && heroX.value < WORLD_W - edge;
+		const next = rideStep(ride.value, moving, dt, shift.value || doubleTap.value, stats);
+		ride.value = next;
+		const target = dir.value * next.speed * (steed==="wolf" && (heroX.value<200||heroX.value>410)?1.35:1);
+		const speed = animate ? coast(velocity.value, target, dt) : target;
+		if (manual.value && (speed || velocity.value || dir.value)) {
+			const x = heroX.value + speed * dt;
+			heroX.value = Math.max(edge, Math.min(WORLD_W - edge, x));
+			velocity.value = x === heroX.value ? speed : 0;
+			gallop.value = Math.abs(velocity.value) > HERO_TROT + 1 ? 1 : 0;
+		}
+		const look = animate ? velocity.value * 0.36 : 0;
+		lead.value = Math.abs(look - lead.value) < 0.01 ? look : lead.value + (look - lead.value) * dt * 7;
+	}, interactive);
+	const steer = React.useCallback(
+		(d: number) => {
+			if (!interactive || front.sailing || (front.bomb && !front.chase)) return;
+
+
+			if (d !== 0) manual.value = 1;
+			if (d !== 0) {
+				cancelAnimation(heroX);
+				if (dir.value !== d) {
+					const time = Date.now();
+					doubleTap.value = lastTap.current.dir === d && time - lastTap.current.time < 340;
+					lastTap.current = { time, dir: d };
+					ride.value = rideStep(ride.value, false, 0, false, stats);
+				}
+				dir.value = d;
+			} else {
+				dir.value = 0;
+				gallop.value = 0;
+				// The player keeps control after stopping, including during long payments.
+			}
+		},
+		[interactive, animate, heroX, dir, ride, gallop, manual, stats, doubleTap, front.sailing, front.bomb, front.chase],
+	);
+	const keys = React.useRef(new Set<string>());
+	useEffect(() => {
+		if (interactive) return;
+		keys.current.clear();
+		shift.value = doubleTap.value = false;
+		velocity.value = lead.value = 0;
+		lastTap.current = { time: 0, dir: 0 };
+		dir.value = 0;
+
+		gallop.value = 0;
+	}, [interactive, dir, gallop, velocity, lead, shift, doubleTap]);
+	useEffect(() => {
+		if (Platform.OS !== "web" || !interactive || typeof window === "undefined") return;
+		const held = keys.current;
+		const apply = () => steer(held.has("ArrowRight") || held.has("KeyD") ? 1 : held.has("ArrowLeft") || held.has("KeyA") ? -1 : 0);
+		// by the physical key, so A and D work in any keyboard layout
+		const name = (e: KeyboardEvent) => (e.code === "ArrowLeft" || e.code === "KeyA" ? "left" : e.code === "ArrowRight" || e.code === "KeyD" ? "right" : "");
+		const down = (e: KeyboardEvent) => {
+			if (e.altKey || e.ctrlKey || e.metaKey || (e.target as HTMLElement)?.closest?.("input, textarea, [contenteditable=true]")) return;
+			if (e.key === "Shift") { shift.value = true; return; }
+
+			if (e.code === "Space" && !plotAvailable && canSwing && !purchasable && !(atTent && shop?.hire && recruits.length < 3)) {
+				// Handle the attack before the focused fullscreen button consumes Space.
+				e.preventDefault();
+				e.stopPropagation();
+				if (!e.repeat) swing();
+				return;
+			}
+			const k = name(e);
+			if (!k) return;
+			e.preventDefault();
+			if (e.repeat) return;
+			held.add(e.code);
+			apply();
+		};
+		const up = (e: KeyboardEvent) => {
+			if (e.key === "Shift") { shift.value = e.shiftKey; return; }
+			const k = name(e);
+			if (!k) return;
+			if (!held.delete(e.code)) return;
+			apply();
+		};
+		const release = () => { shift.value = doubleTap.value = false; lastTap.current = { time: 0, dir: 0 }; held.clear(); steer(0); velocity.value=lead.value=0; };
+		window.addEventListener("blur", release);
+		window.addEventListener("keydown", down, true);
+		window.addEventListener("keyup", up);
+		return () => {
+			window.removeEventListener("blur", release);
+			window.removeEventListener("keydown", down, true);
+			window.removeEventListener("keyup", up);
+		};
+	}, [interactive, steer, swing, canSwing, shift, atTent, shop, recruits.length, purchasable, plotAvailable]);
+	// Keep the engine, target and village in view on the non-interactive board strip.
+	const battleView = useSharedValue(CORE_X + 24);
+	const hasTrade = activity?.deposit !== undefined || activity?.route !== undefined || !!activity?.proceeds;
+	const focus = activity?.charge !== undefined || hasTrade;
+	const west = boundary.west;
+	const aiming = hasEngine && (stage !== "away" || !!activity?.shot);
+	const centre = aiming ? west + 22 : hasEngine ? (west + CORE_X + 54) / 2 : CORE_X + 27;
+	useEffect(() => {
+		if (!focus) return;
+		battleView.value = animate ? withTiming(centre, { duration: 360 }) : centre;
+		return () => cancelAnimation(battleView);
+	}, [animate, focus, centre, battleView]);
+	const price = near && shop ? shop.price(near) : null;
+	const [loadedTower, setLoadedTower] = React.useState("");
+	const towerReady = loadedTower === (styles?.tower ?? "classic") + levels.tower;
+	const coreView = (
+		<View style={{ position: "absolute", left: wide ? CORE_X * scale : 0, top: -Math.round(top * scale), width: CAMP_GRID_W * scale, height: Math.round(CAMP_GRID_H * scale) }}>
+			{!wide && <Image source={require("../assets/images/camp-night.png")} style={{ position: "absolute", left: 0, top: 0, width, height: Math.round(CAMP_GRID_H * scale) }} resizeMode="stretch" />}
+			{!wide && <SkyDrift scale={scale} animate={animate} />}
+			{!wide && <CampTreesSway scale={scale} animate={animate} />}
+			<Tents scale={scale} wide={wide} />
+			<Buildings onTower={setLoadedTower} levels={levels} styles={styles} scale={scale} animate={animate} wide={wide} />
+			{/* the water: everything on the bank again, upside down and dim */}
+			{(!wide||(!mirrorScene&&!engine))&&<View style={{ position: "absolute", left: 0, top: WATER_TOP * scale, width: CAMP_GRID_W * scale, height: (depth - WATER_TOP) * scale, overflow: "hidden", opacity: 0.3 }} pointerEvents="none">
+				<View style={{ position: "absolute", left: 0, top: -WATER_TOP * scale, width: CAMP_GRID_W * scale, height: CAMP_GRID_H * scale, transform: [{ translateY: (2 * WATER_TOP - CAMP_GRID_H) * scale }, { scaleY: -1 }] }}>
+					<Tents scale={scale} wide={wide} />
+					<Buildings levels={levels} styles={styles} scale={scale} wide={wide} animate={false} />
+					<CampLife wide={wide} towerReady={towerReady} camp={{ earned, levels }} towerLook={styles?.tower} scale={scale} threat={wide ? 0 : threat} surge={wide ? 0 : surge} lively={animate} fireDx={wide ? fireShift(levels) : 0} ambient={false} hero={wide ? undefined : hero} />
+				</View>
+ </View>}
+			<CampLife wide={wide} towerReady={towerReady} camp={{ earned, levels }} towerLook={styles?.tower} scale={scale} threat={wide ? 0 : threat} surge={wide ? 0 : surge} lively={animate} hero={wide ? undefined : hero} fireDx={wide ? fireShift(levels) : 0} crew={crew} />
+		</View>
+	);
+	if (!wide) {
+		return (
+			<View testID="camp-scene" style={{ width, height: Math.round(rows * scale), overflow: "hidden" }}>
+				{coreView}
+			</View>
+		);
+	}
+	const underground = underRock && !!(cavern ?? shop?.cavern) && !rifts.east;
+	const pierX = PIER_X + inset;
+	const world = (
+		<>
+				<WorldSides land={land} westWear={westWear} eastWear={eastWear} inset={inset} crop={crop} rifts={rifts} hasEngine={hasEngine} season={season} depth={depth} skyRows={skyRows} districts={districts ?? shop?.districts} cavern={cavern ?? shop?.cavern} blood={moon==="blood"} spawning={stage === "walk"} dark={dark} snow={weather === "snow"} follow={focus ? battleView : heroX} view={width} levels={levels} styles={styles} earned={earned} scale={scale} animate={animate} />
+				{coreView}
+				{sites.map(x => (
+					<View key={x} pointerEvents="none" style={{ position: "absolute", left: x * scale, width: SCAFFOLD.w * scale, top: (24 - SCAFFOLD.h) * scale }}>
+						<Image testID="camp-scaffold" source={SCAFFOLD.src} resizeMode="stretch" style={[{ width: SCAFFOLD.w * scale, height: SCAFFOLD.h * scale }, PIXELATED]} />
+						{!engine && <Image source={SCAFFOLD.src} resizeMode="stretch" style={[{ marginTop: 2 * (WATER_TOP - 24) * scale, width: SCAFFOLD.w * scale, height: SCAFFOLD.h * scale, opacity: .2, transform: [{ scaleY: -1 }] }, PIXELATED]} />}
+					</View>
+				))}
+				<View style={StyleSheet.absoluteFill} pointerEvents="none" {...siegeTag({ siege: "units" })}>
+				{active && (hubEngine || burning || (activity && focus)) ? <VillageOrdersScene activity={burning ? { ...activity, charge: 0, incendiary: true, shot: burning } : hubEngine ? { charge: stage === "attack" ? 0 : 2, shot: stage === "attack" ? stoneShot : 0 } : activity!} scale={scale} west={west} quiet={!animate} /> : null}
+				{interactive && own && tier >= 2 && <VillageOrdersScene hub activity={{ deposit: 1, route: front.caravan ? 0 : 3 }} scale={scale} west={west} quiet={!animate}/>}
+				{own && <CampExpedition quiet={!animate} front={front} scale={scale} />}
+				</View>
+				{collapse && <Image {...siegeTag({ siege: "front", siegeLight: "blast" })} source={require("../scripts/art/siege/blast.png")} style={[PIXELATED,{position:"absolute",left:(portalX(front,"east")-17)*scale,top:-4*scale,width:34*scale,height:34*scale}]}/>}
+    {active && !lost && <CampWorldLife towerLook={styles?.tower} clashHit={own ? clashHit : undefined} repair={repair} westWear={westWear} eastWear={eastWear} westDown={westWear === 1} eastDown={eastWear === 1} contact={interactive ? contact : undefined} treasure={treasure} winter={season === "winter"} blood={moon === "blood" && dark} night={night} burning={ignited && !!burning} stations={stations} tier={tier} front={own ? front : visit} passenger={own && front.hermit === "riding"} blessed={own && front.blessed} trained={own && trained(front,"watch")} assault={assault} recruits={recruits} fallen={fallen} daylight={!dark} harvest={harvest && grow} rifts={rifts} hasEngine={hasEngine} crew={crew} skyRows={skyRows} quiet={!animate} manual={manual} pickup={interactive ? shop?.pickup : undefined} camp={{ earned, levels }} scale={scale} threat={threat} surge={surge} hero={localMount ? { ...(hero ?? defaultHero()), legend: "none", mount: steed } : hero ?? defaultHero()} heroX={heroX} gallop={gallop} stage={stage} side={side} sites={sites} payment={payment} strike={strike} swinging={swinging} />}
+		</>
+	);
 	return (
 		<View testID="camp-scene" style={{ width, height: Math.round(rows * scale), overflow: "hidden" }}>
-			<View style={{ position: "absolute", left: 0, top: -Math.round(top * scale), width, height: Math.round(CAMP_GRID_H * scale) }}>
-				<Svg width={width} height={Math.round(CAMP_GRID_H * scale)} viewBox={`0 0 ${CAMP_GRID_W} ${CAMP_GRID_H}`}>
-					<Rects rects={rects} />
-				</Svg>
-				<CampLife camp={{ earned, levels }} scale={scale} threat={threat} surge={surge} lively={animate} />
-			</View>
+			{engine ? <>
+				<SiegeStage width={width} height={rows * scale} zoom={zoom} scale={scale} world={{
+					ground: skyRows + GROUND_Y, water: skyRows + WATER_TOP, width: width / scale * 6, height: rows * 6,
+					day: { stage: stage === "away" && phase !== "away" && !dark ? "away" : phase, blood: moon === "blood", dark, threat: raids ? undefined : threat },
+					season, weather: underground || !(dark || weather === "snow") ? "clear" : weather,
+					bounds: [CAMERA_MARGIN, WORLD_W - CAMERA_MARGIN], village: [Math.max(west, CORE_X - 27), Math.min(boundary.east, CORE_X + 91)], pier: pierX,
+					hero: heroX, watch: focus ? battleView : undefined, still: !animate, running: active, dawn: underground ? null : dawn,
+				}}>
+					<View style={{ position: "absolute", left: 0, top: skyRows * scale, width: WORLD_W * scale, height: Math.round(depth * scale) }}>{world}</View>
+				</SiegeStage>
+				{animate && interactive && <><SteerButton side="left" steer={steer} /><SteerButton side="right" steer={steer} /></>}
+			</> : <Camera waterMotion={animate} depth={depth} skyRows={skyRows} scale={scale} view={width} animate={animate || interactive || focus} follow={focus ? battleView : heroX} lead={lead} steer={steer} controls={interactive}>{world}</Camera>}
+			{!engine && dawn && !underground && <DawnCounter moment={dawn} width={width} top={rows * scale * SIEGE_CONFIG.dawn.top} pixel={scale / 6} still={!animate} />}
+			{wide && raids && active && lost && <View testID="camp-defeated" style={[StyleSheet.absoluteFill, { backgroundColor: "#130F20EE", alignItems: "center", justifyContent: "center", padding: 14, zIndex: 9 }]}>
+				<Text style={{ color: "#FFD46D", textAlign: "center" }}>{shop?.defeatText}</Text>
+				<Pressable disabled={settling} testID="camp-restart" onPress={() => { cancelAnimation(heroX);
+					ride.value = freshRide();
+					manual.value = 1;
+					heroX.value = CORE_X + 23;
+					shotNight.current = -1;
+					raidsSeen.current = 0;
+					setStage("away");
+					setFront(freshFront); }}
+					style={{ marginTop: 8, borderRadius: 8, backgroundColor: "#D55646", padding: 10 }}>
+					<Text style={{ color: "white" }}>{shop?.retryText}</Text>
+				</Pressable>
+			</View>}
+			{!engine && dark && moon === "blood" && <View testID="blood-moon" pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: "#B000152B" }]}>
+      </View>}
+			{!engine && animate && !underground && weather !== "clear" && (dark || weather === "snow") && (
+				<>
+          <Precipitation skyRows={skyRows} snow={weather === "snow"} scale={scale} width={width} far/>
+          <Precipitation skyRows={skyRows} snow={weather === "snow"} scale={scale} width={width}/>
+        </>
+			)}
+			{shop && <View pointerEvents="none" testID="camp-stones" style={{ position: "absolute", right: 6, top: 5 }}><SiegePurse coins={shop.coins} size={Math.min(54, Math.max(36, scale * 4.3))} /></View>}
+			{interactive && (
+				<Animated.View testID="ride-stamina" pointerEvents="none" style={[{ position: "absolute", top: 6, alignSelf: "center", width: 84, height: 7, padding: 1, borderRadius: 4, backgroundColor: "#1B1629" }, endurance]}>
+					<Animated.View style={[{ height: 5, borderRadius: 3 }, reserve]} />
+				</Animated.View>
+			)}
+			{interactive && shop?.hire && <CoastActions farm={!!districts?.mill||!!shop.districts?.mill||!!levels.fire} owned={shop.owned??[]} heroX={heroX} busy={spending} hire={shop.hire} west={boundary.west} east={boundary.east}
+    jump={x=>{cancelAnimation(heroX);dir.value=velocity.value=lead.value=0;manual.value=1;heroX.value=x;shop.sound?.("coinOut");}}/>}
+   {interactive && shop?.expedition && <View pointerEvents="none" style={{ position: "absolute", right: 8, top: 9 + Math.min(54, Math.max(36, scale * 4.3)), backgroundColor: "#211930CC", paddingHorizontal: 5, borderRadius: 4 }}>
+				<Text style={{ color: "#74F4D8", fontSize: 12 }}>◆ {gems(front)}{front.vault ? " +" + front.vault : ""}   ⚑ {front.island ?? 1}   {Number(!!levels.wall && !!recruits.length) + Number(tier >= 3 && !!front.squads?.some(team => team.knight)) + Number(!!front.hermit || !!front.blessed) + Number(!rifts.west || !rifts.east) + Number(!!front.boat || !!shop?.expedition?.victory)}/5</Text>
+			</View>}
+			{interactive && shop?.expedition && !front.sailing && !front.chase && !front.bomb && !front.assault && <>
+				{!rifts.west && !rifts.east && spot !== "boat" && <Pressable accessibilityRole="button" testID="ride-to-ship"
+					onPress={() => navigate(PIER_X + inset)} style={{position:"absolute", top: 6, left: 56, backgroundColor:"#1C2335DF", borderRadius:6, padding:8}}>
+					<Text style={{color:"#AFF5DF", fontSize:12}}>{shop.expedition.pier}</Text>
+				</Pressable>}
+				{front.detonated && shop.expedition.ready && spot !== "heart" && <Pressable accessibilityRole="button" testID="ride-to-heart"
+					onPress={() => navigate(RIFT_EAST - inset - 8)} style={{position:"absolute", top: 6, left: 145, backgroundColor:"#291833DF", borderRadius:6, padding:8}}>
+					<Text style={{color:"#F8C3FF", fontSize:12}}>{shop.expedition.cave}</Text>
+				</Pressable>}
+				{wonHere && !!shop.expedition.victory && <Pressable testID="cave-victory" onPress={() => setWonHere(false)}
+					style={{position:"absolute", alignSelf:"center", bottom: 62, maxWidth:"76%", borderRadius:8, padding:10, backgroundColor:"#23162CEF", borderColor:"#F4BD54", borderWidth:1}}>
+					<Text style={{fontSize:13, textAlign:"center", color:"#FFD875"}}>{shop.expedition.victory}</Text>
+				</Pressable>}
+			</>}
+			{interactive && !front.bomb && mission && shop?.expedition && <Pressable testID="camp-mission" accessibilityRole="button" onPress={() => void actHere()}
+				style={{ position: "absolute", bottom: 7, left: 54, backgroundColor: "#231B35", padding: 8, borderRadius: 6, borderColor: "#83E6D9", borderWidth: 1 }}>
+				<Text style={{ color: "#ACF6DC", fontSize: 12 }}>{mission==="shrine"?(language==="ru"?{speed:"Лучники",shield:"Строители",harvest:"Фермеры",charge:"Рыцари"}:{speed:"Archers",shield:"Builders",harvest:"Farmers",charge:"Knights"})[island.shrine]:
+     mission==="sage"||mission==="tower"?(language==="ru"?{watch:"Баллиста",guard:"Рог созыва",baker:"Пекарня",groom:"Конюшня"}:{watch:"Ballista",guard:"Rally horn",baker:"Bakery",groom:"Stable"})[mission==="tower"?passenger(front)??island.sage:island.sage]:shop.expedition.labels[mission]}{mission === "shrine" ? " · 1◆ 1🪙" : mission === "sage" ? " · 1◆" : ""}</Text>
+			</Pressable>}
+			{interactive && slot === "deposit" && !!front.proceeds && shop?.expedition &&
+				<Pressable testID="collect-trade" accessibilityRole="button" onPress={withdraw}
+					style={{ position: "absolute", bottom: 8, left: 55, backgroundColor: "#231B35", padding: 8, borderRadius: 6 }}>
+					<Text style={{color: "#FFDF88"}}>{shop.expedition.labels.withdraw} · {front.proceeds} 🪙</Text>
+				</Pressable>}
+			{interactive && !front.bomb && purchasable && slot && shop?.stationLabels &&
+				<CampPayment key={slot} flag={slot.endsWith("Flag")} label={shop.stationLabels[slot] + " · 1 🪙"} price={1} affordable={shop.coins >= 1}
+					sound={shop.sound} width={width} destination={(skyRows + 17) * scale} animate={animate} pay={() => void buyStation(slot)} />}
+			{interactive && plotAvailable && !!shop?.hire && <CampPayment key={"plot"+plot+land.cleared}
+				label={t("camp.plot." + (land.cleared & (1<<plot) ? plots[plot].type : "cut"))+" · 1 🪙"} price={1} affordable={shop.coins>=1}
+				sound={shop.sound} width={width} destination={(skyRows+19)*scale} animate={animate} pay={()=>void develop()}/>}
+			{interactive && !plotAvailable && canSwing && !purchasable && !atTent && (
+				<Pressable testID="camp-strike" accessibilityRole="button" accessibilityLabel="Strike" onPress={swing}
+					style={{ position: "absolute", bottom: 5, alignSelf: "center", width: 46, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: swinging ? "#9B4836" : "#201B2A", borderWidth: 1, borderColor: "#FFAD74" }}>
+					<Text style={{ fontSize: 22, color: "#FFF2CA" }}>⚔</Text>
+				</Pressable>
+			)}
+			{interactive && atTent && shop?.hire && recruits.length < 3 && (
+				<CampPayment key={recruits.length} label={shop.recruitLabel + " · 1 🪙"} price={1} affordable={shop.coins >= 1}
+					sound={shop.sound} width={width} destination={(skyRows + 17) * scale} animate={animate} pay={() => void recruit()} />
+			)}
+			{interactive && stage === "away" && !purchasable && !payment && near && price !== null && shop?.label(near) && (
+				<CampPayment key={`${near}:${price}:${shop.coins >= price}:${animate}`}
+					label={shop.label(near)!} price={price} affordable={shop.coins >= price} sound={shop.sound}
+					width={width} destination={(skyRows + 17) * scale} animate={animate} pay={() => void pay(near)} />
+			)}
 		</View>
 	);
 }
+
+function Camera({ waterMotion, depth, skyRows, scale, view, animate, follow, lead, steer, controls, children }: { waterMotion:boolean; depth: number; skyRows: number; scale: number; view: number; animate: boolean; follow: SharedValue<number>; lead: SharedValue<number>; steer: (dir: number) => void; controls: boolean; children: React.ReactNode }) {
+	const lo = CAMERA_MARGIN * scale;
+	const hi = (WORLD_W - CAMERA_MARGIN) * scale - view;
+	// the camera keeps the monarch in the middle of the view and never shows the far ends of the world
+	const style = useAnimatedStyle(() => {
+		const centred = animate ? (follow.value + lead.value) * scale - view / 2 : (CORE_X + 32) * scale - view / 2;
+		return { transform: [{ translateX: -Math.max(lo, Math.min(hi, centred)) }] };
+	});
+	return (
+		<View style={{ width: view, height: Math.round((skyRows + depth) * scale), overflow: "hidden" }}>
+ <View style={[{width:view,height:Math.round((skyRows+(mirrorScene?WATER_TOP:depth))*scale),overflow:"hidden"},mirrorScene?{WebkitBoxReflect:"below 0px"} as object:null]}>
+ 			<Animated.View style={[{ position: "absolute", left: 0, top: skyRows * scale, width: WORLD_W * scale, height: Math.round(depth * scale) }, style]}>{children}</Animated.View>
+ </View>
+ {mirrorScene&&<Water y={Math.round((skyRows+WATER_TOP)*scale)} animate={waterMotion}/>}
+			{animate && controls && (
+				<>
+					<SteerButton side="left" steer={steer} />
+					<SteerButton side="right" steer={steer} />
+				</>
+			)}
+		</View>
+	);
+}
+
+/** A button you hold to ride the monarch that way; the scene itself takes no touches, so the page still scrolls over it. */
+function SteerButton({ side, steer }: { side: "left" | "right"; steer: (dir: number) => void }) {
+	const d = side === "left" ? -1 : 1;
+	return (
+		<Pressable
+			accessibilityRole="button"
+			accessibilityLabel={side === "left" ? "Ride left" : "Ride right"}
+			onPressIn={() => steer(d)}
+			onPressOut={() => steer(0)}
+			style={({ pressed }) => ({ position: "absolute", bottom: 6, [side]: 6, width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.45)", borderWidth: 1, borderColor: "rgba(255,255,255,0.35)", opacity: pressed ? 1 : 0.8 })}
+		>
+			<Text style={{ color: "#fff", fontSize: 18 }}>{side === "left" ? "◀" : "▶"}</Text>
+		</Pressable>
+	);
+}
+
+/** A thing in the world that sways in the wind, hinged at its foot. */
+function Sway({ amp, speed, phase, children, style }: { amp: number; speed: number; phase: number; children: React.ReactNode; style: object }) {
+	const t = useSharedValue(0);
+	useEffect(() => {
+		t.value = withRepeat(withTiming(1, { duration: speed, easing: Easing.linear }), -1, false);
+		return () => cancelAnimation(t);
+	}, [t, speed]);
+	const sway = useAnimatedStyle(() => ({ transform: [{ rotate: `${Math.sin(t.value * Math.PI * 2 + phase) * amp}deg` }] }));
+	return <Animated.View style={[style, { transformOrigin: "50% 100%" } as object, sway]}>{children}</Animated.View>;
+}
+
+/** One tree of the forest behind the camp, swaying in the shared wind (a fixed picture when `wind` is missing). */
+function PlotTree({index,x,scale,animate,cutting}:{index:number;x:number;scale:number;animate:boolean;cutting:boolean}) {
+ const id = [0,1,2,7,2,0][index];
+ const h = wilds[id][3] / 6;
+ const root = {position:"absolute" as const,left:x*scale,top:(GROUND_Y-h)*scale,width:1,height:h*scale};
+ const tree = <IslandArt wild id={id} x={0} floor={h} h={h} scale={scale}/>;
+ // the renderer bends the trees itself, row by row; only the axe still shakes one
+ const engine = useSiegeEngineOn();
+ return animate && (!engine || cutting)
+  ? <Sway style={root} amp={cutting?2.5:.8} speed={cutting?410:4100} phase={index}>{tree}</Sway>
+  : <View {...siegeTag({ siege: "back", siegeWind: "tree" })} style={root}>{tree}</View>;
+}
+
+function ForestTree({ f, i, scale, wind }: { f: { src: ImageSourcePropType; x: number; w: number; h: number; dim: number }; i: number; scale: number; wind?: SharedValue<number> }) {
+	const style = useAnimatedStyle(() => {
+		if (!wind) return {};
+		const a = wind.value * Math.PI * 2 + i * 0.83;
+		return { transform: [{ rotate: `${Math.sin(a) * (0.8 + (i % 3) * 0.3)}deg` }, { translateX: Math.sin(a * 0.5 + 1) * 0.15 * scale }] };
+	});
+	return (
+		<Animated.Image
+			{...siegeTag({ siegeWind: "tree" })}
+			source={f.src}
+			resizeMode="stretch"
+			style={[{ position: "absolute", left: f.x * scale, top: (GROUND_Y - f.h) * scale, width: f.w * scale, height: f.h * scale, opacity: f.dim, transformOrigin: "50% 100%" } as object, PIXELATED, style]}
+		/>
+	);
+}
+
+/** The field: cut into strips that each lean with the wind a moment after their neighbour, so a wave runs through the ears. */
+function WheatStrip({ src, i, count, w, h, wind }: { src: ImageSourcePropType; i: number; count: number; w: number; h: number; wind: SharedValue<number> }) {
+	const style = useAnimatedStyle(() => {
+		const a = wind.value * Math.PI * 2 * 2 - i * 0.55;
+		const gust = 0.65 + 0.35 * Math.sin(wind.value * Math.PI * 2 + i * 0.2);
+		return { transform: [{ skewX: `${Math.sin(a) * 4.5 * gust}deg` }, { scaleY: 1 + Math.sin(a + 1) * 0.012 }] };
+	});
+	const sw = w / count;
+	return (
+		<Animated.View style={[{ position: "absolute", left: i * sw, top: 0, width: sw + 0.5, height: h, overflow: "hidden", transformOrigin: "50% 100%" } as object, style]}>
+			<Image source={src} resizeMode="stretch" style={[{ position: "absolute", left: -i * sw, top: 0, width: w, height: h }, PIXELATED]} />
+		</Animated.View>
+	);
+}
+
+/** The reflected rift uses the very same frame as the one on the bank. */
+function ForestRift({ hp, animate, clock, follow, p, scale, live }: {
+	hp: number; animate: boolean;
+	clock: SharedValue<number>; follow: SharedValue<number>; p: (typeof WORLD_PROPS)[number]; scale: number; live: boolean;
+}) {
+	const w = p.w * scale, h = p.h * scale;
+	const centre = p.x + p.w / 2;
+	const height = useSharedValue(1);
+	useEffect(() => {
+		if (hp) height.value = 1;
+		else height.value = animate ? withTiming(0.2, { duration: 650, easing: Easing.out(Easing.bounce) }) : 0.2;
+	}, [hp, animate, height]);
+	const ruins = useAnimatedStyle(() => ({
+		opacity: 0.6 + 0.4 * height.value,
+		transform: [{ scaleX: p.flip ? -1 : 1 }, { scaleY: height.value }],
+	}));
+	const frame = useAnimatedStyle(() => {
+		const proximity = Math.max(0, Math.min(1, (34 - Math.abs(follow.value - centre)) / 22));
+		const f = !hp ? 0 : Math.min(23, Math.floor(Math.max(clock.value, proximity * 6)));
+		return { transform: [{ translateX: -(f % 12) * w }, { translateY: f >= 12 ? -h : 0 }] };
+	});
+	return (
+		<Animated.View testID={live ? (hp ? (p.flip ? "camp-rift-east" : "camp-rift-west") : "camp-rift-ruins") : undefined}
+			{...siegeTag({ siege: "back", ...(hp ? { siegeLight: "rift" as const } : {}) })}
+			style={[{ position: "absolute", left: p.x * scale, top: (24 - p.h) * scale, width: w, height: h, overflow: "hidden", transformOrigin: "50% 100%" }, ruins]}>
+			<Animated.Image source={p.src} resizeMode="stretch" style={[{ width: 12 * w, height: 2 * h }, PIXELATED, frame]} />
+			{hp > 0 && hp < RIFT_HP && <View style={{ position: "absolute", left: "15%", top: 0, width: "70%", height: 4, backgroundColor: "#27102E" }}>
+				<View style={{ height: 4, width: `${100 * hp / RIFT_HP}%`, backgroundColor: "#EE66D6" }} />
+			</View>}
+		</Animated.View>
+	);
+}
+
+/** Two stacked tiles share one clock, so a snowfall costs one moving layer. */
+function Precipitation({ far=false, skyRows, snow, width, scale }: { far?:boolean; skyRows: number; snow: boolean; width: number; scale: number }) {
+	const clock = useSharedValue(0);
+	const height = (24 + skyRows) * scale;
+  const reveal=useSharedValue(0);
+  const duration=(snow?6100:930)*(far?1.48:1);
+  const drift=height*(snow?.13:.20);
+  const curtain=useAnimatedStyle(()=>({height:height*reveal.value}));
+	useEffect(() => {
+		clock.value = 0;
+		clock.value = withRepeat(withTiming(1, { duration, easing: Easing.linear }), -1, false);
+		reveal.value=0;
+  return () => cancelAnimation(clock);
+  }, [clock, snow]);
+  useEffect(()=>{reveal.value=withTiming(1,{duration,easing:Easing.linear});return ()=>cancelAnimation(reveal)},[duration,reveal]);
+	const fall = useAnimatedStyle(() => ({ transform: [
+		{ translateY: (clock.value - 1) * height },
+		{ translateX: -drift*clock.value+(snow?Math.sin(clock.value*6.283)*scale:0) },
+	] }));
+	const src = snow ? require("../assets/camp/snowfall.png") : require("../assets/camp/rainfall.png");
+	return (
+		<Animated.View testID={snow ? "camp-snow" : "camp-rain"} pointerEvents="none" style={[{ position: "absolute", width, overflow: "hidden" },curtain]}>
+			<Animated.View style={[{ left: -(far?9:2)*scale, opacity: far?.16:snow?.48:.32 }, fall]}>
+				{[0, 1].map((i) => <Image key={i} source={src} resizeMode="stretch" style={[{ width: width+2*drift+12*scale, height, left:(1-i)*drift }, PIXELATED]} />)}
+			</Animated.View>
+		</Animated.View>
+	);
+}
+
+/** Everything outside the old scene: the sky and bank past each edge, the second wall, the fields, stands and portals. */
+function Outlook({x,level,look,scale}:{x:number;level:number;look:StyleId;scale:number}) {
+ return <BuildingImage world id="tower" look={look} level={level} k={scale} x={x*scale} ground={24*scale}/>;
+}
+const WorldSides = React.memo(function WorldSides({ blood, land, westWear, eastWear, inset, crop, rifts, hasEngine, season, depth, skyRows, districts, cavern, spawning, dark, snow, follow, view, levels, styles, earned, scale, animate }: { blood:boolean; land: Clearing; westWear: number; eastWear: number; depth: number; skyRows: number; inset: number; crop: SharedValue<number>; rifts: RiftHealth; hasEngine: boolean; season: ReturnType<typeof siegeSeason>; districts?: Districts; cavern?: boolean; spawning: boolean; dark: boolean; snow: boolean; follow: SharedValue<number>; view: number; levels: Record<BuildingId, number>; styles?: CampStyles; earned: number; scale: number; animate: boolean }) {
+	const h = Math.round(depth * scale);
+	const engine = useSiegeEngineOn();
+	const wallLook = styles?.wall ?? "classic";
+	const { west, east } = frontier(levels.wall, hasEngine, land.built);
+	const portal = useSharedValue(0);
+	useEffect(() => {
+		if (!animate) {
+			portal.value = spawning ? 11 : 0;
+		} else if (spawning) {
+			portal.value = withSequence(
+				withTiming(12, { duration: OPEN_MS, easing: Easing.linear }),
+				withRepeat(withTiming(24, { duration: 1020, easing: Easing.linear }), -1, false),
+			);
+		} else if (portal.value > 0) {
+			portal.value = Math.min(11, portal.value);
+			portal.value = withTiming(0, { duration: 850, easing: Easing.linear });
+		}
+		return () => cancelAnimation(portal);
+	}, [portal, spawning, animate]);
+	const keep = keepFor(levels);
+	const wind = useSharedValue(0);
+	const pulse = useAnimatedStyle(() => ({ opacity: 0.5 + 0.42 * Math.sin(wind.value * Math.PI * 8) }));
+	useEffect(() => {
+		if (!animate) return;
+		wind.value = withRepeat(withTiming(1, { duration: 6400, easing: Easing.linear }), -1, false);
+		return () => cancelAnimation(wind);
+	}, [animate, wind]);
+	const sunlight = useSharedValue(dark ? 0 : 1);
+	useEffect(() => {
+		sunlight.value = animate ? withTiming(dark ? 0 : 1, { duration: 2100 }) : dark ? 0 : 1;
+	}, [animate, dark, sunlight]);
+	const light = useAnimatedStyle(() => ({ opacity: sunlight.value * (snow ? 0.52 : 0.93) }));
+	const celestial=useAnimatedStyle(()=>({
+  left:Math.max(CAMERA_MARGIN*scale,Math.min((WORLD_W-CAMERA_MARGIN)*scale-view,follow.value*scale-view/2))+view*.32
+ }));
+ const trees = useAnimatedStyle(() => {
+		const scroll = Math.max(CAMERA_MARGIN, Math.min(WORLD_W - CAMERA_MARGIN - view / scale, follow.value - view / (2 * scale)));
+		return { transform: [{ translateX: (scroll + view / (2 * scale) - WORLD_W / 2) * scale * 0.26 }] };
+	});
+ const pier=PIER_X+inset;
+ const roadWest=Math.max(west,CORE_X-27),roadEast=Math.min(east,CORE_X+91);
+ const ripples={opacity:.32};
+	const flight = useAnimatedStyle(()=>({transform:[{translateX:(wind.value*64-16)*scale},{translateY:Math.sin(wind.value*12)*scale*1.4}]}));
+	const glow = useAnimatedStyle(()=>({opacity:.45+.38*Math.sin(wind.value*19),transform:[{translateY:Math.sin(wind.value*12)*scale}]}));
+	const shine=useAnimatedStyle(()=>({opacity:.28+.12*Math.sin(wind.value*12.566),transform:[{translateX:scale*.8*Math.sin(wind.value*18.85)}]}));
+  const fieldHeight = useAnimatedStyle(() => ({ transform: [{ scaleY: crop.value }] }));
+	const layer = (live: boolean) => (
+		<>
+ {!engine && [false,true].map(day=><Animated.View key={String(day)} style={[{position:"absolute",top:-skyRows*scale,width:WORLD_W*scale,height:(skyRows+24)*scale},day?light:null]}>
+ {Array.from({length:8},(_,i)=><Image key={i} source={day?require("../assets/camp/haze-day.png"):require("../assets/camp/haze-night.png")} resizeMode="stretch" style={[PIXELATED,{position:"absolute",left:Math.floor(i*86*scale),width:Math.ceil(86*scale)+1,height:"100%"}]}/>)}
+ </Animated.View>)}
+ {!engine && <Animated.View style={[{position:"absolute",top:(-skyRows*.72-1)*scale},celestial]}><Disc scale={scale} night={dark} blood={blood&&dark}/></Animated.View>}
+      {/* the forest behind everything: rows of dim trees along the whole bank */}
+			{engine ? <View style={StyleSheet.absoluteFill} {...siegeTag({ siege: "forest" })}>
+				{FOREST.map((f, i) => <ForestTree key={i} f={f} i={i} scale={scale} />)}
+			</View> : <Animated.View style={[StyleSheet.absoluteFill, {opacity:.66}, trees]}>
+				{FOREST.map((f, i) => (
+					<ForestTree key={i} f={f} i={i} scale={scale} wind={animate && live && i % 3 === 0 ? wind : undefined} />
+				))}
+			</Animated.View>}
+			{!engine && <View style={{ position: "absolute", top: -skyRows * scale, width: WORLD_W * scale, height: (23.5 + skyRows) * scale, backgroundColor: season === "winter" ? "rgba(176,202,244,0.26)" : season === "autumn" ? "rgba(229,132,52,0.24)" : season === "summer" ? "rgba(255,204,99,0.12)" : "rgba(178,204,231,0.20)" }} />}
+			{!engine && dark && <View pointerEvents="none" style={{position:"absolute",left:0,top:15*scale,width:WORLD_W*scale,height:8*scale,backgroundColor:"#ABADE00B"}}/>}
+			{animate && live && !(engine && dark) && Array.from({length:10},(_,i)=><Animated.View key={"air"+i} style={[{position:"absolute",left:(i*64+8)*scale,top:(dark?18:-skyRows*.45+i%4)*scale},dark?glow:flight]}>
+				{dark ? [0,1,2,3].map(j=><View key={j} style={{position:"absolute",left:j*4.35*scale,top:(i*j%5)*scale,width:scale*.24,height:scale*.24,borderRadius:scale,backgroundColor:"#F8FF82"}}/>) :
+ [0,1,2,3].map(j=><View key={j} style={{position:"absolute",left:-j*1.8*scale,top:[0,.65,-.6,.16][j]*scale}}><Swallow scale={scale*(.43+j*.035)}/></View>)}
+			</Animated.View>)}
+ <View style={StyleSheet.absoluteFill} {...siegeTag({ siege: "bank" })}><Shore scale={scale} pier={pier} west={roadWest} east={roadEast} snow={snow}/></View>
+			{levels.wall > 0 && (
+				<View testID="camp-fence" {...siegeTag({ siege: "back" })} style={{position:"absolute",left:(roadWest+3)*scale,top:20*scale,width:(roadEast-roadWest-6)*scale,height:4*scale,overflow:"hidden"}}>
+     {Array.from({length:Math.ceil((roadEast-roadWest-6)/109)},(_,i)=><Image key={i} source={require("../assets/camp/fence.png")} resizeMode="stretch" style={[PIXELATED,{position:"absolute",left:Math.floor(i*109*scale),width:Math.ceil(109*scale),height:4*scale}]}/>)}
+    </View>
+			)}
+			{/* the tent is a vagrants' camp now, out beyond the wall: the keep alone stands in the middle of the camp */}
+			<Image source={CAMP_TENTS[1].src} resizeMode="stretch" style={[{ position: "absolute", left: TENT_X * scale, top: (24 - CAMP_TENTS[1].h*.65) * scale, width: CAMP_TENTS[1].w * scale*.65, height: CAMP_TENTS[1].h * scale*.65 }, PIXELATED]} />
+			{/* the vagrants' fire beside the tent: the same hearth and flame as the camp fire, set down out beyond the stands */}
+			{(() => {
+				const hearth = campSprite("fire", "classic", 1);
+				const flame = campFlame("classic", 1);
+				const dx = TENT_X - 6 - hearth.x;
+				return (
+					<>
+						<Image source={hearth.src} resizeMode="stretch" style={[{ position: "absolute", left: (hearth.x + dx) * scale, top: (24-hearth.h*.7) * scale, width: hearth.w * scale*.7, height: hearth.h * scale*.7 }, PIXELATED]} />
+						{flame && <Flame sheet={flame} scale={scale} animate={animate && live} dx={dx-hearth.w*.15} />}
+					</>
+				);
+			})()}
+			{WORLD_PROPS.filter((p) => {
+				if ((p.from ?? 0)>earned) return false;
+				if(p.motion==="portal") return true;
+ const center=p.x+p.w/2;
+ if(Math.abs(center-pier)<25 || nearbyRift(center,inset))return false;
+ if(p.motion==="wind"&&p.h>9&&center>roadWest-5&&center<roadEast+5)return false;
+				if(cavern && !rifts.east && p.x+p.w>RIFT_EAST-inset-51) return false;
+				return !overlapsPlot(p,land.cleared);
+			}).sort((a, b) => Number(a.motion === "portal") - Number(b.motion === "portal")).map((p, i) => {
+				if (p.motion === "portal") p = { ...p, x: p.x + (p.flip ? -inset : inset) };
+				if (p.motion === "portal" && p.flip && cavern && !rifts.east) return (
+					<View key={i} style={{ position: "absolute", left: (p.x + p.w / 2 - 9) * scale, top: 6 * scale, width: 18 * scale, height: 18 * scale }}>
+						<Image testID="cave-vault" resizeMode="stretch" source={require("../scripts/art/siege/ridge.png")}
+							style={{position:"absolute",left:-35*scale,bottom:-3.36*scale,width:68*scale,height:34*scale}}/>
+						<Animated.View {...siegeTag({ siegeLight: "gem" })} style={[StyleSheet.absoluteFill,pulse]}>
+              <Detail id={6} x={9} floor={16} h={4.2} scale={scale}/>
+            </Animated.View>
+          </View>
+				);
+				if (p.motion === "portal") return <ForestRift key={i} hp={rifts[p.flip ? "east" : "west"]} animate={animate} p={p} live={live} scale={scale} follow={follow} clock={portal} />;
+				if (p.woodlandIndex !== undefined) {
+          const seed = p.woodlandIndex + Math.floor(inset / 8);
+          const high = p.motion === "wind";
+          const variants = high
+            ? season === "winter" ? [1,4,1,5,4] : season === "autumn" ? [2,0,7,5,2] : [0,1,2,7,6,2]
+            : season === "winter" ? [15,9] : [9,10,11,12,13,14];
+          const id = variants[(seed + Math.floor(seed / 5)) % variants.length];
+          // Keep tall canopy trees on the 112px sheets. The smaller atlas is for undergrowth.
+          const canopy = high && seed % 5 < 3;
+          const h = canopy ? 112 / 6 : high ? wilds[id][3] / 6 : 1.4 + seed % 4 * .52;
+          const width = (p.w / p.h > .7 ? 96 : 64) * scale / 6;
+          const art = canopy
+            ? <Image source={p.src} resizeMode="stretch" style={[PIXELATED,{position:"absolute",left:-width/2,width,height:h*scale,transform:[{scaleX:p.flip?-1:1}]}]}/>
+            : <IslandArt wild id={id} x={0} h={h} floor={h} scale={scale} flip={p.flip}/>;
+          const root={position:"absolute" as const,left:(p.x+p.w/2)*scale,top:(24-h)*scale,width:1,height:h*scale};
+          if (engine) return <View key={i} {...siegeTag({ siege: "back", siegeWind: high ? "tree" : "bush" })} style={root}>{art}</View>;
+          return animate && live && id!==9 ? <Sway key={i} amp={high?.8:2} speed={3700+i*33} phase={i} style={root}>{art}</Sway> :
+            <View key={i} style={root}>{art}</View>;
+				}
+				const box = { position: "absolute", left: p.x * scale, top: (GROUND_Y - p.h) * scale, width: p.w * scale, height: p.h * scale } as object;
+				const img = <Image source={p.src} resizeMode="stretch" style={[{ width: "100%", height: "100%" }, p.flip ? { transform: [{ scaleX: -1 }] } : null, PIXELATED]} />;
+				if (engine && p.motion === "field") return <Animated.View testID="camp-crops" key={i} {...siegeTag({ siege: "back", siegeWind: "field" })} style={[box, { transformOrigin: "50% 100%" }, fieldHeight]}>{img}</Animated.View>;
+				if (engine && p.motion === "wind") return <View key={i} {...siegeTag({ siege: "back", siegeWind: p.h > 9 ? "tree" : "bush" })} style={box}>{img}</View>;
+				if (p.motion === "field" && (!live || !animate)) return <Animated.View key={i} style={[box, { transformOrigin: "50% 100%" }, fieldHeight]}>{img}</Animated.View>;
+				if (!animate || !live || !p.motion) return <View key={i} style={box}>{img}</View>;
+				const isField = p.motion === "field";
+				if (isField)
+					return (
+						<Animated.View testID="camp-crops" key={i} style={[box, { transformOrigin: "50% 100%" }, fieldHeight]}>
+							{Array.from({ length: 24 }, (_, k) => (
+								<WheatStrip key={k} src={p.src} i={k} count={24} w={p.w * scale} h={p.h * scale} wind={wind} />
+							))}
+						</Animated.View>
+					);
+				return (
+					<Sway key={i} amp={p.h > 12 ? 0.9 : 1.6} speed={4200 + i * 370} phase={i * 1.7} style={box}>{img}</Sway>
+				);
+			})}
+			{levels.wall>0 && plots.map(({x,type},i)=>{
+				const bit=1<<i;
+				const building=land.job?.index===i;
+				return <View key={x} testID={"plot-"+i} style={StyleSheet.absoluteFill}>
+					{!(land.cleared&bit) ? <PlotTree index={i} x={x} scale={scale} animate={animate && live} cutting={building}/> : !(land.built&bit) ? <IslandArt id={type==="wall"?6:type==="tower"?7:8} x={x} h={1.85} scale={scale}/>
+						: type==="tower" ? <Outlook x={x} level={Math.max(1,levels.tower)} look={styles?.tower??"classic"} scale={scale}/>
+						: type==="farm" ? <><IslandArt id={5} x={x} h={SIZE.house(3)} scale={scale}/><IslandArt id={8} x={x-4} h={snow?1:3} scale={scale}/></> : null}
+					{building && !!(land.cleared&bit) && <Image source={SCAFFOLD.src} style={{position:"absolute",left:(x-5)*scale,top:12*scale,width:10*scale,height:12*scale}}/>}
+				</View>;
+			})}
+			{DISTRICTS.map(id => {
+				const n = districts?.[id];
+				if (!n) return null;
+ const size = SIZE.house(n);
+				return <Image key={id} {...siegeTag({ siegeLight: id === "forge" ? "forge" : "window" })} source={DISTRICT_ART[id][n - 1]} resizeMode="stretch"
+					style={[{ position: "absolute", left: (VILLAGE_OFFSET + DISTRICT_X[id]) * scale, top: (GROUND_Y - size) * scale, width: size * scale, height: size * scale }, PIXELATED]} />;
+			})}
+			{/* the keep in the middle, and a wall at each end of the camp (the right one the left one mirrored) */}
+			<Image {...siegeTag({ siegeLight: "window" })} source={keep.src} resizeMode="stretch" style={[{ position: "absolute", left: (CORE_X + 2) * scale, top: (GROUND_Y - keep.h) * scale, width: keep.w * scale, height: keep.h * scale }, PIXELATED]} />
+			<Rampart damage={westWear} level={levels.wall} look={wallLook} scale={scale} left={west} animate={animate && live} />
+			<Rampart damage={eastWear} level={levels.wall} look={wallLook} scale={scale} left={east - 16} right animate={animate && live} />
+		</>
+	);
+	return (
+		<View style={{ position: "absolute", left: 0, top: 0, width: WORLD_W * scale, height: h, backgroundColor: engine ? undefined : "#141727" }} pointerEvents="none">
+			{layer(true)}
+			{!mirrorScene&&!engine&&<><View style={{ position: "absolute", top: WATER_TOP * scale, bottom: 0, width: WORLD_W * scale, backgroundColor: "#111528" }} />
+			<Animated.View style={[{ position: "absolute", left: 0, top: WATER_TOP * scale, width: WORLD_W * scale, height: (depth - WATER_TOP) * scale, overflow: "hidden" }, ripples]}>
+				<View style={{ position: "absolute", left: 0, top: -WATER_TOP * scale, width: WORLD_W * scale, height: h, transform: [{ translateY: (2 * WATER_TOP - depth) * scale }, { scaleY: -1 }] }}>{layer(false)}</View>
+      </Animated.View>
+      <Animated.View pointerEvents="none" style={[{position:"absolute",top:WATER_TOP*scale},shine]}>
+        {Array.from({length:140},(_,i)=><View key={i} style={{position:"absolute",top:(.2+(i*17%43)*.14)*scale,left:(i*4.57+(i%5))*scale,width:(.2+i%7*.21)*scale,height:Math.max(1,.085*scale),backgroundColor:i%3?"#899FCA":"#FFE2AB"}}/>)}
+ </Animated.View></>}
+		</View>
+	);
+});
 
 // the part of the grid where each building stands: x, y, width, height
 const THUMB_VIEW: Record<BuildingId, readonly [number, number, number, number]> = {
@@ -72,13 +1343,21 @@ const THUMB_VIEW: Record<BuildingId, readonly [number, number, number, number]> 
 
 /** One building at one level, small, for its card. */
 export function BuildingThumb({ id, level, size, style = "classic" }: { id: BuildingId; level: number; size: number; style?: StyleId }) {
-	const rects = useMemo(() => buildingRects(id, level, style), [id, level, style]);
 	const view = THUMB_VIEW[id];
+	const k = size / view[2];
+	const sprite = campSprite(id, style, level);
+	if (id === "wall" && level > 0) {
+		const zoom = size / 20;
+		return <View style={{ width: size, height: size * 0.86, overflow: "hidden", backgroundColor: "#0B1030" }}>
+			<View style={{ position: "absolute", top: -8 * zoom }}>
+				<Rampart level={level} look={style} left={3} scale={zoom} />
+			</View>
+		</View>;
+	}
 	return (
-		<Svg width={size} height={Math.round((size * view[3]) / view[2])} viewBox={`${view[0]} ${view[1]} ${view[2]} ${view[3]}`}>
-			<Rect x={view[0]} y={view[1]} width={view[2]} height={view[3]} fill="#0B1030" />
-			<Rect x={view[0]} y={24} width={view[2]} height={view[3]} fill="#1E2B22" />
-			<Rects rects={rects} />
-		</Svg>
+		<View style={{ width: size, height: Math.round(k * view[3]), overflow: "hidden", backgroundColor: "#0B1030" }}>
+			<View style={{ position: "absolute", left: 0, top: (24 - view[1]) * k, width: size, height: view[3] * k, backgroundColor: "#16222E" }} />
+			<BuildingImage id={id} look={style} level={level} k={k} x={(sprite.x+sprite.w/2-view[0])*k} ground={(24-view[1])*k}/>
+		</View>
 	);
 }

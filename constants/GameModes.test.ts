@@ -96,7 +96,7 @@ describe("Siege mode", () => {
 		const { challenges } = require("./i18n/challenges");
 		const { gameover } = require("./i18n/gameover");
 		const { mainmenu } = require("./i18n/mainmenu");
-		const challengeKeys = ["ch.title.siege", "ch.desc.siege", "siege.night", "siege.nextNight", "siege.chooseTitle", "siege.perk.sweep", "siege.perk.sweep.desc", "siege.perk.slow", "siege.perk.slow.desc", "siege.perk.calm", "siege.perk.calm.desc", "siege.perk.wide", "siege.perk.wide.desc"];
+		const challengeKeys = ["siege.village", "siege.villageLine", "siege.perk.wall", "siege.perk.wall.desc", "siege.perk.builders", "siege.perk.builders.desc", "siege.perk.farm", "siege.perk.farm.desc", "siege.perk.archers", "siege.perk.archers.desc", "ch.title.siege", "ch.desc.siege", "siege.night", "siege.nextNight", "siege.chooseTitle", "siege.perk.sweep", "siege.perk.sweep.desc", "siege.perk.slow", "siege.perk.slow.desc", "siege.perk.calm", "siege.perk.calm.desc", "siege.perk.wide", "siege.perk.wide.desc"];
 		for (const lang of ["en", "ru"]) {
 			for (const key of challengeKeys) expect(challenges[lang][key]).toBeTruthy();
 			for (const key of ["mode.siege", "over.nights", "over.savedLocal", "over.reason.rubble"]) expect(gameover[lang][key]).toBeTruthy();

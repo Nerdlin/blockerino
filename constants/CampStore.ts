@@ -1,10 +1,13 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { atom, useAtom } from "jotai";
 import { useCallback, useEffect } from "react";
+import { queueCrownLoss, settleCrownLoss } from "./CrownLoss";
+import { supabase } from "./Supabase";
 import { getAccountSession } from "./AccountSession";
 import { siegeEventAt } from "./SiegeEvent";
-import { type BuildingId, type CampState, type StyleId, buyStyle, earnStones, emptyCamp, normalizeCamp, stonesForRun, upgradeBuilding, wearStyle, type UpgradeResult } from "./Camp";
-import { addServerStones, buyServerStones, buyStyleOnServer, fetchServerCamp, importServerCamp, upgradeOnServer, wearStyleOnServer, type ServerCamp } from "./CampApi";
+import { buildDistrict, type District, breakHeart, settleCave, type BuildingId, type CampState, type StyleId, buyHero, buyStyle, wearHero, earnStones, emptyCamp, normalizeCamp, stonesForRun, upgradeBuilding, wearStyle, type UpgradeResult } from "./Camp";
+import type { HeroSlot } from "./CampHero";
+import { buildDistrictOnServer, breakHeartOnServer, addServerStones, buyHeroOnServer, wearHeroOnServer, buyServerStones, buyStyleOnServer, fetchServerCamp, importServerCamp, upgradeOnServer, wearStyleOnServer, type ServerCamp } from "./CampApi";
 
 // The camp on this device is the copy a game reads (it works offline). For a signed-in player the server holds the real
 // camp: stones earned offline wait in PENDING until they are sent, a camp made before the account is imported once, and
@@ -14,6 +17,10 @@ const PENDING_KEY = "CAMP_PENDING_STONES_V1";
 const FIRST_GAME_KEY = "CAMP_FIRST_GAME_DAY_V1";
 
 export async function loadCamp(): Promise<CampState> {
+	return settleCave(await readCamp(), Date.now());
+}
+
+async function readCamp(): Promise<CampState> {
 	try {
 		const raw = await AsyncStorage.getItem(CAMP_KEY);
 		return raw ? normalizeCamp(JSON.parse(raw)) : emptyCamp();
@@ -67,6 +74,7 @@ function serialize<T>(task: () => Promise<T>): Promise<T> {
 /** What a screen needs besides the camp: the server's price and limits, and whether the account has a server camp. */
 export interface CampMeta {
 	signedIn: boolean;
+	resetPending?: boolean;
 	boughtToday: number;
 	buyLimit: number;
 	stonePrice: number;
@@ -88,8 +96,13 @@ function viewOf(server: ServerCamp): CampView {
  * sends stones that waited, and keeps what the server says. Without a connection the device copy stands.
  */
 async function syncNow(): Promise<CampView> {
-	const local = await loadCamp();
-	if (!(await isSignedIn())) return { camp: local, meta: DEFAULT_META };
+	const saved = await readCamp();
+	const local = settleCave(saved, Date.now());
+	if (!(await isSignedIn())) {
+		if (saved !== local) await saveCamp(local);
+		return { camp: local, meta: DEFAULT_META };
+	}
+	if (!(await settleCrownLoss())) return { camp: local, meta: { ...DEFAULT_META, signedIn: true, resetPending: true } };
 	const found = await fetchServerCamp();
 	if (found.kind === "ok") {
 		let server = found.server;
@@ -119,8 +132,56 @@ async function syncNow(): Promise<CampView> {
 	return { camp: local, meta: { ...DEFAULT_META, signedIn: found.kind !== "unauthenticated" } };
 }
 
+export function saveVillageAction(district?: District) {
+	return serialize(async () => {
+		const { camp, meta } = await syncNow();
+		const next = district ? buildDistrict(camp, district) : breakHeart(camp, Date.now());
+		if (camp === next || meta.resetPending) return null;
+		if (meta.signedIn) {
+			const server = district ? await buildDistrictOnServer(district) : await breakHeartOnServer();
+			if (!server || (!district && !server.camp.caveUntil)) return null;
+			await saveCamp(server.camp);
+			return viewOf(server);
+		}
+		await AsyncStorage.setItem(CAMP_KEY, JSON.stringify(next));
+		return { camp: next, meta };
+	});
+}
+
 export function syncCamp(): Promise<CampView> {
 	return serialize(syncNow);
+}
+
+/** A physical pickup is one coin, independent of the weekly board multiplier.
+ * Use the same serialized balance and offline queue as board rewards. */
+export function collectRaidCoin(): Promise<CampView> {
+	return serialize(async () => {
+		const camp = earnStones(await loadCamp(), 1);
+		await saveCamp(camp);
+		if (!(await isSignedIn())) return { camp, meta: DEFAULT_META };
+		await savePending((await loadPending()) + 1);
+		return syncNow();
+	});
+}
+
+/** One recruit for the current island. Serialize with construction and pickups. */
+export function payRecruit(): Promise<CampView | null> {
+	return serialize(async () => {
+		if (!(await isSignedIn())) {
+			const current = await loadCamp();
+			if (current.stones < 1) return null;
+			const camp = { ...current, stones: current.stones - 1 };
+			await saveCamp(camp);
+			return { camp, meta: DEFAULT_META };
+		}
+		const view = await syncNow();
+		if (view.meta.resetPending || view.camp.stones < 1) return null;
+		const { data, error } = await supabase.rpc("siege_hire_recruit");
+		if (error || typeof data !== "number" || data < 0) return null;
+		const camp = { ...view.camp, stones: data };
+		await saveCamp(camp);
+		return { ...view, camp };
+	});
 }
 
 /** Pays the stones of a finished Siege run: into the device camp at once, to the server when it can be reached. */
@@ -147,6 +208,7 @@ export function upgradeSavedBuilding(id: BuildingId): Promise<CampUpgrade & { me
 			return result;
 		}
 		const view = await syncNow();
+		if (view.meta.resetPending) return { ok: false, reason: "offline", camp: view.camp } as const;
 		const called = await upgradeOnServer(id);
 		if (called.kind === "ok") {
 			await saveCamp(called.server.camp);
@@ -169,6 +231,7 @@ export function buySavedStyle(building: BuildingId, style: StyleId): Promise<Sty
 			return result;
 		}
 		const view = await syncNow();
+		if (view.meta.resetPending) return { ok: false, reason: "offline", camp: view.camp } as const;
 		const called = await buyStyleOnServer(building, style);
 		if (called.kind === "ok") {
 			await saveCamp(called.server.camp);
@@ -177,6 +240,48 @@ export function buySavedStyle(building: BuildingId, style: StyleId): Promise<Sty
 		if (called.kind === "error" || called.kind === "no_camp") return { ok: false, camp: view.camp, reason: "offline" } as const;
 		const camp = called.server?.camp ?? view.camp;
 		return { ok: false, camp, reason: called.kind === "owned" ? "owned" : "stones" } as const;
+	});
+}
+
+export type HeroBuy = { ok: true; camp: CampState; meta?: CampMeta } | { ok: false; camp: CampState; reason: "owned" | "stones" | "offline" | "unknown" };
+
+/** Buys an item of the hero with stones (the server decides for a signed-in player) and puts it on. */
+export function buySavedHero(slot: HeroSlot, item: string): Promise<HeroBuy> {
+	return serialize(async () => {
+		if (!(await isSignedIn())) {
+			const result = buyHero(await loadCamp(), slot, item);
+			if (result.ok) await saveCamp(result.camp);
+			return result;
+		}
+		const view = await syncNow();
+		if (view.meta.resetPending) return { ok: false, reason: "offline", camp: view.camp } as const;
+		const called = await buyHeroOnServer(slot, item);
+		if (called.kind === "ok") {
+			await saveCamp(called.server.camp);
+			return { ok: true, camp: called.server.camp, meta: viewOf(called.server).meta };
+		}
+		if (called.kind === "error" || called.kind === "no_camp") return { ok: false, camp: view.camp, reason: "offline" } as const;
+		const camp = called.server?.camp ?? view.camp;
+		return { ok: false, camp, reason: called.kind === "owned" ? "owned" : "stones" } as const;
+	});
+}
+
+/** Puts on an item of the hero that the camp owns. */
+export function wearSavedHero(slot: HeroSlot, item: string): Promise<{ camp: CampState; meta?: CampMeta }> {
+	return serialize(async () => {
+		if (!(await isSignedIn())) {
+			const camp = wearHero(await loadCamp(), slot, item);
+			await saveCamp(camp);
+			return { camp };
+		}
+		const view = await syncNow();
+		if (view.meta.resetPending) return view;
+		const called = await wearHeroOnServer(slot, item);
+		if (called.kind === "ok") {
+			await saveCamp(called.server.camp);
+			return { camp: called.server.camp, meta: viewOf(called.server).meta };
+		}
+		return { camp: view.camp, meta: view.meta };
 	});
 }
 
@@ -189,6 +294,7 @@ export function wearSavedStyle(building: BuildingId, style: StyleId): Promise<{ 
 			return { camp };
 		}
 		const view = await syncNow();
+		if (view.meta.resetPending) return view;
 		const called = await wearStyleOnServer(building, style);
 		if (called.kind === "ok") {
 			await saveCamp(called.server.camp);
@@ -207,6 +313,7 @@ export function buyStones(count: number): Promise<BuyResult> {
 	return serialize(async () => {
 		if (!(await isSignedIn())) return { ok: false, reason: "guest", view: { camp: await loadCamp(), meta: DEFAULT_META } } as const;
 		const view = await syncNow();
+		if (view.meta.resetPending) return { ok: false, reason: "offline", view } as const;
 		const called = await buyServerStones(count);
 		if (called.kind === "ok") {
 			await saveCamp(called.server.camp);
@@ -229,7 +336,24 @@ export async function claimFirstGameOfDay(now: Date = new Date()): Promise<boole
 	}
 }
 
-const viewAtom = atom<CampView | null>(null);
+export const viewAtom = atom<CampView | null>(null);
+
+export function loseCamp() {
+	const player = getAccountSession().then(({ data }) => data.session?.user?.id).catch(() => undefined);
+	return serialize(async () => {
+		const { hero, styles, ownedHero, ownedStyles, caveUntil, caveHits } = await loadCamp();
+		const camp = { ...emptyCamp(), hero, styles, ownedHero, ownedStyles, ...(caveUntil ? { caveUntil, caveHits } : {}) };
+		// Pre-loss earnings must not be applied again on reconnect.
+		await savePending(0);
+		await saveCamp(camp);
+		const owner = await player;
+		if (owner) {
+			await queueCrownLoss(owner);
+			await settleCrownLoss();
+		}
+		return camp;
+	});
+}
 
 /** The camp for a screen: the device copy at once, then whatever the server says; follows upgrades and purchases. */
 export function useCamp() {
@@ -241,6 +365,28 @@ export function useCamp() {
 		return () => {
 			alive = false;
 		};
+	}, [setView]);
+	const until = view?.camp.caveUntil;
+	useEffect(() => {
+		if (!until) return;
+		const timer = setTimeout(() => {
+			void syncCamp().then(setView);
+		}, Math.min(604800000, Math.max(1000, until - Date.now())));
+		return () => clearTimeout(timer);
+	}, [until, setView]);
+	const villageAction = useCallback(async (district?: District) => {
+		const result = await saveVillageAction(district);
+		if (result) setView(result);
+		return !!result;
+	}, [setView]);
+	const hire = useCallback(async () => {
+		const result = await payRecruit();
+		if (result) setView(result);
+		return !!result;
+	}, [setView]);
+	const collect = useCallback(async () => {
+		const synced = await collectRaidCoin();
+		setView(synced);
 	}, [setView]);
 	const upgrade = useCallback(
 		async (id: BuildingId) => {
@@ -266,6 +412,22 @@ export function useCamp() {
 		},
 		[setView]
 	);
+	const buyHeroItem = useCallback(
+		async (slot: HeroSlot, item: string) => {
+			const result = await buySavedHero(slot, item);
+			setView((current) => ({ camp: result.camp, meta: (result.ok && result.meta) || current?.meta || DEFAULT_META }));
+			return result;
+		},
+		[setView]
+	);
+	const wearHeroItem = useCallback(
+		async (slot: HeroSlot, item: string) => {
+			const result = await wearSavedHero(slot, item);
+			setView((current) => ({ camp: result.camp, meta: result.meta ?? current?.meta ?? DEFAULT_META }));
+			return result;
+		},
+		[setView]
+	);
 	const buy = useCallback(
 		async (count: number) => {
 			const result = await buyStones(count);
@@ -274,5 +436,5 @@ export function useCamp() {
 		},
 		[setView]
 	);
-	return { camp: view?.camp ?? null, meta: view?.meta ?? DEFAULT_META, upgrade, buy, buyLook, wearLook };
+	return { hire, villageAction, camp: view?.camp ?? null, meta: view?.meta ?? DEFAULT_META, collect, upgrade, buy, buyLook, wearLook, buyHeroItem, wearHeroItem };
 }

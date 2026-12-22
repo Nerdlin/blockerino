@@ -184,6 +184,16 @@ export async function shouldOfferPush(): Promise<boolean> {
 	return hasSession();
 }
 
+/**
+ * Shortly after launch, once, for a signed-in player who has not been asked: the system's own permission dialog (Android 13+,
+ * iOS) and, if allowed, the registration of this device. Returns the status, or null when nothing was asked.
+ */
+export async function askPushAtLaunch(): Promise<PushStatus | null> {
+	if (!(await shouldOfferPush())) return null;
+	await markPushOffered();
+	return enablePush();
+}
+
 // ---- in-app inbox ---------------------------------------------------------------------------
 
 const KINDS: NotificationKind[] = ["overtaken", "streak_risk", "season_ending", "camp_ready", "siege_event"];

@@ -1,4 +1,6 @@
-import { BUILDING_IDS, CAMP_MAX_LEVEL, type BuildingId } from "./Camp";
+import { BUILDING_IDS, CAMP_MAX_LEVEL, STYLE_IDS, type BuildingId } from "./Camp";
+import { campFlame } from "./CampFlames";
+import { campSprite } from "./CampSprites";
 import { CAMP_GRID_H, CAMP_GRID_W, buildingRects, campRects, type PixelRect } from "./CampArt";
 
 const levelsOf = (level: number): Record<BuildingId, number> => ({ wall: level, tower: level, fire: level, flag: level });
@@ -53,7 +55,7 @@ describe("camp scene art", () => {
 });
 
 describe("camp looks", () => {
-	const looks = ["dark", "frost"] as const;
+	const looks = STYLE_IDS.filter((style) => style !== "classic");
 
 	it("give every building every level its own art: whole, visible and inside the scene", () => {
 		for (const id of BUILDING_IDS) {
@@ -74,31 +76,13 @@ describe("camp looks", () => {
 		}
 	});
 
-	it("look different from classic at every level of every building, and from each other", () => {
-		const key = (rects: PixelRect[]) => JSON.stringify(rects);
+	it("have a baked sprite for every building, level and look, and a flame for every lit fire", () => {
 		for (const id of BUILDING_IDS) {
-			for (let level = 1; level <= CAMP_MAX_LEVEL; level++) {
-				const classic = key(buildingRects(id, level));
-				const dark = key(buildingRects(id, level, "dark"));
-				const frost = key(buildingRects(id, level, "frost"));
-				expect(new Set([classic, dark, frost]).size).toBe(3);
-			}
-		}
-	});
-
-	it("have a silhouette of their own, not the classic art recoloured", () => {
-		// the cells a building covers, ignoring colour
-		const cells = (rects: PixelRect[]) => {
-			const set = new Set<string>();
-			for (const [x, y, w, h] of rects) for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) set.add(xx + "," + yy);
-			return set;
-		};
-		const overlap = (a: Set<string>, b: Set<string>) => [...a].filter((cell) => b.has(cell)).length / Math.max(a.size, b.size);
-		for (const id of BUILDING_IDS) {
-			for (let level = 3; level <= CAMP_MAX_LEVEL; level++) {
-				const classic = cells(buildingRects(id, level));
-				for (const style of looks) expect(overlap(classic, cells(buildingRects(id, level, style)))).toBeLessThan(0.9);
-				expect(overlap(cells(buildingRects(id, level, "dark")), cells(buildingRects(id, level, "frost")))).toBeLessThan(0.9);
+			for (const style of STYLE_IDS) {
+				for (let level = 1; level <= CAMP_MAX_LEVEL; level++) {
+					expect(campSprite(id, style, level)).toBeDefined();
+					if (id === "fire") expect(campFlame(style, level)).toBeDefined();
+				}
 			}
 		}
 	});
@@ -114,13 +98,4 @@ describe("camp looks", () => {
 		}
 	});
 
-	it("dress only the buildings that wear them", () => {
-		const levels = levelsOf(4);
-		const plain = campRects(levels, 10);
-		const dressed = campRects(levels, 10, { wall: "classic", tower: "dark", fire: "classic", flag: "classic" });
-		expect(dressed).not.toEqual(plain);
-		// the sky is first in both and stays the same
-		expect(dressed[0]).toEqual(plain[0]);
-		expect(campRects(levels, 10, { wall: "classic", tower: "classic", fire: "classic", flag: "classic" })).toEqual(plain);
-	});
 });

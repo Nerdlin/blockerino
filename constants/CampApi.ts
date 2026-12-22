@@ -1,5 +1,6 @@
 import { supabase } from "./Supabase";
-import { BUILDING_IDS, CAMP_MAX_LEVEL, emptyCamp, ownedStylesOf, stylesOf, type BuildingId, type CampState, type CampStyles, type StyleId } from "./Camp";
+import { type HeroSlot, type HeroWear, heroOf, ownedHeroOf } from "./CampHero";
+import { caveFields, BUILDING_IDS, CAMP_MAX_LEVEL, emptyCamp, STYLE_IDS, ownedStylesOf, stylesOf, type BuildingId, type CampState, type CampStyles, type StyleId } from "./Camp";
 
 // The camp on the server (supabase/migrations/20261202110000_siege_camps.sql). This file only asks and reads the answers;
 // the server decides what is allowed (prices, daily limits, who may see a camp).
@@ -30,7 +31,7 @@ export function parseServerCamp(data: unknown): ServerCamp | null {
 	if (row.status !== "ok") return null;
 	const stones = count(row.stones);
 	return {
-		camp: { stones, earned: Math.max(count(row.earned), stones), levels: levelsOf(row.levels), styles: stylesOf(row.styles, ownedStylesOf(row.owned_styles)), ownedStyles: ownedStylesOf(row.owned_styles) },
+		camp: { ...caveFields(levelsOf(row.levels), row.cave_hits, row.cave_until, row.districts), stones, earned: Math.max(count(row.earned), stones), levels: levelsOf(row.levels), styles: stylesOf(row.styles, ownedStylesOf(row.owned_styles)), ownedStyles: ownedStylesOf(row.owned_styles), hero: heroOf(row.hero, ownedHeroOf(row.owned_hero)), ownedHero: ownedHeroOf(row.owned_hero) },
 		boughtToday: count(row.bought_today),
 		buyLimit: count(row.buy_limit) || DEFAULT_LIMIT,
 		stonePrice: count(row.stone_price) || DEFAULT_PRICE,
@@ -54,6 +55,24 @@ export async function fetchServerCamp(): Promise<FetchCamp> {
 		return server ? { kind: "ok", server } : { kind: "error" };
 	} catch {
 		return { kind: "error" };
+	}
+}
+
+export async function buildDistrictOnServer(id: string): Promise<ServerCamp | null> {
+	try {
+		const { data, error } = await supabase.rpc("camp_build_district", { p_id: id });
+		return error ? null : parseServerCamp(data);
+	} catch {
+		return null;
+	}
+}
+
+export async function breakHeartOnServer(): Promise<ServerCamp | null> {
+	try {
+		const { data, error } = await supabase.rpc("camp_break_heart");
+		return error ? null : parseServerCamp(data);
+	} catch {
+		return null;
 	}
 }
 
@@ -123,6 +142,23 @@ async function styleCall(fn: "camp_buy_style" | "camp_set_style", building: Buil
 export const buyStyleOnServer = (building: BuildingId, style: StyleId) => styleCall("camp_buy_style", building, style);
 export const wearStyleOnServer = (building: BuildingId, style: StyleId) => styleCall("camp_set_style", building, style);
 
+async function heroCall(fn: "camp_buy_hero" | "camp_set_hero", slot: HeroSlot, item: string): Promise<StyleCall> {
+	try {
+		const { data, error } = await supabase.rpc(fn, { p_slot: slot, p_item: item });
+		if (error) return { kind: "error" };
+		const status = statusOf(data);
+		const server = parseServerCamp({ ...(data as object), status: "ok" }) ?? undefined;
+		if (status === "ok") return server ? { kind: "ok", server } : { kind: "error" };
+		if (status === "not_enough" || status === "owned" || status === "not_owned" || status === "no_camp") return { kind: status, server };
+		return { kind: "error" };
+	} catch {
+		return { kind: "error" };
+	}
+}
+
+export const buyHeroOnServer = (slot: HeroSlot, item: string) => heroCall("camp_buy_hero", slot, item);
+export const wearHeroOnServer = (slot: HeroSlot, item: string) => heroCall("camp_set_hero", slot, item);
+
 export type BuyCall =
 	| { kind: "ok"; server: ServerCamp; coins: number }
 	| { kind: "daily_limit" | "not_enough_coins"; server?: ServerCamp; coins?: number }
@@ -150,6 +186,7 @@ export interface PlayerCamp {
 	earned: number;
 	levels: CampState["levels"];
 	styles: CampStyles;
+	hero: HeroWear;
 	bestNights: number;
 }
 
@@ -163,7 +200,7 @@ export function parsePlayerCamp(data: unknown): PlayerCampLoad {
 	if (row.status !== "ok" || typeof row.name !== "string") return { kind: "error" };
 	return {
 		kind: "ok",
-		camp: { name: row.name, hasCamp: row.has_camp === true, earned: count(row.earned), levels: levelsOf(row.levels), styles: stylesOf(row.styles, BUILDING_IDS.flatMap((id) => ["dark", "frost"].map((style) => id + ":" + style))), bestNights: count(row.best_nights) },
+		camp: { name: row.name, hasCamp: row.has_camp === true, earned: count(row.earned), levels: levelsOf(row.levels), styles: stylesOf(row.styles, BUILDING_IDS.flatMap((id) => STYLE_IDS.filter((style) => style !== "classic").map((style) => id + ":" + style))), hero: heroOf(row.hero, null), bestNights: count(row.best_nights) },
 	};
 }
 

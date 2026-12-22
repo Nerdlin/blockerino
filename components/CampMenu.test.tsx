@@ -33,6 +33,9 @@ const pressIn = (tree: TestRenderer.ReactTestRenderer, testID: string) => {
 	return target.props.onPress ?? target.props.onClick;
 };
 
+// the first test of the file also pays for loading the whole scene
+jest.setTimeout(20000);
+
 describe("camp screen", () => {
 	beforeEach(async () => {
 		await AsyncStorage.clear();
@@ -74,20 +77,20 @@ describe("camp screen", () => {
 		for (const id of ["wall", "tower", "fire", "flag"]) {
 			expect(tree.root.findAll((node) => node.props?.testID === `camp-looks-${id}`).length).toBeGreaterThan(0);
 		}
-		// not enough for the tower's dark look (30): 40 stones buy one, then the next is too dear
+		// not enough for the tower's ember look (30): 40 stones buy one, then the next is too dear
 		await act(async () => {
-			await pressIn(tree, "camp-look-tower-dark")();
+			await pressIn(tree, "camp-look-tower-ember")();
 		});
 		await flush();
 		let saved = await loadCamp();
-		expect(saved.styles).toEqual({ wall: "classic", tower: "dark", fire: "classic", flag: "classic" });
-		expect(saved.ownedStyles).toEqual(["tower:dark"]);
+		expect(saved.styles).toEqual({ wall: "classic", tower: "ember", fire: "classic", flag: "classic" });
+		expect(saved.ownedStyles).toEqual(["tower:ember"]);
 		expect(saved.stones).toBe(10);
 		await act(async () => {
-			await pressIn(tree, "camp-look-wall-dark")();
+			await pressIn(tree, "camp-look-wall-ember")();
 		});
 		await flush();
-		expect((await loadCamp()).ownedStyles).toEqual(["tower:dark"]);
+		expect((await loadCamp()).ownedStyles).toEqual(["tower:ember"]);
 		// back to classic, then the owned look again at no cost
 		await act(async () => {
 			await pressIn(tree, "camp-look-tower-classic")();
@@ -95,11 +98,11 @@ describe("camp screen", () => {
 		await flush();
 		expect((await loadCamp()).styles.tower).toBe("classic");
 		await act(async () => {
-			await pressIn(tree, "camp-look-tower-dark")();
+			await pressIn(tree, "camp-look-tower-ember")();
 		});
 		await flush();
 		saved = await loadCamp();
-		expect(saved.styles.tower).toBe("dark");
+		expect(saved.styles.tower).toBe("ember");
 		expect(saved.stones).toBe(10);
 		await act(async () => tree.unmount());
 	});

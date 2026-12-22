@@ -1,0 +1,298 @@
+import { FIRE_REACH, siegeProjectile, WALL_SCALE, WALL_DECK } from "./CampWorld";
+import { finishSword, SMITH_MS, gateDamage, settleAtDawn, chasePosition, resolveChase, purchaseAt, stationAt, posts, canPayAt, advanceExpedition, expeditionAction, gems, ASSAULT_MS, orderAssault, resolveAssault, freshFront, damageFront } from "./CampFront";
+import { RIFT_HP, TENT_X, hitRift, coast, mountStats, arrowFlight, coinHeight, freshRide, rideStep, borders, RIFT_WEST, RIFT_EAST, RIFT_HEIGHT, MARCH_MS, SPAWN_GAP_MS, OPEN_MS, constructionSites, SCAFFOLD, hireRoute, canCollectDrop, STANDS, standAt, CAMERA_MARGIN, CORE_X, HERO_ROUTE, HERO_RUN, HERO_TROT, WORLD_PROPS, WORLD_W, cameraStops, keepFor } from "./CampWorld";
+
+describe("the wide camp", () => {
+	it("places the handover next to the rider and sends each worker into their district", () => {
+		for (const id of ["hammer", "scythe", "bow"] as const) {
+			for (const offset of [-3, 0, 3]) {
+				const rider = STANDS[id].x + offset;
+				const route = hireRoute(id, rider);
+				expect(Math.abs(route.exchange - rider)).toBeGreaterThan(3.5);
+				expect(Math.abs(route.from - route.exchange)).toBeCloseTo(4);
+				expect(route.job).toBeLessThan(STANDS[id].x);
+			}
+		}
+	});
+	it("requires a manual rider close to a landed, unexpired drop", () => {
+		expect(canCollectDrop(0, 40, 40, 900)).toBe(false);
+		expect(canCollectDrop(1, 40, 40, 200)).toBe(false);
+		expect(canCollectDrop(1, 40, 44, 1000)).toBe(false);
+		expect(canCollectDrop(1, 40, 43, 1000)).toBe(true);
+		expect(canCollectDrop(1, 40, 40, 4200)).toBe(false);
+	});
+	it("leaves a clear approach to each shop and a gap between payment zones", () => {
+		expect(standAt(STANDS.hammer.x + 4)).toBeNull();
+		expect(standAt(CORE_X + 24)).toBeNull();
+		for (const [id, shop] of Object.entries(STANDS)) {
+			expect(standAt(shop.x)).toBe(id);
+			expect(HERO_ROUTE.some((stop) => standAt(stop.x) === id)).toBe(true);
+		}
+		expect(STANDS.scythe.x + 3).toBeLessThan(CORE_X - 26);
+	});
+	it("keeps both rifts beyond a full landscape view while the defended area grows", () => {
+		expect(RIFT_HEIGHT).toBeLessThan(12);
+		let previous = 0;
+		for (let level = 0; level <= 6; level++) {
+			const { west, east } = borders(level);
+			expect(east - west).toBeGreaterThan(previous);
+			expect(west - RIFT_WEST).toBeGreaterThan(104);
+			expect(RIFT_EAST - east).toBeGreaterThan(104);
+			previous = east - west;
+		}
+		expect(OPEN_MS + SPAWN_GAP_MS * 2 + 300).toBeLessThan(MARCH_MS);
+	});
+	it("places a portal beyond the village on each bank", () => {
+		const portals = WORLD_PROPS.filter((p) => p.motion === "portal");
+		expect(portals).toHaveLength(2);
+		expect(portals[0].x + portals[0].w).toBeLessThan(STANDS.scythe.x);
+		expect(portals[1].x).toBeGreaterThan(STANDS.bow.x);
+	});
+	it("keeps the monarch's round inside what the camera can show", () => {
+		for (const stop of HERO_ROUTE) {
+			expect(stop.x).toBeGreaterThan(CAMERA_MARGIN);
+			expect(stop.x).toBeLessThan(WORLD_W - CAMERA_MARGIN);
+			expect(stop.wait).toBeGreaterThan(0);
+		}
+	});
+	it("gallops faster than it trots", () => {
+		expect(HERO_RUN).toBeGreaterThan(HERO_TROT);
+	});
+	it("keeps every prop inside the world and none of the stands on top of another", () => {
+		for (const p of WORLD_PROPS) {
+			expect(p.x).toBeGreaterThanOrEqual(0);
+			expect(p.x + p.w).toBeLessThanOrEqual(WORLD_W + 8);
+		}
+		const stands = WORLD_PROPS.filter((p) => p.w === 32 / 6 && p.h === 40 / 6).sort((a, b) => a.x - b.x);
+		for (let i = 1; i < stands.length; i++) expect(stands[i].x - (stands[i - 1].x + stands[i - 1].w)).toBeGreaterThan(0);
+	});
+	it("builds a bigger keep as the camp grows", () => {
+		const small = keepFor({ wall: 0, tower: 0, fire: 0, flag: 0 });
+		const big = keepFor({ wall: 6, tower: 6, fire: 6, flag: 6 });
+		expect(big.w).toBeGreaterThan(small.w);
+		expect(CORE_X).toBeGreaterThan(0);
+	});
+	it("sweeps the camera across the world and back", () => {
+		const stops = cameraStops(64);
+		expect(stops[1]).toBe(CAMERA_MARGIN);
+		expect(stops[3]).toBe(WORLD_W - CAMERA_MARGIN - 64);
+	});
+	it("puts builders at the structure being upgraded, including both gates", () => {
+		const levels = { wall: 4, fire: 4, tower: 4, flag: 4 };
+		const [west, east] = constructionSites("wall", levels);
+		expect(west + SCAFFOLD.w).toBeLessThan(CORE_X);
+		expect(east).toBeGreaterThan(CORE_X + 64);
+		expect(constructionSites("fire", levels)[0] + SCAFFOLD.w / 2).toBeCloseTo(CORE_X + 2 + keepFor(levels).w / 2);
+		expect(constructionSites("tower", levels)[0]).toBeLessThan(constructionSites("flag", levels)[0]);
+	});
+});
+
+describe("manual riding", () => {
+	it("accelerates, tires, recovers at a trot and stops without sliding", () => {
+		let ride = freshRide();
+		const advance = (frames: number, moving = true) => {
+			for (let i = 0; i < frames; i++) ride = rideStep(ride, moving, 0.02);
+		};
+		advance(1);
+		expect(ride.speed).toBeLessThan(HERO_TROT);
+		advance(25);
+		expect(ride.speed).toBe(HERO_TROT);
+		advance(40);
+		expect(ride.speed).toBe(HERO_RUN);
+		advance(450);
+		expect(ride.tired).toBe(true);
+		expect(ride.speed).toBe(HERO_TROT);
+		advance(275);
+		expect(ride.speed).toBe(HERO_RUN);
+		advance(1, false);
+		expect(ride.speed).toBe(0);
+		advance(205, false);
+		expect(ride).toEqual(freshRide());
+	});
+	it("caps long frame gaps and preserves the reserve on a turn", () => {
+		const state = { ...freshRide(), stamina: 0.2, tired: true };
+		expect(rideStep(state, true, 60)).toEqual(rideStep(state, true, 0.064));
+		expect(rideStep(state, false, 0)).toEqual(state);
+	});
+});
+
+describe("siege projectiles", () => {
+	it("loses height at each bounce and settles on the ground", () => {
+		expect([0, 450, 675, 787.5, 4200].map(coinHeight)).toEqual([0, 0, 0, 0, 0]);
+		expect([225, 562.5, 731.25].map(coinHeight)).toEqual([2.5, 0.625, 0.15625]);
+	});
+	it("hits either target and turns the arrow along its path", () => {
+		for (const sign of [-1, 1]) {
+			const shot = (t: number) => arrowFlight(10 * sign, 4, t);
+			expect(shot(0).degrees * sign).toBeLessThan(0);
+			expect(shot(0.5).y).toBeLessThan(2);
+			expect(shot(1)).toMatchObject({ x: 10 * sign, y: 4 });
+			expect(shot(1).degrees * sign).toBeGreaterThan(0);
+		}
+	});
+});
+
+it("keeps a regular ride at trot and spends energy only on a sprint", () => {
+	let ride = freshRide();
+	for (let i = 0; i < 100; i++) ride = rideStep(ride, true, 0.02, false);
+	expect(ride).toMatchObject({ speed: HERO_TROT, stamina: 1 });
+	const run = (id: string) => {
+		let next = ride;
+		for (let i = 0; i < 50; i++) next = rideStep(next, true, 0.02, true, mountStats(id));
+		return next;
+	};
+	expect(run("fire").speed).toBeGreaterThan(run("wolf").speed);
+	expect(run("fire").stamina).toBeLessThan(run("bone").stamina);
+	expect(rideStep(run("wolf"), false, 0.04, false, mountStats("unicorn")).stamina)
+		.toBeGreaterThan(rideStep(run("wolf"), false, 0.04, false, mountStats("bone")).stamina);
+});
+it("brakes before a turn and settles without overshooting", () => {
+	expect(coast(12, -5, 0.04)).toBeGreaterThan(0);
+	expect(coast(-1, 0, 0.04)).toBe(0);
+});
+
+it("leaves room for the catapult behind every western wall without moving the other flank", () => {
+	for (let level = 0; level <= 6; level++) {
+		const { west, east } = borders(level, true);
+		expect(west + 13 + 42 / 4).toBeLessThan(CORE_X + 2);
+		expect(west).toBeGreaterThan(STANDS.scythe.x);
+		expect(east).toBe(borders(level).east);
+	}
+});
+
+it("keeps a wooded approach on each side of the roadside camp and limits damage to the nearby rift", () => {
+	const trees = WORLD_PROPS.filter(p => p.motion === "wind" && p.h >= 15);
+	expect(TENT_X - borders(6).east).toBeGreaterThan(90);
+	expect(RIFT_EAST - TENT_X).toBeGreaterThan(120);
+	for (const [from, to] of [[RIFT_WEST, STANDS.scythe.x], [STANDS.bow.x, TENT_X], [TENT_X, RIFT_EAST]]) {
+		expect(trees.filter(p => p.x > from && p.x + p.w < to).length).toBeGreaterThanOrEqual(3);
+	}
+	let rifts = { west: RIFT_HP, east: RIFT_HP };
+	expect(hitRift(rifts, TENT_X)).toBe(rifts);
+	for (let i = 0; i < RIFT_HP; i++) rifts = hitRift(rifts, RIFT_EAST - 5);
+	expect(rifts).toEqual({ east: 0, west: RIFT_HP });
+	expect(hitRift(rifts, RIFT_EAST)).toBe(rifts);
+});
+
+it("dates retaliation once per destroyed flank without mutating the fresh island", () => {
+	const first = damageFront(freshFront, RIFT_WEST, 10);
+	const second = damageFront(first, RIFT_WEST, 20);
+	expect(second.fallen).toEqual({});
+	const fallen = damageFront(second, RIFT_WEST, 30);
+	expect(fallen.fallen).toEqual({ west: 30 });
+	expect(damageFront(fallen, RIFT_WEST, 40)).toBe(fallen);
+	expect(fallen.hp.east).toBe(RIFT_HP);
+	expect(freshFront.hp.west).toBe(RIFT_HP);
+});
+
+it("marches from the flag, deals three distinct hits and then targets the remaining flank", () => {
+	const order = orderAssault(freshFront, 0);
+	expect(orderAssault(order, 40)).toBe(order);
+	expect(resolveAssault(order, ASSAULT_MS)).toBe(order);
+	const first = resolveAssault(order, ASSAULT_MS + 2000);
+	expect(first.hp.east).toBe(2);
+	expect(resolveAssault(first, ASSAULT_MS + 2010)).toBe(first);
+	const returned = resolveAssault(first, ASSAULT_MS * 2 + 6000);
+	expect(returned.fallen.east).toBe(ASSAULT_MS + 6000);
+	expect(orderAssault(returned, 60000).assault?.side).toBe("west");
+});
+
+it("requires gems for the hermit and shrine and a cleared coast for departure", () => {
+	expect(advanceExpedition(freshFront, "sage")).toBe(freshFront);
+	const hired = advanceExpedition({ ...freshFront, recruits: [1] }, "sage");
+	expect(hired.hermit).toBe("riding");
+	expect(expeditionAction(hired, "tower", 1, false)).toBe("tower");
+	const trained = advanceExpedition(hired, "tower");
+	expect(gems(trained)).toBe(0);
+	expect(advanceExpedition(trained, "boat")).toBe(trained);
+	const blessed = advanceExpedition({ ...trained, hp: { east: 0, west: 0 } }, "shrine");
+	expect(gems(blessed)).toBe(1);
+	expect(expeditionAction(blessed, "heart", 1, true)).toBe("heart");
+	const next = advanceExpedition(advanceExpedition(blessed, "boat"), "sail");
+	expect(next.island).toBe(2);
+	expect(next.hp).toEqual(freshFront.hp);
+	expect(gems(next)).toBe(1);
+	expect(next.hermit).toBe("tower");
+	expect(next.blessed).toBe(true);
+});
+
+it("caps garrisons by side, forges swords and sends a paid squad from its own flag", () => {
+	const map = posts(260, 375);
+	expect(stationAt(map.eastFlag, map)).toBe("eastFlag");
+	expect(canPayAt(freshFront, "eastFlag", 6, 4)).toBe(false);
+	let front = freshFront;
+	for (const id of ["eastShield","westShield","eastShield","westShield"] as const) {
+		front = purchaseAt(front, id, 6, 4, 100, map[id]);
+	}
+	expect(front.squads).toHaveLength(4);
+	expect(canPayAt(front, "eastShield", 6, 4)).toBe(false);
+	expect(canPayAt(front, "forge", 4, 4)).toBe(false);
+	front = purchaseAt(front, "forge", 6, 4, 200, map.forge);
+	expect(canPayAt(front, "eastFlag", 6, 4)).toBe(false);
+	expect(finishSword(front, 199 + SMITH_MS)).toBe(front);
+	front = finishSword(front, 200 + SMITH_MS);
+	front = purchaseAt(front, "eastCoin", 6, 4, 300 + SMITH_MS, map.eastCoin);
+	front = purchaseAt(front, "eastFlag", 6, 4, 400 + SMITH_MS, map.eastFlag);
+	expect(front.assault).toMatchObject({ side: "east", origin: map.eastFlag, squad: { knight: true, armour: 3, archers: 4 } });
+	expect(resolveAssault(front, 400 + SMITH_MS + ASSAULT_MS + 2000).hp.east).toBe(1);
+	expect(canPayAt(front, "eastFlag", 6, 4)).toBe(false);
+});
+
+it("drops the crown before fleeing and loses only on reaching the portal", () => {
+	const chase = { start: 500, x: 100, portal: 20, crown: true };
+	const live = { ...freshFront, chase };
+	expect(chasePosition(chase, 1200)).toEqual({ x: 100, carrying: false, escaped: false });
+	expect(resolveChase(live, 2449, 40)).toBe(live);
+	expect(resolveChase(live, 2450, 90).chase).toBeUndefined();
+	expect(resolveChase(live, 9449)).toBe(live);
+	expect(resolveChase(live, 9450).defeated).toBe(true);
+	expect(resolveChase({ ...live, chase: { ...chase, crown: false } }, 9450).defeated).toBeFalsy();
+});
+
+
+it("returns the deposit and caravan once at dawn and carries proceeds across islands", () => {
+	const bank = purchaseAt(freshFront, "deposit", 2, 0, 100, 0);
+	expect(canPayAt(bank, "deposit", 2, 0)).toBe(false);
+	const order = purchaseAt(bank, "caravan", 2, 0, 200, 0);
+	const dawn = settleAtDawn(order);
+	expect(dawn.proceeds).toBe(5);
+	expect(settleAtDawn(dawn)).toBe(dawn);
+	const next = advanceExpedition({ ...dawn, boat: true }, "sail");
+	expect(next.proceeds).toBe(5);
+	expect(canPayAt(freshFront, "mounted", 6, 0)).toBe(false);
+	expect(canPayAt(next, "mounted", 2, 0)).toBe(true);
+	expect(purchaseAt(next, "mounted", 2, 0, 300, 158).mounted).toBe(true);
+});
+
+it("only sells a pair of pikes once", () => {
+	expect(canPayAt(freshFront, "pikes", 1, 1)).toBe(false);
+	const guards = purchaseAt(freshFront, "pikes", 2, 1, 100, 0);
+	expect(guards.pikes).toBe(true);
+	expect(canPayAt(guards, "pikes", 6, 1)).toBe(false);
+});
+
+it("deploys the engine before firing, with a bundled engine for the first barrel", () => {
+	expect(canPayAt(freshFront, "engine", 2, 1)).toBe(false);
+	const deployed = purchaseAt(freshFront, "engine", 3, 1, 500, 0);
+	expect(deployed.engine).toBe(true);
+	expect(canPayAt(deployed, "engine", 6, 1)).toBe(false);
+	expect(purchaseAt(freshFront, "barrel", 4, 1, 600, 0)).toMatchObject({engine: true, barrel: true});
+});
+
+it("opens a breach on an undefended flank but spares a cleared coast", () => {
+	expect(gateDamage(freshFront, "west", 1, 7, true, 2)).toBe(1);
+	expect(gateDamage(freshFront, "west", 6, 7, true, 2)).toBeLessThan(1);
+	expect(gateDamage({...freshFront, hp: {west: 0, east: 3}}, "west", 1, 7, true, 5)).toBe(0);
+});
+
+it("clears the rampart and lands in the middle of the enemy lane, clear of the farm", () => {
+	for (let level = 1; level <= 6; level++) {
+		const wall = borders(level, true);
+		expect(STANDS.scythe.x + 3).toBeLessThan(wall.west - FIRE_REACH);
+		for (let step = 0; step <= 100; step++) {
+			const point = siegeProjectile(step / 100);
+			if (point.x >= 0 && point.x <= 9) expect(point.height - .75).toBeGreaterThan(WALL_DECK[level] * WALL_SCALE / 6);
+		}
+	}
+	expect(siegeProjectile(1)).toEqual({ x: -FIRE_REACH / 2, height: .75 });
+});

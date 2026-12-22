@@ -62,6 +62,7 @@ export default function SiegeHub() {
 					<Text style={[styles.rule, { color: currentTheme.textPrimary }]}>{t(`siege.event.${event.id}.desc`)}</Text>
 					<Text style={[styles.rule, { color: currentTheme.textSecondary }]}>{t("siege.event.left", { n: event.daysLeft })}</Text>
 				</View>
+				<Text style={[styles.rule, { color: "#FFBD84", textAlign: "center" }]} testID="siege-risk">{t("siege.risk")}</Text>
 				<StylizedButton text={t("camp.play")} onClick={play} backgroundColor={SIEGE_COLOR} style={styles.play} textStyle={styles.playText} />
 				<CampMenu footer={<SiegeBoard />} />
 			</Animated.View>

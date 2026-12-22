@@ -1,0 +1,132 @@
+[
+  {
+    "label": "riders.png",
+    "asset_id": "9305a953-597d-447c-afd2-552a3661f0d2",
+    "sha12": "11673ff20b9d"
+  },
+  {
+    "label": "folk.png",
+    "asset_id": "7b4dc07c-a1cd-491c-a735-52a45b4fb637",
+    "sha12": "a865cd8b4e66"
+  },
+  {
+    "label": "parts.png",
+    "asset_id": "c9e7be72-3b79-499e-b88c-2fcb216ca282",
+    "sha12": "d4cd6cbee81a"
+  },
+  {
+    "label": "fort.png",
+    "asset_id": "94a2eb75-900f-4372-8eab-c463b178b6bf",
+    "sha12": "22c99636f66c"
+  },
+  {
+    "label": "cave.png",
+    "asset_id": "01cef017-7382-428d-ba9d-d8b3e462f1a1",
+    "sha12": "ad12a5a9cc67"
+  },
+  {
+    "label": "halls.png",
+    "asset_id": "190992f4-94ad-4222-abc9-e6673c598038",
+    "sha12": "523ceebc248d"
+  },
+  {
+    "label": "districts.png",
+    "asset_id": "06c3718a-5a24-406d-8c34-97852c0dad2e",
+    "sha12": "b28c177fd7fd"
+  },
+  {
+    "label": "expedition.png",
+    "asset_id": "80a66eba-142e-4a98-9d01-0f944ced986f",
+    "sha12": "f71035d5843b"
+  },
+  {
+    "label": "front-spear.png",
+    "asset_id": "2035932e-1655-49c7-99d9-4e395d4e1a77",
+    "sha12": "593a3c4b6736"
+  },
+  {
+    "label": "front-knight.png",
+    "asset_id": "90853575-df3c-4533-af4c-fd64c16e0f30",
+    "sha12": "01afcd11cbfa"
+  },
+  {
+    "label": "front-stag.png",
+    "asset_id": "0804f014-f2dd-466b-8051-17366ddecbb1",
+    "sha12": "33b429cfa29d"
+  },
+  {
+    "label": "front-bat.png",
+    "asset_id": "808e854c-9833-4095-b0ab-2b8473093ae9",
+    "sha12": "5b52738ae3c0"
+  },
+  {
+    "label": "front-ogre.png",
+    "asset_id": "4b2afce8-7431-492b-9bf1-ba3f46e3f6bc",
+    "sha12": "a534be02ee12"
+  },
+  {
+    "label": "fiends.png",
+    "asset_id": "744126ac-3478-4be5-9e29-ab1bac809a1b",
+    "sha12": "da631ec22485"
+  },
+  {
+    "label": "outpost.png",
+    "asset_id": "1acaad0a-3d4d-4dd7-b27d-7cbd66dfbd1b",
+    "sha12": "1acf231eb2c4"
+  },
+  {
+    "label": "wilds.png",
+    "asset_id": "eb0d00f1-63e9-4943-ba36-6368c9d7d1ee",
+    "sha12": "01872809ad20"
+  },
+  {
+    "label": "ridge.png",
+    "asset_id": "76c23ee0-c382-57de-8742-207b5c3e1f5a",
+    "sha12": "6878a9144546"
+  },
+  {
+    "label": "cavern.png",
+    "asset_id": "899d6d5a-86e2-4114-84c8-1448d2368ae9",
+    "sha12": "9568563aa10e"
+  },
+  {
+    "label": "skyart.png",
+    "asset_id": "9a903730-ec2b-4304-a2eb-86d2559d3b41",
+    "sha12": "fbfd0c3e6ee7"
+  },
+  {
+    "label": "abyss.png",
+    "asset_id": "32d7af9c-28a4-47f8-b977-34aadeb2426f",
+    "sha12": "0e848cca593d"
+  },
+  {
+    "label": "nest.png",
+    "asset_id": "3aa9cc13-c6cd-4b40-9adc-6fc3aa7847ce",
+    "sha12": "88c21d46dad3"
+  },
+  {
+    "label": "tunnel.png",
+    "asset_id": "c0a2188d-e240-49ab-9dcc-066ab1f27610",
+    "sha12": "85f1f061c192"
+  },
+  {
+    "label": "blast.png",
+    "asset_id": "8ae033a3-f1ee-44eb-808f-60dbe6c35a01",
+    "sha12": "5296c19d4873"
+  },
+  {
+    "label": "keepers.png",
+    "asset_id": "821ec051-5192-4de6-bf3d-8e88810fff57",
+    "sha12": "5020b5c90bdf"
+  },
+  {
+    "label": "coast.png",
+    "asset_id": "1e5efe0d-0730-4813-9d7b-d14ac6ce230d",
+    "sha12": "d39c5eac5c5e"
+  },
+  {
+    "label": "siege-companions.png",
+    "asset_id": "69ed0de1-1e02-4c0f-a57e-16bab0cb2153",
+    "sha12": "19ef6f388924"
+  }
+]
