@@ -45,7 +45,7 @@ describe("hero prices on the server", () => {
 	it("match the migration table", () => {
 		const fs = require("fs") as typeof import("fs");
 		const path = require("path") as typeof import("path");
-		const sql = fs.readFileSync(path.join(__dirname, "..", "supabase", "migrations", "20261210100000_camp_hero.sql"), "utf8");
+		const sql = fs.readFileSync(path.join(__dirname, "..", "supabase", "siege-pending", "20261210100000_camp_hero.sql"), "utf8");
 		const rows = [...sql.matchAll(/\('(\w+)', '(\w+)', (\d+)\)/g)].map((m) => m[1] + ":" + m[2] + ":" + m[3]);
 		const expected = HERO_SLOTS.flatMap((slot) => HERO_ITEMS[slot].map((item) => slot + ":" + item + ":" + heroCost(slot, item)));
 		expect(rows.sort()).toEqual(expected.sort());
