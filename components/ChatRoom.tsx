@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { FlatList, Image, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { FlatList, Image, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import PixelLoader from "@/components/PixelLoader";
 import { ChatButton, EmptyCard } from "@/components/ChatParts";
 import { CHAT_LOOK as L } from "@/constants/ChatLook";
@@ -209,7 +209,7 @@ export default function ChatRoom({ roomId, canModerate = false, readMarks = true
 	const data = [...messages].reverse();
 
 	return (
-		<KeyboardAvoidingView style={styles.room} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+		<View style={styles.room}>
 			{!loaded && <View style={styles.center}><PixelLoader size="large" color={L.text} /></View>}
 			{loaded && failed && (
 				<View style={styles.center}>
@@ -285,7 +285,7 @@ export default function ChatRoom({ roomId, canModerate = false, readMarks = true
 				/>
 				<ChatButton text={t("chat.send")} onClick={() => void send()} tone="gold" disabled={sending || (draft.trim().length === 0 && !picture)} style={styles.sendButton} textStyle={styles.smallText} />
 			</View>
-		</KeyboardAvoidingView>
+		</View>
 	);
 }
 
