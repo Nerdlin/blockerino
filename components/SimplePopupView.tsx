@@ -1,5 +1,6 @@
-import React, { createContext, useContext, useEffect, useRef } from "react";
-import { Animated, Easing, View, ScrollView, StyleSheet, Platform, useWindowDimensions } from "react-native";
+import React, { createContext, useCallback, useContext, useEffect, useRef } from "react";
+import { Animated, Easing, Keyboard, View, ScrollView, StyleSheet, Platform, useWindowDimensions } from "react-native";
+import { useKeyboardOverlap } from "@/hooks/useKeyboardOverlap";
 
 // On big web screens the whole popup card is scaled up as one piece, so every screen keeps its
 // phone layout but nothing looks tiny. Returns 1 on phones and native.
@@ -14,6 +15,16 @@ export function getPopupScale(width: number, height: number): number {
 // Drag handlers read this to turn screen-pixel gesture deltas into the card's own units.
 export const UiScaleContext = createContext(1);
 export const useUiScale = () => useContext(UiScaleContext);
+
+/**
+ * Scrolls the popup so that a view inside it stands at the top, while the on-screen keyboard is open. For an input with
+ * a list of suggestions under it: next to the keyboard the list would have no room.
+ */
+const RevealContext = createContext<(view: View | null) => void>(() => {});
+export const useRevealAboveKeyboard = () => useContext(RevealContext);
+
+/** Free space between the keyboard and the input above it. */
+const KEYBOARD_GAP = 12;
 
 export default function SimplePopupView({
 	children,
@@ -38,6 +49,15 @@ export default function SimplePopupView({
 }) {
 	const { width, height } = useWindowDimensions();
 	const scale = getPopupScale(width, height);
+	// An open keyboard takes the bottom of the card: the scrolling part gets shorter, and Android then scrolls to the focused input.
+	const keyboard = useKeyboardOverlap(scale);
+	const ownScrollRef = useRef<ScrollView>(null);
+	const scroller = scrollRef ?? ownScrollRef;
+	const content = useRef<View>(null);
+	const reveal = useCallback((view: View | null) => {
+		if (!view || !content.current || !Keyboard.isVisible()) return;
+		view.measureLayout(content.current, (_x, y) => scroller.current?.scrollTo({ y: Math.max(0, y - KEYBOARD_GAP), animated: true }), () => {});
+	}, [scroller]);
 	// Every popup eases in: it fades up from a few pixels lower.
 	const enter = useRef(new Animated.Value(0)).current;
 	useEffect(() => {
@@ -53,10 +73,14 @@ export default function SimplePopupView({
 	const alignTop = StyleSheet.flatten(style)?.justifyContent === "flex-start";
     return (
 		<UiScaleContext.Provider value={scale}>
+		<RevealContext.Provider value={reveal}>
 		<Animated.View
+			ref={keyboard.ref}
+			onLayout={keyboard.onLayout}
 			style={[
 				styles.popupContainer,
 				...style,
+				keyboard.overlap > 0 && { paddingBottom: keyboard.overlap + KEYBOARD_GAP },
 				{
 					opacity: entrance === "pop" ? enter.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, 1, 1], extrapolate: "clamp" }) : enter,
 					transform: entrance === "pop"
@@ -66,7 +90,8 @@ export default function SimplePopupView({
 			]}
 		>
 			<ScrollView
-				ref={scrollRef}
+				ref={scroller}
+				innerViewRef={Platform.OS === "web" ? undefined : content as React.RefObject<View>}
 				style={footer ? styles.scrollViewWithFooter : styles.scrollView}
 				contentContainerStyle={[styles.scrollContent, alignTop && { justifyContent: "flex-start" }, contentStyle]}
 				showsVerticalScrollIndicator={!hideScrollbar}
@@ -77,6 +102,7 @@ export default function SimplePopupView({
 			</ScrollView>
 			{footer && <View style={styles.footer}>{footer}</View>}
 		</Animated.View>
+		</RevealContext.Provider>
 		</UiScaleContext.Provider>
 	);
 }

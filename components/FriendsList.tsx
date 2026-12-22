@@ -1,11 +1,12 @@
 import { gameAlert } from "@/constants/GameDialog";
-import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, TextInput, ScrollView, Pressable } from "react-native";
+import React, { useEffect, useRef, useState } from 'react';
+import { Keyboard, View, Text, StyleSheet, TextInput, ScrollView, Pressable } from "react-native";
 import PixelLoader from "@/components/PixelLoader";
 import { supabase } from '@/constants/Supabase';
 import { useTheme } from '@/constants/Theme';
 import { useLanguage } from '@/constants/Localization';
 import StylizedButton from './StylizedButton';
+import { useRevealAboveKeyboard } from './SimplePopupView';
 import { rankFriendSuggestions } from '@/constants/FriendSearch';
 import { useOpenPlayerProfile } from "@/constants/PlayerProfile";
 import { useFriendInvite } from "@/hooks/useFriendInvite";
@@ -46,6 +47,10 @@ export default function FriendsList({ userId }: { userId: string }) {
     const [searchQuery, setSearchQuery] = useState('');
     const [searchLoading, setSearchLoading] = useState(false);
     const [suggestions, setSuggestions] = useState<FriendProfile[]>([]);
+    const searchRow = useRef<View>(null);
+    const reveal = useRevealAboveKeyboard();
+    const hasSuggestions = suggestions.length > 0;
+    useEffect(() => { if (hasSuggestions) reveal(searchRow.current); }, [hasSuggestions, reveal]);
     const openProfile = useOpenPlayerProfile();
     const [onlineIds, setOnlineIds] = useState<Set<string>>(new Set());
     const [giftFriend, setGiftFriend] = useState<{ id: string; name: string } | null>(null);
@@ -170,6 +175,7 @@ export default function FriendsList({ userId }: { userId: string }) {
 
     const handleSearchAndAdd = async () => {
         if (!searchQuery.trim()) return;
+        Keyboard.dismiss(); // the result shows up under the field
         setSearchLoading(true);
 
         const cleanQuery = searchQuery.trim();
@@ -294,9 +300,9 @@ export default function FriendsList({ userId }: { userId: string }) {
     };
 
     return (
-        <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 20 }}>
+        <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 20 }} keyboardShouldPersistTaps="handled">
             {/* Search Bar */}
-            <View style={styles.searchRow}>
+            <View ref={searchRow} collapsable={false} style={styles.searchRow}>
                 <TextInput
                     style={[styles.input, { color: currentTheme.textPrimary, borderColor: currentTheme.gridBorder }]}
                     placeholder={t("friends.searchPlaceholder")}
@@ -503,6 +509,7 @@ const styles = StyleSheet.create({
     },
     friendActions: {
         flexDirection: 'row',
+        flexWrap: 'wrap',
         gap: 6,
     },
     friendName: {
@@ -525,12 +532,14 @@ const styles = StyleSheet.create({
         height: 30,
         margin: 0,
         padding: 0,
+        paddingHorizontal: 8,
     },
     inviteBtn: {
         minWidth: 50,
         height: 30,
         margin: 0,
         padding: 0,
+        paddingHorizontal: 8,
     },
     actionBtnText: {
         fontSize: 10,

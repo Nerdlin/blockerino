@@ -3,7 +3,7 @@ import { useSetAtom } from "jotai";
 import { deleteAccountOpenAtom } from "./AccountDeleteHost";
 import FadeInView from "./FadeInView";
 import { track } from "@/constants/Analytics";
-import { Linking, Platform, StyleSheet, Text, View, TextInput, useWindowDimensions, ScrollView, Pressable } from "react-native";
+import { Keyboard, Linking, Platform, StyleSheet, Text, View, TextInput, useWindowDimensions, ScrollView, Pressable } from "react-native";
 import PixelLoader from "@/components/PixelLoader";
 import OfflineNotice from "@/components/OfflineNotice";
 import SavedDataNote from "@/components/SavedDataNote";
@@ -392,6 +392,7 @@ export default function ProfileMenu() {
 	useEscapeKey(handleButtonPress);
 
 	const handleAuth = async () => {
+		Keyboard.dismiss(); // an error is written under the fields
 		if (!email || !password) {
 			setErrorMessage(t("profile.fillAllFields"));
 			return;
@@ -464,6 +465,7 @@ export default function ProfileMenu() {
 
 	// Forgotten password: the letter's link goes through the same landing page as the sign-up confirmation.
 	const handlePasswordReset = async () => {
+		Keyboard.dismiss();
 		const address = email.trim();
 		if (!address) {
 			setErrorMessage(t("profile.fillAllFields"));
@@ -664,7 +666,7 @@ export default function ProfileMenu() {
 				<View style={styles.topBackButton} />
 			</View>
 			
-			<ScrollView style={styles.scrollContainer} contentContainerStyle={styles.scrollContent}>
+			<ScrollView style={styles.scrollContainer} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
 				{loading ? (
 					<PixelLoader size="large" color={currentTheme.accent} />
 				) : offline ? (

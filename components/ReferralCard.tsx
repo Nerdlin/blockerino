@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { StyleSheet, Text, TextInput, View } from "react-native";
+import { Keyboard, StyleSheet, Text, TextInput, View } from "react-native";
 import StylizedButton from "./StylizedButton";
 import { useLanguage } from "@/constants/Localization";
 import { useSoundSettings } from "@/constants/Sound";
@@ -39,6 +39,7 @@ export default function ReferralCard() {
 	}, [info, playSfx, t]);
 
 	const apply = useCallback(async () => {
+		Keyboard.dismiss(); // the answer is written under the field
 		const code = normalizeReferralCode(input);
 		if (!code || busy) { setMessage({ text: t("ref.bad_code"), ok: false }); return; }
 		setBusy(true);

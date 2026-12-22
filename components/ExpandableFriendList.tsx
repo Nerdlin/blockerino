@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useLanguage } from "@/constants/Localization";
+import { useRevealAboveKeyboard } from "./SimplePopupView";
 
 const SEARCH_FROM = 8;
 
@@ -26,6 +27,9 @@ export default function ExpandableFriendList<T>({
 	const { t } = useLanguage();
 	const [open, setOpen] = useState(false);
 	const [query, setQuery] = useState("");
+	const box = useRef<View>(null);
+	const reveal = useRevealAboveKeyboard();
+	useEffect(() => { if (query) reveal(box.current); }, [query, reveal]);
 	const rest = items.slice(collapsedCount);
 	const filtered = useMemo(() => {
 		const needle = query.trim().toLowerCase();
@@ -44,7 +48,7 @@ export default function ExpandableFriendList<T>({
 				</Pressable>
 			)}
 			{open && rest.length > 0 && (
-				<View style={styles.box}>
+				<View ref={box} collapsable={false} style={styles.box}>
 					{items.length >= SEARCH_FROM && (
 						<TextInput
 							value={query}
