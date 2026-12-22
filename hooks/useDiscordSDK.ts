@@ -90,7 +90,7 @@ export function isDiscordSdkAvailable(): boolean {
 /** The server this Activity was opened in; null in a DM / group chat or outside Discord. */
 export function getDiscordGuildId(): string | null {
   const id = discordSdk && isActivityRuntime() ? (discordSdk as { guildId?: unknown }).guildId : null;
-  return typeof id === 'string' && /^d{5,25}$/.test(id) ? id : null;
+  return typeof id === 'string' && /^\d{5,25}$/.test(id) ? id : null;
 }
 
 /** The id of this Activity instance (everyone in the same voice channel session shares it). */
