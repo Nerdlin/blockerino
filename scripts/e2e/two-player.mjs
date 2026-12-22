@@ -78,6 +78,7 @@ const MIME = { ".html": "text/html", ".js": "application/javascript", ".json": "
 function serve() {
 	const server = http.createServer((request, response) => {
 		const url = decodeURIComponent(request.url.split("?")[0]);
+		if (url === "/__discord") { response.writeHead(200, { "Content-Type": "text/html" }); return response.end(DISCORD_HOST_PAGE); }
 		let file = path.join(outDir, url);
 		if (!file.startsWith(outDir)) { response.writeHead(403); return response.end(); }
 		if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, "index.html");
@@ -94,6 +95,8 @@ async function launchPlayer(name, port, chromePath) {
 	try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* a closing browser may still hold a file */ }
 	const chrome = spawn(chromePath, [
 		"--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`,
+		// Discord serves the game from discordsays.com; here that name leads to this computer
+		"--host-resolver-rules=MAP *.discordsays.com 127.0.0.1", `--unsafely-treat-insecure-origin-as-secure=http://e2e.discordsays.com:${PORT}`,
 		"--window-size=390,844", "--lang=en-US", "--hide-scrollbars", "--force-device-scale-factor=1", "about:blank",
 	], { stdio: "ignore" });
 	let targets;
@@ -249,7 +252,6 @@ const scenarios = {
 		for (const player of [a, b]) {
 			await openGame(player, "chess");
 			await player.clickText("Play a friend", 0); await sleep(1200);
-			await player.clickText("Play with a code", 0); await sleep(1200);
 		}
 		await hostAndJoin(a, b);
 		for (const player of [a, b]) {
@@ -434,8 +436,8 @@ scenarios.profiles = async (a, b) => {
 
 	await openFromFriends();
 	let text = await b.body();
-	for (const needle of [nameA, "Versus rating 1234", "4242", "Rarest achievements", "Record"]) {
-		if (!text.includes(needle)) throw new Error(`friend profile lacks "${needle}": ${text.slice(0, 400)}`);
+	for (const needle of [nameA, "· 1234", "4242", "Rarest achievements", "Games played"]) {
+		if (!text.toLowerCase().includes(needle.toLowerCase())) throw new Error(`friend profile lacks "${needle}": ${text.slice(-600)}`);
 	}
 	if (!/Remove friend/.test(text)) throw new Error("a friend's profile should offer Remove friend");
 	if (/@example\.test|owned_item|coins/i.test(text)) throw new Error("the profile leaked a private field");
@@ -453,13 +455,13 @@ scenarios.profiles = async (a, b) => {
 	await openFromFriends();
 	text = await b.body();
 	if (!/keeps their profile private/i.test(text)) throw new Error("a hidden profile should say so: " + text.slice(0, 300));
-	if (text.includes("Versus rating") || text.includes("4242")) throw new Error("a hidden profile still showed details");
+	if (text.includes("· 1234") || text.includes("4242")) throw new Error("a hidden profile still showed details");
 	await b.clickText("Close", 0); await sleep(500);
 
 	sql(`update profile_privacy set visibility = 'friends' where user_id = (select auth_user_id from profiles where player_name = '${nameA}')`);
 	await openFromFriends();
 	text = await b.body();
-	if (!text.includes("Versus rating 1234")) throw new Error("a friend should see a friends-only profile");
+	if (!text.includes("· 1234")) throw new Error("a friend should see a friends-only profile");
 };
 
 // A friend invites a friend to a Chaos 1v1: the host picks the mode in the game's own popup, the friend sees the
@@ -504,6 +506,171 @@ scenarios.delete_account = async (a) => {
 	if (/Delete account/.test(text)) throw new Error("the app still shows the account screen after deleting: " + text.slice(0, 200));
 };
 scenarios.delete_account.solo = true;
+
+// A 1v1 duel: B joins A's room by its code, each player drags a piece onto the board and the other one sees the score.
+// B plays with drag sensitivity 150%, so the piece must run 1.5 times as far as the pointer. Then A leaves and B wins.
+scenarios.versus = async (a, b) => {
+	const handCenter = `(() => {
+		for (let i = 0; i < 5; i++) {
+			const slot = document.querySelector('[data-testid="hand-slot-' + i + '"]');
+			const cells = slot ? [...slot.querySelectorAll('*')].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 4 && r.width < 30) : [];
+			if (cells.length === 0) continue;
+			const xs = cells.flatMap((r) => [r.left, r.right]), ys = cells.flatMap((r) => [r.top, r.bottom]);
+			return { slot: i, x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2, cx: cells[0].x, cy: cells[0].y };
+		}
+		return null;
+	})()`;
+	const pieceX = (slot) => `(() => {
+		const xs = [...document.querySelectorAll('[data-testid="hand-slot-${slot}"] *')].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 4).flatMap((r) => [r.left, r.right]);
+		return (Math.min(...xs) + Math.max(...xs)) / 2;
+	})()`;
+	const myBoard = `(() => { const all = [...document.querySelectorAll('[data-testid="board-grid"]')].map((el) => el.getBoundingClientRect()).sort((p, q) => q.width - p.width); return all[0] ? { x: all[0].x, y: all[0].y, w: all[0].width } : null; })()`;
+	const move = (player, type, x, y) => player.send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
+	// drags the first piece of the hand to the middle of the board; returns how far it ran for each pixel of the pointer
+	const dragPiece = async (player, gain) => {
+		const from = await player.evalJs(handCenter);
+		const board = await player.evalJs(myBoard);
+		if (!from || !board) throw new Error(`${player.name}: no hand or board on the screen: ${(await player.body()).slice(0, 200)}`);
+		const target = { x: from.x + (board.x + board.w / 2 - from.x) / gain, y: from.y - (from.y - (board.y + board.w * 0.75)) / gain };
+		await move(player, "mouseMoved", from.x, from.y);
+		await move(player, "mousePressed", from.x, from.y); await sleep(250);
+		await move(player, "mouseMoved", from.x, from.y - 20); await sleep(500);
+		const x1 = await player.evalJs(pieceX(from.slot));
+		await move(player, "mouseMoved", from.x + 40, from.y - 20); await sleep(500);
+		const x2 = await player.evalJs(pieceX(from.slot));
+		for (let step = 1; step <= 8; step += 1) { await move(player, "mouseMoved", from.x + ((target.x - from.x) * step) / 8, from.y + ((target.y - from.y) * step) / 8); await sleep(60); }
+		await sleep(400);
+		await move(player, "mouseReleased", target.x, target.y); await sleep(1500);
+		return (x2 - x1) / 40;
+	};
+
+	await a.open(); await b.open();
+	await b.evalJs("localStorage.setItem('DRAG_SENSITIVITY', '150')"); await b.reload();
+	const names = { [a.name]: "DuelA", [b.name]: "DuelB" };
+	for (const player of [a, b]) {
+		await player.clickText("Versus 1v1");
+		if (!(await player.waitFor((text) => /Create Room/i.test(text)))) throw new Error(`${player.name}: the Versus lobby did not open: ${(await player.body()).slice(0, 300)}`);
+		await sleep(1500);
+		if ((await player.inputCount()) < 2) throw new Error(`${player.name}: no nickname field for a new guest: ${(await player.body()).slice(0, 300)}`);
+		await player.typeInto(0, names[player.name]); await sleep(500);
+	}
+	await a.clickText("Create Room", 0);
+	let code;
+	const created = await a.waitFor((text) => { code = text.match(/Share code with a friend:[^0-9A-Z]*([0-9A-Z]{6})\b/i)?.[1]; return Boolean(code); });
+	if (!created) throw new Error("the host never got a room code: " + (await a.body()).slice(0, 300));
+	await b.typeInto((await b.inputCount()) - 1, code); await sleep(400);
+	await b.clickText("Join", 0);
+	for (const player of [a, b]) {
+		const ready = await player.waitFor(async () => Boolean(await player.evalJs(handCenter)) && Boolean(await player.evalJs(myBoard)), 25000);
+		if (!ready) throw new Error(`${player.name} never saw the duel start: ${(await player.body()).slice(0, 300)}`);
+	}
+	await sleep(4000); // the countdown
+
+	const ratios = [await dragPiece(a, 1), await dragPiece(b, 1.5)];
+	if (Math.abs(ratios[0] - 1) > 0.15 || Math.abs(ratios[1] - 1.5) > 0.2) throw new Error(`drag sensitivity: expected 1 and 1.5, measured ${ratios.map((r) => r.toFixed(2)).join(" and ")}`);
+	for (const [watcher, other] of [[a, names[b.name]], [b, names[a.name]]]) {
+		const text = await watcher.body();
+		if (!text.includes(other)) throw new Error(`${watcher.name} does not see ${other}: ${text.slice(0, 300)}`);
+		const seen = await watcher.waitFor((now) => { const mine = Number(now.match(/^\D*(\d+)/)?.[1]), theirs = Number(now.match(/(\d+) pts/)?.[1]); return mine > 0 && theirs > 0; });
+		if (!seen) throw new Error(`${watcher.name} never saw both scores above zero: ${(await watcher.body()).slice(0, 300)}`);
+	}
+	a.close();
+	if (!(await b.waitFor((text) => /You win|You won/i.test(text), 45000))) throw new Error("the opponent left, but the player never won: " + (await b.body()).slice(0, 300));
+};
+
+// The Telegram Mini App start: the signed data in the address goes to telegram-auth and its answer signs the player in.
+// The function itself needs the real bot, so its answer is made here with a one-time token of the local database.
+scenarios.telegram = async (a) => {
+	await a.open();
+	const email = `e2e-tg-${Date.now().toString(36)}@example.test`;
+	const token = await oneTimeToken(email, "TgTester");
+	const initData = "user=%7B%22id%22%3A1%7D&auth_date=1&hash=test";
+	await a.send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const real = window.fetch; window.fetch = (input, init) => {
+		const url = typeof input === "string" ? input : input.url;
+		if (!url.includes("/functions/v1/telegram-auth")) return real(input, init);
+		window.__tgBody = init && init.body;
+		return Promise.resolve(new Response(${JSON.stringify(JSON.stringify({ token_hash: token, new_player: true }))}, { status: 200, headers: { "Content-Type": "application/json" } }));
+	}; }` });
+	await a.send("Page.navigate", { url: "about:blank" }); await sleep(500);
+	await a.send("Page.navigate", { url: `http://localhost:${PORT}/#tgWebAppData=${encodeURIComponent(initData)}&tgWebAppVersion=8.0&tgWebAppPlatform=android` });
+	const signedIn = await a.waitFor(async () => Boolean(await a.evalJs(`Object.keys(localStorage).some((k) => (localStorage.getItem(k) || "").includes(${JSON.stringify(email)}))`)), 20000);
+	const body = await a.evalJs("String(window.__tgBody || '')");
+	if (!body.includes("auth_date")) throw new Error("the signed Telegram data never went to telegram-auth: " + body.slice(0, 200));
+	if (!signedIn) throw new Error("the answer of telegram-auth did not sign the player in: " + (await a.body()).slice(0, 300));
+	if (!/Classic 8x8/.test(await a.body())) throw new Error("the main menu did not open after the Telegram sign-in");
+};
+scenarios.telegram.solo = true;
+
+// The Discord Activity start: a page that plays the Discord client holds the game in a frame and answers the SDK
+// (handshake, authorize, authenticate). The two server functions need the real Discord, so their answers are made here;
+// the sign-in itself runs against the local database.
+const DISCORD_HOST_PAGE = `<!doctype html><title>discord</title><body style="margin:0"><script>
+	window.seen = [];
+	const user = { id: "223456789012345678", username: "dctester", discriminator: "0", global_name: "DcTester", avatar: null, public_flags: 0 };
+	const friend = { ...user, id: "323456789012345678", username: "dcfriend", global_name: "DcFriend", bot: false, flags: 0 };
+	const answers = {
+		AUTHORIZE: () => ({ code: "test-code" }),
+		SET_ACTIVITY: () => ({ name: "Blockerino", type: 0 }),
+		AUTHENTICATE: () => ({ access_token: "test-token", user, scopes: ["identify"], expires: new Date(Date.now() + 3600000).toISOString(), application: { id: "1", description: "", name: "Blockerino", icon: null, rpc_origins: [] } }),
+		USER_SETTINGS_GET_LOCALE: () => ({ locale: "en-US" }),
+		GET_ACTIVITY_INSTANCE_CONNECTED_PARTICIPANTS: () => ({ participants: [{ ...user, bot: false, flags: 0 }, friend] }),
+	};
+	addEventListener("message", (event) => {
+		if (!Array.isArray(event.data)) return;
+		const [op, data] = event.data;
+		const reply = (frame) => event.source.postMessage([1, frame], "*");
+		if (op === 0) { window.seen.push("HANDSHAKE"); return reply({ cmd: "DISPATCH", evt: "READY", nonce: null, data: { v: 1, config: { cdn_host: "", api_endpoint: "", environment: "production" } } }); }
+		if (op !== 1) return;
+		if (data.cmd !== "CAPTURE_LOG") window.seen.push(data.cmd);
+		reply({ cmd: data.cmd, nonce: data.nonce, evt: null, data: data.cmd === "SUBSCRIBE" ? { evt: data.evt } : (answers[data.cmd] || (() => null))() });
+	});
+</script><iframe src="/?frame_id=test-frame&instance_id=i-test-1&platform=desktop&guild_id=123456789012345678&channel_id=423456789012345678" style="border:0;width:390px;height:844px"></iframe>`;
+
+scenarios.discord = async (a) => {
+	await a.open();
+	const email = `e2e-dc-${Date.now().toString(36)}@example.test`;
+	const token = await oneTimeToken(email, "DcTester");
+	// inside Discord the app reaches the database through the /supabase path of its own address
+	await a.send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const real = window.fetch; const json = (value) => Promise.resolve(new Response(JSON.stringify(value), { status: 200, headers: { "Content-Type": "application/json" } }));
+		window.__calls = [];
+		window.fetch = (input, init) => {
+			const url = typeof input === "string" ? input : input.url || String(input);
+			if (url.includes("/functions/v1/discord-token-exchange")) { window.__calls.push("exchange " + (init && init.body)); return json({ access_token: "test-token" }); }
+			if (url.includes("/functions/v1/discord-activity-auth")) { window.__calls.push("auth " + (init && init.body)); return json({ token_hash: ${JSON.stringify(token)} }); }
+			const proxied = location.origin + "/supabase";
+			return real(url.startsWith(proxied) ? "${LOCAL_API}" + url.slice(proxied.length) : input, init);
+		}; }` });
+	await a.send("Page.navigate", { url: `http://e2e.discordsays.com:${PORT}/__discord` });
+	const frame = "document.querySelector('iframe').contentWindow";
+	const frameText = async () => ((await a.evalJs(`${frame}.document.body ? ${frame}.document.body.innerText : ""`)) || "").split("\n").join(" | ");
+	const until = async (test, ms = 25000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await test()) return true; await sleep(400); } return false; };
+	const state = async () => `client saw ${await a.evalJs("window.seen.join()")}; functions ${await a.evalJs(`JSON.stringify(${frame}.__calls)`)}; page: ${(await frameText()).slice(0, 300)}`;
+	if (!(await until(async () => /Classic 8x8/.test(await frameText())))) throw new Error("the main menu never opened inside Discord: " + (await state()));
+	const signedIn = await until(() => a.evalJs(`Object.keys(localStorage).some((k) => (localStorage.getItem(k) || "").includes(${JSON.stringify(email)}))`));
+	if (!signedIn) throw new Error("Discord did not sign the player in: " + (await state()));
+	const seen = await a.evalJs("window.seen.join()");
+	for (const step of ["HANDSHAKE", "AUTHORIZE", "AUTHENTICATE"]) if (!seen.includes(step)) throw new Error(`the ${step} step is missing: ${seen}`);
+	const calls = await a.evalJs(`JSON.stringify(${frame}.__calls)`);
+	if (!calls.includes("test-code") || !calls.includes("test-token")) throw new Error("the code or the token never reached the server functions: " + calls);
+	// the Versus lobby: the other player of the voice channel and, on a server, the "Invite friends" button
+	const box = await a.evalJs(`(() => { const el = [...${frame}.document.querySelectorAll('div,span')].find((e) => e.children.length === 0 && e.textContent.trim() === "Versus 1v1"); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+	await a.mouse(box.x, box.y);
+	if (!(await until(async () => /DcFriend/.test(await frameText()), 15000))) throw new Error("the lobby does not list the other player of the channel: " + (await state()));
+	if (!/Invite friends/.test(await frameText())) throw new Error("no Invite friends button on a Discord server: " + (await state()));
+};
+scenarios.discord.solo = true;
+
+// The one-time login token the sign-in functions answer with: the account is made first, then the link, as they do.
+async function oneTimeToken(email, nickname) {
+	const key = localServiceKey();
+	const headers = { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json" };
+	const post = async (route, body) => (await fetch(`${LOCAL_API}/auth/v1/admin/${route}`, { method: "POST", headers, body: JSON.stringify(body) })).json();
+	await post("users", { email, password: "Qa-test-pass-123", email_confirm: true, user_metadata: { player_name: nickname } });
+	const link = await post("generate_link", { type: "magiclink", email });
+	const token = link.hashed_token ?? link.properties?.hashed_token;
+	if (!token) throw new Error("no one-time token: " + JSON.stringify(link).slice(0, 200));
+	return token;
+}
 
 async function main() {
 	const wanted = process.argv.slice(2).filter((arg) => !arg.startsWith("--"));
