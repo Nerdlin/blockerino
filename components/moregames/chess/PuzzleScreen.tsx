@@ -104,7 +104,7 @@ export function PuzzleScreen({ cosmetics, onBack }: { cosmetics: ExtraGameCosmet
 			return;
 		}
 		const san = answer.position.history[answer.position.history.length - (answer.result === "solved" ? 1 : 2)];
-		void playSfx(moveSoundFor(san ?? ""));
+		if (answer.result !== "solved") void playSfx(moveSoundFor(san ?? ""));
 		setPosition(answer.position);
 		if (answer.result === "solved") {
 			if (!rated) rate(true);

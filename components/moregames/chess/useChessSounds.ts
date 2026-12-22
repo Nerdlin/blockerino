@@ -23,16 +23,17 @@ export function useChessSounds(state: ChessGameState | null, myColor: Color, now
 	// a new game
 	useEffect(() => {
 		if (startedAt === undefined) return;
-		lastPlies.current = 0;
+		// A restored position is the starting point, not a newly played move.
+		lastPlies.current = plies;
 		lastTick.current = null;
 		void play.current("chessStart");
 	}, [startedAt]);
 
 	// a move was played (stepping back by undo makes no sound)
 	useEffect(() => {
-		if (plies > lastPlies.current && lastMove) void play.current(moveSoundFor(lastMove));
+		if (winner === undefined && plies > lastPlies.current && lastMove) void play.current(moveSoundFor(lastMove));
 		lastPlies.current = plies;
-	}, [plies, lastMove]);
+	}, [plies, lastMove, winner]);
 
 	// the game ended
 	useEffect(() => {

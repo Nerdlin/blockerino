@@ -2,9 +2,11 @@ import { useTheme } from "@/constants/Theme";
 import { useLanguage } from "@/constants/Localization";
 import { useState, useRef, useEffect } from "react";
 import { submitMoreGameSoloResult } from "@/constants/Supabase";
+import { useGameSfx } from "./feedback";
 import { recordMoreGameWin } from "@/constants/Achievements";
 import { recordGameOutcome } from "@/constants/GameStats";
-import { View, Text, Pressable, useWindowDimensions } from "react-native";
+import { useReducedFx } from "../SkinFx";
+import { Animated, View, Text, Pressable, useWindowDimensions } from "react-native";
 import StylizedButton from "../StylizedButton";
 import { cssColors } from "@/constants/Color";
 import { ExtraGameCosmetics, SUDOKU_THEMES, SudokuPalette, tone } from "./cosmetics";
@@ -98,6 +100,11 @@ export function generateSudoku(): SudokuBoard {
 export function SudokuGame({ cosmetics, playerName, onRatingChange }: { cosmetics: ExtraGameCosmetics; playerName: string; onRatingChange: () => void }) {
 	const { currentTheme } = useTheme();
 	const { t } = useLanguage();
+	const sfx = useGameSfx();
+	const quiet = useReducedFx();
+	const entry = useRef(new Animated.Value(1)).current;
+	const [changedCell, setChangedCell] = useState("");
+	useEffect(() => () => entry.stopAnimation(), [entry]);
 	const [board, setBoard] = useState<SudokuBoard>(generateSudoku);
 	const [grid, setGrid] = useState<number[][]>(() => board.puzzle.map((row) => [...row]));
 	const [notes, setNotes] = useState<Record<string, number[]>>({});
@@ -152,6 +159,7 @@ export function SudokuGame({ cosmetics, playerName, onRatingChange }: { cosmetic
 		const key = `${y}-${x}`;
 		if (noteMode && value !== 0) {
 			if (grid[y][x] !== 0) return;
+			sfx("chessSelect");
 			setNotes((current) => {
 				const currentNotes = current[key] || [];
 				const nextNotes = currentNotes.includes(value) ? currentNotes.filter((item) => item !== value) : [...currentNotes, value].sort();
@@ -161,8 +169,16 @@ export function SudokuGame({ cosmetics, playerName, onRatingChange }: { cosmetic
 		}
 
 		if (value === grid[y][x]) return;
+		setChangedCell(key);
+		if (!quiet && value) {
+			entry.setValue(0);
+			Animated.timing(entry, { toValue: 1, duration: 215, useNativeDriver: true }).start();
+		}
 		if (value !== 0 && value !== solution[y][x]) {
 			setMistakes((current) => current + 1);
+			if (mistakes + 1 < SUDOKU_MAX_MISTAKES) sfx("invalidPlacement");
+		} else {
+			sfx(value === 0 ? "chessSelect" : "placeBlock");
 		}
 
 		setNotes((current) => {
@@ -223,12 +239,15 @@ export function SudokuGame({ cosmetics, playerName, onRatingChange }: { cosmetic
 								]}
 							>
 								{value ? (
-									<Text style={[
+									<Animated.Text style={[
 										styles.sudokuText,
+										!quiet && !fixed && key === changedCell && { transform: wrong
+											? [{ translateX: entry.interpolate({ inputRange: [0, .25, .55, .8, 1], outputRange: [0, -3, 3, -1, 0] }) }]
+											: [{ scale: entry.interpolate({ inputRange: [0, .6, 1], outputRange: [.72, 1.15, 1] }) }] },
 										{ color: wrong ? "#DC2626" : fixed ? sudokuText : (sudoku.entry ?? currentTheme.accent) },
 									]}>
 										{value}
-									</Text>
+									</Animated.Text>
 								) : (
 									<Text style={[styles.sudokuNotes, { color: sudoku.notes ?? currentTheme.textSecondary }]}>{notes[key]?.join("") || ""}</Text>
 								)}

@@ -19,6 +19,7 @@ import { TrackedPiece, livePieces, trackPieces } from "@/constants/chess/PieceTr
 import { CHESS_BOARD_COLORS, CHESS_PIECE_COLORS, ExtraGameCosmetics, isPixelBoard, isPixelPieceSet, pixelTile } from "../cosmetics";
 import PixelChessPiece from "./PixelChessPiece";
 import { styles as gameStyles } from "../styles";
+import { useStillMotion } from "@/components/PixelLoop";
 import { BotAvatar } from "./BotAvatar";
 import { usePlayerAvatar } from "@/constants/PlayerAvatars";
 
@@ -129,10 +130,11 @@ function AnimatedPiece({
 }
 
 function CheckGlow({ x, y, size }: { x: number; y: number; size: number }) {
+	const reduced = useStillMotion();
 	const glow = useSharedValue(0.25);
 	useEffect(() => {
-		glow.value = withRepeat(withSequence(withTiming(0.8, { duration: 500 }), withTiming(0.25, { duration: 500 })), -1, false);
-	}, [glow]);
+		glow.value = reduced ? 0.55 : withRepeat(withSequence(withTiming(0.8, { duration: 500 }), withTiming(0.25, { duration: 500 })), -1, false);
+	}, [glow, reduced]);
 	const style = useAnimatedStyle(() => ({ opacity: glow.value }));
 	return <Animated.View pointerEvents="none" style={[{ position: "absolute", left: x, top: y, width: size, height: size, backgroundColor: "#F87171" }, style]} />;
 }
@@ -286,10 +288,11 @@ export function PlayerBar({
 }) {
 	const { currentTheme } = useTheme();
 	const avatarUrl = usePlayerAvatar(look ? null : name, self);
+	const reduced = useStillMotion();
 	const pulse = useSharedValue(1);
 	useEffect(() => {
-		pulse.value = low && active ? withRepeat(withSequence(withTiming(1.12, { duration: 350 }), withTiming(1, { duration: 350 })), -1, false) : withTiming(1, { duration: 150 });
-	}, [low, active, pulse]);
+		pulse.value = reduced ? 1 : low && active ? withRepeat(withSequence(withTiming(1.12, { duration: 350 }), withTiming(1, { duration: 350 })), -1, false) : withTiming(1, { duration: 150 });
+	}, [low, active, pulse, reduced]);
 	const clockStyle = useAnimatedStyle(() => ({ transform: [{ scale: pulse.value }] }));
 	return (
 		<View style={local.bar}>

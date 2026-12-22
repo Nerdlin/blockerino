@@ -12,7 +12,7 @@ export const MOMENT_TOAST_MS = 7000;
  * A small button that appears over the board after a big combo: "Share moment". It goes away on its own, so it never
  * stays in the way of the next move.
  */
-export default function MomentToast({ offerId, onPress, onExpire }: { offerId: number; onPress: () => void; onExpire: () => void }) {
+export default function MomentToast({ compact = false, offerId, onPress, onExpire }: { compact?: boolean; offerId: number; onPress: () => void; onExpire: () => void }) {
 	const { t } = useLanguage();
 	const { currentTheme } = useTheme();
 
@@ -24,15 +24,15 @@ export default function MomentToast({ offerId, onPress, onExpire }: { offerId: n
 	}, [offerId]);
 
 	return (
-		<Animated.View entering={FadeInDown.duration(260)} exiting={FadeOut.duration(200)} style={styles.wrap} pointerEvents="box-none">
+		<Animated.View entering={FadeInDown.duration(260)} exiting={FadeOut.duration(200)} style={compact ? undefined : styles.wrap} pointerEvents="box-none">
 			<Pressable
 				accessibilityRole="button"
 				accessibilityLabel={t("moment.button")}
 				onPress={onPress}
-				style={[styles.pill, { backgroundColor: currentTheme.menuBackground, borderColor: currentTheme.accent }]}
+				style={[styles.pill, compact && { paddingHorizontal: 6 }, { backgroundColor: currentTheme.menuBackground, borderColor: currentTheme.accent }]}
 			>
 				<UiIcon name="film" size={18} />
-				<Text style={[styles.text, { color: currentTheme.accent }]}>{t("moment.button")}</Text>
+				{!compact && <Text style={[styles.text, { color: currentTheme.accent }]}>{t("moment.button")}</Text>}
 			</Pressable>
 		</Animated.View>
 	);

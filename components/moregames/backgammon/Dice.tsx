@@ -53,8 +53,9 @@ export function Dice({ dice, rolling, remaining, size, rollMs, pixel = true }: {
 		}
 		const timer = setInterval(() => setFaces([1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)]), 70);
 		tumble.setValue(0);
-		Animated.timing(tumble, { toValue: 1, duration: rollMs, easing: Easing.out(Easing.quad), useNativeDriver: Platform.OS !== "web" }).start();
-		return () => clearInterval(timer);
+		const animation = Animated.timing(tumble, { toValue: 1, duration: rollMs, easing: Easing.out(Easing.quad), useNativeDriver: Platform.OS !== "web" });
+		animation.start();
+		return () => { clearInterval(timer); animation.stop(); };
 	}, [rolling, rollMs, tumble]);
 
 	const double = dice !== null && dice[0] === dice[1];
