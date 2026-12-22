@@ -1,6 +1,6 @@
 {
   "_comment": "What aionerdlin.me shows about the latest release. Update the date and highlights with every release (docs/release-process.md); version, build and the APK link come from app.json at build time (scripts/site-info.mjs).",
-  "date": "2026-12-23",
+  "date": "2026-12-22",
   "levels": 50,
   "miniGames": 8,
   "highlights": {
