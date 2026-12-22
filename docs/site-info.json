@@ -1,24 +1,24 @@
 {
   "_comment": "What aionerdlin.me shows about the latest release. Update the date and highlights with every release (docs/release-process.md); version, build and the APK link come from app.json at build time (scripts/site-info.mjs).",
-  "date": "2026-11-14",
+  "date": "2026-12-23",
   "levels": 50,
-  "miniGames": 7,
+  "miniGames": 8,
   "highlights": {
     "ru": [
+      "Чат: общий, личный и группы",
+      "Гильдии с друзьями",
+      "Зимнее событие до 15 января",
       "50 уровней в 5 главах",
-      "Медали и растущая сложность",
-      "Календарь входа с сундуками",
-      "Шесть видов скинов и пиксельные медали",
-      "Живые фоны",
-      "Своя музыка у каждого пака"
+      "Реакции зрителей в дуэлях",
+      "Шахматные боты с портретами"
     ],
     "en": [
+      "Chat: global, direct and groups",
+      "Guilds to play in with friends",
+      "Winter event until 15 January",
       "50 levels in 5 chapters",
-      "Medals and rising difficulty",
-      "Login calendar with chests",
-      "Six kinds of skins and pixel medals",
-      "Living backgrounds",
-      "Every music pack has its own songs"
+      "Spectator reactions in duels",
+      "Chess bots with portraits"
     ]
   }
 }
