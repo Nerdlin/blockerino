@@ -17,6 +17,7 @@ import {
 	POLL_MS,
 	deleteChatMessage,
 	fetchChatHistory,
+	caretAfterEdit,
 	insertAt,
 	markChatRead,
 	mergeMessages,
@@ -173,6 +174,12 @@ export default function ChatRoom({ roomId, canModerate = false, readMarks = true
 		return () => document.removeEventListener("paste", onPaste);
 	}, [pictures]);
 
+	const edit = (next: string) => {
+		// A browser reports the cursor only after key presses: not after a paste from the menu, dictation or a suggested word.
+		if (Platform.OS === "web") cursor.current = caretAfterEdit(draft, next);
+		setDraft(next);
+	};
+
 	const addEmoji = (emoji: string) => {
 		const next = insertAt(draft, emoji, cursor.current);
 		if (next !== draft) cursor.current += emoji.length;
@@ -273,7 +280,7 @@ export default function ChatRoom({ roomId, canModerate = false, readMarks = true
 				<TextInput
 					style={[styles.input, { color: L.text }]}
 					value={draft}
-					onChangeText={setDraft}
+					onChangeText={edit}
 					placeholder={t("chat.placeholder")}
 					placeholderTextColor={L.placeholder}
 					maxLength={MESSAGE_MAX}
