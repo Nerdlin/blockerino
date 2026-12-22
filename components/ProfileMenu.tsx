@@ -3,7 +3,7 @@ import { useSetAtom } from "jotai";
 import { deleteAccountOpenAtom } from "./AccountDeleteHost";
 import FadeInView from "./FadeInView";
 import { track } from "@/constants/Analytics";
-import { Platform, StyleSheet, Text, View, TextInput, useWindowDimensions, ScrollView, Pressable } from "react-native";
+import { Linking, Platform, StyleSheet, Text, View, TextInput, useWindowDimensions, ScrollView, Pressable } from "react-native";
 import PixelLoader from "@/components/PixelLoader";
 import OfflineNotice from "@/components/OfflineNotice";
 import SavedDataNote from "@/components/SavedDataNote";
@@ -45,6 +45,7 @@ import ReferralCard from "./ReferralCard";
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { isDiscordActivityLocation } from "@/constants/DiscordEnvironment";
 import { signInWithDiscordNative } from "@/constants/DiscordNativeAuth";
+import { isTelegramMiniApp, requestTelegramLinkUrl } from "@/constants/TelegramAuth";
 import { getAccountSession, accountSessionOf } from '@/constants/AccountSession';
 
 // Inside a Discord Activity the page may not navigate to other sites (Discord ends the activity),
@@ -584,6 +585,38 @@ export default function ProfileMenu() {
 
 	const setDeleteAccountOpen = useSetAtom(deleteAccountOpenAtom);
 
+	const [linksOpen, setLinksOpen] = useState(false);
+
+	const handleLinkProvider = async (provider: "google" | "discord") => {
+		playSfx('menuClick');
+		setErrorMessage("");
+		if (Platform.OS !== "web" || typeof window === "undefined") {
+			setErrorMessage(t("profile.linkOnWeb"));
+			return;
+		}
+		clearWebAuthCallbackParams();
+		const { data, error } = await supabase.auth.linkIdentity({
+			provider,
+			options: { redirectTo: getWebOAuthRedirectTo(), skipBrowserRedirect: true },
+		});
+		if (error || !data?.url) {
+			setErrorMessage(error?.message || t("profile.linkFailed"));
+			return;
+		}
+		window.location.assign(data.url);
+	};
+
+	const handleLinkTelegram = async () => {
+		playSfx('menuClick');
+		const result = await requestTelegramLinkUrl();
+		if ("error" in result) {
+			setErrorMessage(result.error);
+			return;
+		}
+		if (Platform.OS === "web" && typeof window !== "undefined") window.open(result.url, "_blank", "noopener");
+		else await Linking.openURL(result.url).catch(() => undefined);
+	};
+
 	const handleLogout = async () => {
 		playSfx('menuClick');
 		setAuthLoading(true);
@@ -743,6 +776,37 @@ export default function ProfileMenu() {
 
 						{session ? (
 							<>
+								{!session.user?.is_anonymous && (
+									<>
+										<View style={styles.linksButtonWrap}>
+											<StylizedButton
+												onClick={() => { playSfx('menuClick'); setLinksOpen((v) => !v); }}
+												text={t("profile.linkedAccounts")}
+												backgroundColor="rgb(34, 140, 200)"
+												style={styles.footerButton}
+												textStyle={{ fontSize: 12 }}
+											/>
+										</View>
+										{linksOpen && (
+											<View style={styles.linksCard}>
+												{([
+													{ key: "google", label: "Google", linked: !!session.user?.identities?.some((i) => i.provider === "google"), act: () => handleLinkProvider("google"), hidden: false },
+													{ key: "discord", label: "Discord", linked: !!session.user?.identities?.some((i) => i.provider === "discord"), act: () => handleLinkProvider("discord"), hidden: false },
+													{ key: "telegram", label: "Telegram", linked: !!session.user?.app_metadata?.telegram_id, act: handleLinkTelegram, hidden: isTelegramMiniApp() },
+												]).filter((row) => !row.hidden).map((row) => (
+													<View key={row.key} style={styles.linkRow}>
+														<Text style={styles.linkName}>{row.label}</Text>
+														{row.linked ? (
+															<Text style={styles.linkDone}>{t("profile.linkedState")}</Text>
+														) : (
+															<StylizedButton onClick={row.act} text={t("profile.linkAction")} backgroundColor="rgb(34, 140, 200)" style={styles.linkButton} textStyle={{ fontSize: 11 }} />
+														)}
+													</View>
+												))}
+											</View>
+										)}
+									</>
+								)}
 								<View style={styles.footerRow}>
 									<StylizedButton
 										onClick={handleLogout}
@@ -1127,6 +1191,42 @@ const styles = StyleSheet.create({
 		justifyContent: 'center',
 		marginTop: 14,
 		width: '100%',
+	},
+	linksButtonWrap: {
+		width: "100%",
+		marginTop: 22,
+		marginBottom: 18,
+	},
+	linksCard: {
+		width: "100%",
+		gap: 8,
+		padding: 12,
+		marginVertical: 8,
+		borderRadius: 12,
+		borderWidth: 2,
+		borderColor: "rgb(34, 140, 200)",
+		backgroundColor: "rgba(34, 140, 200, 0.1)",
+	},
+	linkRow: {
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "space-between",
+		gap: 8,
+	},
+	linkName: {
+		color: "#fff",
+		fontFamily: "PixelifySans",
+		fontSize: 14,
+	},
+	linkDone: {
+		color: "#7CFF9B",
+		fontFamily: "PixelifySans",
+		fontSize: 12,
+	},
+	linkButton: {
+		minWidth: 110,
+		minHeight: 32,
+		margin: 0,
 	},
 	footerButton: {
 		flex: 1,

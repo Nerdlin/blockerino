@@ -4,6 +4,9 @@ import { FRAME_GUARD_SCRIPT } from '../constants/FrameGuard';
 
 // Static HTML shell for the web build. Search engines and AI crawlers do not run the game's JavaScript,
 // so the structured data and a plain-text summary live here, in the HTML they actually read.
+const PLAY_URL = 'https://play.google.com/store/apps/details?id=com.nerdlin.blockerino';
+const SAME_AS = ['https://github.com/Nerdlin/blockerino', PLAY_URL];
+
 const structuredData = {
 	'@context': 'https://schema.org',
 	'@type': 'VideoGame',
@@ -21,7 +24,19 @@ const structuredData = {
 	offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
 	image: 'https://blockerino.aionerdlin.me/social-preview.png',
 	author: { '@type': 'Person', name: 'Nerdlin', url: 'https://github.com/Nerdlin' },
-	sameAs: ['https://github.com/Nerdlin/blockerino'],
+	sameAs: SAME_AS,
+	installUrl: PLAY_URL,
+	downloadUrl: PLAY_URL,
+};
+
+// Tells Google that the site name is "Blockerino" (the brand people search for) and that these pages are the same product.
+const siteData = {
+	'@context': 'https://schema.org',
+	'@type': 'WebSite',
+	name: 'Blockerino',
+	alternateName: ['Blockerino: Pixel Duels', 'Blockerino game', 'Blockerino by Nerdlin'],
+	url: 'https://blockerino.aionerdlin.me/',
+	publisher: { '@type': 'Person', name: 'Nerdlin', url: 'https://github.com/Nerdlin', sameAs: ['https://github.com/Nerdlin'] },
 };
 
 export default function Root({ children }: PropsWithChildren) {
@@ -33,6 +48,7 @@ export default function Root({ children }: PropsWithChildren) {
 				<meta httpEquiv="X-UA-Compatible" content="IE=edge" />
 				<ScrollViewStyleReset />
 				<script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }} />
+				<script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(siteData) }} />
 			</head>
 			<body>
 				{children}
