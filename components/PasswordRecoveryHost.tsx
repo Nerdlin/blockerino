@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { StyleSheet, Text, TextInput, View } from "react-native";
 import { supabase } from "@/constants/Supabase";
 import { useLanguage } from "@/constants/Localization";
+import { useKeyboardOverlap } from "@/hooks/useKeyboardOverlap";
 import StylizedButton from "./StylizedButton";
 
 const MIN_PASSWORD_LENGTH = 6;
@@ -18,6 +19,7 @@ export default function PasswordRecoveryHost() {
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
 	const [done, setDone] = useState(false);
+	const keyboard = useKeyboardOverlap();
 
 	useEffect(() => {
 		const { data } = supabase.auth.onAuthStateChange((event) => {
@@ -50,7 +52,7 @@ export default function PasswordRecoveryHost() {
 	};
 
 	return (
-		<View style={styles.overlay}>
+		<View ref={keyboard.ref} onLayout={keyboard.onLayout} collapsable={false} style={[styles.overlay, keyboard.overlap > 0 && { paddingBottom: keyboard.overlap + 16 }]}>
 			<View style={styles.card}>
 				<Text style={styles.title}>{t("profile.newPasswordTitle")}</Text>
 				{done ? (
