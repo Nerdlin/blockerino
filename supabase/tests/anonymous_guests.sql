@@ -92,7 +92,7 @@ begin
   values ('c0000000-0000-0000-0000-0000000000f9', 'a0000000-0000-0000-0000-0000000000f1', 'a0000000-0000-0000-0000-0000000000f2', 'classic');
   assert _settle_versus_match('c0000000-0000-0000-0000-0000000000f9', 'p1_win') = 'capped', 'an anonymous opponent counts toward the guest ration';
   select elo into v_elo from profiles where auth_user_id = 'a0000000-0000-0000-0000-0000000000f1';
-  assert v_elo = 1050, format('five guest wins give +50, got %s', v_elo);
+  assert v_elo = 1125, format('five guest wins give +125, got %s', v_elo);
 end $$;
 
 select 'anonymous guests ok';
