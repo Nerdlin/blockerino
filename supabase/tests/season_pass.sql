@@ -248,4 +248,5 @@ begin
 end $$;
 reset role;
 
+select 'season_pass ok';
 rollback;
