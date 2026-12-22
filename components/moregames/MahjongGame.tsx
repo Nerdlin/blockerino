@@ -1,9 +1,11 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import { useTheme } from "@/constants/Theme";
 import { useLanguage } from "@/constants/Localization";
+import { useGameSfx } from "./feedback";
 import { recordMoreGameWin } from "@/constants/Achievements";
 import { submitMoreGameSoloResult } from "@/constants/Supabase";
-import { View, Text, Pressable } from "react-native";
+import { useReducedFx } from "../SkinFx";
+import { Animated, View, Text, Pressable } from "react-native";
 import StylizedButton from "../StylizedButton";
 import { cssColors } from "@/constants/Color";
 import { MahjongTile } from "./types";
@@ -158,6 +160,11 @@ export function MahjongGame({ cosmetics, playerName, onRatingChange }: { cosmeti
 	const boardScale = Math.min(1, boardWidth / MAHJONG_BOARD_W);
 	const { currentTheme } = useTheme();
 	const { t } = useLanguage();
+	const sfx = useGameSfx();
+	const quiet = useReducedFx();
+	const fade = useRef(new Animated.Value(0)).current;
+	const [matched, setMatched] = useState<MahjongTile[]>([]);
+	useEffect(() => () => fade.stopAnimation(), [fade]);
 	const [tiles, setTiles] = useState(createMahjongTiles);
 	const [selectedId, setSelectedId] = useState<string | null>(null);
 	const [history, setHistory] = useState<MahjongTile[][]>([]);
@@ -210,6 +217,7 @@ export function MahjongGame({ cosmetics, playerName, onRatingChange }: { cosmeti
 		const picked = tiles.find((tile) => tile.id === id);
 		if (!picked || !isMahjongTileFree(picked, tiles)) return;
 		if (!selectedId) {
+			sfx("chessSelect");
 			setSelectedId(id);
 			return;
 		}
@@ -221,10 +229,20 @@ export function MahjongGame({ cosmetics, playerName, onRatingChange }: { cosmeti
 
 		const selected = tiles.find((tile) => tile.id === selectedId);
 		if (selected?.matchKey === picked.matchKey) {
+			sfx("tilePair");
+			if (!quiet) {
+				fade.setValue(0);
+				setMatched([selected, picked]);
+				Animated.timing(fade, { toValue: 1, duration: 240, useNativeDriver: true }).start(({ finished }) => {
+					if (finished) setMatched([]);
+				});
+			}
 			setHistory((current) => [...current, tiles]);
 			setTiles((current) => current.map((tile) => (
 				tile.id === id || tile.id === selectedId ? { ...tile, removed: true } : tile
 			)));
+		} else {
+			sfx("invalidPlacement");
 		}
 		setSelectedId(null);
 	};
@@ -264,12 +282,27 @@ export function MahjongGame({ cosmetics, playerName, onRatingChange }: { cosmeti
 							</Pressable>
 						);
 					})}
+				{!quiet && matched.map(tile => (
+					<Animated.View key={tile.id} testID="mahjong-match" pointerEvents="none" style={[styles.mahjongLayerTile, {
+						left: 14 + tile.x * (MAHJONG_TILE_W + 2) + tile.z * 4,
+						top: 12 + tile.y * (MAHJONG_TILE_H + 2) - tile.z * 8,
+						zIndex: 100, backgroundColor: mahjong.tile, borderWidth: 3, borderColor: "#FACC15",
+						opacity: fade.interpolate({ inputRange: [0, .4, 1], outputRange: [1, 1, 0] }),
+						transform: [
+							{ translateY: fade.interpolate({ inputRange: [0, 1], outputRange: [-4, -18] }) },
+							{ scale: fade.interpolate({ inputRange: [0, .35, 1], outputRange: [1, 1.08, .78] }) },
+						],
+					}]}>
+						<Text style={[styles.mahjongText, { color: mahjong.text }]}>{tile.symbol}</Text>
+					</Animated.View>
+				))}
 			</View>
 			</View>
 			<View style={styles.controlRow}>
 				<StylizedButton text={t("mahjong.undo")} onClick={() => {
 					const last = history[history.length - 1];
 					if (!last) return;
+					setMatched([]);
 					setTiles(last);
 					setHistory((current) => current.slice(0, -1));
 					setSelectedId(null);
@@ -278,10 +311,12 @@ export function MahjongGame({ cosmetics, playerName, onRatingChange }: { cosmeti
 				<StylizedButton text={t("mahjong.hint")} onClick={showHint} backgroundColor="#0E7490" style={styles.resetButton} textStyle={styles.smallButtonText} />
 				<StylizedButton text={t("mahjong.shuffle")} onClick={() => {
 					setHistory((current) => [...current, tiles]);
+					clearHint();
+					setMatched([]);
 					setTiles((current) => shuffleMahjongTiles(current));
 					setSelectedId(null);
 				}} backgroundColor={currentTheme.buttonSecondary} style={styles.resetButton} textStyle={styles.smallButtonText} />
-				<StylizedButton text={t("mahjong.new")} onClick={() => { setTiles(createMahjongTiles()); setSelectedId(null); clearHint(); setHistory([]); ratingSubmittedRef.current = false; }} backgroundColor={currentTheme.buttonPrimary} style={styles.resetButton} textStyle={styles.smallButtonText} />
+				<StylizedButton text={t("mahjong.new")} onClick={() => { setMatched([]); setTiles(createMahjongTiles()); setSelectedId(null); clearHint(); setHistory([]); ratingSubmittedRef.current = false; }} backgroundColor={currentTheme.buttonPrimary} style={styles.resetButton} textStyle={styles.smallButtonText} />
 			</View>
 		</View>
 	);

@@ -3,6 +3,7 @@ import { AppState, StyleSheet, Text, View } from "react-native";
 import { useAtomValue } from "jotai";
 import SimplePopupView from "./SimplePopupView";
 import StylizedButton from "./StylizedButton";
+import StreakFlame from "./StreakFlame";
 import UiIcon from "./UiIcon";
 import {useTheme, opaqueColor } from "@/constants/Theme";
 import { useLanguage } from "@/constants/Localization";
@@ -13,6 +14,7 @@ import { track } from "@/constants/Analytics";
 import {
 	fetchNotifications,
 	markNotificationsRead,
+	askPushAtLaunch,
 	refreshPushRegistration,
 	type AppNotification,
 } from "@/constants/Notifications";
@@ -51,6 +53,7 @@ export default function NotificationsHost() {
 		const startTimer = setTimeout(() => {
 			void check();
 			void refreshPushRegistration();
+			void askPushAtLaunch();
 		}, 7000);
 		const appStateSub = AppState.addEventListener("change", (next) => {
 			if (next === "active") void check();
@@ -59,6 +62,7 @@ export default function NotificationsHost() {
 			if (event === "SIGNED_IN") {
 				void check();
 				void refreshPushRegistration();
+				void askPushAtLaunch();
 			}
 			if (event === "SIGNED_OUT") setItems([]);
 		});
@@ -99,7 +103,7 @@ export default function NotificationsHost() {
 						<View key={item.id} style={styles.card}>
 							<View style={[styles.accentBar, { backgroundColor: color }]} />
 							<View style={[styles.iconBox, { borderColor: color }]}>
-								<UiIcon name={glyph} size={27} />
+								{glyph === "fire" ? <StreakFlame size={27} /> : <UiIcon name={glyph} size={27} />}
 							</View>
 							<View style={styles.cardText}>
 								<Text style={[styles.cardTitle, { color: currentTheme.textPrimary }]}>{lines.title}</Text>

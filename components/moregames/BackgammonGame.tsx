@@ -24,6 +24,7 @@ import { buzz, useGameSfx, useOutcomeSound } from "./feedback";
 import { boardMetrics, moverRelOf, pointAt, pointRect, slotPosition, trayTarget, viewRelOf } from "./backgammon/layout";
 import { FlatPoint, PixelPoint } from "./backgammon/PixelPoint";
 import { Dice } from "./backgammon/Dice";
+import { useStillMotion } from "@/components/PixelLoop";
 import { Checker, SlideChecker, Tray } from "./backgammon/Parts";
 
 // The host (player1) plays white; against the computer the player is white. Both sides' roll-off decides who starts.
@@ -109,13 +110,16 @@ export function BackgammonGame({ cosmetics, playerName, onRatingChange }: { cosm
 	}, [clearTimers]);
 	useEffect(() => clearTimers, [clearTimers]);
 
+	const reduced = useStillMotion();
 	const slideId = useRef(0);
-	const startSlide = useCallback((move: BgMove, mover: Side) => setSlide({ id: ++slideId.current, move, mover }), []);
+	const startSlide = useCallback((move: BgMove, mover: Side) => {
+		if (!reduced) setSlide({ id: ++slideId.current, move, mover });
+	}, [reduced]);
 	const startRolling = useCallback(() => {
 		setRolling(true);
 		if (rollTimer.current) clearTimeout(rollTimer.current);
 		rollTimer.current = setTimeout(() => setRolling(false), ROLL_MS);
-		sfx("cardPlay");
+		sfx("diceRoll");
 	}, [sfx]);
 
 	/** Shows `moves` one by one on the board, then hands the turn over with `finish`. */
@@ -587,7 +591,7 @@ export function BackgammonGame({ cosmetics, playerName, onRatingChange }: { cosm
 			<View style={local.diceRow}>
 				{/* the hint sits under the dice instead of a row of its own, so the board can be taller */}
 				<View style={{ gap: 6, alignItems: "center" }}>
-					<Dice dice={state.dice} rolling={rolling} remaining={remaining} size={Math.max(36, Math.min(52, Math.round(m.col * 1.3)))} rollMs={ROLL_MS} pixel={skin.pixel} />
+					<Dice dice={state.dice} rolling={rolling && !reduced} remaining={remaining} size={Math.max(36, Math.min(52, Math.round(m.col * 1.3)))} rollMs={ROLL_MS} pixel={skin.pixel} />
 					{!room.role && botActive && <HintButton disabled={gameFinished || !canAct || played.length > 0} onHint={showHint} />}
 				</View>
 				<View style={{ gap: 6 }}>

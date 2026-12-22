@@ -55,6 +55,7 @@ function releasePlayer(player: AudioPlayer) {
 // Атомы для хранения состояния звука
 export const musicVolumeAtom = atom(0.5);
 export const sfxVolumeAtom = atom(0.7);
+const soundReadyAtom = atom(false);
 export const musicEnabledAtom = atom(true);
 export const sfxEnabledAtom = atom(true);
 
@@ -84,6 +85,17 @@ export type SoundType =
   | 'gameOver' 
   | 'menuClick' 
   | 'invalidPlacement'
+  | 'coinIn'
+  | 'coinOut'
+  | 'bowLoose'
+  | 'dogBark'
+  | 'dawnBell'
+  | 'caveBlast'
+  | 'woodHit'
+  | 'buildDone'
+  | 'diceRoll'
+  | 'tilePair'
+  | 'siegeHorn'
   | 'buttonHover'
   | 'achievement'
   | 'chessMove'
@@ -180,14 +192,25 @@ const MUSIC_TRACK_RESOURCES = {
 
 const SFX_RESOURCES = {
   placeBlock: require('../assets/sounds/place-block.mp3'),
-  breakLine: require('../assets/sounds/break-line.mp3'),
-  comboBreak: require('../assets/sounds/combo-break.mp3'),
-  comboX2: require('../assets/sounds/combo-x2.mp3'),
-  comboX3: require('../assets/sounds/combo-x3.mp3'),
-  comboX4: require('../assets/sounds/combo-x4.mp3'),
-  comboX5: require('../assets/sounds/combo-x5.mp3'),
-  gameOver: require('../assets/sounds/game-over.mp3'),
+  breakLine: require('../assets/sounds/pixel-break-line.mp3'),
+  comboBreak: require('../assets/sounds/pixel-combo-break.mp3'),
+  comboX2: require('../assets/sounds/pixel-combo-x2.mp3'),
+  comboX3: require('../assets/sounds/pixel-combo-x3.mp3'),
+  comboX4: require('../assets/sounds/pixel-combo-x4.mp3'),
+  comboX5: require('../assets/sounds/pixel-combo-x5.mp3'),
+  gameOver: require('../assets/sounds/pixel-game-over.mp3'),
   menuClick: require('../assets/sounds/menu-click.mp3'),
+  coinIn: require('../assets/sounds/coinIn.wav'),
+  coinOut: require('../assets/sounds/coinOut.wav'),
+  bowLoose: require('../assets/sounds/bowLoose.wav'),
+  dogBark: require('../assets/sounds/dogBark.wav'),
+  dawnBell: require('../assets/sounds/dawnBell.wav'),
+  caveBlast: require('../assets/sounds/caveBlast.wav'),
+  woodHit: require('../assets/sounds/woodHit.wav'),
+  buildDone: require('../assets/sounds/buildDone.wav'),
+  diceRoll: require('../assets/sounds/diceRoll.wav'),
+  tilePair: require('../assets/sounds/tilePair.wav'),
+  siegeHorn: require('../assets/sounds/siege-horn.wav'),
   invalidPlacement: require('../assets/sounds/invalid-placement.mp3'),
   buttonHover: require('../assets/sounds/button-hover.mp3'),
   achievement: require('../assets/sounds/achievement-unlock.mp3'),
@@ -592,7 +615,7 @@ const SFX_PACK_VOLUME_MULTIPLIERS: Record<string, number> = {
 
 function getSfxRole(type: SoundType): keyof SfxRoleAssets | null {
   if (type === 'placeBlock') return 'place';
-  if (type === 'breakLine' || type.startsWith('combo') || type === 'gameOver') return 'clear';
+  if (type === 'breakLine' || type.startsWith('combo')) return 'clear';
   if (type === 'menuClick' || type === 'buttonHover' || type === 'invalidPlacement') return 'click';
   return null;
 }
@@ -618,19 +641,19 @@ const getSoundResource = (type: SoundAssetKey) => {
     case 'placeBlock': 
       try { return require('../assets/sounds/place-block.mp3'); } catch { return null; }
     case 'breakLine': 
-      try { return require('../assets/sounds/break-line.mp3'); } catch { return null; }
+      try { return require('../assets/sounds/pixel-break-line.mp3'); } catch { return null; }
     case 'comboBreak': 
-      try { return require('../assets/sounds/combo-break.mp3'); } catch { return null; }
+      try { return require('../assets/sounds/pixel-combo-break.mp3'); } catch { return null; }
     case 'comboX2': 
-      try { return require('../assets/sounds/combo-x2.mp3'); } catch { return null; }
+      try { return require('../assets/sounds/pixel-combo-x2.mp3'); } catch { return null; }
     case 'comboX3': 
-      try { return require('../assets/sounds/combo-x3.mp3'); } catch { return null; }
+      try { return require('../assets/sounds/pixel-combo-x3.mp3'); } catch { return null; }
     case 'comboX4': 
-      try { return require('../assets/sounds/combo-x4.mp3'); } catch { return null; }
+      try { return require('../assets/sounds/pixel-combo-x4.mp3'); } catch { return null; }
     case 'comboX5': 
-      try { return require('../assets/sounds/combo-x5.mp3'); } catch { return null; }
+      try { return require('../assets/sounds/pixel-combo-x5.mp3'); } catch { return null; }
     case 'gameOver': 
-      try { return require('../assets/sounds/game-over.mp3'); } catch { return null; }
+      try { return require('../assets/sounds/pixel-game-over.mp3'); } catch { return null; }
     case 'menuClick': 
       try { return require('../assets/sounds/menu-click.mp3'); } catch { return null; }
     case 'invalidPlacement': 
@@ -677,7 +700,7 @@ const getSoundResource = (type: SoundAssetKey) => {
 };
 
 // Класс для управления звуковыми эффектами
-class SoundManager {
+export class SoundManager {
   // Sound effects reuse their players. A new player for every sound, never released (remove() only forgets it),
   // piled up native players until the music stuttered and dropped out.
   private sfxPool: PooledSfxPlayer[] = [];
@@ -816,7 +839,7 @@ class SoundManager {
       const duration = Number(music.duration) || 0;
       const currentTime = Number(music.currentTime) || 0;
       if (music.loop) music.loop = false;
-      const ended = duration > 0 && (currentTime >= duration - 0.25 || (!music.playing && !music.isBuffering && currentTime >= duration - 1));
+      const ended = duration > 0 && (currentTime >= duration || (!music.playing && !music.isBuffering && currentTime >= duration - 1));
       if (ended) await this.advancePlaylist();
       else if (!music.playing && !music.isBuffering) {
         this.musicStalledChecks += 1;
@@ -845,7 +868,11 @@ class SoundManager {
         this.musicStalledChecks = 0;
         const ended = (Number(music.duration) || 0) - (Number(music.currentTime) || 0) < SOFT_LOOP_WINDOW_SECONDS;
         try {
-          if (ended) await music.seekTo(0);
+          if (ended) {
+            const requestId = this.musicRequestId;
+            await music.seekTo(0);
+            if (requestId !== this.musicRequestId || !this.musicPlaying) return;
+          }
           music.volume = this.currentMusicVolume;
           music.play();
         } catch (error) {
@@ -869,6 +896,22 @@ class SoundManager {
     await this.softRestartCurrentMusic();
   }
 
+  // Start quietly even when the first PCM sample is loud. A delayed load must not
+  // consume the fade before the player starts producing audio.
+  private startTrack(player: AudioPlayer, requestId: number) {
+    player.volume = this.currentMusicVolume * 0.08;
+    player.play();
+    const ramp = async () => {
+      for (let step = 1, polls = 0; step <= 6; polls++) {
+        await delay(16);
+        if (requestId !== this.musicRequestId || !this.musicPlaying) return;
+        if (!player.playing && polls < 60) continue;
+        player.volume = this.currentMusicVolume * (step++ / 6);
+      }
+    };
+    void ramp().catch(error => console.log('Music fade failed:', error));
+  }
+
   /** The song ended: the next one of the playlist starts from its beginning. The old player is freed. */
   private async advancePlaylist() {
     if (this.advancingPlaylist) return;
@@ -878,6 +921,7 @@ class SoundManager {
       const previousKey = this.currentMusicKey;
       let nextKey = nextPlaylistTrack(previousKey, Math.random, this.playlist);
       let next = await this.getOrLoadMusic(nextKey);
+      if (requestId !== this.musicRequestId || !this.musicPlaying) return;
       if (!next && nextKey.startsWith('remote:')) {
         // not saved and offline: continue with the songs inside the app
         this.playlist = MUSIC_PLAYLIST;
@@ -887,7 +931,7 @@ class SoundManager {
       }
       if (!next || requestId !== this.musicRequestId || !this.musicPlaying) return;
       const previous = this.musicTracks.get(previousKey);
-      if (previous) {
+      if (previous && previous !== next) {
         this.musicTracks.delete(previousKey);
         releasePlayer(previous);
       }
@@ -896,7 +940,8 @@ class SoundManager {
       next.volume = this.currentMusicVolume;
       try { next.setPlaybackRate(this.musicRate, 'high'); } catch {}
       await next.seekTo(0);
-      next.play();
+      if (requestId !== this.musicRequestId || !this.musicPlaying) return;
+      this.startTrack(next, requestId);
     } catch (error) {
       console.log('Next song failed:', error);
     } finally {
@@ -927,6 +972,7 @@ class SoundManager {
 
       if (requestId !== this.musicRequestId || !this.musicPlaying) return;
       await music.seekTo(0);
+      if (requestId !== this.musicRequestId || !this.musicPlaying) return;
       music.play();
 
       for (let step = 1; step <= SOFT_LOOP_FADE_STEPS; step += 1) {
@@ -935,7 +981,7 @@ class SoundManager {
         await delay(SOFT_LOOP_FADE_STEP_MS);
       }
 
-      music.volume = targetVolume;
+      if (requestId === this.musicRequestId && this.musicPlaying) music.volume = this.currentMusicVolume;
     } catch (error) {
       console.log('Soft music loop failed:', error);
     } finally {
@@ -944,7 +990,7 @@ class SoundManager {
   }
 
   private canPlayOneShotNow(): boolean {
-    if (Platform.OS !== 'web') {
+    if (Platform.OS !== 'web' || this.webAudioUnlocked) {
       return true;
     }
 
@@ -953,10 +999,10 @@ class SoundManager {
     }
 
     const userActivation = (navigator as Navigator & {
-      userActivation?: { isActive?: boolean };
+      userActivation?: { isActive?: boolean; hasBeenActive?: boolean };
     }).userActivation;
 
-    return userActivation?.isActive === true;
+    return userActivation?.hasBeenActive === true || userActivation?.isActive === true;
   }
 
   private playOneShot(key: string, resource: unknown, volume: number) {
@@ -1018,7 +1064,9 @@ class SoundManager {
       window.removeEventListener('touchend', this.completeWebAudioUnlock, true);
     }
 
+    const pending = this.pendingWebMusic;
     this.pendingWebMusic = null;
+    if (pending) void this.playMusic(pending.volume, pending.musicPackId);
   };
 
   private waitForWebAudioUnlock(volume: number | undefined, musicPackId: string): boolean {
@@ -1026,6 +1074,12 @@ class SoundManager {
       return false;
     }
 
+    // The user may already have interacted while settings were loading or music was muted.
+    if (this.canPlayOneShotNow()) {
+      this.pendingWebMusic = null;
+      this.completeWebAudioUnlock();
+      return false;
+    }
     this.pendingWebMusic = { volume, musicPackId };
 
     if (!this.webAudioUnlockListening && typeof window !== 'undefined') {
@@ -1136,7 +1190,7 @@ class SoundManager {
       this.currentMusicVolume = volume ?? 1;
       nextMusic.volume = this.currentMusicVolume;
       if (!this.musicPlaying) {
-        nextMusic.play();
+        this.startTrack(nextMusic, requestId);
         this.musicPlaying = true;
       }
       this.startSoftLoopMonitor();
@@ -1162,6 +1216,7 @@ class SoundManager {
 
   // Остановка фоновой музыки
   async stopMusic() {
+    this.pendingWebMusic = null;
     try {
       this.musicRequestId++;
       this.stopSoftLoopMonitor();
@@ -1177,6 +1232,7 @@ class SoundManager {
 
   // Пауза фоновой музыки
   async pauseMusic() {
+    this.pendingWebMusic = null;
     try {
       this.musicRequestId++;
       this.stopSoftLoopMonitor();
@@ -1200,6 +1256,7 @@ class SoundManager {
   // Обновление громкости фоновой музыки
   async updateMusicVolume(volume: number, musicPackId: string = 'music_classic') {
     try {
+      if (this.pendingWebMusic) this.pendingWebMusic = { volume, musicPackId };
       this.currentMusicVolume = volume;
       const musicKey: MusicTrackKey = this.currentMusicKey;
       const music = this.musicTracks.get(musicKey);
@@ -1223,6 +1280,7 @@ export function setMusicRate(rate: number) {
 // Хук для управления звуком
 export function useSoundSettings(options: { manageMusicPlayback?: boolean } = {}) {
   const manageMusicPlayback = options.manageMusicPlayback ?? false;
+  const [ready, setReady] = useAtom(soundReadyAtom);
   const [musicVolume, setMusicVolume] = useAtom(musicVolumeAtom);
   const [sfxVolume, setSfxVolume] = useAtom(sfxVolumeAtom);
   const [musicEnabled, setMusicEnabled] = useAtom(musicEnabledAtom);
@@ -1235,7 +1293,6 @@ export function useSoundSettings(options: { manageMusicPlayback?: boolean } = {}
   const updateMusicVolume = async (volume: number) => {
     setMusicVolume(volume);
     await soundManager.saveSettings({ musicVolume: volume });
-    await soundManager.updateMusicVolume(musicEnabled ? volume * getMusicVolumeMultiplier(musicPackId) : 0, musicPackId);
   };
 
   const updateSfxVolume = async (volume: number) => {
@@ -1246,31 +1303,23 @@ export function useSoundSettings(options: { manageMusicPlayback?: boolean } = {}
   const toggleMusic = async (enabled: boolean) => {
     setMusicEnabled(enabled);
     await soundManager.saveSettings({ musicEnabled: enabled });
-    
-    if (enabled) {
-      await soundManager.playMusic(musicVolume * getMusicVolumeMultiplier(musicPackId), musicPackId);
-    } else {
-      await soundManager.stopMusic();
-    }
   };
 
   const toggleSfx = async (enabled: boolean) => {
     setSfxEnabled(enabled);
+    if (!enabled) soundManager.stopSfx();
     await soundManager.saveSettings({ sfxEnabled: enabled });
-    if (!enabled) {
-      soundManager.stopSfx();
-    }
   };
 
   const playSfx = async (type: SoundType) => {
-    if (sfxEnabled) {
+    if (ready && sfxEnabled && sfxVolume > 0) {
       await soundManager.playSfx(mapSfxForPack(type, sfxPackId), sfxVolume * getSfxVolumeMultiplier(sfxPackId), sfxPackId);
     }
   };
 
   // Play combo sound based on combo count
   const playComboSound = async (comboCount: number) => {
-    if (sfxEnabled) {
+    if (ready && sfxEnabled && sfxVolume > 0) {
       const soundType = soundManager.getComboSound(comboCount);
       await soundManager.playSfx(mapSfxForPack(soundType, sfxPackId), sfxVolume * getSfxVolumeMultiplier(sfxPackId), sfxPackId);
     }
@@ -1285,6 +1334,7 @@ export function useSoundSettings(options: { manageMusicPlayback?: boolean } = {}
     setSfxVolume(settings.sfxVolume);
     setMusicEnabled(settings.musicEnabled);
     setSfxEnabled(settings.sfxEnabled);
+    setReady(true);
     
     // The music itself is started by the effect below with the equipped pack: musicPackId here is the value of the
     // first render, before the shop state loads, so playing it here switched every player to the classic pack.
@@ -1293,22 +1343,22 @@ export function useSoundSettings(options: { manageMusicPlayback?: boolean } = {}
   useEffect(() => {
     // wait for the saved shop state: before it loads the equipped music is the default pack, which would start
     // a classic song for a moment before the player's own pack
-    if (!manageMusicPlayback || !shopLoaded) {
+    if (!manageMusicPlayback || !ready || !shopLoaded) {
       return;
     }
 
-    if (musicEnabled) {
-      soundManager.playMusic(musicVolume * getMusicVolumeMultiplier(musicPackId), musicPackId);
-    } else {
-      soundManager.stopMusic();
+    if (!musicEnabled) {
+      void soundManager.stopMusic();
+    } else if (!shouldPauseMusicForAppState(AppState.currentState)) {
+      void soundManager.playMusic(musicVolume * getMusicVolumeMultiplier(musicPackId), musicPackId);
     }
-  }, [manageMusicPlayback, shopLoaded, musicEnabled, musicPackId, musicVolume]);
+  }, [manageMusicPlayback, ready, shopLoaded, musicEnabled, musicPackId, musicVolume]);
 
   // The music is paused while the app is in the background (see app/index.tsx); start it again on return.
   const resumeRef = useRef({ musicEnabled, musicVolume, musicPackId });
   resumeRef.current = { musicEnabled, musicVolume, musicPackId };
   useEffect(() => {
-    if (!manageMusicPlayback) {
+    if (!manageMusicPlayback || !ready || !shopLoaded) {
       return;
     }
     const subscription = AppState.addEventListener('change', (nextAppState) => {
@@ -1318,7 +1368,7 @@ export function useSoundSettings(options: { manageMusicPlayback?: boolean } = {}
       }
     });
     return () => subscription.remove();
-  }, [manageMusicPlayback]);
+  }, [manageMusicPlayback, ready, shopLoaded]);
 
   return {
     musicVolume,

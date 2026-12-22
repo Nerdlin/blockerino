@@ -1,37 +1,24 @@
 import { ADAPTIVE_BOT, CHESS_BOTS } from "./BotRoster";
-import { SPRITE_SIZE, botSprite, spritePixels } from "./BotSprites";
+import { SPRITE_SIZE, botSprite } from "./BotSprites";
 
-describe("bot sprites", () => {
-	it("draws a 12x12 face with a head, eyes and shoulders", () => {
-		const bot = CHESS_BOTS[0];
-		const sprite = botSprite(bot.look);
-		expect(sprite).toHaveLength(SPRITE_SIZE);
-		expect(sprite.every((row) => row.length === SPRITE_SIZE)).toBe(true);
-		expect(sprite[6][4]).toBe("#101018");
-		expect(sprite[6][7]).toBe("#101018");
-		expect(sprite[11][5]).toBe(bot.look.shirt);
-		expect(spritePixels(sprite).length).toBeGreaterThan(50);
-	});
+const bots = [ADAPTIVE_BOT, ...CHESS_BOTS];
 
-	it("gives every bot, including Echo, a different face", () => {
-		const faces = [...CHESS_BOTS, { ...ADAPTIVE_BOT, elo: 1000 }].map((bot) => JSON.stringify(botSprite(bot.look)));
-		expect(new Set(faces).size).toBe(faces.length);
-	});
+it("assigns a distinct portrait to every opponent", () => {
+	expect(bots).toHaveLength(17);
+	expect(new Set(bots.map(bot => JSON.stringify(botSprite(bot.look)))).size).toBe(bots.length);
+});
 
-	it("keeps every pixel inside the grid for every hair and accessory", () => {
-		const base = CHESS_BOTS[0].look;
-		for (const hair of ["bald", "short", "long", "bob", "spiky", "curly", "ponytail"] as const) {
-			for (const accessory of ["none", "cap", "headband", "glasses", "horns", "antenna", "crown", "mustache", "helm", "scarf", "freckles"] as const) {
-				for (const mouth of ["smile", "flat", "open"] as const) {
-					const sprite = botSprite({ ...base, hair, accessory, mouth });
-					expect(sprite).toHaveLength(SPRITE_SIZE);
-					for (const [row, col] of spritePixels(sprite)) {
-						expect(row).toBeGreaterThanOrEqual(0);
-						expect(row).toBeLessThan(SPRITE_SIZE);
-						expect(col).toBeLessThan(SPRITE_SIZE);
-					}
-				}
-			}
-		}
-	});
+it.each(bots)("keeps $name on the grid while breathing and blinking", ({ id, look }) => {
+	expect(look.portrait).toBe(id);
+	const rest = botSprite(look);
+	const breath = botSprite(look, true);
+	const blink = botSprite(look, false, true);
+	expect(blink).not.toEqual(rest);
+	expect(breath).not.toEqual(rest);
+	expect(breath[23]).toEqual(rest[23]);
+	for (const grid of [rest, breath, blink]) {
+		expect(grid).toHaveLength(SPRITE_SIZE);
+		expect(grid.every(row => row.length === SPRITE_SIZE)).toBe(true);
+		expect(grid.flat().filter(Boolean).length).toBeGreaterThan(160);
+	}
 });

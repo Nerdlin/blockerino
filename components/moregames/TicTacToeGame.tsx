@@ -1,3 +1,4 @@
+import { useStillMotion } from "@/components/PixelLoop";
 import { AdminWinButton } from "./AdminWinButton";
 import { useTheme } from "@/constants/Theme";
 import { useLanguage } from "@/constants/Localization";
@@ -19,13 +20,17 @@ import { buzz, useGameSfx, useOutcomeSound } from "./feedback";
 
 /** A mark pops in when it is placed; the marks of the winning line pulse. */
 function TicMarkView({ value, winning, size }: { value: TicMark; winning: boolean; size: number }) {
+	const reduced = useStillMotion();
 	const pop = useRef(new Animated.Value(0)).current;
 	const pulse = useRef(new Animated.Value(1)).current;
 	useEffect(() => {
-		Animated.spring(pop, { toValue: 1, friction: 4, tension: 160, useNativeDriver: true }).start();
-	}, [pop]);
+		if (reduced) { pop.setValue(1); return; }
+		const enter = Animated.spring(pop, { toValue: 1, friction: 4, tension: 160, useNativeDriver: true });
+		enter.start();
+		return () => enter.stop();
+	}, [pop, reduced]);
 	useEffect(() => {
-		if (!winning) return;
+		if (!winning || reduced) return;
 		const loop = Animated.loop(Animated.sequence([
 			Animated.timing(pulse, { toValue: 1.18, duration: 380, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
 			Animated.timing(pulse, { toValue: 1, duration: 380, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
@@ -35,7 +40,7 @@ function TicMarkView({ value, winning, size }: { value: TicMark; winning: boolea
 			loop.stop();
 			pulse.setValue(1);
 		};
-	}, [winning, pulse]);
+	}, [winning, pulse, reduced]);
 	return (
 		<Animated.Text style={[styles.ticText, { fontSize: size, lineHeight: Math.round(size * 1.15), color: value === "X" ? "#38BDF8" : "#F472B6", transform: [{ scale: Animated.multiply(pop, pulse) }] }]}>
 			{value}

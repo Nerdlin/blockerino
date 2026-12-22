@@ -4,6 +4,8 @@ import Svg, { Path } from "react-native-svg";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useAtomValue } from "jotai";
 import StylizedButton from "./StylizedButton";
+import FreezeCrystal from "./FreezeCrystal";
+import { useStillMotion } from "./PixelLoop";
 import UiIcon from "./UiIcon";
 import FadeInView from "./FadeInView";
 import { CountUp, withAlpha } from "./ProfileDesign";
@@ -85,6 +87,8 @@ function Celebration({ event, onClose }: { event: CelebrationEvent; onClose: () 
 	const { t } = useLanguage();
 	const { playSfx } = useSoundSettings();
 	const { width, height } = useWindowDimensions();
+	const reduced = useStillMotion();
+	const freeze = event.id.startsWith("freeze:");
 	const backdrop = useRef(new Animated.Value(0)).current;
 	const pop = useRef(new Animated.Value(0)).current;
 	const bob = useRef(new Animated.Value(0)).current;
@@ -92,29 +96,40 @@ function Celebration({ event, onClose }: { event: CelebrationEvent; onClose: () 
 	useEffect(() => {
 		void playSfx("achievement");
 		buzz("success");
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, []);
+
+	useEffect(() => {
+		if (reduced) {
+			backdrop.setValue(1);
+			pop.setValue(1);
+			bob.setValue(0);
+			return;
+		}
 		Animated.timing(backdrop, { toValue: 1, duration: 260, useNativeDriver: true }).start();
-		Animated.sequence([Animated.delay(180), Animated.spring(pop, { toValue: 1, friction: 4, tension: 70, useNativeDriver: true })]).start();
+		const entrance = Animated.sequence([Animated.delay(180), Animated.spring(pop, { toValue: 1, friction: 4, tension: 70, useNativeDriver: true })]);
+		entrance.start();
 		const loop = Animated.loop(
 			Animated.sequence([
 				Animated.timing(bob, { toValue: 1, duration: 1100, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
 				Animated.timing(bob, { toValue: 0, duration: 1100, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
 			])
 		);
-		loop.start();
-		return () => loop.stop();
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, []);
+		if (!freeze) loop.start();
+		return () => { entrance.stop(); loop.stop(); backdrop.stopAnimation(); };
+	}, [reduced, freeze, pop, bob, backdrop]);
 
+	const Reveal = reduced ? View : FadeInView;
 	const rays = Math.min(width, 520) * 1.3;
 	return (
 		<Animated.View style={[styles.host, { opacity: backdrop }]}>
 			<View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(6, 4, 14, 0.97)" }]} />
-			{Array.from({ length: CONFETTI }, (_, i) => (
+			{!reduced && Array.from({ length: CONFETTI }, (_, i) => (
 				<Confetto key={i} index={i} height={height} width={width} />
 			))}
 			<View style={styles.center}>
 				<View style={styles.iconStage}>
-					<Rays color={event.accent} size={rays} />
+					{!reduced && <Rays color={event.accent} size={rays} />}
 					<Animated.View
 						style={[
 							styles.iconCircle,
@@ -128,10 +143,10 @@ function Celebration({ event, onClose }: { event: CelebrationEvent; onClose: () 
 							},
 						]}
 					>
-						<UiIcon name={event.icon} size={72} />
+						{freeze ? <FreezeCrystal size={72} /> : <UiIcon name={event.icon} size={72} />}
 					</Animated.View>
 				</View>
-				<FadeInView delay={380} style={styles.texts}>
+				<Reveal delay={380} style={styles.texts}>
 					<Text style={[styles.title, { color: event.accent }]}>{event.title}</Text>
 					{event.subtitle ? <Text style={styles.subtitle}>{event.subtitle}</Text> : null}
 					{event.coins ? (
@@ -143,11 +158,11 @@ function Celebration({ event, onClose }: { event: CelebrationEvent; onClose: () 
 					{(event.lines ?? []).map((line) => (
 						<Text key={line} style={styles.line}>{line}</Text>
 					))}
-				</FadeInView>
+				</Reveal>
 			</View>
-			<FadeInView delay={700} style={styles.footer}>
+			<Reveal delay={700} style={styles.footer}>
 				<StylizedButton text={t("celebrate.ok")} onClick={onClose} backgroundColor="#16A34A" style={styles.button} textStyle={styles.buttonText} />
-			</FadeInView>
+			</Reveal>
 		</Animated.View>
 	);
 }

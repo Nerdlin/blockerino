@@ -55,8 +55,9 @@ export default function MoreGamesMenu() {
 	const { t } = useLanguage();
 	const { playSfx } = useSoundSettings();
 
-	// A finished game gets a sound: the win jingle, or the soft game-over tone for a loss.
-	useEffect(() => subscribeToOutcomes((_game, outcome) => {
+	// The other games already play their own result sound and haptics.
+	useEffect(() => subscribeToOutcomes((game, outcome) => {
+		if (game !== "sudoku" && game !== "mahjong") return;
 		if (outcome === "draw") return;
 		void playSfx(outcome === "win" ? "achievement" : "gameOver");
 		buzz(outcome === "win" ? "success" : "warning");
