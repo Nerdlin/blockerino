@@ -4,7 +4,7 @@ import LegalPage, { LegalBullet, LegalHeading, LegalParagraph } from '@/componen
 export default function PrivacyPolicy() {
     return (
         <LegalPage title="Privacy Policy">
-                <LegalParagraph>Effective Date: October 27, 2026</LegalParagraph>
+                <LegalParagraph>Effective Date: December 23, 2026</LegalParagraph>
                 <LegalHeading>1. Information We Collect</LegalHeading>
                 <LegalParagraph>
                     Blockerino collects only what it needs to run the game. Depending on how you sign in and play, this includes:
@@ -12,6 +12,7 @@ export default function PrivacyPolicy() {
                 <LegalBullet>Discord sign-in: your Discord User ID, username, display name and avatar hash.</LegalBullet>
                 <LegalBullet>Email or Google sign-in: your email address, and for Google your name and profile picture. Passwords are handled by our authentication provider and are never visible to us in plain text.</LegalBullet>
                 <LegalBullet>Game data: your player name, scores, Elo rating, match history, season results and rewards, achievements, friends list, shop purchases and equipped cosmetics, and game ratings.</LegalBullet>
+                <LegalBullet>Chat content (if you use chats): the messages and pictures you send, the guilds and groups you belong to, the players you block, the reports you send, and when you accepted the chat rules.</LegalBullet>
                 <LegalBullet>Matchmaking data: temporary room and match information needed to connect you with an opponent.</LegalBullet>
                 <LegalParagraph>
                     Some settings and progress (language, sound, saved games, offline scores) are also stored locally on your device or in your browser.
@@ -21,7 +22,8 @@ export default function PrivacyPolicy() {
                 <LegalBullet>Saving your progress, ratings, rewards and purchases.</LegalBullet>
                 <LegalBullet>Showing your name and avatar on leaderboards, in friend lists and in matches.</LegalBullet>
                 <LegalBullet>Running real-time multiplayer and matchmaking.</LegalBullet>
-                <LegalBullet>Preventing cheating and abuse.</LegalBullet>
+                <LegalBullet>Delivering your messages and pictures to the people in the chat.</LegalBullet>
+                <LegalBullet>Preventing cheating and abuse, and reviewing reports about chat content.</LegalBullet>
                 <LegalParagraph>
                     We do not sell, rent or share your personal information with advertisers or data brokers.
                 </LegalParagraph>
@@ -56,27 +58,36 @@ export default function PrivacyPolicy() {
                 <LegalBullet>Push notifications (Android and iOS apps): if you allow notifications, a push token that identifies your device is stored with your account and sent to Expo and Google Firebase Cloud Messaging, which deliver the messages. We send notifications about being overtaken on the leaderboard, a streak that is about to end, the end of a season and a friend inviting you to a match (only while the invitation is fresh, a few minutes). Switch them off in your device settings or in the app; the token is then removed.</LegalBullet>
                 <LegalBullet>In the web version and in Discord, the same messages are shown inside the game when you open it.</LegalBullet>
 
-                <LegalHeading>7. Security and Retention</LegalHeading>
+                <LegalHeading>7. Chats, Guilds and Pictures</LegalHeading>
+                <LegalBullet>Chats are optional and work only for signed-in players who accepted the chat rules.</LegalBullet>
+                <LegalBullet>Who sees a message: in the global chat every signed-in player; in a guild, group or private chat only its members. Your nickname and avatar are shown next to it. Guild names, descriptions and member lists are visible to all signed-in players.</LegalBullet>
+                <LegalBullet>Pictures: the app opens only the picture you pick in the system photo picker (or paste in a browser) and does not ask for access to your gallery. Before sending, it is shrunk and re-encoded on your device, which removes embedded data such as the place and the device model. Pictures are stored in private storage on Supabase, open only for the members of the chat, and cannot be sent to the global chat.</LegalBullet>
+                <LegalBullet>Moderation: chats are encrypted in transit but not end-to-end. We do not read private, group or guild chats. When somebody reports a message, a copy of that message and its picture is shown to our moderator together with the names involved. A report about a player shows their latest messages from the global chat. We do not tell the reported player who sent the report.</LegalBullet>
+                <LegalBullet>How long we keep it: global chat messages for 90 days; guild, group and private messages until you delete them, the chat is closed or you delete your account. A message you delete disappears from the chat at once and is erased from the database within 30 days. Closed reports are erased after 180 days.</LegalBullet>
+                <LegalBullet>Deleting your account deletes your messages, pictures, memberships, blocks and reports.</LegalBullet>
+                <LegalBullet>We do not use messages or pictures for advertising, do not train AI models on them and do not sell them.</LegalBullet>
+
+                <LegalHeading>8. Security and Retention</LegalHeading>
                 <LegalParagraph>
-                    Data is stored on Supabase infrastructure with Row Level Security and encrypted connections. We keep your data while your account exists, and delete it when you ask us to.
+                    Data is stored on Supabase infrastructure with Row Level Security and encrypted connections. Unless a shorter time is given above, we keep your data while your account exists, and delete it when you ask us to.
                 </LegalParagraph>
 
-                <LegalHeading>8. Your Rights and Data Deletion</LegalHeading>
+                <LegalHeading>9. Your Rights and Data Deletion</LegalHeading>
                 <LegalParagraph>
                     You can delete your account and associated data yourself in the app (Profile, Delete account); the steps are also on blockerino.aionerdlin.me/delete-account. You can also ask us to access, correct or delete it by emailing nerdlinnut@gmail.com. Please write from the email linked to your account or include your player name so we can find it.
                 </LegalParagraph>
 
-                <LegalHeading>9. Children</LegalHeading>
+                <LegalHeading>10. Children</LegalHeading>
                 <LegalParagraph>
                     Blockerino is not directed at children under 13, and we do not knowingly collect their data. If you believe a child has provided data, contact us and we will remove it.
                 </LegalParagraph>
 
-                <LegalHeading>10. Policy Changes</LegalHeading>
+                <LegalHeading>11. Policy Changes</LegalHeading>
                 <LegalParagraph>
                     We may update this Privacy Policy as the game evolves. The current version is always on this page, with its effective date at the top. Continued use after a change means you accept the updated policy.
                 </LegalParagraph>
 
-                <LegalHeading>11. Contact</LegalHeading>
+                <LegalHeading>12. Contact</LegalHeading>
                 <LegalParagraph>
                     Questions about privacy: nerdlinnut@gmail.com.
                 </LegalParagraph>

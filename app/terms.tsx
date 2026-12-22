@@ -4,7 +4,7 @@ import LegalPage, { LegalBullet, LegalHeading, LegalParagraph } from '@/componen
 export default function TermsOfService() {
     return (
         <LegalPage title="Terms of Service">
-                <LegalParagraph>Effective Date: October 27, 2026</LegalParagraph>
+                <LegalParagraph>Effective Date: December 23, 2026</LegalParagraph>
                 <LegalHeading>1. Acceptance of Terms</LegalHeading>
                 <LegalParagraph>
                     By signing in with Discord, Google or email, or by using Blockerino in any other way, you agree to these Terms of Service. If you do not agree, do not use the application.
@@ -40,9 +40,20 @@ export default function TermsOfService() {
                     Blockerino, including its source code, game design, artwork, audio, text and name, is the property of its developer and is protected by copyright. All rights are reserved. You receive a personal, non-exclusive, revocable right to play the officially published game; you may not copy, modify, redistribute, host or reverse engineer the application or use its name, branding or assets commercially without written permission. Third-party fonts and libraries remain under their own licenses; see the Licenses screen in Options.
                 </LegalParagraph>
 
-                <LegalHeading>6. User Content</LegalHeading>
+                <LegalHeading>6. User Content and Chat Rules</LegalHeading>
                 <LegalParagraph>
-                    Nicknames, avatars and similar content you provide must not be unlawful, hateful, impersonate another person or infringe the rights of others. You keep your rights in your content and grant the developer a limited, worldwide, royalty-free right to store and display it inside the game (for example on leaderboards and in friend lists). We may remove content or rename accounts that break these rules.
+                    Nicknames, avatars, chat messages, pictures, guild and group names and descriptions, and similar content you provide must not be unlawful, hateful, impersonate another person or infringe the rights of others. You keep your rights in your content and grant the developer a limited, worldwide, royalty-free right to store and display it inside the game (for example on leaderboards, in friend lists and in chats). We may remove content or rename accounts that break these rules.
+                </LegalParagraph>
+                <LegalParagraph>
+                    Chats, guilds and groups are for signed-in players aged 13 or older. You accept these rules before your first message. We have zero tolerance for objectionable content and abusive players. Do not send:
+                </LegalParagraph>
+                <LegalBullet>Insults, threats, bullying, harassment, or hatred towards people because of race, nationality, religion, sex, gender identity, sexual orientation, disability or age.</LegalBullet>
+                <LegalBullet>Sexual or pornographic content. Any content that sexualises or endangers children is reported to the authorities.</LegalBullet>
+                <LegalBullet>Graphic violence, encouragement of self-harm, terrorism or other dangerous or illegal activity.</LegalBullet>
+                <LegalBullet>Other people's personal data or private pictures, or pictures you have no right to use.</LegalBullet>
+                <LegalBullet>Spam, advertising, scams, malicious links or impersonation.</LegalBullet>
+                <LegalParagraph>
+                    Every message, player and guild can be reported in the app, and any player can be blocked: blocking hides their messages, ends the friendship and stops private messages. We review reports, normally within 24 hours, and may delete content, forbid a player to write for a time or for good, and suspend or delete the account.
                 </LegalParagraph>
 
                 <LegalHeading>7. Disclaimer of Warranties</LegalHeading>
