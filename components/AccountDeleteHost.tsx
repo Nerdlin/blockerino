@@ -1,4 +1,5 @@
 import { removeAvatarFiles } from "@/constants/AvatarUpload";
+import { removeAllChatPictures } from "@/constants/ChatImage";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { atom, useAtom } from "jotai";
@@ -50,6 +51,7 @@ export default function AccountDeleteHost() {
 			const { data: { session } } = await getAccountSession();
 			if (session) {
 				await removeAvatarFiles(session.user.id);
+				await removeAllChatPictures(session.user.id);
 				const { data, error } = await supabase.rpc("delete_my_account");
 				if (error || !data || (data as { status?: unknown }).status !== "ok") throw error ?? new Error("not deleted");
 				track("account_deleted");

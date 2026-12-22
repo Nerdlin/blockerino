@@ -14,6 +14,8 @@ import { nameFontFamily } from "@/constants/NameFont";
 import GiftFriendPicker from "./GiftFriendPicker";
 import { useSetAtom } from "jotai";
 import { profileBadgeAtom } from "@/constants/ProfileBadge";
+import { chatOpenRequestAtom, openChatWithFriend } from "@/constants/Chat";
+import { MenuStateType, useSetAppState } from "@/hooks/useAppState";
 
 function escapeIlikePattern(value: string): string {
     return value.replace(/[\\%_]/g, "\\$&");
@@ -51,6 +53,19 @@ export default function FriendsList({ userId }: { userId: string }) {
     // A chest goes straight from here; a skin is picked in the shop (its preview has the gift button).
     // A gift from the friends list is a chest; the confirmation names the friend and the price.
     const offerGift = (id: string, name: string) => setGiftFriend({ id, name });
+
+    // A private chat with this friend: the messenger opens right on it.
+    const setChatRequest = useSetAtom(chatOpenRequestAtom);
+    const [, appendAppState] = useSetAppState();
+    const writeTo = async (id: string) => {
+        const result = await openChatWithFriend(id);
+        if (result.status !== "ok" || !result.room) {
+            gameAlert(t("chat.title"), result.status === "not_friends" ? t("chat.notFriends") : t("chat.sendFailed"));
+            return;
+        }
+        setChatRequest({ room: result.room });
+        appendAppState(MenuStateType.CHAT);
+    };
 
     // Friends seen in the last two minutes get a green dot; asked again every 30 seconds while this list is open.
     useEffect(() => {
@@ -367,6 +382,7 @@ export default function FriendsList({ userId }: { userId: string }) {
                             </View>
                             <View style={styles.friendActions}>
                                 <StylizedButton text={t("friends.invite1v1")} onClick={() => handleInvite1v1(f.user_id_1 === userId ? f.user_id_2 : f.user_id_1, getFriendName(f))} backgroundColor={currentTheme.accent} style={styles.inviteBtn} textStyle={styles.actionBtnText}/>
+                                <StylizedButton text={t("chat.menuButton")} onClick={() => void writeTo(f.user_id_1 === userId ? f.user_id_2 : f.user_id_1)} backgroundColor="#0EA5E9" style={styles.inviteBtn} textStyle={styles.actionBtnText}/>
                                 <StylizedButton text={t("gift.short")} onClick={() => offerGift(f.user_id_1 === userId ? f.user_id_2 : f.user_id_1, getFriendName(f))} backgroundColor="#7C3AED" style={styles.inviteBtn} textStyle={styles.actionBtnText}/>
                                 <StylizedButton text={t("friends.remove")} onClick={() => handleDeleteOrCancel(f.id)} backgroundColor="rgb(200,50,50)" style={styles.cancelBtn} textStyle={styles.actionBtnText}/>
                             </View>

@@ -25,6 +25,7 @@ export default function DeleteAccount() {
             <LegalHeading>What is deleted</LegalHeading>
             <LegalBullet>Your profile: nickname, avatar, scores, Elo rating, coins, purchases and equipped items.</LegalBullet>
             <LegalBullet>Your sign-in (email, Google or Discord link), friends and friend requests, profile privacy choice, online status, per-game records, achievements, daily quests, notifications and push tokens.</LegalBullet>
+            <LegalBullet>Your chat messages and pictures, guild and group memberships, blocked players and reports. A guild you lead passes to its longest-serving elder or member.</LegalBullet>
             <LegalBullet>Your place in leaderboards and the More Games rating table, season scores and rewards, usage statistics and crash reports linked to your account.</LegalBullet>
 
             <LegalHeading>What stays</LegalHeading>

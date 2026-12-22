@@ -10,6 +10,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { GestureHandlerRootView, PointerType, State } from 'react-native-gesture-handler';
 import Animated, { ReduceMotion, runOnJS, useSharedValue, useAnimatedStyle, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { buzz } from "@/constants/Haptic";
+import { CrowdReactionBar, CrowdReactionLayer, type FloatingReaction } from "@/components/CrowdReactions";
+import { CROWD_MAX_VISIBLE, crowdEmoji, crowdReady, type CrowdReactionId } from "@/constants/CrowdReactions";
 import {
 	BoardBlockType, JS_emptyPossibleBoardSpots, breakLines, canPlacePiece, clearHoverBlocks, cloneBoard,
 	createPossibleBoardSpots, emptyPossibleBoardSpots, getPlacementPreview, hasAnyPossibleMove,
@@ -209,6 +211,13 @@ export default function MultiplayerGame({ roomId, myRole, opponentName, gameMode
     const [p1Emotes, setP1Emotes] = useState<{ id: number; text: string }[]>([]);
     const [p2Emotes, setP2Emotes] = useState<{ id: number; text: string }[]>([]);
     const emoteCounter = useRef(0);
+    // Reactions from spectators: everybody in the room sees them float up.
+    const [crowd, setCrowd] = useState<FloatingReaction[]>([]);
+    const lastCrowdSend = useRef(0);
+    const showCrowd = (emoji: string) => {
+        const id = emoteCounter.current++;
+        setCrowd(prev => (prev.length >= CROWD_MAX_VISIBLE ? prev : [...prev, { id, emoji, x: Math.random() }]));
+    };
 
     // End game variables
     // a player in a duel answers new invites "busy" (see useInviteListener)
@@ -440,6 +449,16 @@ export default function MultiplayerGame({ roomId, myRole, opponentName, gameMode
         }
     };
 
+    const sendCrowdReaction = (reaction: CrowdReactionId) => {
+        const now = Date.now();
+        if (!crowdReady(lastCrowdSend.current, now)) return;
+        lastCrowdSend.current = now;
+        const emoji = crowdEmoji(reaction);
+        if (!emoji) return;
+        channelRef.current?.send({ type: 'broadcast', event: 'crowd_react', payload: { reaction } });
+        showCrowd(emoji);
+    };
+
     // Setup networking
     useEffect(() => {
         setActiveCombo(0);
@@ -533,6 +552,10 @@ export default function MultiplayerGame({ roomId, myRole, opponentName, gameMode
                     } else if (data.role === 'player2') {
                         setP2Emotes(prev => [...prev, { id, text: data.text }]);
                     }
+                })
+                .on('broadcast', { event: 'crowd_react' }, (payload) => {
+                    const emoji = crowdEmoji(payload.payload?.reaction);
+                    if (emoji) showCrowd(emoji);
                 })
                 .on('broadcast', { event: 'restart_request' }, (payload) => {
                     const data = payload.payload;
@@ -1170,6 +1193,7 @@ export default function MultiplayerGame({ roomId, myRole, opponentName, gameMode
 
 	return (        
 		<SafeAreaView style={[styles.root, { backgroundColor: 'transparent' }]}>
+			<CrowdReactionLayer items={crowd} onDone={(id) => setCrowd(prev => prev.filter(item => item.id !== id))} />
 			<GestureHandlerRootView style={styles.root}>
                 <StickyGameHud gameMode={gameMode} score={score}></StickyGameHud>
 				
@@ -1190,6 +1214,7 @@ export default function MultiplayerGame({ roomId, myRole, opponentName, gameMode
                             {renderSpectatorBoard(player2Name, player2Elo, player2Board, player2Hand, player2Score, player2IsGameOver, player2Hover, 'player2')}
                         </ScrollView>
 
+						<CrowdReactionBar onReact={sendCrowdReaction} />
 						<View style={{ marginVertical: 15 }}>
 							<StylizedButton text={t("mp.exitLobby")} onClick={handleExit} backgroundColor={cssColors.spaceGray} />
 						</View>
