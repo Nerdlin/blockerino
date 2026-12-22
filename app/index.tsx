@@ -72,21 +72,33 @@ const SiegeHub: React.ComponentType | null = siege ? require("@/components/Siege
 const KingdomGame: React.ComponentType | null = siege ? require("@/components/kingdom/KingdomGame").default : null;
 const CaveRewardsHost: React.ComponentType | null = siege ? require("@/components/CaveRewardsHost").default : null;
 
+/**
+ * A screen loaded on demand, with a loading boundary of its own. One boundary shared by all screens would hide the ones
+ * already open while the next one loads; on the web Reanimated takes that for closing and moves their content away, and
+ * then React fails to remove it ("removeChild ... not a child of this node") and the whole app goes blank.
+ */
+function lazyScreen<P extends object>(load: () => Promise<{ default: React.ComponentType<P> }>): React.ComponentType<P> {
+	const Screen = lazy(load) as unknown as React.ComponentType<P>;
+	return function LazyScreen(props: P) {
+		return <Suspense fallback={null}><Screen {...props} /></Suspense>;
+	};
+}
+
 // Screens that open on demand are loaded when first needed, so the first page does not carry all of them.
-const MultiplayerGame = lazy(() => import("@/components/game/MultiplayerGame"));
-const HighScores = lazy(() => import("@/components/HighScoresMenu"));
-const OptionsMenu = lazy(() => import("@/components/OptionsMenu"));
-const MultiplayerMenu = lazy(() => import("@/components/MultiplayerMenu"));
-const DailyChallengesMenu = lazy(() => import("@/components/DailyChallengesMenu"));
-const MultiplayerConnectionGate = lazy(() => import("@/components/MultiplayerConnectionGate"));
-const AchievementsMenu = lazy(() => import("@/components/AchievementsMenu"));
-const ShopMenu = lazy(() => import("@/components/ShopMenu"));
-const ChatMenu = lazy(() => import("@/components/ChatMenu"));
-const SeasonResultsMenu = lazy(() => import("@/components/SeasonResultsMenu"));
-const SeasonPassMenu = lazy(() => import("@/components/SeasonPassMenu"));
-const AdminPanel = lazy(() => import("@/components/AdminPanel"));
-const ProfileMenu = lazy(() => import("@/components/ProfileMenu"));
-const MoreGamesMenu = lazy(() => import("@/components/MoreGamesMenu"));
+const MultiplayerGame = lazyScreen(() => import("@/components/game/MultiplayerGame"));
+const HighScores = lazyScreen(() => import("@/components/HighScoresMenu"));
+const OptionsMenu = lazyScreen(() => import("@/components/OptionsMenu"));
+const MultiplayerMenu = lazyScreen(() => import("@/components/MultiplayerMenu"));
+const DailyChallengesMenu = lazyScreen(() => import("@/components/DailyChallengesMenu"));
+const MultiplayerConnectionGate = lazyScreen(() => import("@/components/MultiplayerConnectionGate"));
+const AchievementsMenu = lazyScreen(() => import("@/components/AchievementsMenu"));
+const ShopMenu = lazyScreen(() => import("@/components/ShopMenu"));
+const ChatMenu = lazyScreen(() => import("@/components/ChatMenu"));
+const SeasonResultsMenu = lazyScreen(() => import("@/components/SeasonResultsMenu"));
+const SeasonPassMenu = lazyScreen(() => import("@/components/SeasonPassMenu"));
+const AdminPanel = lazyScreen(() => import("@/components/AdminPanel"));
+const ProfileMenu = lazyScreen(() => import("@/components/ProfileMenu"));
+const MoreGamesMenu = lazyScreen(() => import("@/components/MoreGamesMenu"));
 
 // Suppress noisy library-specific deprecation warnings in developer tools
 LogBox.ignoreLogs([
