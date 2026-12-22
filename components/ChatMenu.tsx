@@ -13,6 +13,7 @@ import { LeaderboardAvatar } from "@/components/LeaderboardPodium";
 import { getPopupScale } from "@/components/SimplePopupView";
 import { useLanguage } from "@/constants/Localization";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
+import { useKeyboardOverlap } from "@/hooks/useKeyboardOverlap";
 import { MenuStateType, useSetAppState } from "@/hooks/useAppState";
 import { useAccountIdentity } from "@/hooks/useAccountIdentity";
 import { setProfileAuthIntent } from "@/constants/ProfileIntent";
@@ -51,6 +52,7 @@ export default function ChatMenu() {
 	const { checked, signedIn } = useAccountIdentity();
 	const { width, height } = useWindowDimensions();
 	const scale = getPopupScale(width, height);
+	const keyboard = useKeyboardOverlap(scale > 1 ? scale : 1);
 	const [request, setRequest] = useAtom(chatOpenRequestAtom);
 	const [tab, setTab] = useState<Tab>("global");
 	const [rooms, setRooms] = useState<ChatRoomInfo[] | null>(null);
@@ -226,7 +228,7 @@ export default function ChatMenu() {
 			)}
 
 			{ready && (
-				<View style={styles.body}>
+				<View ref={keyboard.ref} onLayout={keyboard.onLayout} collapsable={false} style={[styles.body, { paddingBottom: keyboard.overlap }]}>
 					{picker === "blocked" ? (
 						<BlockedList onChange={() => void loadRooms()} />
 					) : picker ? (
