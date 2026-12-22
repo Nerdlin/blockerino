@@ -13,7 +13,7 @@ Files: assets/sounds/cc0/jj-*.mp3 (loudness-normalized, re-encoded). Each song p
 The other music packs and sound packs were generated for the game.
 
 ## Music packs (shop), 2.0.9
-Every shop music pack plays a playlist from `public/music/*.mp3` (served by the website), all CC0 1.0 from OpenGameArt:
+Every shop music pack plays its own songs from the music host (Cloudflare R2, see below; the older website copies in `public/music` were removed 2026-12-15), all CC0 1.0 from OpenGameArt:
 - Holizna: "Happy Lo-Fi (Lofi Collection)", "Chill Beats", "Sad Lofi 1" — https://opengameart.org/users/holizna
 - Juhani Junkala: "Retro Game Music Pack" (5 Chiptunes Action), "Chiptune Adventures", "12 Indie Game Music Loops"
 - Phillip Miller (redactionary): "Free NES Music Pack" — https://opengameart.org/content/free-nes-music-pack

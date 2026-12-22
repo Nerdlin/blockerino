@@ -19,8 +19,7 @@ import { GameModeType } from '@/hooks/useAppState';
 import { track } from '@/constants/Analytics';
 import { setCrashScreen } from '@/constants/CrashReports';
 import { firstRunCoachAtom, shouldRunFirstRun } from '@/constants/FirstRun';
-import React, { useState, useEffect } from "react";
-import OptionsMenu from "@/components/OptionsMenu";
+import React, { Suspense, lazy, useState, useEffect } from "react";
 import BackgroundSceneLayer from "@/components/BackgroundScene";
 import NightSky from "@/components/NightSky";
 import { useEffectsProfile } from "@/constants/EffectsProfile";
@@ -37,26 +36,15 @@ import {
 import MainMenu from "@/components/MainMenu";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { languageAtom, loadStoredLanguage, type Language } from "@/constants/Localization";
-import HighScores from "@/components/HighScoresMenu";
 import { PieceParticle } from "@/components/PieceParticle";
 import { useStillMotion } from "@/components/PixelLoop";
 import AnimatedBackground from "@/components/AnimatedBackground";
 import { getActiveGame, clearActiveGame, SavedGameState } from "@/constants/Storage";
 import ContinueGameModal from "@/components/ContinueGameModal";
-import MultiplayerMenu from "@/components/MultiplayerMenu";
-import MultiplayerGame from "@/components/game/MultiplayerGame";
-import DailyChallengesMenu from "@/components/DailyChallengesMenu";
 import { shouldPauseMusicForAppState, soundManager, useSoundSettings } from "@/constants/Sound";
-import MultiplayerConnectionGate from "@/components/MultiplayerConnectionGate";
-import AchievementsMenu from "@/components/AchievementsMenu";
 import AchievementToastHost from "@/components/AchievementToast";
 import CelebrationHost from "@/components/CelebrationHost";
-import ShopMenu from "@/components/ShopMenu";
-import SeasonResultsMenu from "@/components/SeasonResultsMenu";
-import SeasonPassMenu from "@/components/SeasonPassMenu";
-import ChatMenu from "@/components/ChatMenu";
 import SeasonPassHost from "@/components/SeasonPassHost";
-import AdminPanel from "@/components/AdminPanel";
 import SeasonRewardsHost from "@/components/SeasonRewardsHost";
 import DailyRewardHost from "@/components/DailyRewardHost";
 import NotificationsHost from "@/components/NotificationsHost";
@@ -71,8 +59,6 @@ import ScreenLayer from "@/components/ScreenLayer";
 import EmailConfirmHost from "@/components/EmailConfirmHost";
 import PasswordRecoveryHost from "@/components/PasswordRecoveryHost";
 import JoinLinkHost from "@/components/JoinLinkHost";
-import ProfileMenu from "@/components/ProfileMenu";
-import MoreGamesMenu from "@/components/MoreGamesMenu";
 import { getBackgroundParticleConfig, getShopItem, shopStateAtom, useShopBootstrap } from "@/constants/Shop";
 import { useInviteListener } from "@/hooks/useInviteListener";
 import { usePresenceHeartbeat } from "@/hooks/usePresenceHeartbeat";
@@ -85,6 +71,22 @@ const siege = process.env.EXPO_PUBLIC_SIEGE === "1";
 const SiegeHub: React.ComponentType | null = siege ? require("@/components/SiegeHub").default : null;
 const KingdomGame: React.ComponentType | null = siege ? require("@/components/kingdom/KingdomGame").default : null;
 const CaveRewardsHost: React.ComponentType | null = siege ? require("@/components/CaveRewardsHost").default : null;
+
+// Screens that open on demand are loaded when first needed, so the first page does not carry all of them.
+const MultiplayerGame = lazy(() => import("@/components/game/MultiplayerGame"));
+const HighScores = lazy(() => import("@/components/HighScoresMenu"));
+const OptionsMenu = lazy(() => import("@/components/OptionsMenu"));
+const MultiplayerMenu = lazy(() => import("@/components/MultiplayerMenu"));
+const DailyChallengesMenu = lazy(() => import("@/components/DailyChallengesMenu"));
+const MultiplayerConnectionGate = lazy(() => import("@/components/MultiplayerConnectionGate"));
+const AchievementsMenu = lazy(() => import("@/components/AchievementsMenu"));
+const ShopMenu = lazy(() => import("@/components/ShopMenu"));
+const ChatMenu = lazy(() => import("@/components/ChatMenu"));
+const SeasonResultsMenu = lazy(() => import("@/components/SeasonResultsMenu"));
+const SeasonPassMenu = lazy(() => import("@/components/SeasonPassMenu"));
+const AdminPanel = lazy(() => import("@/components/AdminPanel"));
+const ProfileMenu = lazy(() => import("@/components/ProfileMenu"));
+const MoreGamesMenu = lazy(() => import("@/components/MoreGamesMenu"));
 
 // Suppress noisy library-specific deprecation warnings in developer tools
 LogBox.ignoreLogs([
@@ -302,6 +304,7 @@ function AppContent({ bootLanguage }: { bootLanguage: Language }) {
 			)}
 
 			{ isMainMenuVisible && <MainMenu></MainMenu> }
+			<Suspense fallback={null}>
 			{ gameMode && <Game gameMode={gameMode} initialState={savedGameForCurrentMode || undefined}></Game> }
 			{ appState.containsState(MenuStateType.HIGH_SCORES) && <ScreenLayer><HighScores></HighScores></ScreenLayer>}
 			{ appState.containsState(MenuStateType.ACHIEVEMENTS) && <ScreenLayer><AchievementsMenu /></ScreenLayer>}
@@ -343,12 +346,15 @@ function AppContent({ bootLanguage }: { bootLanguage: Language }) {
 				/>
 			)}
 
+			</Suspense>
+			<Suspense fallback={null}>
 			{/* Options and the profile are drawn after every screen that can open them (game, More Games, Challenges,
 			    Versus), or they open hidden behind it. */}
 			{ appState.containsState(MenuStateType.OPTIONS) && !appState.containsState(MenuStateType.PROFILE) && !appState.containsState(MenuStateType.ADMIN) && <ScreenLayer><OptionsMenu></OptionsMenu></ScreenLayer> }
 			{ appState.containsState(MenuStateType.PROFILE) && <ScreenLayer><ProfileMenu /></ScreenLayer>}
 			{/* The chat opens from the friends list inside the profile, so it goes over it; a guest sent to sign in sees the profile. */}
 			{ appState.containsState(MenuStateType.CHAT) && currentAppState !== MenuStateType.PROFILE && <ScreenLayer><ChatMenu /></ScreenLayer>}
+			</Suspense>
 
 			{ showContinueModal && savedGame && currentAppState === MenuStateType.MENU && (
 				<ContinueGameModal

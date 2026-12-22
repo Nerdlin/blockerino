@@ -21,9 +21,41 @@ function isActivityRuntime(): boolean {
 
 // The SDK (about 450 KB of source) is only fetched inside a Discord Activity; the browser, Telegram and
 // Android never download it. Everything that needs it waits for this promise, which never rejects.
+// Discord hands the Activity its frame_id / instance_id in the page address, and the SDK reads them in its constructor.
+// The app's router drops the query string while it starts, so the constructor, which now runs after the chunk is fetched,
+// would find nothing and throw "frame_id query param is not defined". The address is remembered here, at module load,
+// and put back for the moment of the constructor call.
+// A reload (the language switch reloads the page) starts from the cleared address, so the parameters are kept for the tab's life.
+const ACTIVITY_SEARCH_KEY = 'DISCORD_ACTIVITY_SEARCH';
+function rememberActivitySearch(): string {
+  if (!isActivityRuntime()) return '';
+  const here = window.location.search;
+  try {
+    if (/[?&]frame_id=/.test(here) && /[?&]instance_id=/.test(here)) {
+      window.sessionStorage.setItem(ACTIVITY_SEARCH_KEY, here);
+      return here;
+    }
+    return here || window.sessionStorage.getItem(ACTIVITY_SEARCH_KEY) || '';
+  } catch {
+    return here;
+  }
+}
+const activitySearch = rememberActivitySearch();
+
+function createDiscordSdk(Sdk: typeof DiscordSDK, clientId: string): DiscordSDK {
+  if (!activitySearch || window.location.search) return new Sdk(clientId);
+  const here = window.location.href;
+  window.history.replaceState(window.history.state, '', `${window.location.pathname}${activitySearch}${window.location.hash}`);
+  try {
+    return new Sdk(clientId);
+  } finally {
+    window.history.replaceState(window.history.state, '', here);
+  }
+}
+
 const discordSdkLoaded: Promise<void> | null = discordClientId && isActivityRuntime()
   ? import('./discordSdk')
-      .then(({ DiscordSDK: Sdk }) => { discordSdk = new Sdk(discordClientId); })
+      .then(({ DiscordSDK: Sdk }) => { discordSdk = createDiscordSdk(Sdk, discordClientId); })
       .catch((e) => { console.error("Failed to initialize Discord SDK:", e); })
   : null;
 
