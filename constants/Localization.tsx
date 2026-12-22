@@ -252,10 +252,8 @@ function reloadAppForFont() {
 	}
 	try {
 		// eslint-disable-next-line @typescript-eslint/no-var-requires
-		const Updates = require("expo-updates");
-		if (Updates?.reloadAsync) {
-			void Updates.reloadAsync().catch(() => undefined);
-		}
+		const { restartApp } = require("./AppRestart") as typeof import("./AppRestart");
+		void restartApp();
 	} catch {
 		// Reload not available (e.g. dev client) — strings switch immediately and the
 		// font updates on the next app launch.
