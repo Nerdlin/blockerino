@@ -1,15 +1,23 @@
+import { frontAtom } from "@/constants/CampFront";
+import { useAtomValue, useSetAtom } from "jotai";
 import React, { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import StylizedButton from "./StylizedButton";
 import CampScene, { BuildingThumb } from "./CampScene";
+import { STANDS, type Stand } from "@/constants/CampWorld";
+import CampFullscreen from "./CampFullscreen";
+import CampHeroShop from "./CampHeroShop";
+import CampFolkLooks from "./CampFolkLooks";
+import { type HeroSlot, heroCost, heroKey } from "@/constants/CampHero";
 import { useTheme } from "@/constants/Theme";
 import { useLanguage } from "@/constants/Localization";
 import { useSoundSettings } from "@/constants/Sound";
 import { buzz } from "@/constants/Haptic";
 import { track } from "@/constants/Analytics";
-import { BUILDING_IDS, CAMP_MAX_LEVEL, bonusAtLevel, canUpgrade, coinBonusAtLevel, firstGameCoinsAtLevel, medalBonusAtLevel, nextCost, stonePriceAtLevel, dailyBonusAtLevel, STYLE_IDS, ownedKey, styleCost, type BuildingId, type StyleId } from "@/constants/Camp";
-import { useCamp } from "@/constants/CampStore";
-import { loadShopState, useShopState } from "@/constants/Shop";
+import { DISTRICT_ART } from "@/constants/DistrictArt";
+import { DISTRICTS, DISTRICT_COST, villagePower, CAVE_HP, caveOpen, BUILDING_IDS, CAMP_MAX_LEVEL, bonusAtLevel, canUpgrade, coinBonusAtLevel, firstGameCoinsAtLevel, medalBonusAtLevel, nextCost, stonePriceAtLevel, dailyBonusAtLevel, STYLE_IDS, ownedKey, styleCost, type BuildingId, type StyleId } from "@/constants/Camp";
+import { loseCamp, viewAtom, useCamp } from "@/constants/CampStore";
+import { forfeitShopCoins, shopStateAtom, loadShopState, useShopState } from "@/constants/Shop";
 import UiIcon from "./UiIcon";
 import { CAMP_GRID_W } from "@/constants/CampArt";
 import SegmentedControl from "./SegmentedControl";
@@ -21,18 +29,22 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 	const { t } = useLanguage();
 	const { currentTheme } = useTheme();
 	const { playSfx } = useSoundSettings();
-	const { camp, meta, upgrade, buy, buyLook, wearLook } = useCamp();
+	const front = useAtomValue(frontAtom);
+	const { hire, villageAction, camp, meta, collect, upgrade, buy, buyLook, wearLook, buyHeroItem, wearHeroItem } = useCamp();
+	const setShop = useSetAtom(shopStateAtom);
+	const setCamp = useSetAtom(viewAtom);
 	const { commit: commitShopState } = useShopState();
 	const { width } = useWindowDimensions();
 	const [note, setNote] = useState<string | null>(null);
-	const [tab, setTab] = useState<"build" | "looks">("build");
+	const [tab, setTab] = useState<"build" | "looks" | "hero">("build");
 	// the building whose details (what the next level gives) are open
+	const [expanded, setExpanded] = useState(false);
 	const [open, setOpen] = useState<BuildingId | null>(null);
 	// the level the looks are shown at, so every level of a look can be seen before buying
 	const [previewLevel, setPreviewLevel] = useState(CAMP_MAX_LEVEL);
 	// three looks of a building side by side, sized by the room the grid really has
 	const [gridWidth, setGridWidth] = useState(0);
-	const lookWidth = Math.floor(((gridWidth || Math.min(width - 48, 420)) - 16) / 3);
+	const lookWidth = Math.floor(((gridWidth || Math.min(width - 48, 420)) - 44) / 3);
 	// a whole multiple of the grid, so every pixel of the scene is the same whole number of screen pixels
 	const sceneWidth = Math.max(CAMP_GRID_W, Math.floor(Math.min(width - 48, 420) / CAMP_GRID_W) * CAMP_GRID_W);
 
@@ -54,7 +66,7 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 		const result = await upgrade(id);
 		if (result.ok) {
 			setNote(null);
-			void playSfx("achievement");
+			void playSfx("buildDone");
 			buzz("success");
 			track("camp_upgrade", { building: id, level: result.camp.levels[id] });
 			// the step a new player takes first: how many reach it is the number to watch
@@ -63,6 +75,47 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 			setNote(result.reason === "stones" ? t("camp.notEnough", { n: nextCost(camp, id) ?? 0 }) : result.reason === "offline" ? t("camp.offline") : null);
 			void playSfx("invalidPlacement");
 		}
+		return result.ok;
+	};
+	const shop = {
+  owned:camp.ownedHero,
+		defeatText: t("over.reason.crown"), retryText: t("over.playAgain"),
+		defeat: async () => {
+			const [reset, cleared] = await Promise.all([loseCamp(), forfeitShopCoins()]);
+			setShop(cleared);
+			setCamp(current => current ? { ...current, camp: reset } : current);
+		},
+		hire,
+		expedition: {
+			pier: t("camp.toPier"), cave: t("camp.toHeart"),
+			victory: camp.caveUntil ? t("camp.cleared") + " · " + t("camp.cave.buff", { date: new Date(camp.caveUntil).toLocaleDateString() }) : undefined,
+			ready: !camp.caveUntil && camp.caveHits === CAVE_HP && caveOpen(camp),
+			finish: () => villageAction(),
+			labels: { withdraw: t("camp.collectTrade"), treasure: t("camp.chest"), crystal: t("camp.chest"), vault: t("camp.vault"), sage: t("camp.sage"), tower: t("camp.watch"), shrine: t("camp.shrine"), heart: t("camp.cave.strike"), boat: t("camp.boat"), sail: t("camp.sail") },
+		},
+		stationLabels: {
+			engine: t("camp.engine"), pikes: t("camp.pikes"), mounted: t("camp.mountLocal"), deposit: t("camp.deposit"), caravan: t("camp.caravan"),
+			westShield: t("camp.shield"), eastShield: t("camp.shield"),
+			westCoin: t("camp.armour"), eastCoin: t("camp.armour"),
+			westFlag: t("camp.assault"), eastFlag: t("camp.assault"),
+			forge: t("camp.forgeSword"), barrel: t("camp.barrel"), bomb: t("camp.bomb"),
+		},
+		recruitLabel: t("camp.hire.recruit"),
+		coins: camp.stones,
+		districts: camp.districts,
+		cavern: caveOpen(camp) && !camp.caveUntil,
+		sound: playSfx,
+		pickup: () => {
+			void collect();
+			void playSfx("coinIn");
+		},
+		price: (stand: Stand) => nextCost(camp, STANDS[stand].building),
+		buy: (stand: Stand) => build(STANDS[stand].building),
+		label: (stand: Stand) => {
+			const id = STANDS[stand].building;
+			const price = nextCost(camp, id);
+			return price === null ? null : `${t(`camp.hire.${stand}`)} · ${t(`camp.building.${id}`)} · ${price} 🪙`;
+		},
 	};
 
 	const chooseLook = async (building: BuildingId, style: StyleId) => {
@@ -81,6 +134,29 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 			track("camp_buy_look", { building, style });
 		} else {
 			setNote(result.reason === "stones" ? t("camp.notEnough", { n: styleCost(building, style) }) : result.reason === "offline" ? t("camp.offline") : null);
+			void playSfx("invalidPlacement");
+		}
+	};
+
+	const chooseHero = async (slot: HeroSlot, item: string) => {
+		// A part can already match the saved outfit while a legend hides it.
+  const custom = slot !== "legend" && camp.hero.legend !== "none";
+  if (custom) await wearHeroItem("legend", "none");
+  if (item === camp.hero[slot]) return;
+  if (heroCost(slot, item) === 0 || camp.ownedHero.includes(heroKey(slot, item))) {
+			await wearHeroItem(slot, item);
+			setNote(null);
+			void playSfx("menuClick");
+			return;
+		}
+		const result = await buyHeroItem(slot, item);
+		if (result.ok) {
+			setNote(null);
+			void playSfx("achievement");
+			buzz("success");
+			track("camp_buy_hero", { slot, item });
+		} else {
+			setNote(result.reason === "stones" ? t("camp.notEnough", { n: heroCost(slot, item) }) : result.reason === "offline" ? t("camp.offline") : null);
 			void playSfx("invalidPlacement");
 		}
 	};
@@ -104,15 +180,13 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 
 	return (
 		<ScrollView style={styles.wrapper} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-			<View style={styles.head}>
-				<Text style={[styles.stones, { color: "#FACC15" }]} testID="camp-stones">{t("camp.stones", { n: camp.stones })}</Text>
-			</View>
 			<View style={styles.scene}>
-				<CampScene levels={camp.levels} earned={camp.earned} styles={camp.styles} width={sceneWidth} />
+				<CampScene levels={camp.levels} earned={camp.earned} styles={camp.styles} width={sceneWidth} hero={camp.hero} wide lively={expanded ? false : undefined} shop={shop} />
+				<CampFullscreen shop={shop} onVisibility={setExpanded} levels={camp.levels} earned={camp.earned} styles={camp.styles} hero={camp.hero} />
 			</View>
 			<View style={{ width: "100%" }}>
 				<SegmentedControl
-					items={[{ key: "build", label: t("camp.tab.build"), color: "#B8793B" }, { key: "looks", label: t("camp.tab.looks"), color: "#B57CFF" }]}
+					items={[{ key: "build", label: t("camp.tab.build"), color: "#B8793B" }, { key: "looks", label: t("camp.tab.looks"), color: "#B57CFF" }, { key: "hero", label: t("camp.tab.hero"), color: "#E3B341" }]}
 					value={tab}
 					onChange={(key) => {
 						setTab(key);
@@ -121,6 +195,34 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 					}}
 				/>
 			</View>
+			{tab === "build" && (
+				<View testID="camp-cave" style={[styles.card, { borderColor: camp.caveUntil ? "#E3B341" : "#AD67D6" }]}>
+					<Image source={require("../assets/camp/cave-heart.png")} style={{ width: 74, height: 74, opacity: camp.caveUntil ? 0.35 : 1 }} />
+					<View style={{ flex: 1, gap: 6 }}>
+						<Text style={[styles.cardTitle, { color: "#DC9BFF" }]}>{t("camp.cave.title")}</Text>
+						{caveOpen(camp) && !camp.caveUntil && (
+							<View style={{ height: 6, borderRadius: 3, overflow: "hidden", backgroundColor: "#372338" }}>
+								<View style={{ height: 6, backgroundColor: "#EB52C4", width: `${100 * (1 - (camp.caveHits ?? 0) / CAVE_HP)}%` }} />
+							</View>
+						)}
+						<Text style={[styles.effect, { color: currentTheme.textPrimary }]}>
+							{camp.caveUntil ? t("camp.cave.buff", { date: new Date(camp.caveUntil).toLocaleDateString() })
+								: !caveOpen(camp) ? t("camp.cave.locked", { n: villagePower(camp) })
+								: camp.caveHits !== CAVE_HP ? t("camp.cave.fight", { n: CAVE_HP - (camp.caveHits ?? 0) }) : !front.detonated ? t("camp.cave.convoy") : t("camp.cave.ready")}
+						</Text>
+						{front.detonated && !front.hp.east && camp.caveHits === CAVE_HP && !camp.caveUntil && (
+							<Pressable accessibilityRole="button" testID="camp-cave-finish" style={{ padding: 10, borderRadius: 7, backgroundColor: "#F4BA57" }}
+								onPress={async () => {
+									const won = await villageAction().catch(() => false);
+									setNote(won ? null : t("camp.offline"));
+									if (won) void playSfx("menuClick");
+								}}>
+								<Text style={[styles.effect, { color: "#211329", textAlign: "center" }]}>{t("camp.cave.strike")}</Text>
+							</Pressable>
+						)}
+					</View>
+				</View>
+			)}
 			{tab === "build" && BUILDING_IDS.map((id) => {
 				const level = camp.levels[id];
 				const cost = nextCost(camp, id);
@@ -165,6 +267,28 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 								<Text style={[styles.next, { color: currentTheme.textSecondary }]}>{"→ " + globalEffect(id, level + 1)}</Text>
 							</View>
 						)}
+					</View>
+				);
+			})}
+			{tab === "build" && DISTRICTS.map(id => {
+				const level = camp.districts?.[id] ?? 0;
+				const price = DISTRICT_COST[level];
+				return (
+					<View key={id} testID={`camp-district-${id}`} style={[styles.card, { borderColor: "#65C9AC" }]}>
+						<Image source={DISTRICT_ART[id][Math.max(0, level - 1)]} resizeMode="contain" style={{ width: 56, height: 60 }} />
+						<View style={{ flex: 1, gap: 4 }}>
+							<Text style={[styles.cardTitle, { color: "#79E6C6" }]}>{t(`camp.district.${id}`)} {level}/3</Text>
+							<Text style={[styles.effect, { color: currentTheme.textPrimary }]}>{t(`camp.district.${id}.effect`, { n: level || 1 })}</Text>
+						</View>
+						{price && <Pressable testID={`camp-expand-${id}`} accessibilityRole="button" disabled={camp.stones < price}
+							style={{ padding: 10, borderRadius: 8, backgroundColor: "#65C9AC", opacity: camp.stones < price ? 0.45 : 1 }}
+							onPress={async () => {
+								const ok = await villageAction(id).catch(() => false);
+								setNote(ok ? null : t("camp.offline"));
+								if (ok) void playSfx("buildDone");
+							}}>
+							<Text style={styles.effect}>{t("camp.lookPrice", { n: price })}</Text>
+						</Pressable>}
 					</View>
 				);
 			})}
@@ -216,7 +340,7 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 											<View style={styles.lookPreview}>
 												<BuildingThumb id={id} level={previewLevel} style={style} size={Math.max(48, lookWidth - 16)} />
 											</View>
-											<Text style={[styles.lookName, { color: currentTheme.textPrimary }]} numberOfLines={1}>{t(`camp.style.${style}`)}</Text>
+											<Text style={[styles.lookName, { color: currentTheme.textPrimary }]} numberOfLines={2}>{t(`camp.style.${style}`)}</Text>
 											<View style={[styles.lookChip, { backgroundColor: worn ? COLORS[id] : owned ? "rgba(255,255,255,0.12)" : "#B8860B" }]}>
 												<Text style={[styles.lookState, { color: worn ? "#0B0B14" : "#FFFFFF" }]} numberOfLines={1}>{stateText}</Text>
 											</View>
@@ -226,8 +350,10 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 							</View>
 						</View>
 					))}
+					<CampFolkLooks earned={camp.earned} />
 				</View>
 			)}
+			{tab === "hero" && <CampHeroShop camp={camp} width={Math.min(width - 48, 420)} onChoose={(slot, item) => void chooseHero(slot, item)} />}
 			{note && <Text style={[styles.note, { color: "#FF8A8A" }]}>{note}</Text>}
 			{footer}
 			{onPlaySiege && <StylizedButton text={t("camp.play")} onClick={onPlaySiege} backgroundColor="#7C8CF8" style={styles.play} textStyle={styles.buyText} />}
@@ -238,8 +364,6 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 const styles = StyleSheet.create({
 	wrapper: { width: "100%", flexGrow: 1 },
 	content: { alignItems: "center", paddingBottom: 24, gap: 10 },
-	head: { alignItems: "center", gap: 4 },
-	stones: { fontFamily: "SilkscreenBold", fontSize: 18 },
 	hint: { fontFamily: "Silkscreen", fontSize: 10, textAlign: "center", paddingHorizontal: 12 },
 	scene: { borderRadius: 10, overflow: "hidden", borderWidth: 2, borderColor: "rgba(255,255,255,0.18)" },
 	card: { width: "100%", flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 2, borderRadius: 12, padding: 8, backgroundColor: "rgba(0,0,0,0.26)" },
@@ -260,7 +384,7 @@ const styles = StyleSheet.create({
 	note: { fontFamily: "Silkscreen", fontSize: 11, textAlign: "center" },
 	looksGrid: { width: "100%", gap: 8 },
 	looksBonus: { fontFamily: "Silkscreen", fontSize: 10, textAlign: "center" },
-	lookRow: { flexDirection: "row", gap: 8, justifyContent: "center" },
+	lookRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "center" },
 	buildingLooks: { flexDirection: "column", alignItems: "stretch", gap: 6 },
 	levelRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
 	levelLabel: { fontFamily: "Silkscreen", fontSize: 10, marginRight: 4 },
@@ -269,7 +393,7 @@ const styles = StyleSheet.create({
 	levelChipText: { fontFamily: "SilkscreenBold", fontSize: 12 },
 	look: { borderWidth: 2, borderRadius: 10, padding: 4, alignItems: "center", gap: 4, backgroundColor: "rgba(0,0,0,0.26)" },
 	lookPreview: { borderRadius: 6, overflow: "hidden", minHeight: 64, justifyContent: "center" },
-	lookName: { fontFamily: "SilkscreenBold", fontSize: 10 },
+	lookName: { textAlign: "center", fontFamily: "SilkscreenBold", fontSize: 10 },
 	lookChip: { alignSelf: "stretch", alignItems: "center", borderRadius: 8, paddingVertical: 5 },
 	lookState: { fontFamily: "SilkscreenBold", fontSize: 10 },
 	play: { width: 220, height: 44, minHeight: 44, marginTop: 6 },

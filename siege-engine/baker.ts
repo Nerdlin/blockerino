@@ -1,0 +1,208 @@
+import { CanvasSource, Texture } from "pixi.js";
+import { SIEGE_CONFIG } from "./config";
+
+// Brings every picture to the one pixel grid of the canvas. The art was drawn at several densities; here each frame is
+// resampled once to the exact size it has on the grid, its edge is made hard again, and the result is kept as a texture.
+
+export type Crop = { x: number; y: number; w: number; h: number };
+export type Spot = { /** 0..1 across the picture */ u: number; v: number };
+type Source = { image: HTMLImageElement; ready: boolean; soft: boolean; color: [number, number, number]; spots?: Spot[] };
+type Baked = { texture: Texture; used: number };
+
+const LIMIT = 2600;
+export const SWAY = 3; // pixels to each side
+export const FIELD_STEPS = 12;
+
+const canvasOf = (w: number, h: number) => {
+	const canvas = document.createElement("canvas");
+	canvas.width = Math.max(1, w);
+	canvas.height = Math.max(1, h);
+	return canvas;
+};
+export function textureOf(canvas: HTMLCanvasElement, repeat = false): Texture {
+	return new Texture({ source: new CanvasSource({ resource: canvas, scaleMode: "nearest", addressMode: repeat ? "repeat" : "clamp-to-edge" }) });
+}
+
+export class Baker {
+	private sources = new Map<string, Source>();
+	private baked = new Map<string, Baked>();
+	private frame = 0;
+	/** goes up when a picture finishes loading: a still scene has to be drawn again */
+	arrivals = 0;
+
+	source(url: string): Source | undefined {
+		let s = this.sources.get(url);
+		if (!s) {
+			const image = new Image();
+			const fresh: Source = { image, ready: false, soft: false, color: [1, 0.7, 0.35] };
+			s = fresh;
+			this.sources.set(url, fresh);
+			image.onload = () => {
+				this.inspect(fresh);
+				fresh.ready = true;
+				this.arrivals++;
+			};
+			image.src = url;
+		}
+		return s.ready ? s : undefined;
+	}
+
+	/** Is the edge of the art hard or soft, and what colour does it give off? */
+	private inspect(s: Source) {
+		const w = Math.min(256, s.image.naturalWidth), h = Math.min(256, s.image.naturalHeight);
+		const canvas = canvasOf(w, h);
+		const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+		ctx.imageSmoothingEnabled = false;
+		ctx.drawImage(s.image, 0, 0, w, h);
+		const { data } = ctx.getImageData(0, 0, w, h);
+		let solid = 0, half = 0, r = 0, g = 0, b = 0, sum = 0;
+		for (let i = 0; i < data.length; i += 4) {
+			if (data[i + 3] > 235) solid++;
+			else if (data[i + 3] > 20) half++;
+			// bright, colourful pixels are the ones that shine
+			const top = Math.max(data[i], data[i + 1], data[i + 2]), low = Math.min(data[i], data[i + 1], data[i + 2]);
+			const weight = data[i + 3] > 60 ? (top / 255) ** 3 * (0.15 + (top - low) / 255) : 0;
+			r += data[i] * weight; g += data[i + 1] * weight; b += data[i + 2] * weight; sum += weight;
+		}
+		s.soft = half > solid * 0.6;
+		if (sum > 0.5) {
+			const peak = Math.max(r, g, b);
+			s.color = [r / peak, g / peak, b / peak];
+		}
+	}
+
+	/** Lit windows: small warm bright patches of a building, at most four. */
+	windows(url: string): Spot[] {
+		const s = this.source(url);
+		if (!s) return [];
+		if (s.spots) return s.spots;
+		const w = s.image.naturalWidth, h = s.image.naturalHeight;
+		const canvas = canvasOf(w, h);
+		const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+		ctx.drawImage(s.image, 0, 0);
+		const { data } = ctx.getImageData(0, 0, w, h);
+		const bins = new Map<string, { n: number; x: number; y: number }>();
+		for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+			const i = (y * w + x) * 4;
+			const [r, g, b, a] = [data[i], data[i + 1], data[i + 2], data[i + 3]];
+			if (a < 200 || r < 205 || g < 120 || b > g * 0.72 || r < b * 1.7) continue;
+			const key = Math.floor(x / 18) + ":" + Math.floor(y / 18);
+			const bin = bins.get(key) ?? { n: 0, x: 0, y: 0 };
+			bin.n++; bin.x += x; bin.y += y;
+			bins.set(key, bin);
+		}
+		s.spots = [...bins.values()].filter((bin) => bin.n >= 3).sort((a, b) => b.n - a.n).slice(0, 4)
+			.map((bin) => ({ u: bin.x / bin.n / w, v: bin.y / bin.n / h }));
+		return s.spots;
+	}
+
+	color(url: string): [number, number, number] {
+		return this.sources.get(url)?.color ?? [1, 0.7, 0.35];
+	}
+
+	/** The part `crop` of a picture at exactly `w` x `h` grid pixels, bent by the wind if asked. */
+	get(url: string, crop: Crop, w: number, h: number, wind = 0, field = false, lift = 1, rim = false): Texture | undefined {
+		const s = this.source(url);
+		if (!s) return undefined;
+		const key = `${url}|${crop.x.toFixed(1)},${crop.y.toFixed(1)},${crop.w.toFixed(1)},${crop.h.toFixed(1)}|${w}x${h}|${field ? "f" : ""}${wind}|${lift}${rim ? "r" : ""}`;
+		const known = this.baked.get(key);
+		if (known) {
+			known.used = this.frame;
+			return known.texture;
+		}
+		const pad = field ? 2 : wind ? SWAY + 1 : 0;
+		let canvas = this.resample(s, crop, w, h);
+		if (lift !== 1 || rim) brighten(canvas, lift, rim);
+		if (pad) canvas = bend(canvas, wind, field, pad);
+		const texture = textureOf(canvas);
+		this.baked.set(key, { texture, used: this.frame });
+		return texture;
+	}
+
+	private resample(s: Source, c: Crop, w: number, h: number): HTMLCanvasElement {
+		const canvas = canvasOf(w, h);
+		const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+		const ratio = Math.max(c.w / w, c.h / h);
+		// art already on the grid is copied as it is; denser art is averaged, not decimated
+		ctx.imageSmoothingEnabled = ratio > 1.12;
+		ctx.imageSmoothingQuality = "high";
+		const x = Math.max(0, c.x), y = Math.max(0, c.y);
+		ctx.drawImage(s.image, x, y, Math.min(c.w, s.image.naturalWidth - x), Math.min(c.h, s.image.naturalHeight - y), 0, 0, w, h);
+		if (ratio > 1.12) {
+			const picture = ctx.getImageData(0, 0, w, h);
+			const d = picture.data;
+			const flat = Uint8ClampedArray.from(d);
+			for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
+				const i = (py * w + px) * 4;
+				if (!s.soft) d[i + 3] = flat[i + 3] > 104 ? 255 : 0;
+				if (!d[i + 3]) continue;
+				// give back the contrast the averaging took
+				const around = [i - 4, i + 4, i - w * 4, i + w * 4].filter((n) => n >= 0 && n < flat.length && flat[n + 3] > 104);
+				if (!around.length) continue;
+				for (let ch = 0; ch < 3; ch++) {
+					const mean = around.reduce((sum, n) => sum + flat[n + ch], 0) / around.length;
+					d[i + ch] = flat[i + ch] + (flat[i + ch] - mean) * 0.42;
+				}
+			}
+			ctx.putImageData(picture, 0, 0);
+		}
+		return canvas;
+	}
+
+	async svg(markup: string): Promise<string> {
+		return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(markup);
+	}
+
+	/** Once a frame: old frames of animations nobody shows any more are let go. */
+	tick() {
+		this.frame++;
+		if (this.baked.size <= LIMIT || this.frame % 120) return;
+		for (const [key, value] of this.baked) {
+			if (this.frame - value.used < 900) continue;
+			value.texture.destroy(true);
+			this.baked.delete(key);
+			if (this.baked.size <= LIMIT * 0.8) return;
+		}
+	}
+	get size() { return this.baked.size; }
+	destroy() {
+		for (const { texture } of this.baked.values()) texture.destroy(true);
+		this.baked.clear();
+		this.sources.clear();
+	}
+}
+
+/** Each row moves by whole pixels, the foot stays where it is. A field moves in a wave that runs along it. */
+function bend(from: HTMLCanvasElement, wind: number, field: boolean, pad: number): HTMLCanvasElement {
+	const { width: w, height: h } = from;
+	const canvas = canvasOf(w + pad * 2, h);
+	const ctx = canvas.getContext("2d")!;
+	ctx.imageSmoothingEnabled = false;
+	for (let y = 0; y < h; y++) {
+		const lift = 1 - y / h;
+		if (!field) ctx.drawImage(from, 0, y, w, 1, pad + Math.round(wind * lift ** 1.5), y, w, 1);
+		else for (let x = 0; x < w; x += 3)
+			ctx.drawImage(from, x, y, 3, 1, pad + x + Math.round(1.7 * lift * Math.sin((wind / FIELD_STEPS) * Math.PI * 2 - x * 0.13)), y, 3, 1);
+	}
+	return canvas;
+}
+
+export const CELL = SIEGE_CONFIG.view.cell;
+
+function brighten(canvas: HTMLCanvasElement, by: number, rim: boolean) {
+	const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+	const picture = ctx.getImageData(0, 0, canvas.width, canvas.height);
+	const d = picture.data;
+	for (let i = 0; i < d.length; i++) if (i % 4 !== 3) d[i] = Math.min(255, d[i] * by);
+	if (rim) {
+		// the moon is above: a pixel with nothing over it catches the light
+		const { rim: color, rimAmount: k } = SIEGE_CONFIG.moonlit, w = canvas.width;
+		const light = [(color >> 16) & 255, (color >> 8) & 255, color & 255];
+		for (let y = 0; y < canvas.height; y++) for (let x = 0; x < w; x++) {
+			const i = (y * w + x) * 4;
+			if (d[i + 3] < 128 || (y > 0 && d[i - w * 4 + 3] >= 128)) continue;
+			for (let c = 0; c < 3; c++) d[i + c] += (light[c] - d[i + c]) * k;
+		}
+	}
+	ctx.putImageData(picture, 0, 0);
+}

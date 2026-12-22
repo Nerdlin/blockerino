@@ -1,5 +1,6 @@
 import { BoardBlockType, newEmptyBoard, type Board } from "@/constants/Board";
 import {
+	buyPerk,
 	SIEGE_CALM_HANDS,
 	SIEGE_FIRST_NIGHT_MOVES,
 	SIEGE_MIN_NIGHT_MOVES,
@@ -11,12 +12,26 @@ import {
 	pickPerkOffer,
 	raiseRubble,
 	rowsForNight,
+	siegeLines,
 	siegeAfterMove,
 	siegeDifficulty,
 	sweepFullestRow,
 } from "./Siege";
 
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
+
+it("rewards cross clears before a breach and spends charged shots and tools once", () => {
+	const base = { ...initialSiegeState(), movesToNight: 1, districts: { mill: 2, forge: 3, range: 2 } };
+	const charged = siegeLines(siegeLines(base, 0, 2), 1, 1);
+	expect(charged).toMatchObject({ wallNext: true, repairs: 3, volley: 2, coins: 6 });
+	const night = siegeAfterMove(charged, newEmptyBoard(8), false, () => 0);
+	expect(night.board.flat().filter(c => c.blockType === BoardBlockType.FILLED)).toHaveLength(2);
+	expect(night.state.volley ?? 0).toBe(0);
+	expect(night.state.repairs ?? 0).toBe(0);
+	expect(night.state.districts).toEqual(base.districts);
+	expect(siegeLines(initialSiegeState(), 1, 1).wallNext).toBe(true);
+	expect(siegeLines(initialSiegeState(), 2, 0).wallNext).toBe(false);
+});
 
 function boardOf(rows: string[]): Board {
 	const board = newEmptyBoard(rows.length);
@@ -157,6 +172,7 @@ describe("perks", () => {
 	it("calm hands makes the next hands easy, wide gaps marks the next night", () => {
 		expect(applyPerk(state, board, "calm").state.calmHands).toBe(SIEGE_CALM_HANDS);
 		expect(applyPerk(state, board, "wide").state.wideNext).toBe(true);
+		expect(applyPerk(state, board, "wall").state.wallNext).toBe(true);
 	});
 
 	it("sweep clears a row and leaves the state alone", () => {
@@ -197,6 +213,67 @@ describe("a run", () => {
 		expect(siegeAfterMove({ ...state, calmHands: 0 }, board, true).state.calmHands).toBe(0);
 	});
 
+	it("the village sells a perk only for enough coins", () => {
+		const board = boardOf(["#.......", ...EMPTY8.slice(1)]);
+		expect(buyPerk({ ...initialSiegeState(), coins: 3 }, board, "wall")).toBeNull();
+		const bought = buyPerk({ ...initialSiegeState(), coins: 5 }, board, "wall");
+		expect(bought?.state.coins).toBe(1);
+		expect(bought?.state.wallNext).toBe(true);
+		expect(buyPerk({ ...initialSiegeState(), coins: 9 }, board, "sweep")).toBeNull();
+	});
+
+	it("harvest peaks in autumn and falls in winter without changing a full year's income", () => {
+		const board = boardOf(EMPTY8);
+		const crops = Array.from({ length: 9 }, (_, nights) => siegeAfterMove({
+			...initialSiegeState(), nights, movesToNight: 1, farms: 1,
+		}, board, false, walk(0.5)).state.coins);
+		expect(crops).toEqual([2, 2, 2, 2, 3, 3, 1, 1, 2]);
+	});
+
+	it("a farm pays coins at every nightfall", () => {
+		const board = boardOf(["........", ...EMPTY8.slice(1)]);
+		const farmed = applyPerk({ ...initialSiegeState(), movesToNight: 1 }, board, "farm");
+		const twice = applyPerk(farmed.state, board, "farm");
+		expect(siegeAfterMove(twice.state, board, false, walk(0.5)).state.coins).toBe(4);
+	});
+
+	it("builders clear rubble after a night", () => {
+		const board = boardOf(["........", ...EMPTY8.slice(1)]);
+		const hired = applyPerk(applyPerk({ ...initialSiegeState(), movesToNight: 1 }, board, "builders").state, board, "builders");
+		const without = siegeAfterMove({ ...initialSiegeState(), movesToNight: 1 }, board, false, walk(0.5));
+		const withBuilders = siegeAfterMove(hired.state, board, false, walk(0.5));
+		const count = (b: Board) => shape(b).join("").split("#").length - 1;
+		expect(count(withBuilders.board)).toBe(count(without.board) - 4);
+	});
+
+	it("a wall holds one night, then is spent", () => {
+		const board = boardOf(["#.......", ...EMPTY8.slice(1)]);
+		const held = applyPerk({ ...initialSiegeState(), movesToNight: 1 }, board, "wall");
+		const step = siegeAfterMove(held.state, board, false, walk(0.5));
+		expect(step.overflow).toBe(false);
+		expect(step.state.wallNext).toBe(false);
+	});
+
+	it("archers clear the two fullest rows", () => {
+		const board = boardOf(["........", "........", "........", "........", "........", "###.....", "####....", "#######."]);
+		const out = shape(applyPerk(initialSiegeState(), board, "archers").board);
+		expect(out[7]).toBe("........");
+		expect(out[6]).toBe("........");
+		expect(out[5]).toBe("###.....");
+	});
+
+	it("takes a run coin before the harvest and loses the crown only on an unpaid breach", () => {
+		const board = boardOf(["#.......", ...EMPTY8.slice(1)]);
+		const rich = { ...initialSiegeState(), nights: 2, movesToNight: 1, coins: 1, farms: 1, builders: 1 };
+		const paid = siegeAfterMove(rich, board, false, walk(0.5));
+		expect(paid).toMatchObject({ stolen: 1, overflow: false, state: { nights: 3, coins: 2, builders: 1 } });
+		const lost = siegeAfterMove({ ...rich, coins: 0 }, board, false, walk(0.5));
+		expect(lost).toMatchObject({ stolen: 0, overflow: true, state: { nights: 2, coins: 0, farms: 0, builders: 0 } });
+		const guarded = siegeAfterMove({ ...rich, wallNext: true }, board, false, walk(0.5));
+		expect(guarded).toMatchObject({ stolen: 0, overflow: false, state: { coins: 3, wallNext: false } });
+		expect(rich.coins).toBe(1);
+	});
+
 	it("ends the run when the night pushes a block off the top", () => {
 		const state = { ...initialSiegeState(), movesToNight: 1 };
 		const board = boardOf(["#.......", ...EMPTY8.slice(1)]);
@@ -218,5 +295,45 @@ describe("a run", () => {
 		}
 		expect(over).toBe(true);
 		expect(nights).toBeLessThan(12);
+	});
+});
+
+describe("village orders on the board", () => {
+	const start = { ...initialSiegeState(), nights: 1, coins: 12, movesToNight: 1 };
+	const board = boardOf(EMPTY8);
+	it("charges only once and returns a deposit plus interest after the breach", () => {
+		const paid = buyPerk(start, board, "bank")!.state;
+		expect(paid.coins).toBe(9);
+		expect(buyPerk(paid, board, "bank")).toBeNull();
+		const step = siegeAfterMove(paid, board, false, walk(0.5));
+		expect(step.state.coins).toBe(13);
+		expect(step.proceeds).toBe(4);
+		expect(step.state.deposit).toBeUndefined();
+		const lost = siegeAfterMove({ ...paid, coins: 0 }, boardOf(["#.......", ...EMPTY8.slice(1)]), false);
+		expect(lost.overflow).toBe(true);
+		expect(lost.state.deposit).toBeUndefined();
+	});
+	it("counts either order of line clears and expires unfinished trade routes", () => {
+		const hired = buyPerk(start, board, "merchant")!.state;
+		expect(buyPerk(hired, board, "merchant")).toBeNull();
+		for (const first of [0, 1]) {
+			const half = siegeLines(hired, first, 1 - first);
+			expect(siegeAfterMove(half, board, false).proceeds).toBe(0);
+			const full = siegeLines(half, 1 - first, first);
+			const step = siegeAfterMove(full, board, false);
+			expect(step.proceeds).toBe(3);
+			expect(step.state.coins).toBe(16);
+			expect(step.state.route).toBeUndefined();
+		}
+	});
+	it("fires before a breach, then keeps the machine but resets the charge", () => {
+		const danger = boardOf(["###.....", ...EMPTY8.slice(1)]);
+		const built = buyPerk(start, danger, "catapult")!.state;
+		expect(buyPerk(built, danger, "catapult")).toBeNull();
+		const charging = siegeLines(built, 1, 0);
+		expect(siegeAfterMove(charging, danger, false).stolen).toBe(1);
+		const step = siegeAfterMove(siegeLines(charging, 1, 0), danger, false);
+		expect(step).toMatchObject({ shot: 3, stolen: 0, state: { charge: 0 } });
+		expect(danger[0][0].blockType).toBe(BoardBlockType.FILLED);
 	});
 });

@@ -3,22 +3,32 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import SimplePopupView from "../SimplePopupView";
 import { opaqueColor, useTheme } from "@/constants/Theme";
 import { useLanguage } from "@/constants/Localization";
-import type { SiegePerk } from "@/constants/Siege";
+import { SIEGE_SHOP, SIEGE_SHOP_PERKS, orderPlaced, type VillageOrders, type SiegePerk } from "@/constants/Siege";
 
 const PERK_COLORS: Record<SiegePerk, string> = {
 	sweep: "#FF8A3D",
 	slow: "#5AC8FA",
 	calm: "#4ADE80",
 	wide: "#B57CFF",
+	wall: "#C9A227",
+	archers: "#E5484D",
+	farm: "#7BD36B",
+	builders: "#D9A441",
+	bank: "#FFD369",
+	merchant: "#61D8C0",
+	catapult: "#F59772",
 };
 
 /** After a night: pick one of three perks for the rest of the run. */
-export default function SiegePerkModal({ night, perks, onPick }: { night: number; perks: SiegePerk[]; onPick: (perk: SiegePerk) => void }) {
+export default function SiegePerkModal({ orders = {}, proceeds = 0, shot = 0, night, perks, onPick, coins = 0, onBuy, stolen = 0 }: { orders?: VillageOrders; proceeds?: number; shot?: number; stolen?: number; night: number; perks: SiegePerk[]; onPick: (perk: SiegePerk) => void; coins?: number; onBuy?: (perk: SiegePerk) => void }) {
 	const { currentTheme } = useTheme();
 	const { t } = useLanguage();
 	return (
 		<SimplePopupView style={[styles.popup, { backgroundColor: opaqueColor(currentTheme.menuBackground) }]}>
 			<Text style={[styles.title, { color: "#7C8CF8" }]}>{night === 0 ? t("siege.startTitle") : t("siege.chooseTitle", { n: night })}</Text>
+			{shot > 0 && <Text style={[styles.hint, { color: PERK_COLORS.catapult }]}>{t("siege.shot", { n: shot })}</Text>}
+			{proceeds > 0 && <Text style={[styles.hint, { color: PERK_COLORS.bank }]}>{t("siege.proceeds", { n: proceeds })}</Text>}
+			{stolen > 0 && <Text testID="siege-stolen" style={[styles.hint, { color: "#FFB85E" }]}>{t("siege.stolen")}</Text>}
 			<Text style={[styles.hint, { color: currentTheme.textSecondary }]}>{t("siege.chooseHint")}</Text>
 			<View style={styles.cards}>
 				{perks.map((perk) => (
@@ -28,6 +38,22 @@ export default function SiegePerkModal({ night, perks, onPick }: { night: number
 					</Pressable>
 				))}
 			</View>
+			{onBuy && night > 0 && (
+				<View style={styles.cards}>
+					<Text style={[styles.hint, { color: "#FFD54A" }]}>{t("siege.village", { n: coins })}</Text>
+					{SIEGE_SHOP_PERKS.map((perk) => {
+						const price = SIEGE_SHOP[perk] ?? 0;
+						const placed = orderPlaced(orders, perk);
+						const can = !placed && coins >= price;
+						return (
+							<Pressable key={perk} testID={`siege-buy-${perk}`} disabled={!can} accessibilityRole="button" accessibilityLabel={`${t(`siege.perk.${perk}`)}. ${t(`siege.perk.${perk}.desc`)}. ${price}`} onPress={() => onBuy(perk)} style={({ pressed }) => [styles.card, { borderColor: PERK_COLORS[perk], opacity: placed ? 0.85 : !can ? 0.4 : pressed ? 0.8 : 1 }]}>
+								<Text style={[styles.cardTitle, { color: PERK_COLORS[perk] }]}>{t(`siege.perk.${perk}`)} · {placed ? t("siege.ordered") : price}</Text>
+								<Text style={[styles.cardText, { color: currentTheme.textPrimary }]}>{t(`siege.perk.${perk}.desc`)}</Text>
+							</Pressable>
+						);
+					})}
+				</View>
+			)}
 		</SimplePopupView>
 	);
 }

@@ -23,6 +23,21 @@ describe("Siege screen parts", () => {
 		act(() => tree.unmount());
 	});
 
+	it("disables paid orders and shows route progress between purchases", () => {
+		let tree!: TestRenderer.ReactTestRenderer;
+		const orders = { deposit: 3, charge: 2, route: 1 };
+		act(() => {
+			tree = TestRenderer.create(<SiegePerkModal orders={orders} coins={99} night={1} perks={["slow"]} onPick={jest.fn()} onBuy={jest.fn()} />);
+		});
+		for (const key of ["merchant", "bank", "catapult"]) {
+			const card = tree.root.findAll(node => node.props.testID === "siege-buy-" + key && typeof node.props.onPress === "function")[0];
+			expect(card.props.disabled).toBe(true);
+		}
+		act(() => tree.update(<SiegeHud orders={orders} nights={1} movesToNight={3} width={320} />));
+		expect(tree.root.findByProps({ testID: "siege-orders" }).props.children).toContain("2/2");
+		act(() => tree.unmount());
+	});
+
 	it("warns when the night is close", () => {
 		let calm!: TestRenderer.ReactTestRenderer;
 		let close!: TestRenderer.ReactTestRenderer;
@@ -48,6 +63,20 @@ describe("Siege screen parts", () => {
 		const card = tree.root.findAll((node) => node.props?.testID === "siege-perk-slow" && typeof node.props.onPress === "function")[0];
 		act(() => card.props.onPress());
 		expect(picked).toEqual(["slow"]);
+		act(() => tree.unmount());
+	});
+
+	it("sells the village perks: a card is pressable only with enough coins", () => {
+		const bought: string[] = [];
+		let tree!: TestRenderer.ReactTestRenderer;
+		act(() => {
+			tree = TestRenderer.create(<SiegePerkModal night={2} perks={["sweep", "slow", "wide"]} onPick={() => {}} coins={4} onBuy={(perk) => bought.push(perk)} />);
+		});
+		const find = (id: string) => tree.root.findAll((node) => node.props?.testID === id && typeof node.props.onPress === "function")[0];
+		expect(find("siege-buy-wall").props.disabled).toBe(false);
+		expect(find("siege-buy-archers").props.disabled).toBe(true);
+		act(() => find("siege-buy-wall").props.onPress());
+		expect(bought).toEqual(["wall"]);
 		act(() => tree.unmount());
 	});
 });

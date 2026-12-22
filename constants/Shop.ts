@@ -4,6 +4,7 @@ import { useCallback, useEffect } from "react";
 import { supabase } from "./Supabase";
 import { track } from "./Analytics";
 import { noteCoinBalance } from "./Achievements";
+import { settleCrownLoss } from "./CrownLoss";
 import { getAccountSession } from './AccountSession';
 import { isOnline } from './NetworkStatus';
 
@@ -994,6 +995,20 @@ export async function loadShopState(): Promise<ShopState> {
 	}
 }
 
+export function afterCrownLoss(state: ShopState): ShopState {
+	const dirtyProfileFields = state.dirtyProfileFields.filter(field => field !== "coins");
+	return normalizeShopState({
+		...state, balance: 0, starterGrantClaimed: true, updatedAt: Date.now(),
+		dirtyProfileFields, pendingProfileSync: dirtyProfileFields.length > 0,
+	});
+}
+
+export async function forfeitShopCoins(): Promise<ShopState> {
+	const next = afterCrownLoss(await loadShopState());
+	await saveShopState(next);
+	return next;
+}
+
 export async function saveShopState(state: ShopState): Promise<void> {
 	noteCoinBalance(state.balance);
 	try {
@@ -1213,6 +1228,7 @@ export async function syncShopStateWithProfile(localState: ShopState): Promise<{
 	const local = normalizeShopState(localState);
 
 	try {
+		if (!(await settleCrownLoss())) return { status: "failed", state: local };
 		const identity = await getShopSyncIdentity();
 		if (!identity) {
 			return { status: "skipped", state: local };

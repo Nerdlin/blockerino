@@ -2,7 +2,7 @@ import { GameModeType } from "@/hooks/useAppState";
 
 export const MOVE_LIMIT_STARTING_MOVES = 30;
 
-export type GameOverReason = "moves" | "time" | "move_limit" | "rubble";
+export type GameOverReason = "moves" | "time" | "move_limit" | "rubble" | "crown";
 
 export interface GameModeConfig {
 	id: GameModeType;

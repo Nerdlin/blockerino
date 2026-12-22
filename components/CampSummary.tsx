@@ -1,6 +1,8 @@
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import CampScene from "./CampScene";
+import CampFullscreen from "./CampFullscreen";
+import type { HeroWear } from "@/constants/CampHero";
 import { useLanguage } from "@/constants/Localization";
 import { useTheme } from "@/constants/Theme";
 import { CAMP_GRID_W } from "@/constants/CampArt";
@@ -16,12 +18,14 @@ export default function CampSummary({
 	levels,
 	earned,
 	looks,
+	hero,
 	bestNights,
 	width = CAMP_GRID_W * 4,
 }: {
 	levels: Record<BuildingId, number>;
 	earned: number;
 	looks: CampStyles;
+	hero?: HeroWear;
 	bestNights: number;
 	width?: number;
 }) {
@@ -32,7 +36,8 @@ export default function CampSummary({
 	return (
 		<View testID="camp-summary" style={styles.wrapper}>
 			<View style={[styles.scene, { width: width + 4 }]}>
-				<CampScene levels={levels} earned={earned} styles={looks} width={width} lively={false} />
+				<CampScene levels={levels} earned={earned} styles={looks} width={width} lively={false} wide />
+				<CampFullscreen levels={levels} earned={earned} styles={looks} hero={hero} />
 			</View>
 			<View style={[styles.chips, { width: width + 4 }]}>
 				{BUILDING_IDS.map((id) => (

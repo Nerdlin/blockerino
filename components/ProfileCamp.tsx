@@ -29,7 +29,7 @@ export default function ProfileCamp({ name }: { name: string }) {
 	const { camp } = load;
 	return (
 		<View testID="profile-camp" style={styles.wrapper}>
-			<CampSummary levels={camp.levels} earned={camp.earned} looks={camp.styles} bestNights={camp.bestNights} />
+			<CampSummary levels={camp.levels} earned={camp.earned} looks={camp.styles} hero={camp.hero} bestNights={camp.bestNights} />
 		</View>
 	);
 }

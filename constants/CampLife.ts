@@ -34,61 +34,79 @@ export function spriteSize(sprite: Sprite): { w: number; h: number } {
 	return { w: Math.max(...sprite.rows.map((row) => row.length)), h: sprite.rows.length };
 }
 
-const TUNICS = ["#3B82F6", "#E8590C", "#4ADE80", "#B57CFF", "#FACC15", "#F472B6"] as const;
+/** How a walking figure is dressed. The figures are built from limbs that swing (components/CampLife.tsx), not from frames. */
+export type WalkerLook = {
+	skin: string;
+	hair: string;
+	cloak: string;
+	cloakDark: string;
+	legs: string;
+	legsDark: string;
+	boots: string;
+	/** hair: bare head; hood: pulled over it; hat: wide brim; helm: a knight's helmet with a plume */
+	head: "hair" | "hood" | "hat" | "helm";
+	headColor: string;
+	tool: "none" | "staff" | "spear" | "lantern" | "bow";
+	/** the tabard or sash over the cloak */
+	trim: string;
+};
 
-// Every figure has two frames: the legs apart and the legs together, shown in turn while it walks.
-
-/** A villager (tunic colour by number): [legs apart, legs together]. */
-export function villagerFrames(index: number): [Sprite, Sprite] {
-	const palette = { h: "#F2C9A0", t: TUNICS[index % TUNICS.length], l: "#3B2A1E" };
-	return [
-		{ rows: [".hh.", ".hh.", "tttt", "tttt", ".tt.", "l..l", "l..l"], palette },
-		{ rows: [".hh.", ".hh.", "tttt", "tttt", ".tt.", ".ll.", ".ll."], palette },
-	];
-}
-
-export function villagerSprite(index: number): Sprite {
-	return villagerFrames(index)[0];
-}
-
-const KNIGHT_PALETTE = { g: "#A9B1C4", s: "#F2C9A0", a: "#7A8294", l: "#3B2A1E", w: "#E2E8F0" };
-/** A guard with a helmet and a sword. */
-export const KNIGHT_FRAMES: [Sprite, Sprite] = [
-	{ rows: [".gg..", "gggg.", ".ss.w", "aaaaw", "aaaa.", ".aa..", "l..l.", "l..l."], palette: KNIGHT_PALETTE },
-	{ rows: [".gg..", "gggg.", ".ss.w", "aaaaw", "aaaa.", ".aa..", ".ll..", ".ll.."], palette: KNIGHT_PALETTE },
+const SKIN = "#E8B88A";
+// Wanderers in the dress of the night: a hooded traveller, a woodcutter, a lantern bearer, a pilgrim, a builder, a herder.
+const VILLAGERS: readonly WalkerLook[] = [
+	{ skin: SKIN, hair: "#3A2A1E", cloak: "#6E5E4C", cloakDark: "#4A3F32", legs: "#3A3A44", legsDark: "#26262E", boots: "#1B1410", head: "hood", headColor: "#574A3B", tool: "staff", trim: "#B89B5E" },
+	{ skin: SKIN, hair: "#5A3A22", cloak: "#8A6B4A", cloakDark: "#5E4731", legs: "#4A3A2E", legsDark: "#2F241C", boots: "#1B1410", head: "hat", headColor: "#4E3A26", tool: "none", trim: "#C9A55A" },
+	{ skin: "#D9A67A", hair: "#2B2118", cloak: "#5F6B58", cloakDark: "#424B3E", legs: "#3B3A2E", legsDark: "#26251C", boots: "#1B1410", head: "hair", headColor: "#2B2118", tool: "lantern", trim: "#9CAF6A" },
+	{ skin: "#C98F63", hair: "#1C1612", cloak: "#6A5A6E", cloakDark: "#473D4B", legs: "#2E2A44", legsDark: "#1D1A2E", boots: "#150F12", head: "hood", headColor: "#4F4256", tool: "staff", trim: "#C8B4D8" },
+	{ skin: SKIN, hair: "#B07A2B", cloak: "#9A8458", cloakDark: "#6E5E3C", legs: "#46382A", legsDark: "#2D241A", boots: "#1B1410", head: "hat", headColor: "#6E5E3C", tool: "none", trim: "#E8D9A0" },
+	{ skin: "#C98F63", hair: "#2B1B12", cloak: "#7A5A5A", cloakDark: "#523C3C", legs: "#3A2C3C", legsDark: "#251B27", boots: "#1B1410", head: "hair", headColor: "#2B1B12", tool: "none", trim: "#E6C6C6" },
 ];
-export const KNIGHT_SPRITE: Sprite = KNIGHT_FRAMES[0];
+
+export function villagerLook(index: number): WalkerLook {
+	return VILLAGERS[((index % VILLAGERS.length) + VILLAGERS.length) % VILLAGERS.length];
+}
+
+/** An archer of the tower: a green hood and a bow. */
+export const ARCHER_LOOK: WalkerLook = {
+	skin: SKIN, hair: "#3A2A1E", cloak: "#A5D283", cloakDark: "#628F4E", legs: "#3B3A2E", legsDark: "#26251C", boots: "#1B1410",
+	head: "hood", headColor: "#86C65F", tool: "bow", trim: "#F6EFB4",
+};
+
+/** A guard of the wall: a white surcoat with a red stripe, a plumed helmet and a spear. */
+export const GUARD_LOOK: WalkerLook = {
+	skin: SKIN, hair: "#4A3222", cloak: "#D9D6D0", cloakDark: "#9A968F", legs: "#5B6479", legsDark: "#3E4659", boots: "#2A2F3C",
+	head: "helm", headColor: "#B8C0D4", tool: "spear", trim: "#B8343A",
+};
 
 const ARCHER_PALETTE = { h: "#F2C9A0", t: "#2F9E5B", l: "#3B2A1E", b: "#B8793B" };
 /** An archer with a bow, short enough to stand on the tower. */
 export const ARCHER_SPRITE: Sprite = { rows: [".hh.b", ".hh.b", "tttb.", "tttb.", ".ll.b"], palette: ARCHER_PALETTE };
 
-const MONSTER_PALETTE = { m: "#4B2A63", E: "#FF3B3B" };
-/** A creature of the night: [legs apart, legs together]. */
-export const MONSTER_FRAMES: [Sprite, Sprite] = [
-	{ rows: [".m...m.", ".mmmmm.", "mmEmEmm", "mmmmmmm", ".mmmmm.", "m.m.m.m"], palette: MONSTER_PALETTE },
-	{ rows: [".m...m.", ".mmmmm.", "mmEmEmm", "mmmmmmm", ".mmmmm.", ".m.m.m."], palette: MONSTER_PALETTE },
-];
-export const MONSTER_SPRITE: Sprite = MONSTER_FRAMES[0];
+const MONSTER_PALETTE = { p: "#3A1B5B", n: "#24113F", m: "#C9BEE6", E: "#FFB02E" };
+/** A greedling of the night: a hooded creature with a pale mask and burning eyes. Its legs are drawn apart and swing. */
+export const MONSTER_SPRITE: Sprite = {
+	rows: ["p.......p", "pp.nnn.pp", ".pnnnnnp.", ".pmmmmmp.", ".pmEmEmp.", ".pmmmmmp.", "..ppppp.."],
+	palette: MONSTER_PALETTE,
+};
 
-/** Villagers in a camp: one to start with, another for about every fifteen stones the camp has earned, three at most. */
+/** Villagers in a camp: one to start with, a second after about twenty-five stones; the scene is small, so no more. */
 export function residentCount(camp: Pick<CampState, "earned">): number {
-	return Math.min(3, 1 + Math.floor(Math.max(0, camp.earned) / 15));
+	return Math.min(2, 1 + Math.floor(Math.max(0, camp.earned) / 25));
 }
 
-/** Knights on patrol by the wall: one from its first level, two from its fourth. */
+/** A guard on patrol by the wall, from its first level. */
 export function knightCount(camp: Pick<CampState, "levels">): number {
-	return camp.levels.wall <= 0 ? 0 : camp.levels.wall >= 4 ? 2 : 1;
+	return camp.levels.wall <= 0 ? 0 : 1;
 }
 
-/** Archers on top of the tower: one from its first level, two from its fourth. */
+/** An archer on top of the tower, from its first level. */
 export function archerCount(camp: Pick<CampState, "levels">): number {
-	return camp.levels.tower <= 0 ? 0 : camp.levels.tower >= 4 ? 2 : 1;
+	return camp.levels.tower <= 0 ? 0 : 1;
 }
 
 /** The row an archer stands on at the top of the tower, by tower level (the look changes with it, see CampArt). */
 export function towerPerchRow(level: number): number {
-	return level <= 1 ? 12 : level === 2 ? 9 : 6;
+	return [12, 13, 12, 12, 11, 11, 10][Math.max(0, Math.min(6, level))];
 }
 
 /** How close the next night is: 0 right after one, 1 on the move before the next. */

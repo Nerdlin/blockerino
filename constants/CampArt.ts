@@ -1,18 +1,15 @@
 import { defaultStyles, type BuildingId, type CampStyles, type StyleId } from "./Camp";
-import { styledBuildingRects } from "./CampStyleArt";
 
 // The camp scene as a list of pixel rectangles on a 64 x 34 grid (drawn by components/CampScene.tsx). Every building
 // has four looks, one per level 0..3, so a visit shows how far the camp has come.
 
 export const CAMP_GRID_W = 64;
 export const CAMP_GRID_H = 34;
+/** The first row of water; what stands on the bank is mirrored in it (components/CampScene.tsx). */
+export const WATER_TOP = 27;
 
 export type PixelRect = readonly [x: number, y: number, w: number, h: number, color: string];
 
-const SKY = "#0B1030";
-const SKY_LOW = "#171B4A";
-const GROUND = "#1E2B22";
-const GROUND_TOP = "#2E4A34";
 const WOOD = "#8B5A2B";
 const WOOD_DARK = "#5C3A1C";
 const WOOD_LIGHT = "#B8793B";
@@ -27,26 +24,10 @@ const STARS: ReadonlyArray<readonly [number, number]> = [
 	[4, 3], [11, 6], [17, 2], [23, 8], [30, 3], [38, 6], [45, 2], [49, 9], [58, 4], [61, 11], [8, 12], [34, 11],
 ];
 
+/** The stars that come out over the camp as it earns more; the rest of the night (sky, moon, mountain, forest, bank and water) is the picture assets/images/camp-night.png under the scene. */
 export function skyRects(earned: number): PixelRect[] {
-	const rects: PixelRect[] = [[0, 0, CAMP_GRID_W, CAMP_GRID_H, SKY], [0, 14, CAMP_GRID_W, 10, SKY_LOW]];
-	// a camp that has been fed more nights has more stars out over it
 	const stars = Math.min(STARS.length, 4 + Math.floor(earned / 6));
-	for (let i = 0; i < stars; i++) rects.push([STARS[i][0], STARS[i][1], 1, 1, "#FFFFFF"]);
-	rects.push([54, 4, 5, 5, "#F4F1DE"], [56, 4, 3, 5, "#E9E4C8"]);
-	rects.push([0, 24, CAMP_GRID_W, 10, GROUND], [0, 24, CAMP_GRID_W, 1, GROUND_TOP]);
-	return rects;
-}
-
-export function tentRects(): PixelRect[] {
-	const rects: PixelRect[] = [];
-	// a tent 13 wide and 10 tall: rows narrow towards the top
-	for (let row = 0; row < 10; row++) {
-		const half = Math.round(1 + row * 0.6);
-		rects.push([25 + 6 - half, 14 + row, half * 2 + 1, 1, row % 2 === 0 ? "#2F7F86" : "#38929A"]);
-	}
-	rects.push([25 + 5, 14 + 5, 3, 5, "#10272B"]);
-	rects.push([25 + 6, 12, 1, 3, WOOD]);
-	return rects;
+	return STARS.slice(0, stars).map(([x, y]) => [x, y, 1, 1, "#FFFFFF"] as PixelRect);
 }
 
 function wallBase(level: number): PixelRect[] {
@@ -165,12 +146,10 @@ function flagBuilt(level: number): PixelRect[] {
 }
 
 // ---- Looks ------------------------------------------------------------------------------------------------------
-// A bought look is its own set of art for a building at all seven stages (constants/CampStyleArt.ts), with shapes of its own;
-// classic is the art above.
+// A bought look keeps the shapes above and dresses them in its own palette and details (scripts/camp-builders.js bakes the sprites).
 
-function styled(building: BuildingId, style: StyleId, level: number, classic: PixelRect[]): PixelRect[] {
-	if (style === "classic") return classic;
-	return styledBuildingRects(building, style, level);
+function styled(_building: BuildingId, _style: StyleId, _level: number, classic: PixelRect[]): PixelRect[] {
+	return classic;
 }
 
 export const wallRects = (level: number, style: StyleId = "classic"): PixelRect[] => styled("wall", style, level, wallBuilt(level));
@@ -180,16 +159,19 @@ export const flagRects = (level: number, style: StyleId = "classic"): PixelRect[
 
 const DRAW: Record<BuildingId, (level: number, style?: StyleId) => PixelRect[]> = { wall: wallRects, tower: towerRects, fire: fireRects, flag: flagRects };
 
-/** Everything in the scene, back to front. */
-export function campRects(levels: Record<BuildingId, number>, earned = 0, styles: CampStyles = defaultStyles()): PixelRect[] {
+/** The tent and the buildings, back to front (what the water mirrors). */
+export function sceneRects(levels: Record<BuildingId, number>, styles: CampStyles = defaultStyles()): PixelRect[] {
 	return [
-		...skyRects(earned),
 		...wallRects(levels.wall, styles.wall),
-		...tentRects(),
 		...fireRects(levels.fire, styles.fire),
 		...towerRects(levels.tower, styles.tower),
 		...flagRects(levels.flag, styles.flag),
 	];
+}
+
+/** Everything in the scene, back to front. */
+export function campRects(levels: Record<BuildingId, number>, earned = 0, styles: CampStyles = defaultStyles()): PixelRect[] {
+	return [...skyRects(earned), ...sceneRects(levels, styles)];
 }
 
 /** The rectangles of one building at a level in a look (for its card). */

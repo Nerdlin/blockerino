@@ -71,7 +71,7 @@ AS $$
   SELECT CASE
     WHEN p_building NOT IN ('wall', 'tower', 'fire', 'flag') THEN NULL
     WHEN p_style = 'classic' THEN 0
-    WHEN p_style IN ('dark', 'frost') THEN CASE p_building WHEN 'wall' THEN 25 WHEN 'tower' THEN 30 WHEN 'fire' THEN 25 ELSE 20 END
+    WHEN p_style IN ('ember', 'jade', 'bone', 'royal', 'crystal') THEN CASE p_building WHEN 'wall' THEN 25 WHEN 'tower' THEN 30 WHEN 'fire' THEN 25 ELSE 20 END
     ELSE NULL
   END
 $$;

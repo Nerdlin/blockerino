@@ -1,4 +1,5 @@
 import type { SiegePerk } from "@/constants/Siege";
+import { type HeroWear, defaultHero, heroCost, heroKey, heroOf, isHeroItem, isHeroSlot, ownedHeroOf } from "@/constants/CampHero";
 
 // The camp: what a Siege run builds. Every night survived in Siege earns a stone; stones buy levels of four buildings.
 // Each building does two things: it makes the next Siege runs kinder, and it adds a small economy bonus to the whole game.
@@ -22,6 +23,9 @@ export const BUILDING_COSTS: Record<BuildingId, readonly number[]> = {
 };
 
 export interface CampState {
+	districts?: Districts;
+	caveHits?: number;
+	caveUntil?: number;
 	/** Stones to spend. */
 	stones: number;
 	/** Every stone ever earned (the camp's age). */
@@ -30,17 +34,20 @@ export interface CampState {
 	/** The look each building wears (STYLE_IDS) and the looks bought so far, as "building:style". */
 	styles: CampStyles;
 	ownedStyles: string[];
+	/** What the hero wears (constants/CampHero) and the items bought so far, as "slot:item". */
+	hero: HeroWear;
+	ownedHero: string[];
 }
 
 export function emptyCamp(): CampState {
-	return { stones: 0, earned: 0, levels: { wall: 0, tower: 0, fire: 0, flag: 0 }, styles: defaultStyles(), ownedStyles: [] };
+	return { stones: 0, earned: 0, levels: { wall: 0, tower: 0, fire: 0, flag: 0 }, styles: defaultStyles(), ownedStyles: [], hero: defaultHero(), ownedHero: [] };
 }
 
 /**
  * Looks of the buildings: each building has a few, and a look is one set of art for all six levels of that building
  * (constants/CampArt.ts). A look is bought for one building only; the server has the same table (camp_style_cost).
  */
-export const STYLE_IDS = ["classic", "dark", "frost"] as const;
+export const STYLE_IDS = ["classic", "ember", "jade", "bone", "royal", "crystal"] as const;
 export type StyleId = (typeof STYLE_IDS)[number];
 export type CampStyles = Record<BuildingId, StyleId>;
 /** What a bought look costs in stones, by building (classic is free). */
@@ -100,7 +107,8 @@ export function normalizeCamp(raw: unknown): CampState {
 	for (const id of BUILDING_IDS) levels[id] = Math.min(CAMP_MAX_LEVEL, toCount(stored[id]));
 	const stones = toCount(source.stones);
 	const ownedStyles = ownedStylesOf(source.ownedStyles);
-	return { stones, earned: Math.max(toCount(source.earned), stones), levels, styles: stylesOf(source.styles, ownedStyles), ownedStyles };
+	const ownedHero = ownedHeroOf(source.ownedHero);
+	return { ...caveFields(levels, source.caveHits, source.caveUntil, source.districts), stones, earned: Math.max(toCount(source.earned), stones), levels, styles: stylesOf(source.styles, ownedStyles), ownedStyles, hero: heroOf(source.hero, ownedHero), ownedHero };
 }
 
 /** The stones a finished Siege run pays: one per night survived. */
@@ -109,9 +117,59 @@ export function stonesForRun(nights: number, multiplier = 1): number {
 	return multiplier > 1 && Number.isFinite(multiplier) ? Math.ceil(base * multiplier) : base;
 }
 
+export const CAVE_HP = 12;
+export const CAVE_WEEK = 7 * 86400000;
+export const DISTRICTS = ["mill", "forge", "range"] as const;
+export type District = (typeof DISTRICTS)[number];
+export type Districts = Partial<Record<District, number>>;
+export const DISTRICT_COST = [5, 15, 35];
+export function districtsOf(raw: unknown): Districts {
+	const result: Districts = {};
+	if (raw && typeof raw === "object") for (const id of DISTRICTS) {
+		const level = Math.min(3, toCount((raw as Record<string, unknown>)[id]));
+		if (level) result[id] = level;
+	}
+	return result;
+}
+
+export function buildDistrict(camp: CampState, id: District) {
+	const level = camp.districts?.[id] ?? 0;
+	const price = DISTRICT_COST[level];
+	if (!price || price > camp.stones) return camp;
+	return { ...camp, stones: camp.stones - price, districts: { ...camp.districts, [id]: level + 1 } };
+}
+
+export function villagePower(camp: Pick<CampState, "levels" | "districts">) {
+	return BUILDING_IDS.reduce((n, id) => n + camp.levels[id], 0) + DISTRICTS.reduce((n, id) => n + (camp.districts?.[id] ?? 0), 0);
+}
+export const caveOpen = (camp: Pick<CampState, "levels" | "districts">) => villagePower(camp) >= 16;
+export const caveActive = (camp: CampState, now = Date.now()) => (camp.caveUntil ?? 0) > now;
+export const caveWinCoins = (camp: CampState, outcome: string) => outcome === "win" && caveActive(camp) ? 25 : 0;
+
+export function caveFields(levels: CampState["levels"], hits: unknown, until: unknown, raw?: unknown) {
+	const districts = districtsOf(raw);
+	const plots = Object.keys(districts).length ? { districts } : {};
+	const caveHits = Math.min(CAVE_HP, toCount(hits));
+	const caveUntil = toCount(until);
+	if (caveUntil && caveUntil < 8640000000000000) return { ...plots, caveHits: CAVE_HP, caveUntil };
+	return caveHits && caveOpen({ levels, districts }) ? { ...plots, caveHits } : plots;
+}
+
+export function breakHeart(camp: CampState, now: number): CampState {
+	if (!caveOpen(camp) || camp.caveHits !== CAVE_HP || camp.caveUntil) return camp;
+	return { ...camp, caveUntil: now + CAVE_WEEK };
+}
+
+export function settleCave(camp: CampState, now: number): CampState {
+	if (!camp.caveUntil || now < camp.caveUntil) return camp;
+	const { caveHits, caveUntil, districts, ...rest } = camp;
+	return { ...rest, levels: emptyCamp().levels, stones: camp.stones + 60, earned: camp.earned + 60 };
+}
+
 export function earnStones(camp: CampState, amount: number): CampState {
 	const add = toCount(amount);
-	return add === 0 ? camp : { ...camp, stones: camp.stones + add, earned: camp.earned + add };
+	const damage = caveOpen(camp) && !camp.caveUntil ? { caveHits: Math.min(CAVE_HP, (camp.caveHits ?? 0) + add) } : {};
+	return add === 0 ? camp : { ...camp, ...damage, stones: camp.stones + add, earned: camp.earned + add };
 }
 
 /** What the next level of a building costs, or null when it is at the top. */
@@ -163,6 +221,34 @@ export function siegeBonuses(camp: CampState): SiegeBonuses {
 export function bonusAtLevel(id: BuildingId, level: number): number {
 	const at = clampLevel(level);
 	return id === "wall" ? WALL_EXTRA[at] : id === "tower" ? TOWER_PICKS[at] : id === "fire" ? FIRE_CALM[at] : 0;
+}
+
+// ---- Kingdom: what the camp gives a new realm ------------------------------------------------------------------------
+
+export interface KingdomBoost {
+	/** Coins in the pouch at the start. */
+	coins: number;
+	/** Archers already at the fire. */
+	archers: number;
+	/** Level the first walls start at (0: none). */
+	wall: number;
+	/** Peasants already at the fire, waiting for a tool. */
+	peasants: number;
+}
+
+const FIRE_COINS = [0, 2, 3, 4, 5, 6, 8] as const;
+const TOWER_ARCHERS = [0, 1, 1, 2, 2, 3, 3] as const;
+const WALL_START = [0, 0, 1, 1, 2, 2, 2] as const;
+const FLAG_PEASANTS = [0, 0, 1, 1, 2, 2, 3] as const;
+
+/** The camp's buildings pay a new Kingdom run in a head start; nothing here touches a ranking. */
+export function kingdomBoost(camp: CampState): KingdomBoost {
+	return {
+		coins: FIRE_COINS[clampLevel(camp.levels.fire)],
+		archers: TOWER_ARCHERS[clampLevel(camp.levels.tower)],
+		wall: WALL_START[clampLevel(camp.levels.wall)],
+		peasants: FLAG_PEASANTS[clampLevel(camp.levels.flag)],
+	};
 }
 
 /** Perks that make sense before the first move: sweeping an empty board is no gift. */
@@ -225,8 +311,9 @@ export interface GamePayout {
 /** The camp's extra coins for one finished game: shares of the score and medal coins, and the wall's daily bonus once a day. */
 export function campPayout(camp: CampState, scoreCoins: number, medalCoins: number, firstOfDay: boolean): GamePayout {
 	const firstGame = firstOfDay && firstGameCoins(camp) > 0;
+	const extra = bonusCoins(scoreCoins, coinBonusPercent(camp)) + bonusCoins(medalCoins, medalBonusPercent(camp)) + (firstGame ? firstGameCoins(camp) : 0);
 	return {
-		extra: bonusCoins(scoreCoins, coinBonusPercent(camp)) + bonusCoins(medalCoins, medalBonusPercent(camp)) + (firstGame ? firstGameCoins(camp) : 0),
+		extra: caveActive(camp) ? extra * 2 + scoreCoins + medalCoins : extra,
 		firstGame,
 	};
 }
@@ -248,6 +335,25 @@ export function wearStyle(camp: CampState, building: BuildingId, style: StyleId)
 	if (!(BUILDING_IDS as readonly string[]).includes(building) || !isStyleId(style)) return camp;
 	if (style !== "classic" && !camp.ownedStyles.includes(ownedKey(building, style))) return camp;
 	return { ...camp, styles: { ...camp.styles, [building]: style } };
+}
+
+export type HeroBuyResult = { ok: true; camp: CampState } | { ok: false; camp: CampState; reason: "owned" | "stones" | "unknown" };
+
+/** Buys an item of the hero with stones and puts it on. */
+export function buyHero(camp: CampState, slot: string, item: string): HeroBuyResult {
+	if (!isHeroSlot(slot) || !isHeroItem(slot, item) || heroCost(slot, item) === 0) return { ok: false, camp, reason: "unknown" };
+	const key = heroKey(slot, item);
+	if (camp.ownedHero.includes(key)) return { ok: false, camp, reason: "owned" };
+	const cost = heroCost(slot, item);
+	if (camp.stones < cost) return { ok: false, camp, reason: "stones" };
+	return { ok: true, camp: { ...camp, stones: camp.stones - cost, ownedHero: [...camp.ownedHero, key], hero: { ...camp.hero, [slot]: item } } };
+}
+
+/** Puts on an item the camp owns (the free item of a slot always counts). */
+export function wearHero(camp: CampState, slot: string, item: string): CampState {
+	if (!isHeroSlot(slot) || !isHeroItem(slot, item)) return camp;
+	if (heroCost(slot, item) > 0 && !camp.ownedHero.includes(heroKey(slot, item))) return camp;
+	return { ...camp, hero: { ...camp.hero, [slot]: item } };
 }
 
 /** Coins the banner adds to the daily reward, 5 per level (the server pays it: camp_daily_bonus). */

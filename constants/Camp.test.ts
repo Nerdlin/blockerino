@@ -194,39 +194,39 @@ describe("camp looks", () => {
 
 	it("are bought for one building with stones, put on at once, and only once", () => {
 		const camp = { ...emptyCamp(), stones: 35, earned: 35 };
-		const bought = buyStyle(camp, "tower", "dark");
+		const bought = buyStyle(camp, "tower", "ember");
 		expect(bought.ok).toBe(true);
 		if (bought.ok) {
 			expect(bought.camp.stones).toBe(5);
-			expect(bought.camp.styles).toEqual({ wall: "classic", tower: "dark", fire: "classic", flag: "classic" });
-			expect(bought.camp.ownedStyles).toEqual(["tower:dark"]);
-			expect(buyStyle(bought.camp, "tower", "dark")).toEqual({ ok: false, camp: bought.camp, reason: "owned" });
+			expect(bought.camp.styles).toEqual({ wall: "classic", tower: "ember", fire: "classic", flag: "classic" });
+			expect(bought.camp.ownedStyles).toEqual(["tower:ember"]);
+			expect(buyStyle(bought.camp, "tower", "ember")).toEqual({ ok: false, camp: bought.camp, reason: "owned" });
 			// the same look of another building is another purchase
-			expect(buyStyle(bought.camp, "wall", "dark")).toMatchObject({ ok: false, reason: "stones" });
+			expect(buyStyle(bought.camp, "wall", "ember")).toMatchObject({ ok: false, reason: "stones" });
 		}
 		expect(buyStyle(camp, "tower", "classic")).toEqual({ ok: false, camp, reason: "unknown" });
-		expect(buyStyle(camp, "moat" as never, "dark")).toEqual({ ok: false, camp, reason: "unknown" });
+		expect(buyStyle(camp, "moat" as never, "ember")).toEqual({ ok: false, camp, reason: "unknown" });
 	});
 
 	it("can be worn only on the building they were bought for, and classic always", () => {
-		const camp = { ...emptyCamp(), ownedStyles: ["wall:frost"], styles: { ...defaultStyles(), wall: "frost" as const } };
+		const camp = { ...emptyCamp(), ownedStyles: ["wall:jade"], styles: { ...defaultStyles(), wall: "jade" as const } };
 		expect(wearStyle(camp, "wall", "classic").styles.wall).toBe("classic");
-		expect(wearStyle(camp, "tower", "frost").styles.tower).toBe("classic");
-		expect(wearStyle(camp, "wall", "dark").styles.wall).toBe("frost");
-		expect(wearStyle({ ...camp, styles: defaultStyles() }, "wall", "frost").styles.wall).toBe("frost");
+		expect(wearStyle(camp, "tower", "jade").styles.tower).toBe("classic");
+		expect(wearStyle(camp, "wall", "ember").styles.wall).toBe("jade");
+		expect(wearStyle({ ...camp, styles: defaultStyles() }, "wall", "jade").styles.wall).toBe("jade");
 	});
 
 	it("are read from storage safely", () => {
-		expect(ownedStylesOf(["wall:dark", "wall:dark", "tower:classic", "moat:dark", "fire:neon", 4, "flag:frost"])).toEqual(["wall:dark", "flag:frost"]);
-		expect(ownedStylesOf("wall:dark")).toEqual([]);
-		expect(stylesOf({ wall: "dark", tower: "frost" }, ["wall:dark"])).toEqual({ wall: "dark", tower: "classic", fire: "classic", flag: "classic" });
+		expect(ownedStylesOf(["wall:ember", "wall:ember", "tower:classic", "moat:ember", "fire:neon", 4, "flag:jade"])).toEqual(["wall:ember", "flag:jade"]);
+		expect(ownedStylesOf("wall:ember")).toEqual([]);
+		expect(stylesOf({ wall: "ember", tower: "jade" }, ["wall:ember"])).toEqual({ wall: "ember", tower: "classic", fire: "classic", flag: "classic" });
 		expect(stylesOf(null, [])).toEqual(defaultStyles());
-		expect(normalizeCamp({ styles: { fire: "frost" }, ownedStyles: ["fire:frost"] }).styles.fire).toBe("frost");
-		expect(normalizeCamp({ styles: { fire: "frost" } }).styles.fire).toBe("classic");
+		expect(normalizeCamp({ styles: { fire: "jade" }, ownedStyles: ["fire:jade"] }).styles.fire).toBe("jade");
+		expect(normalizeCamp({ styles: { fire: "jade" } }).styles.fire).toBe("classic");
 	});
 
 	it("add a percent of score coins for each one owned", () => {
-		const camp = { ...emptyCamp(), ownedStyles: ["wall:dark", "tower:frost"] };
+		const camp = { ...emptyCamp(), ownedStyles: ["wall:ember", "tower:jade"] };
 		expect(styleBonusPercent(camp)).toBe(2);
 		expect(coinBonusPercent(camp)).toBe(2);
 		expect(coinBonusPercent(emptyCamp())).toBe(0);
@@ -235,7 +235,7 @@ describe("camp looks", () => {
 	it("cost 25, 30, 25 and 20 stones by building", () => {
 		expect(STYLE_COSTS).toEqual({ wall: 25, tower: 30, fire: 25, flag: 20 });
 		expect(styleCost("wall", "classic")).toBe(0);
-		expect(styleCost("tower", "frost")).toBe(30);
+		expect(styleCost("tower", "jade")).toBe(30);
 	});
 });
 
