@@ -25,14 +25,15 @@ CREATE TABLE IF NOT EXISTS public.winter_event_claims (
 ALTER TABLE public.winter_event_claims ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.winter_event_claims FROM anon, authenticated;
 
-CREATE OR REPLACE FUNCTION public.winter_event_start() RETURNS timestamptz LANGUAGE sql IMMUTABLE AS $$ SELECT timestamptz '2026-12-10 00:00:00+00' $$;
-CREATE OR REPLACE FUNCTION public.winter_event_end() RETURNS timestamptz LANGUAGE sql IMMUTABLE AS $$ SELECT timestamptz '2027-01-16 00:00:00+00' $$;
+CREATE OR REPLACE FUNCTION public.winter_event_start() RETURNS timestamptz LANGUAGE sql IMMUTABLE SET search_path TO 'public' AS $$ SELECT timestamptz '2026-12-10 00:00:00+00' $$;
+CREATE OR REPLACE FUNCTION public.winter_event_end() RETURNS timestamptz LANGUAGE sql IMMUTABLE SET search_path TO 'public' AS $$ SELECT timestamptz '2027-01-16 00:00:00+00' $$;
 
 -- stars needed, coins, keys, items
 CREATE OR REPLACE FUNCTION public.winter_event_step(p_i integer)
 RETURNS TABLE (stars integer, coins integer, keys integer, items text[])
 LANGUAGE sql
 IMMUTABLE
+SET search_path TO 'public'
 AS $$
   SELECT s, c, k, it FROM (VALUES
     (1, 3, 500, 2, ARRAY[]::text[]),
