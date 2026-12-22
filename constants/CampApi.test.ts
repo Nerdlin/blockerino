@@ -6,7 +6,7 @@ import path from "path";
 import { BUILDING_COSTS, BUILDING_IDS, STYLE_COSTS } from "./Camp";
 import { parsePlayerCamp, parseServerCamp } from "./CampApi";
 
-const SQL = fs.readFileSync(path.join(__dirname, "..", "supabase", "migrations", "20261202110000_siege_camps.sql"), "utf8");
+const SQL = fs.readFileSync(path.join(__dirname, "..", "supabase", "siege-pending", "20261202110000_siege_camps.sql"), "utf8");
 
 describe("the server's camp answer", () => {
 	it("reads a camp with its levels, price and daily limit", () => {
@@ -67,7 +67,7 @@ describe("the migration and the client agree", () => {
 });
 
 describe("camp looks and chest stones", () => {
-	const CHEST_SQL = fs.readFileSync(path.join(__dirname, "..", "supabase", "migrations", "20261203100000_chest_camp_stones.sql"), "utf8");
+	const CHEST_SQL = fs.readFileSync(path.join(__dirname, "..", "supabase", "siege-pending", "20261203100000_chest_camp_stones.sql"), "utf8");
 
 	it("reads the looks worn and owned from the server, and ignores junk", () => {
 		const server = parseServerCamp({ status: "ok", stones: 3, earned: 9, levels: {}, styles: { wall: "ember", tower: "jade", fire: "neon", flag: "ember" }, owned_styles: ["wall:ember", "tower:jade", "fire:neon", "junk"] });
@@ -97,7 +97,7 @@ describe("camp looks and chest stones", () => {
 
 describe("the daily reward bonus", () => {
 	it("is five coins per banner level in the migration too", () => {
-		const sql = fs.readFileSync(path.join(__dirname, "..", "supabase", "migrations", "20261203110000_camp_daily_bonus.sql"), "utf8");
+		const sql = fs.readFileSync(path.join(__dirname, "..", "supabase", "siege-pending", "20261203110000_camp_daily_bonus.sql"), "utf8");
 		expect(sql).toContain("SELECT 5 * flag FROM public.siege_camps");
 		expect(sql).toContain("public.streak_reward_coins(v_streak) + public.camp_daily_bonus(auth.uid())");
 	});

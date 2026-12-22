@@ -33,7 +33,7 @@ describe("the Siege week", () => {
 	});
 
 	it("is the same week the server counts", () => {
-		const sql = fs.readFileSync(path.join(__dirname, "..", "supabase", "migrations", "20261204100000_siege_event_push.sql"), "utf8");
+		const sql = fs.readFileSync(path.join(__dirname, "..", "supabase", "siege-pending", "20261204100000_siege_event_push.sql"), "utf8");
 		expect(sql).toContain("DATE '2026-01-05'");
 		expect(sql).toContain("ARRAY['doubleStones', 'fastNights', 'longDays']");
 	});
