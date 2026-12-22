@@ -1,16 +1,11 @@
-import fs from "fs";
-import path from "path";
-import { REMOTE_SONGS, moodOfPack, playlistForPack, songUrl } from "./MusicCatalog";
+import { moodOfPack, playlistForPack, songUrl } from "./MusicCatalog";
 import { PACK_SONGS, PACK_SONG_INFO } from "./PackSongs";
 import { SHOP_ITEMS } from "./Shop";
 
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
 
 describe("music catalog", () => {
-	it("every song is on the website and every pack has its own songs", () => {
-		for (const song of REMOTE_SONGS) {
-			expect(fs.existsSync(path.join(__dirname, "..", "public", "music", `${song.id}.mp3`))).toBe(true);
-		}
+	it("every pack has its own songs", () => {
 		const packs = SHOP_ITEMS.filter((item) => item.category === "music" && item.id !== "music_classic");
 		expect(packs.length).toBeGreaterThan(20);
 		for (const pack of packs) {
@@ -34,9 +29,8 @@ describe("music catalog", () => {
 		expect(moodOfPack("music_cave_drip")).toBe("dark");
 		expect(moodOfPack("music_space_orbit")).toBe("space");
 		expect(moodOfPack("music_salsa")).toBe("world");
-		expect(songUrl("nes-jazz", true)).toBe("/music/nes-jazz.mp3");
-		expect(songUrl("nes-jazz", false)).toBe("https://blockerino.aionerdlin.me/music/nes-jazz.mp3");
-		expect(songUrl("oga-harp", true)).toBe("https://music.aionerdlin.me/oga-harp.mp3");
-		expect(songUrl("oga-harp", false)).toBe("https://music.aionerdlin.me/oga-harp.mp3");
+		expect(songUrl("oga-harp")).toBe("https://music.aionerdlin.me/oga-harp.mp3");
+		// inside a Discord Activity the music host is reached through the mapped path
+		expect(songUrl("oga-harp", true)).toBe("/r2music/oga-harp.mp3");
 	});
 });

@@ -10,6 +10,7 @@ import * as Application from "expo-application";
 import { updateService } from "@/constants/UpdateService";
 import { useSoundSettings } from "@/constants/Sound";
 import { HAPTIC_LEVELS, buzz, useHapticSettings } from "@/constants/Haptic";
+import { DRAG_SENSITIVITY_DEFAULT, DRAG_SENSITIVITY_MAX, DRAG_SENSITIVITY_MIN, dragSensitivitySetting } from "@/constants/DragGain";
 import { effectsProfileSetting, useEffectsProfile, type EffectsProfile } from "@/constants/EffectsProfile";
 import { ThemeType, opaqueColor, useTheme } from "@/constants/Theme";
 import { LANGUAGE_LABELS, SUPPORTED_LANGUAGES, useLanguage, type Language } from "@/constants/Localization";
@@ -27,6 +28,7 @@ const SWITCH_TRACK = { false: "#4B5563", true: "#10B981" };
 
 export default function OptionsMenu() {
 	const haptics = useHapticSettings();
+	const dragSensitivity = dragSensitivitySetting.use();
 	const effectsProfile = useEffectsProfile();
 	const [ appState, setAppState, appendAppState, popAppState ] = useAppState();
 	const isAdmin = useIsAdmin();
@@ -315,6 +317,29 @@ export default function OptionsMenu() {
 							<Text style={[styles.sliderValue, { color: currentTheme.textSecondary, width: 80 }]} numberOfLines={1}>{t(`settings.hapticsLevel${haptics.level}`)}</Text>
 						</View>
 					)}
+					<SettingLabel
+						title={t("settings.dragSensitivity")}
+						description={t("settings.dragSensitivityDesc")}
+						labelStyle={{ color: currentTheme.textPrimary }}
+						descStyle={{ color: currentTheme.textSecondary }}
+					>
+						<View />
+					</SettingLabel>
+					<View style={styles.sliderContainer}>
+						<Slider
+							style={styles.slider}
+							minimumValue={DRAG_SENSITIVITY_MIN}
+							maximumValue={DRAG_SENSITIVITY_MAX}
+							step={5}
+							value={dragSensitivity}
+							onValueChange={(value) => { const next = Math.round(value / 5) * 5; if (next !== dragSensitivity) dragSensitivitySetting.set(next); }}
+							onSlidingComplete={() => buzz("light")}
+							minimumTrackTintColor={currentTheme.buttonPrimary}
+							maximumTrackTintColor={currentTheme.textSecondary}
+							thumbTintColor={currentTheme.accent}
+						/>
+						<Text style={[styles.sliderValue, { color: dragSensitivity === DRAG_SENSITIVITY_DEFAULT ? currentTheme.textSecondary : currentTheme.accent, width: 80 }]} numberOfLines={1}>{dragSensitivity}%</Text>
+					</View>
 				</View>
 
 				<View style={styles.settingSection}>
