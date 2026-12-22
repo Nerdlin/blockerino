@@ -14,6 +14,8 @@ export enum MenuStateType {
 	SEASON_RESULTS = 'season_results',
 	SEASON_PASS = 'season_pass',
 	SIEGE_CAMP = 'siege_camp',
+	KINGDOM = 'kingdom',
+	CHAT = 'chat',
 	ADMIN = 'admin'
 }
 

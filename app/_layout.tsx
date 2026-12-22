@@ -1,3 +1,4 @@
+import { useFrontStorage } from "@/hooks/useFrontStorage";
 import { Stack } from "expo-router";
 import Head from "expo-router/head";
 import { useEffect } from "react";
@@ -11,6 +12,7 @@ import { syncLocalHighScores } from "@/constants/LocalScoreSync";
 import { startAnalytics } from "@/constants/Analytics";
 import { startCrashReporting } from "@/constants/CrashReports";
 import { startPlayGamesSync } from "@/constants/PlayGamesSync";
+import { startTelegramMiniApp } from "@/constants/TelegramAuth";
 import { setupNotifications } from "@/constants/Notifications";
 import { isOnline } from "@/constants/NetworkStatus";
 
@@ -52,6 +54,7 @@ console.error = (...args) => {
 };
 
 export default function RootLayout() {
+	useFrontStorage();
 	const { isReady, isEmbedded, error } = useDiscordSDK();
 
 	useEffect(() => {
@@ -59,6 +62,7 @@ export default function RootLayout() {
 		// and every 30 minutes while it stays open, so a new release is announced.
 		updateService.checkForUpdates();
 		const stopPlayGamesSync = startPlayGamesSync();
+		void startTelegramMiniApp(); // a no-op unless Telegram opened the page
 		const updateAppStateSub = AppState.addEventListener('change', (nextState) => {
 			if (nextState === 'active') updateService.checkForUpdates();
 		});
@@ -135,7 +139,7 @@ export default function RootLayout() {
 	return (
 		<>
 			<Head>
-				<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0" />
+				<meta name="viewport" content="width=device-width, initial-scale=1" />
 				<link rel="manifest" href="manifest.json" />
 				<title>Blockerino: Pixel Duels | Free pixel block puzzle</title>
 				<meta name="description" content="Blockerino: Pixel Duels is a free pixel block puzzle. Clear rows and columns, beat the monthly leaderboards, duel friends 1v1 in real time, and play chess, Sea Battle, Durak and more. Android, browser and Discord." />

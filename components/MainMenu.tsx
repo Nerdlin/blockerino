@@ -1,12 +1,16 @@
 import { useEffect, useState } from "react";
+import { fetchChatUnread } from "@/constants/Chat";
 import FadeInView from "./FadeInView";
 import { Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import Animated, { ZoomIn, BounceInUp, Easing, useAnimatedStyle, useDerivedValue, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from "react-native-reanimated";
 import { MenuStateType, useSetAppState } from "@/hooks/useAppState";
 import { cssColors } from "@/constants/Color";
 import { GameModeType } from '@/hooks/useAppState';
+import { loadCamp, viewAtom } from "@/constants/CampStore";
 import { shopStateAtom } from "@/constants/Shop";
 import { dailyRewardOpenAtom, dailyRewardStatusAtom } from "@/constants/DailyReward";
+import StreakFlame from "./StreakFlame";
+import { useStillMotion } from "./PixelLoop";
 import UiIcon from "@/components/UiIcon";
 import { useAtomValue, useSetAtom } from "jotai";
 import { shouldCheckConnectionBeforeStart } from "@/constants/GameStart";
@@ -15,6 +19,11 @@ import { useLanguage } from "@/constants/Localization";
 import { getDailyQuests, subscribeToDailyQuests } from "@/constants/DailyQuests";
 import { useAccountIdentity } from "@/hooks/useAccountIdentity";
 import AndroidPlayBanner from "./AndroidPlayBanner";
+import { SIEGE_ENABLED } from "@/constants/SiegeFlag";
+import WinterEventCard from "./WinterEventCard";
+import { fitMainMenu } from "@/constants/MenuFit";
+import SnowOverlay from "./SnowOverlay";
+import { isWinterEventActive } from "@/constants/WinterEvent";
 import { badgeLabel, badgeTotal, useProfileBadge } from "@/constants/ProfileBadge";
 import { claimableTiers, useSeasonPass } from "@/constants/SeasonPass";
 import { useOnlineStatus } from "@/constants/NetworkStatus";
@@ -38,9 +47,25 @@ export default function MainMenu() {
 	const quietLabelWidth = (Math.min(width * 0.8, 420) - 20) / 3 - 15;
 	// The longest labels in Pixelify Sans and Silkscreen take about 6 and 8 em respectively.
 	const quietSize = Math.max(10, Math.min(isRussian ? 14 : 13, Math.floor(quietLabelWidth / (isRussian ? 6 : 8))));
-	const menuScale = getMainMenuScale(width, height);
+	const [columnHeight, setColumnHeight] = useState(0);
+	const menuScale = fitMainMenu(getMainMenuScale(width, height), width, height, columnHeight);
 	const isShortScreen = height < 700;
+	const chatInTopRow = isShortScreen && width < 700;
 	const shopBalance = useAtomValue(shopStateAtom).balance;
+	const village = useAtomValue(viewAtom);
+	const [boosted, setBoosted] = useState(false);
+	useEffect(() => {
+		if (!SIEGE_ENABLED) return;
+		let alive = true;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		void loadCamp().then(camp => {
+			if (!alive) return;
+			const remaining = (camp.caveUntil ?? 0) - Date.now();
+			setBoosted(remaining > 0);
+			if (remaining > 0) timer = setTimeout(() => setBoosted(false), Math.min(604800000, remaining));
+		});
+		return () => { alive = false; if (timer) clearTimeout(timer); };
+	}, [village]);
 	const streakStatus = useAtomValue(dailyRewardStatusAtom);
 	const setDailyRewardOpen = useSetAtom(dailyRewardOpenAtom);
 	const { signedIn } = useAccountIdentity();
@@ -49,6 +74,17 @@ export default function MainMenu() {
 	// a green dot on the pass button while a tier waits to be claimed
 	const { pass: seasonPass } = useSeasonPass();
 	const passReady = signedIn && claimableTiers(seasonPass).length > 0;
+
+	// A red dot on Chat while messages from friends, groups or the guild wait to be read.
+	const [chatUnread, setChatUnread] = useState(false);
+	useEffect(() => {
+		if (!signedIn) { setChatUnread(false); return; }
+		let active = true;
+		const check = () => void fetchChatUnread().then((count) => { if (active) setChatUnread(count > 0); });
+		check();
+		const timer = setInterval(check, 60000);
+		return () => { active = false; clearInterval(timer); };
+	}, [signedIn]);
 
 	// A green dot on the medal while finished daily quests wait to be collected.
 	const [questReady, setQuestReady] = useState(false);
@@ -81,18 +117,29 @@ export default function MainMenu() {
 			style={styles.shopButton}
 		>
 			<Text style={styles.shopButtonText}>{t("mainmenu.shop")}</Text>
-			<Text style={styles.shopBalanceText}>{shopBalance}</Text>
+			<Text style={styles.shopBalanceText}>{shopBalance}{boosted ? "  ×2" : ""}</Text>
+		</Pressable>
+
+		<Pressable
+			onPress={() => appendAppState(MenuStateType.CHAT)}
+			style={[styles.chatButton, chatInTopRow && styles.chatButtonShort]}
+			accessibilityRole="button"
+			accessibilityLabel={t("chat.menuButton")}
+		>
+			<UiIcon name="chat" size={18} />
+			{!chatInTopRow && <Text style={styles.chatButtonText}>{t("chat.menuButton")}</Text>}
+			{chatUnread && <View style={[styles.badgeDot, styles.unreadDot]} />}
 		</Pressable>
 
 		{streakStatus ? (
 			<Pressable onPress={() => setDailyRewardOpen(true)} style={styles.streakButton}>
-				<UiIcon name="fire" size={18} dimmed={streakStatus.streak === 0} />
+				<StreakFlame size={18} dimmed={streakStatus.streak === 0} />
 				<Text style={[styles.streakText, streakStatus.claimedToday ? styles.streakDone : styles.streakPending]}>{streakStatus.streak}</Text>
 			</Pressable>
 		) : signedIn && offlineKey ? (
 			// the reward cannot be fetched without a network: keep the chip, say why when it is tapped
 			<Pressable onPress={() => setDailyRewardOpen(true)} style={styles.streakButton} accessibilityLabel={t("offline.dailyChip")}>
-				<UiIcon name="fire" size={18} dimmed />
+				<StreakFlame size={18} dimmed />
 				<Text style={[styles.streakText, styles.streakPending]}>?</Text>
 			</Pressable>
 		) : null}
@@ -128,8 +175,12 @@ export default function MainMenu() {
 		<Text pointerEvents="none" numberOfLines={1} style={[styles.iconCaption, { right: 70 }]}>{t("mainmenu.profileCaption")}</Text>
 		<Text pointerEvents="none" numberOfLines={1} style={[styles.iconCaption, { right: 16 }]}>{t("mainmenu.awardsCaption")}</Text>
 
+		{isWinterEventActive() && <SnowOverlay />}
 		<Image source={require("../assets/images/icon.png")} style={styles.cornerLogo} accessibilityLabel="Blockerino" />
-		<View style={[{ width: '100%', alignItems: 'center' }, menuScale > 1 && { transform: [{ scale: menuScale }] }]}>
+		<View
+			onLayout={(event) => setColumnHeight(Math.round(event.nativeEvent.layout.height))}
+			style={[{ width: '100%', alignItems: 'center' }, menuScale !== 1 && { transform: [{ scale: menuScale }] }]}
+		>
 		<Animated.Text entering={BounceInUp.duration(800)} style={[styles.logo, isShortScreen && { fontSize: 32, marginBottom: 16 }]}>
 			blockerino
 		</Animated.Text>
@@ -162,14 +213,14 @@ export default function MainMenu() {
 			title={t("mainmenu.versusTitle")}
 			flavorText={t("mainmenu.versusFlavor")}
 		/>
-		<MainButton
+		{SIEGE_ENABLED && <MainButton
 			onClick={() => appendAppState(MenuStateType.SIEGE_CAMP)}
 			backgroundColor="#1E9E57"
 			title={t("mainmenu.siegeTitle")}
 			flavorText={t("mainmenu.siegeFlavor")}
 			style={{ borderWidth: 2, borderColor: "#7BE3A5" }}
 			textStyle={{ color: "white" }}
-		/>
+		/>}
 		<FadeInView index={4} delay={250} style={{ width: "100%", alignItems: "center" }}>
 		<View style={[styles.rowWrap, isShortScreen && { marginBottom: 8 }]}>
 			<MainTile
@@ -190,6 +241,7 @@ export default function MainMenu() {
 			<QuietButton title={t("pass.menuButton")} size={quietSize} short={isShortScreen} onClick={() => appendAppState(MenuStateType.SEASON_PASS)} dot={passReady} />
 			<QuietButton title={t("mainmenu.optionsTitle")} size={quietSize} short={isShortScreen} onClick={() => appendAppState(MenuStateType.OPTIONS)} />
 		</View>
+		<WinterEventCard />
 		<AndroidPlayBanner />
 		</FadeInView>
 		</View>
@@ -256,7 +308,8 @@ function MainButton({
 	const rotationDeg = useSharedValue(0);
 	const { height } = useWindowDimensions();
 	const isShortScreen = height < 700;
-	const allowIdleMotion = height >= 760;
+	const reduced = useStillMotion();
+	const allowIdleMotion = !reduced && height >= 760;
 
 	const animatedStyle = useAnimatedStyle(() => {
 		return {
@@ -279,13 +332,13 @@ function MainButton({
 		if (idleBounce) {
 			idleAnimTranslateY.value = withRepeat(
 				withSequence(
-					withDelay(2500, withTiming(-30, { duration: 200 })),
+					withDelay(2500, withTiming(-8, { duration: 200 })),
 					withTiming(0, { duration: 1000, easing: Easing.bounce }),
 				),
 				1000,
 			);
 		} else if (idleBounceRotate) {
-			const amplitude = 10;
+			const amplitude = 2.5;
 			const steps = 5;
 			const stepDuration = 160;
 			const anims = [];
@@ -297,7 +350,7 @@ function MainButton({
 					deg = i % 2 === 0 ? -amplitude : amplitude;
 				}
 				anims.push(
-					withTiming(deg, { duration: stepDuration, easing: Easing.cubic }),
+					withTiming(deg, { duration: stepDuration, easing: Easing.inOut(Easing.sin) }),
 				);
 			}
 
@@ -312,13 +365,13 @@ function MainButton({
 	}, [allowIdleMotion, idleAnimTranslateY, idleBounce, idleBounceRotate, rotationDeg]);
 
 	const onPress = () => {
-		scale.value = withSequence(withTiming(1.25, { duration: 200 }), withTiming(1, { duration: 200 }));
+		if (!reduced) scale.value = withSequence(withTiming(0.96, { duration: 80 }), withTiming(1, { duration: 120 }));
 		if (onClick)
 			onClick();
 	}
 	
 	const onHoverIn = () => {
-		hoverAnimTranslateY.value = withSpring(-10, {duration: 400});
+		if (!reduced) hoverAnimTranslateY.value = withSpring(-3, {duration: 400});
 	}
 	
 	const onHoverOut = () => {
@@ -555,6 +608,39 @@ const styles = StyleSheet.create({
 		alignItems: "center",
 		zIndex: 20,
 		paddingHorizontal: 8,
+	},
+	chatButton: {
+		position: "absolute",
+		top: 78,
+		left: 24,
+		minWidth: 76,
+		height: 38,
+		borderRadius: 12,
+		backgroundColor: "#141414",
+		borderWidth: 2,
+		borderColor: "rgba(255, 255, 255, 0.22)",
+		flexDirection: "row",
+		gap: 6,
+		justifyContent: "center",
+		alignItems: "center",
+		zIndex: 20,
+		paddingHorizontal: 8,
+	},
+	// A low narrow screen has no room under the shop (the logo is there): an icon in the top row.
+	chatButtonShort: {
+		top: 24,
+		left: 176,
+		minWidth: 0,
+		width: 46,
+		height: 46,
+	},
+	chatButtonText: {
+		fontFamily: "Silkscreen",
+		fontSize: 12,
+		color: "white",
+	},
+	unreadDot: {
+		backgroundColor: "#EF4444",
 	},
 	streakButton: {
 		position: "absolute",

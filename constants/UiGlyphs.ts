@@ -3,6 +3,20 @@
 import type { PixelGlyph } from "./AchievementIcons";
 
 export const UI_GLYPHS = {
+	chat: {
+		palette: { a: "#38BDF8", b: "#0369A1", c: "#BAE6FD", d: "#FFFFFF" },
+		rows: [
+			".ccccccc.",
+			"caaaaaaab",
+			"caaaaaaab",
+			"cadadadab",
+			"caaaaaaab",
+			"caaaaaaab",
+			".bbaabbb.",
+			"..bab....",
+			"..bb.....",
+		],
+	},
 	coin: {
 		palette: { a: "#F5B50C", b: "#B87608", c: "#FFE680", d: "#B87608" },
 		rows: [
