@@ -128,9 +128,13 @@ function FloatingEmote({ text, onComplete }: { text: string; onComplete: () => v
     );
 }
 
+// Until the profile is loaded. Saved results use these too, so only the screen shows them translated.
+const DEFAULT_NAMES = { player1: 'Player 1', player2: 'Player 2' };
+
 export default function MultiplayerGame({ roomId, myRole, opponentName, gameMode, initialPlayerElo }: MultiplayerGameProps) {
     const { width, height } = useWindowDimensions();
     const { t } = useLanguage();
+    const tierName = (badge: ReturnType<typeof getEloBadge>) => t(`mp.tierName.${badge.tier}`);
     const safeAreaInsets = useSafeAreaInsets();
     const isLargeScreen = width >= 980;
     const isShortScreen = height < 820;
@@ -198,7 +202,7 @@ export default function MultiplayerGame({ roomId, myRole, opponentName, gameMode
     const [player1Score, setPlayer1Score] = useState(0);
     const [player1IsGameOver, setPlayer1IsGameOver] = useState(false);
     const [player1Elo, setPlayer1Elo] = useState<number | null>(null);
-    const [player1Name, setPlayer1Name] = useState('Player 1');
+    const [player1Name, setPlayer1Name] = useState(DEFAULT_NAMES.player1);
     const [player1Hover, setPlayer1Hover] = useState<{ index: number | null, x: number | null, y: number | null }>({ index: null, x: null, y: null });
 
     const [player2Board, setPlayer2Board] = useState(() => newEmptyBoard(boardLength));
@@ -206,7 +210,7 @@ export default function MultiplayerGame({ roomId, myRole, opponentName, gameMode
     const [player2Score, setPlayer2Score] = useState(0);
     const [player2IsGameOver, setPlayer2IsGameOver] = useState(false);
     const [player2Elo, setPlayer2Elo] = useState<number | null>(null);
-    const [player2Name, setPlayer2Name] = useState('Player 2');
+    const [player2Name, setPlayer2Name] = useState(DEFAULT_NAMES.player2);
     const [player2Hover, setPlayer2Hover] = useState<{ index: number | null, x: number | null, y: number | null }>({ index: null, x: null, y: null });
 
     // Emotes overlay tracking
@@ -1050,10 +1054,10 @@ export default function MultiplayerGame({ roomId, myRole, opponentName, gameMode
             <View style={styles.spectatorBoardCol}>
                 <View style={styles.opponentHeader}>
                     <Text style={[styles.opponentNameText, { color: currentTheme.textPrimary }]}>
-                        {name} {badge ? `[${badge.tier} - ${elo}]` : ""} {isOver && "(GameOver)"}
+                        {name} {badge ? `[${tierName(badge)} - ${elo}]` : ""} {isOver && t("mp.isOut")}
                     </Text>
                     <Text style={[styles.opponentScoreText, { color: currentTheme.accent }]}>
-                        Score: {scoreVal}
+                        {t("mp.score", { score: scoreVal })}
                     </Text>
                 </View>
                 <View style={styles.spectatorGridWrapper}>
@@ -1105,7 +1109,7 @@ export default function MultiplayerGame({ roomId, myRole, opponentName, gameMode
                     <View style={styles.liveContainer}>
                         <LiveDot />
                         <Text style={[styles.spectatorTitle, { color: currentTheme.accent }]}>
-                            Watching Opponent
+                            {t("mp.watchingOpponent")}
                         </Text>
                     </View>
 
@@ -1121,14 +1125,14 @@ export default function MultiplayerGame({ roomId, myRole, opponentName, gameMode
                                 </View>
                             )}
                             <Text style={[styles.opponentNameText, { color: opponentPerk?.tier.color ?? currentTheme.textPrimary, flexShrink: 1 }]} numberOfLines={1}>
-                                {opponentName} {oppBadge ? `[${oppBadge.tier} - ${opponentElo}]` : ""} {opponentIsGameOver && "(GameOver)"}
+                                {opponentName} {oppBadge ? `[${tierName(oppBadge)} - ${opponentElo}]` : ""} {opponentIsGameOver && t("mp.isOut")}
                             </Text>
                         </View>
                         <Text style={[styles.opponentScoreText, { color: currentTheme.accent }]}>
-                            Score: {opponentScore}
+                            {t("mp.score", { score: opponentScore })}
                         </Text>
                         <Text style={[styles.finalScoreText, { color: currentTheme.textSecondary }]}>
-                            Your Score: {score.value}
+                            {t("mp.scoreYou")} {score.value}
                         </Text>
                     </View>
 
@@ -1160,7 +1164,7 @@ export default function MultiplayerGame({ roomId, myRole, opponentName, gameMode
                     </View>
 
                     <View style={styles.opponentWatchHand}>
-                        <Text style={[styles.opponentHandLabel, { color: currentTheme.textSecondary }]}>Opponent's Hand:</Text>
+                        <Text style={[styles.opponentHandLabel, { color: currentTheme.textSecondary }]}>{t("mp.opponentHand")}</Text>
                         <ReadOnlyHandPieces hand={opponentHand} pieceSkinId={opponentSkin} boardSize={boardLength} scale={isShortScreen ? 0.75 : 1} />
                     </View>
 
@@ -1204,16 +1208,16 @@ export default function MultiplayerGame({ roomId, myRole, opponentName, gameMode
                         <View style={styles.liveContainer}>
                             <LiveDot />
                             <Text style={[styles.spectatorTitle, { color: currentTheme.accent }]}>
-                                Live Spectator Mode
+                                {t("mp.liveSpectator")}
                             </Text>
                         </View>
                         <Text style={[styles.spectatorRoomTitle, { color: currentTheme.textSecondary }]}>
-                            Watching: {opponentName}
+                            {t("mp.watching", { names: opponentName })}
                         </Text>
 
                         <ScrollView contentContainerStyle={isLargeScreen ? styles.spectatorRow : styles.spectatorStack} style={{ width: '100%', flex: 1 }} nestedScrollEnabled={true}>
-                            {renderSpectatorBoard(player1Name, player1Elo, player1Board, player1Hand, player1Score, player1IsGameOver, player1Hover, 'player1')}
-                            {renderSpectatorBoard(player2Name, player2Elo, player2Board, player2Hand, player2Score, player2IsGameOver, player2Hover, 'player2')}
+                            {renderSpectatorBoard(player1Name === DEFAULT_NAMES.player1 ? t("mp.playerNumber", { n: 1 }) : player1Name, player1Elo, player1Board, player1Hand, player1Score, player1IsGameOver, player1Hover, 'player1')}
+                            {renderSpectatorBoard(player2Name === DEFAULT_NAMES.player2 ? t("mp.playerNumber", { n: 2 }) : player2Name, player2Elo, player2Board, player2Hand, player2Score, player2IsGameOver, player2Hover, 'player2')}
                         </ScrollView>
 
 						<CrowdReactionBar onReact={sendCrowdReaction} />
@@ -1238,11 +1242,11 @@ export default function MultiplayerGame({ roomId, myRole, opponentName, gameMode
 											<LeaderboardAvatar name={opponentName} url={opponentAvatar} size={isShortScreen ? 20 : 26} />
 										</View>
 										<Text style={[styles.opponentNameText, { color: opponentPerk?.tier.color ?? currentTheme.textSecondary }, isShortScreen && { fontSize: 14 }]} numberOfLines={1}>
-											{opponentName} {oppBadge ? `[${oppBadge.tier}]` : ""} {opponentIsGameOver && "(Dead)"}
+											{opponentName} {oppBadge ? `[${tierName(oppBadge)}]` : ""} {opponentIsGameOver && t("mp.isOut")}
 										</Text>
 									</View>
 									<Text style={[styles.opponentScoreText, { color: currentTheme.accent }, isShortScreen && { fontSize: 16 }]}>
-										{opponentScore} pts
+										{t("mp.points", { points: opponentScore })}
 									</Text>
 								</View>
 
@@ -1291,11 +1295,11 @@ export default function MultiplayerGame({ roomId, myRole, opponentName, gameMode
 										<Text style={{ fontSize: 18, marginRight: 6 }}>{playerAvatar}</Text>
 									) : (
 										<View style={{ width: 24, height: 24, borderRadius: 12, marginRight: 6, backgroundColor: "rgba(255,255,255,0.1)", alignItems: "center", justifyContent: "center" }}>
-											<Text style={{ fontFamily: 'SilkscreenBold', fontSize: 12, color: '#fff' }}>Y</Text>
+											<Text style={{ fontFamily: 'SilkscreenBold', fontSize: 12, color: '#fff' }}>{t("mp.youName").charAt(0)}</Text>
 										</View>
 									)}
 									<Text style={[styles.playerNameText, { color: currentTheme.textPrimary, marginBottom: 0 }]}>
-										You [{myBadge.tier} - {playerElo}]
+										{t("mp.youName")} [{tierName(myBadge)} - {playerElo}]
 									</Text>
 								</View>
 							)}
@@ -1370,11 +1374,11 @@ export default function MultiplayerGame({ roomId, myRole, opponentName, gameMode
 											</View>
 										)}
 										<Text style={[styles.opponentNameText, { color: opponentPerk?.tier.color ?? currentTheme.textSecondary, flexShrink: 1 }]}>
-											{opponentName} {oppBadge ? `[${oppBadge.tier} - ${opponentElo}]` : ""} {opponentIsGameOver && "(GameOver)"}
+											{opponentName} {oppBadge ? `[${tierName(oppBadge)} - ${opponentElo}]` : ""} {opponentIsGameOver && t("mp.isOut")}
 										</Text>
 									</View>
 									<Text style={[styles.opponentScoreText, { color: currentTheme.accent }]}>
-										Score: {opponentScore}
+										{t("mp.score", { score: opponentScore })}
 									</Text>
 								</View>
 
@@ -1406,7 +1410,7 @@ export default function MultiplayerGame({ roomId, myRole, opponentName, gameMode
 								</View>
 
 								<View style={{ marginTop: 20, alignItems: 'center' }}>
-									<Text style={{ fontFamily: 'Silkscreen', color: currentTheme.textSecondary, fontSize: 14, marginBottom: 5 }}>Opponent's Hand:</Text>
+									<Text style={{ fontFamily: 'Silkscreen', color: currentTheme.textSecondary, fontSize: 14, marginBottom: 5 }}>{t("mp.opponentHand")}</Text>
 									<ReadOnlyHandPieces hand={opponentHand} pieceSkinId={opponentSkin} boardSize={boardLength} />
 								</View>
 							</View>
