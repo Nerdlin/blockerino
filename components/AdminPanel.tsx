@@ -5,6 +5,7 @@ import StylizedButton from "./StylizedButton";
 import SegmentedControl from "./SegmentedControl";
 import PixelLoader from "./PixelLoader";
 import { StatEditor } from "./AdminStatForms";
+import AdminReportsTab from "./AdminReportsTab";
 import { cssColors } from "@/constants/Color";
 import { opaqueColor, useTheme } from "@/constants/Theme";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
@@ -31,11 +32,12 @@ import {
 // The administrator's own screen. Only the admin account sees the entry in Settings, and the server refuses every
 // call from anyone else. The texts are Russian only: nobody else ever opens it.
 
-type Tab = "overview" | "players" | "season" | "version" | "log";
+type Tab = "overview" | "players" | "reports" | "season" | "version" | "log";
 
 const TABS: { key: Tab; label: string }[] = [
 	{ key: "overview", label: "Обзор" },
 	{ key: "players", label: "Игроки" },
+	{ key: "reports", label: "Жалобы" },
 	{ key: "season", label: "Сезон" },
 	{ key: "version", label: "Версия" },
 	{ key: "log", label: "Журнал" },
@@ -43,10 +45,13 @@ const TABS: { key: Tab; label: string }[] = [
 
 const ACTION_LABELS: Record<string, string> = {
 	adjust_coins: "Монеты",
+	adjust_stones: "Монеты Осады",
 	set_elo: "Рейтинг ELO",
 	set_matches: "Число матчей",
 	reset_record: "Сброс рекорда",
 	set_android_version: "Версия Android",
+	chat_report: "Жалоба разобрана",
+	chat_unmute: "Снят запрет писать",
 };
 
 function formatDate(value: string | null | undefined): string {
@@ -73,10 +78,19 @@ export default function AdminPanel() {
 				<Text style={[styles.muted, { color: currentTheme.textSecondary }]}>Только для администратора.</Text>
 			) : (
 				<>
-					<SegmentedControl items={TABS.map((item) => ({ key: item.key, label: item.label }))} value={tab} onChange={setTab} small />
+					{/* six words do not fit one bar on a phone: two rows of three */}
+					<View style={styles.tabs}>
+						{TABS.map((item) => (
+							<Pressable key={item.key} onPress={() => setTab(item.key)} accessibilityRole="button" accessibilityState={{ selected: tab === item.key }}
+								style={[styles.tab, tab === item.key && { backgroundColor: currentTheme.buttonPrimary, borderColor: currentTheme.buttonPrimary }]}>
+								<Text style={[styles.tabText, tab !== item.key && styles.tabIdle]} numberOfLines={1}>{item.label}</Text>
+							</Pressable>
+						))}
+					</View>
 					<View style={styles.body}>
 						{tab === "overview" && <OverviewTab />}
 						{tab === "players" && <PlayersTab />}
+						{tab === "reports" && <AdminReportsTab />}
 						{tab === "season" && <SeasonTab />}
 						{tab === "version" && <VersionTab />}
 						{tab === "log" && <LogTab />}
@@ -114,6 +128,7 @@ function Stat({ label, value }: { label: string; value: string | number }) {
 function OverviewTab() {
 	const { currentTheme } = useTheme();
 	const { data, error, loading, reload } = useLoad<AdminOverview>(adminApi.overview, []);
+	const reports = useLoad(adminApi.chatReports, []);
 	const [winButton, setWinButton] = useAdminWinButton();
 	return (
 		<View style={{ gap: 12 }}>
@@ -129,6 +144,7 @@ function OverviewTab() {
 					<Stat label="В сезоне" value={data.season_players} />
 					<Stat label="Дуэлей сегодня" value={data.duels_today} />
 					<Stat label="Монет у всех" value={data.coins_total} />
+					{reports.data && <Stat label="Новых жалоб" value={reports.data.open} />}
 				</View>
 			)}
 			<DiscordUsageCard />
@@ -224,6 +240,7 @@ function PlayerCard({ player, onBack }: { player: AdminPlayer; onBack: () => voi
 	const [eloInput, setEloInput] = useState("");
 	const [matchesInput, setMatchesInput] = useState("");
 	const [amount, setAmount] = useState("");
+	const [stonesInput, setStonesInput] = useState("");
 	const [reason, setReason] = useState("");
 	const [message, setMessage] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
@@ -252,7 +269,12 @@ function PlayerCard({ player, onBack }: { player: AdminPlayer; onBack: () => voi
 		setCoins(result.coins);
 		return `Теперь ${result.coins} монет`;
 	});
+	const adjustStones = (delta: number) => run(async () => {
+		const result = await adminApi.adjustStones(player.id, delta, reason || "админ-панель");
+		return `Теперь ${result.stones} монет Осады`;
+	});
 	const typed = Math.trunc(Number(amount));
+	const typedStones = Math.trunc(Number(stonesInput));
 	const wholeNumber = (text: string) => (/^\d+$/.test(text.trim()) ? Number(text.trim()) : null);
 	const typedElo = wholeNumber(eloInput);
 	const typedMatches = wholeNumber(matchesInput);
@@ -496,6 +518,10 @@ function LogTab() {
 }
 
 const styles = StyleSheet.create({
+	tabs: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 6, width: "92%", maxWidth: 420 },
+	tab: { flexBasis: "30%", flexGrow: 1, minHeight: 36, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: "rgba(255, 255, 255, 0.25)", borderRadius: 8 },
+	tabText: { fontFamily: "Silkscreen", fontSize: 12, color: "#FFFFFF" },
+	tabIdle: { color: "rgba(255, 255, 255, 0.65)" },
 	topBar: { width: "92%", maxWidth: 440, flexDirection: "row", alignItems: "center", gap: 14, marginBottom: 12 },
 	title: { fontFamily: "Silkscreen", fontSize: 18, textAlign: "center" },
 	body: { width: "92%", maxWidth: 440, marginTop: 12, paddingBottom: 24 },

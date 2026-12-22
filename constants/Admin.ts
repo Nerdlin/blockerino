@@ -158,6 +158,33 @@ export interface AdminLogRow {
 	target: string | null;
 }
 
+export interface AdminChatReport {
+	/** One of the complaints about this message, player or guild; resolving it closes them all. */
+	id: number;
+	kind: "message" | "user" | "guild";
+	reasons: string[];
+	reporters: number;
+	first_at: string;
+	user: string | null;
+	name: string | null;
+	body: string | null;
+	image: string | null;
+	room: "global" | "guild" | "dm" | "group" | null;
+	/** The message is already deleted. */
+	gone: boolean;
+	muted_until: string | null;
+	/** Earlier complaints about this player that were acted on. */
+	past: number;
+	/** For a complaint about a player: their latest messages in the global chat. */
+	recent: string[] | null;
+}
+
+export interface AdminChatReports {
+	open: number;
+	reports: AdminChatReport[];
+	muted: { user: string; name: string; until: string }[];
+}
+
 async function call<T>(name: string, args?: Record<string, unknown>): Promise<T> {
 	const { data, error } = await supabase.rpc(name, args);
 	if (error) throw new Error(error.message);
@@ -170,6 +197,8 @@ export const adminApi = {
 	findPlayers: (query: string) => call<AdminPlayer[]>("admin_find_players", { p_query: query }),
 	adjustCoins: (profileId: string, delta: number, reason: string) =>
 		call<{ coins: number }>("admin_adjust_coins", { p_profile_id: profileId, p_delta: delta, p_reason: reason }),
+	adjustStones: (profileId: string, delta: number, reason: string) =>
+		call<{ stones: number }>("admin_adjust_stones", { p_profile_id: profileId, p_delta: delta, p_reason: reason }),
 	resetRecord: (profileId: string, mode: "classic" | "chaos") => call<{ ok: boolean }>("admin_reset_record", { p_profile_id: profileId, p_mode: mode }),
 	setRecord: (profileId: string, mode: RecordMode, score: number, reason: string) =>
 		call<{ ok: boolean; mode: string; score: number }>("admin_set_record", { p_profile_id: profileId, p_mode: mode, p_score: score, p_reason: reason }),
@@ -188,5 +217,10 @@ export const adminApi = {
 		call<{ elo: number }>("admin_set_elo", { p_profile_id: profileId, p_elo: elo, p_reason: reason }),
 	setMatches: (profileId: string, matches: number, reason: string) =>
 		call<{ matches: number }>("admin_set_matches", { p_profile_id: profileId, p_matches: matches, p_reason: reason }),
+	chatReports: () => call<AdminChatReports>("admin_chat_reports"),
+	/** Neither remove nor mute: the complaint is dismissed. */
+	resolveChatReport: (id: number, remove: boolean, muteHours: number) =>
+		call<{ status: "ok" | "gone"; image?: string | null }>("admin_chat_resolve", { p_report: id, p_delete: remove, p_mute_hours: muteHours }),
+	unmuteChat: (user: string) => call<boolean>("admin_chat_unmute", { p_user: user }),
 	recentLog: () => call<AdminLogRow[]>("admin_recent_log"),
 };

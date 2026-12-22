@@ -21,6 +21,9 @@ import { useAvatarColor } from "@/constants/AvatarColor";
 import { useLeaderboardPerk } from "@/constants/LeaderboardPerks";
 
 import ProfileCamp from "./ProfileCamp";
+import { SIEGE_ENABLED } from "@/constants/SiegeFlag";
+import { fetchBlockedPlayers, reportPlayer, unblockPlayer } from "@/constants/Chat";
+import { askBlock, askReport } from "@/constants/ChatSafety";
 import { reportAvatar, type AvatarReportReason } from "@/constants/AvatarUpload";
 import {
 	acceptFriendRequest,
@@ -71,6 +74,8 @@ function PlayerProfileView({ name, onClose }: { name: string; onClose: () => voi
 	const [load, setLoad] = useState<ProfileLoad | null>(null);
 	const [busy, setBusy] = useState(false);
 	const [failed, setFailed] = useState(false);
+	const [blocked, setBlocked] = useState(false);
+	const [safetyNote, setSafetyNote] = useState<string | null>(null);
 	const mounted = useRef(true);
 	const perk = useLeaderboardPerk(name);
 
@@ -86,6 +91,12 @@ function PlayerProfileView({ name, onClose }: { name: string; onClose: () => voi
 			mounted.current = false;
 		};
 	}, [reload]);
+
+	const userId = load?.kind === "ok" ? load.profile.userId : null;
+	useEffect(() => {
+		if (!signedIn || !userId) return;
+		void fetchBlockedPlayers().then((people) => { if (mounted.current && people) setBlocked(people.some((person) => person.user === userId)); });
+	}, [signedIn, userId]);
 
 	const close = useCallback(() => {
 		void playSfx("menuClick");
@@ -144,18 +155,46 @@ function PlayerProfileView({ name, onClose }: { name: string; onClose: () => voi
 						<VersusChip profile={profile} />
 						<MemberSince profile={profile} language={language} />
 					</ProfileBanner>
-					<Relation
+					{blocked && profile.userId ? (
+						<StylizedButton
+							text={t("chat.unblock")}
+							disabled={busy}
+							onClick={() => void act(async () => { const ok = await unblockPlayer(profile.userId as string); if (ok && mounted.current) setBlocked(false); return ok; })}
+							backgroundColor="rgb(150,150,150)"
+							style={styles.action}
+							textStyle={styles.actionText}
+						/>
+					) : <Relation
 						profile={profile}
 						signedIn={signedIn}
 						busy={busy}
 						onAdd={() => profile.userId && act(() => sendFriendRequestTo(profile.userId as string))}
 						onAccept={() => profile.friendRowId && act(() => acceptFriendRequest(profile.friendRowId as string))}
 						onDelete={() => profile.friendRowId && act(() => deleteFriendRow(profile.friendRowId as string))}
-					/>
+					/>}
 					{failed && <Text style={[styles.note, { color: "#F87171" }]}>{t("pp.friendFailed")}</Text>}
 					{signedIn && profile.userId && profile.relation !== "self" && profile.avatarUrl?.startsWith("http") ? (
 						<ReportAvatar userId={profile.userId} />
 					) : null}
+					{signedIn && profile.userId && profile.relation !== "self" ? (
+						<View style={styles.safetyRow}>
+							<Text style={[styles.note, styles.safetyLink, { color: currentTheme.textSecondary }]} accessibilityRole="button"
+								onPress={() => askReport(t, t("pp.reportPlayerAsk", { name: profile.name }), (reason) => reportPlayer(profile.userId as string, reason), (ok) => mounted.current && setSafetyNote(t(ok ? "pp.reportSent" : "pp.reportFailed")))}>
+								{t("pp.reportPlayer")}
+							</Text>
+							{!blocked && (
+								<Text style={[styles.note, styles.safetyLink, { color: currentTheme.textSecondary }]} accessibilityRole="button"
+									onPress={() => askBlock(t, { user: profile.userId as string, name: profile.name }, (ok) => {
+										if (!mounted.current) return;
+										if (ok) { setBlocked(true); void reload(); }
+										setSafetyNote(ok ? t("chat.blocked", { name: profile.name }) : t("pp.friendFailed"));
+									})}>
+									{t("chat.block")}
+								</Text>
+							)}
+						</View>
+					) : null}
+					{safetyNote && <Text style={[styles.note, { color: currentTheme.textSecondary }]}>{safetyNote}</Text>}
 
 					{profile.status === "hidden" ? (
 						<Text style={[styles.note, { color: currentTheme.textSecondary }]}>{t("pp.hiddenNobody")}</Text>
@@ -300,9 +339,11 @@ function Details({ profile }: { profile: PublicProfile; language: string }) {
 				</View>
 			</Section>
 
-			<Section label={t("pp.campTitle")} index={1}>
-				<ProfileCamp name={profile.name} />
-			</Section>
+			{SIEGE_ENABLED && (
+				<Section label={t("pp.campTitle")} index={1}>
+					<ProfileCamp name={profile.name} />
+				</Section>
+			)}
 
 			<Section label={t("pp.highScores")} index={2}>
 				{scores.length === 0 ? (
@@ -546,6 +587,8 @@ const styles = StyleSheet.create({
 	actionText: {
 		fontSize: 11,
 	},
+	safetyRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", columnGap: 20, rowGap: 6 },
+	safetyLink: { textDecorationLine: "underline" },
 	actionRow: {
 		flexDirection: "row",
 		flexWrap: "wrap",

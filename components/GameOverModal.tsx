@@ -18,12 +18,15 @@ import { recordChallengeResult } from "@/constants/ChallengeProgress";
 import { useShopState } from "@/constants/Shop";
 import { GameOverReason, hasGlobalBoard } from "@/constants/GameModes";
 import { campPayout, stonesForRun } from "@/constants/Camp";
+import { SIEGE_ENABLED } from "@/constants/SiegeFlag";
+import SiegeCampStrip from "./game/SiegeCampStrip";
 import { siegeEventAt } from "@/constants/SiegeEvent";
 import { claimFirstGameOfDay, loadCamp } from "@/constants/CampStore";
 import { calculateCoinsForScore } from "@/constants/Shop";
 import { useLanguage } from "@/constants/Localization";
 import { track } from "@/constants/Analytics";
 import { noteFinishedGame } from "@/constants/RatePrompt";
+import { reportWinterGame } from "@/constants/WinterEvent";
 import { getHighScores } from "@/constants/Storage";
 import ShareCard, { SHARE_CARD_WIDTH } from "./ShareCard";
 import { buildShareText, shareScoreCard } from "@/constants/ShareScore";
@@ -49,7 +52,7 @@ function coinsAwardedKey(n: number): string {
 	return "over.coinsAwarded";
 }
 
-export default function GameOverModal({ score, gameMode, reason, nights, newRecord }: { score: number, gameMode: GameModeType, reason?: GameOverReason | null, nights?: number, newRecord?: boolean }) {
+export default function GameOverModal({ score, gameMode, reason, nights, newRecord, crew }: { crew?: { farms: number; builders: number }; score: number, gameMode: GameModeType, reason?: GameOverReason | null, nights?: number, newRecord?: boolean }) {
     const [setAppState, appendAppState] = useSetAppState();
     const { playSfx } = useSoundSettings();
     const { currentTheme } = useTheme();
@@ -68,6 +71,7 @@ export default function GameOverModal({ score, gameMode, reason, nights, newReco
     const [momentOpen, setMomentOpen] = useState(false);
 
     useEffect(() => {
+        void reportWinterGame();
         const timer = setTimeout(() => void noteFinishedGame((key) => t(key)), 1800);
         return () => clearTimeout(timer);
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -118,18 +122,19 @@ export default function GameOverModal({ score, gameMode, reason, nights, newReco
     }, []);
 
     useEffect(() => {
-        if (coinsAwardedRef.current) return;
+        if (reason === "crown" || coinsAwardedRef.current) return;
         coinsAwardedRef.current = true;
         // the run's medal pays its coins on top of the usual ones
         // the camp adds to the coins of every solo game: the campfire a share of the score coins, the tower a share of the
         // medal coins, the wall a sum on the first game of the day (the rating and the score are not touched)
         const medalCoins = getMedalForScore(gameMode, score)?.coins ?? 0;
         void (async () => {
+            if (!SIEGE_ENABLED) return awardCoins(score, medalCoins);
             const camp = await loadCamp();
             const payout = campPayout(camp, calculateCoinsForScore(score), medalCoins, score > 0 && (await claimFirstGameOfDay()));
             return awardCoins(score, medalCoins + payout.extra);
         })().then(setCoinsAwarded);
-    }, [awardCoins, score]);
+    }, [awardCoins, score, reason]);
 
     const doSubmit = React.useCallback(async (nameToSubmit: string) => {
         // a mode without a server board (Siege) keeps its record on this device
@@ -230,7 +235,7 @@ export default function GameOverModal({ score, gameMode, reason, nights, newReco
         else if (result === 'failed') setShareNote(t("share.failed"));
     };
 
-    const reasonKey = reason === "time" ? "over.reason.time" : reason === "move_limit" ? "over.reason.moveLimit" : reason === "rubble" ? "over.reason.rubble" : "over.reason.noRoom";
+    const reasonKey = reason === "crown" ? "over.reason.crown" : reason === "time" ? "over.reason.time" : reason === "move_limit" ? "over.reason.moveLimit" : reason === "rubble" ? "over.reason.rubble" : "over.reason.noRoom";
     const medals = getMedals(gameMode);
     const titleColor = currentTheme.id === ThemeType.BLUE ? 'rgb(0, 153, 255)' : currentTheme.buttonPrimary;
     const scoreColor = currentTheme.id === ThemeType.BLUE ? 'rgb(255, 204, 0)' : currentTheme.accent;
@@ -252,6 +257,7 @@ export default function GameOverModal({ score, gameMode, reason, nights, newReco
         <>
         <Animated.View pointerEvents="none" entering={FadeIn.duration(380)} style={styles.backdrop} />
         <SimplePopupView style={[{ backgroundColor: opaqueColor(currentTheme.menuBackground) }]} contentStyle={styles.content} entrance="pop">
+            {nights !== undefined && <SiegeCampStrip fallen={reason === "crown"} summary width={256} nights={nights} movesToNight={40} surge={0} farms={crew?.farms} builders={crew?.builders} />}
             {/* header */}
             <Animated.Text entering={rise(100)} style={[styles.title, { color: titleColor }]}>
                 {t("over.gameOver")}
@@ -263,7 +269,7 @@ export default function GameOverModal({ score, gameMode, reason, nights, newReco
             {nights !== undefined && newRecord && (
                 <Animated.Text entering={FadeIn.delay(350).duration(400)} testID="siege-record" style={[styles.reason, { color: '#4ADE80' }]}>{t("over.newRecord")}</Animated.Text>
             )}
-            {nights !== undefined && stonesForRun(nights, siegeEventAt().stoneMultiplier) > 0 && (
+            {reason !== "crown" && nights !== undefined && stonesForRun(nights, siegeEventAt().stoneMultiplier) > 0 && (
                 <Animated.Text entering={FadeIn.delay(380).duration(400)} testID="siege-stones" style={[styles.reason, { color: '#FACC15' }]}>{t("over.stones", { n: stonesForRun(nights, siegeEventAt().stoneMultiplier) })}</Animated.Text>
             )}
 

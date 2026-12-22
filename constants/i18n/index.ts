@@ -27,6 +27,9 @@ import { options } from "./options";
 import { discord } from "./discord";
 import { offline } from "./offline";
 import { referral } from "./referral";
+import { winter } from "./winter";
+import { kingdom } from "./kingdom";
+import { chat } from "./chat";
 
 export type ScreenDictionary = { en: Record<string, string>; ru: Record<string, string> };
 
@@ -57,6 +60,9 @@ const modules: ScreenDictionary[] = [
 	discord,
 	offline,
 	referral,
+	winter,
+	kingdom,
+	chat,
 ];
 
 export const moduleTranslations: Record<Language, Record<string, string>> = {

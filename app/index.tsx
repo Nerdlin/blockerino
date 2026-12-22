@@ -6,7 +6,7 @@ import {
 	View,
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
-import { useFonts } from "expo-font";
+import { FontDisplay, useFonts } from "expo-font";
 import { setRussianTypography } from "@/constants/RuTypography";
 import Animated, {
 	FadeIn,
@@ -33,13 +33,13 @@ import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { languageAtom, loadStoredLanguage, type Language } from "@/constants/Localization";
 import HighScores from "@/components/HighScoresMenu";
 import { PieceParticle } from "@/components/PieceParticle";
+import { useStillMotion } from "@/components/PixelLoop";
 import AnimatedBackground from "@/components/AnimatedBackground";
 import { getActiveGame, clearActiveGame, SavedGameState } from "@/constants/Storage";
 import ContinueGameModal from "@/components/ContinueGameModal";
 import MultiplayerMenu from "@/components/MultiplayerMenu";
 import MultiplayerGame from "@/components/game/MultiplayerGame";
 import DailyChallengesMenu from "@/components/DailyChallengesMenu";
-import SiegeHub from "@/components/SiegeHub";
 import { shouldPauseMusicForAppState, soundManager, useSoundSettings } from "@/constants/Sound";
 import MultiplayerConnectionGate from "@/components/MultiplayerConnectionGate";
 import AchievementsMenu from "@/components/AchievementsMenu";
@@ -48,6 +48,7 @@ import CelebrationHost from "@/components/CelebrationHost";
 import ShopMenu from "@/components/ShopMenu";
 import SeasonResultsMenu from "@/components/SeasonResultsMenu";
 import SeasonPassMenu from "@/components/SeasonPassMenu";
+import ChatMenu from "@/components/ChatMenu";
 import SeasonPassHost from "@/components/SeasonPassHost";
 import AdminPanel from "@/components/AdminPanel";
 import SeasonRewardsHost from "@/components/SeasonRewardsHost";
@@ -70,7 +71,14 @@ import { getBackgroundParticleConfig, getShopItem, shopStateAtom, useShopBootstr
 import { useInviteListener } from "@/hooks/useInviteListener";
 import { usePresenceHeartbeat } from "@/hooks/usePresenceHeartbeat";
 import { useDiscordPresence } from "@/hooks/useDiscordPresence";
-import { getPresenceScreen } from "@/constants/DiscordPresence";
+import { getPresenceScreen } from "@/constants/DiscordPresence";
+
+// The Siege is behind a switch (constants/SiegeFlag.ts). The variable is spelled out here so that a build without it
+// leaves these screens and their pictures out of the bundle.
+const siege = process.env.EXPO_PUBLIC_SIEGE === "1";
+const SiegeHub: React.ComponentType | null = siege ? require("@/components/SiegeHub").default : null;
+const KingdomGame: React.ComponentType | null = siege ? require("@/components/kingdom/KingdomGame").default : null;
+const CaveRewardsHost: React.ComponentType | null = siege ? require("@/components/CaveRewardsHost").default : null;
 
 // Suppress noisy library-specific deprecation warnings in developer tools
 LogBox.ignoreLogs([
@@ -100,9 +108,14 @@ LogBox.ignoreLogs([
 	return <AppContent bootLanguage={bootLanguage} />;
 }
 
+// On the web the page paints text right away in a fallback face and swaps in the pixel font when it arrives,
+// so the first paint does not wait for five font files (PageSpeed "font display").
+const swapOnWeb = (module: number) => (Platform.OS === "web" ? { uri: module, display: FontDisplay.SWAP } : module);
+
 function AppContent({ bootLanguage }: { bootLanguage: Language }) {
 	const { initialize: initSounds } = useSoundSettings({ manageMusicPlayback: true });
 	useShopBootstrap();
+	const reducedMotion = useStillMotion();
 	const lightEffects = useEffectsProfile() === "light";
 	useHapticSettings(); // loads the saved vibration settings at start
 	const shopState = useAtomValue(shopStateAtom);
@@ -113,16 +126,16 @@ function AppContent({ bootLanguage }: { bootLanguage: Language }) {
 	// and gentler sizes for it (constants/RuTypography.ts), set before the first screen draws
 	setRussianTypography(useCyrillicPixelFont);
 	const [loaded] = useFonts({
-		"Press-Start-2P": require("../assets/fonts/PressStart2P-Regular.ttf"),
+		"Press-Start-2P": swapOnWeb(require("../assets/fonts/PressStart2P-Regular.ttf")),
 		// For nicknames with Cyrillic letters in the English app (see constants/NameFont.ts).
-		PixelifySans: require("../assets/fonts/PixelifySans-Ru.ttf"),
-		SpaceMono: require("../assets/fonts/SpaceMono-Regular.ttf"),
+		PixelifySans: swapOnWeb(require("../assets/fonts/PixelifySans-Ru.ttf")),
+		SpaceMono: swapOnWeb(require("../assets/fonts/SpaceMono-Regular.ttf")),
 		Silkscreen: useCyrillicPixelFont
-			? require("../assets/fonts/PixelifySans-Ru.ttf")
-			: require("../assets/fonts/Silkscreen-Regular.ttf"),
+			? swapOnWeb(require("../assets/fonts/PixelifySans-Ru.ttf"))
+			: swapOnWeb(require("../assets/fonts/Silkscreen-Regular.ttf")),
 		SilkscreenBold: useCyrillicPixelFont
-			? require("../assets/fonts/PixelifySans-Ru.ttf")
-			: require("../assets/fonts/Silkscreen-Bold.ttf"),
+			? swapOnWeb(require("../assets/fonts/PixelifySans-Ru.ttf"))
+			: swapOnWeb(require("../assets/fonts/Silkscreen-Bold.ttf")),
 	});
 
 	const [ appState, setAppState, appendAppState, popAppState ] = useAppState();
@@ -265,7 +278,7 @@ function AppContent({ bootLanguage }: { bootLanguage: Language }) {
 			{clientEffectsReady && isGameplayActive && <NightSky light={lightEffects} />}
 			{clientEffectsReady && !lightEffects && <BackgroundSceneLayer backgroundId={shopState.equipped.background} accent={getShopItem(shopState.equipped.background)?.accent ?? "#FFFFFF"} isGameplayActive={isGameplayActive} />}
 			{/* Decorative pieces look like extra playable pieces when they move next to the board. */}
-			{clientEffectsReady && !isGameplayActive && (
+			{clientEffectsReady && !reducedMotion && !isGameplayActive && (
 				<View testID="background-pieces" pointerEvents="none" style={styles.particleLayer}>
 					{[...Array(lightEffects ? Math.ceil(particleConfig.count / 2) : particleConfig.count)].map((_, i) => (
 						<PieceParticle
@@ -301,9 +314,9 @@ function AppContent({ bootLanguage }: { bootLanguage: Language }) {
 				<ScreenLayer><DailyChallengesMenu /></ScreenLayer>
 			)}
 
-			{ appState.containsState(MenuStateType.SIEGE_CAMP) && (
-				<ScreenLayer><SiegeHub /></ScreenLayer>
-			)}
+			{ SiegeHub && appState.containsState(MenuStateType.SIEGE_CAMP) && <ScreenLayer><SiegeHub /></ScreenLayer>}
+
+			{ KingdomGame && appState.containsState(MenuStateType.KINGDOM) && <KingdomGame />}
 
 			{ appState.containsState(MenuStateType.MORE_GAMES) && (
 				<ScreenLayer><MoreGamesMenu /></ScreenLayer>
@@ -323,6 +336,8 @@ function AppContent({ bootLanguage }: { bootLanguage: Language }) {
 			    Versus), or they open hidden behind it. */}
 			{ appState.containsState(MenuStateType.OPTIONS) && !appState.containsState(MenuStateType.PROFILE) && !appState.containsState(MenuStateType.ADMIN) && <ScreenLayer><OptionsMenu></OptionsMenu></ScreenLayer> }
 			{ appState.containsState(MenuStateType.PROFILE) && <ScreenLayer><ProfileMenu /></ScreenLayer>}
+			{/* The chat opens from the friends list inside the profile, so it goes over it; a guest sent to sign in sees the profile. */}
+			{ appState.containsState(MenuStateType.CHAT) && currentAppState !== MenuStateType.PROFILE && <ScreenLayer><ChatMenu /></ScreenLayer>}
 
 			{ showContinueModal && savedGame && currentAppState === MenuStateType.MENU && (
 				<ContinueGameModal
@@ -333,6 +348,7 @@ function AppContent({ bootLanguage }: { bootLanguage: Language }) {
 				/>
 			)}
 
+			{ CaveRewardsHost && <CaveRewardsHost />}
 			<SeasonRewardsHost />
 			<SeasonPassHost />
 			<DailyRewardHost />
