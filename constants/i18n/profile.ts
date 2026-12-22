@@ -37,6 +37,12 @@ export const profile: ScreenDictionary = {
 
 		// Buttons
 		"profile.logOut": "Log Out",
+		"profile.linkTelegram": "Link Telegram",
+		"profile.linkedAccounts": "Linked accounts",
+		"profile.linkedState": "Linked",
+		"profile.linkAction": "Link",
+		"profile.linkOnWeb": "Link Google and Discord on the website, in your profile.",
+		"profile.linkFailed": "Could not start linking. Try again later.",
 		"profile.back": "Back",
 		"profile.logIn": "Log In",
 		"profile.register": "Register",
@@ -135,6 +141,12 @@ export const profile: ScreenDictionary = {
 
 		// Buttons
 		"profile.logOut": "Выйти",
+		"profile.linkTelegram": "Привязать Telegram",
+		"profile.linkedAccounts": "Привязанные аккаунты",
+		"profile.linkedState": "Привязан",
+		"profile.linkAction": "Привязать",
+		"profile.linkOnWeb": "Google и Discord привязываются на сайте, в профиле.",
+		"profile.linkFailed": "Не удалось начать привязку. Попробуйте позже.",
 		"profile.back": "Назад",
 		"profile.logIn": "Войти",
 		"profile.register": "Регистрация",

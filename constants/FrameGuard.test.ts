@@ -41,6 +41,8 @@ describe("frame guard", () => {
 	it("allows Jungleyard (the maker's own listing) but not look-alike domains", () => {
 		expect(run({ framed: true, ancestors: ["https://www.jungleyard.com"] })).toBe(false);
 		expect(run({ framed: true, ancestors: ["https://jungleyard.com"] })).toBe(false);
+		expect(run({ framed: true, ancestors: ["https://web.telegram.org"] })).toBe(false);
+		expect(run({ framed: true, ancestors: ["https://telegram.org.evil.example"] })).toBe(true);
 		expect(run({ framed: true, ancestors: ["https://jungleyard.com.evil.example"] })).toBe(true);
 		expect(run({ framed: true, ancestors: ["https://notjungleyard.com"] })).toBe(true);
 		expect(run({ framed: true, ancestors: ["http://www.jungleyard.com"] })).toBe(true);

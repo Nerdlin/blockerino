@@ -2,6 +2,7 @@ import { useIsAdmin } from "@/constants/Admin";
 import { MenuStateType, useAppState } from "@/hooks/useAppState";
 import { Linking, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions, Platform } from "react-native";
 import SimplePopupView from "./SimplePopupView";
+import AboutCard from "./AboutCard";
 import StylizedButton from "./StylizedButton";
 import SegmentedControl from "./SegmentedControl";
 import { useCallback, useEffect, useState } from "react";
@@ -73,6 +74,7 @@ export default function OptionsMenu() {
 		}
 	};
 
+	void handleCheckUpdates;
 	const handleButtonPress = useCallback(() => {
 		playSfx('menuClick');
 		popAppState();
@@ -165,8 +167,7 @@ export default function OptionsMenu() {
 	};
 
 	const handleSfxToggle = (value: boolean) => {
-		toggleSfx(value);
-		playSfx('menuClick');
+		void toggleSfx(value);
 	};
 
 	const inGame = appState.containsGameMode() || appState.containsState(MenuStateType.MULTIPLAYER_GAME);
@@ -199,8 +200,8 @@ export default function OptionsMenu() {
 	return (
 		<SimplePopupView footer={buttons} style={[
 			{ backgroundColor: opaqueColor(currentTheme.menuBackground), justifyContent: "flex-start" },
-			isMobile && { width: '92%', height: '85%', paddingHorizontal: 10 }
-		]}>
+			isMobile && { width: '97%', height: '88%', paddingHorizontal: 4 }
+		]} contentStyle={{ paddingHorizontal: 4 }}>
 			<View style={styles.topBar}>
 				<StylizedButton
 					onClick={handleButtonPress}
@@ -285,7 +286,7 @@ export default function OptionsMenu() {
 				</View>
 
 				<View style={styles.settingSection}>
-					<Text style={[styles.sectionLabel, { color: currentTheme.accent }]}>{t("settings.haptics")}</Text>
+					<Text style={[styles.sectionLabel, { color: currentTheme.accent }]}>{t("settings.controls")}</Text>
 					<SettingLabel
 						title={t("settings.haptics")}
 						description={t("settings.hapticsDesc")}
@@ -317,20 +318,19 @@ export default function OptionsMenu() {
 				</View>
 
 				<View style={styles.settingSection}>
-					<Text style={[styles.sectionLabel, { color: currentTheme.accent }]}>{t("settings.effects")}</Text>
-					<Text style={[styles.settingDesc, { color: currentTheme.textSecondary, marginBottom: 10, textAlign: "center" }]}>{t("settings.effectsDesc")}</Text>
+					<Text style={[styles.sectionLabel, { color: currentTheme.accent }]}>{t("settings.interface")}</Text>
+
+					<Text style={[styles.settingTitle, { color: currentTheme.textPrimary, alignSelf: "flex-start", marginLeft: "4%" }]}>{t("settings.effects")}</Text>
+					<Text style={[styles.settingDesc, { color: currentTheme.textSecondary, marginTop: 4, marginBottom: 10, textAlign: "center" }]}>{t("settings.effectsDesc")}</Text>
 					<SegmentedControl
 						items={[{ key: "full", label: t("settings.effectsFull") }, { key: "light", label: t("settings.effectsLight") }]}
 						value={effectsProfile}
 						onChange={(key: string) => effectsProfileSetting.set(key as EffectsProfile)}
 						small
 					/>
-				</View>
 
-				<View style={styles.settingSection}>
-					<Text style={[styles.sectionLabel, { color: currentTheme.accent }]}>{t("settings.language")}</Text>
-					<Text style={[styles.settingDesc, { color: currentTheme.textSecondary, marginBottom: 10 }]}>{t("settings.languageDesc")}</Text>
-
+					<Text style={[styles.settingTitle, { color: currentTheme.textPrimary, alignSelf: "flex-start", marginLeft: "4%", marginTop: 18 }]}>{t("settings.language")}</Text>
+					<Text style={[styles.settingDesc, { color: currentTheme.textSecondary, marginTop: 4, marginBottom: 10 }]}>{t("settings.languageDesc")}</Text>
 					<SegmentedControl
 						items={SUPPORTED_LANGUAGES.map((lang) => ({ key: lang, label: LANGUAGE_LABELS[lang] }))}
 						value={language}
@@ -390,43 +390,11 @@ export default function OptionsMenu() {
 					)}
 				</View>
 
-				<View style={styles.settingSection}>
+				<View style={[styles.settingSection, { borderWidth: 0, backgroundColor: 'transparent', paddingHorizontal: 0 }]}>
 					<Text style={[styles.sectionLabel, { color: currentTheme.accent }]}>{t("settings.about")}</Text>
-					<StylizedButton
-						text={t("settings.licenses")}
-						onClick={() => router.push("/licenses" as Href)}
-						backgroundColor={currentTheme.buttonSecondary}
-						style={isMobile ? { minWidth: 200, margin: 4 } : { minWidth: 240, margin: 4 }}
-					/>
+					<AboutCard playSfx={playSfx} />
 					{isAdmin && (
-						// only the admin account sees it; the server checks every admin call itself
-						<StylizedButton
-							text="Админ-панель"
-							onClick={() => appendAppState(MenuStateType.ADMIN)}
-							backgroundColor="#7C3AED"
-							style={isMobile ? { minWidth: 200, margin: 4 } : { minWidth: 240, margin: 4 }}
-						/>
-					)}
-					<StylizedButton
-						text={t("settings.github")}
-						onClick={() => void Linking.openURL("https://github.com/Nerdlin/blockerino")}
-						backgroundColor={currentTheme.buttonSecondary}
-						style={isMobile ? { minWidth: 200, margin: 4 } : { minWidth: 240, margin: 4 }}
-					/>
-				</View>
-
-				<View style={styles.settingSection}>
-					<Text style={[styles.sectionLabel, { color: currentTheme.accent }]}>{t("settings.updates")}</Text>
-					<Text style={[styles.settingDesc, { color: currentTheme.textSecondary, marginBottom: 8 }]}>
-						{`${t("settings.version")}: ${Application.nativeApplicationVersion || '2.0.9'} (${Application.nativeBuildVersion ? `build ${Application.nativeBuildVersion}` : 'latest'})`}
-					</Text>
-					{Platform.OS === 'android' && (
-						<StylizedButton
-							text={isCheckingUpdates ? t("settings.checkingUpdates") : t("settings.checkUpdates")}
-							onClick={handleCheckUpdates}
-							backgroundColor={currentTheme.buttonPrimary}
-							style={isMobile ? { minWidth: 160, marginVertical: 4 } : { minWidth: 190, marginVertical: 4 }}
-						/>
+						<StylizedButton text="Админ-панель" onClick={() => appendAppState(MenuStateType.ADMIN)} backgroundColor="#7C3AED" style={{ minWidth: isMobile ? 200 : 240, marginTop: 10 }} />
 					)}
 				</View>
 			</ScrollView>
@@ -556,7 +524,7 @@ const styles = StyleSheet.create({
 		marginVertical: 10,
 	},
 	settingSection: {
-		width: '94%',
+		width: '100%',
 		alignItems: 'center',
 		marginBottom: 12,
 		paddingVertical: 12,

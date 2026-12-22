@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Platform } from 'react-native';
-import { DiscordSDK } from './discordSdk';
+import { Linking, Platform } from 'react-native';
+import type { DiscordSDK } from './discordSdk';
 import { supabase } from '@/constants/Supabase';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { isDiscordActivityLocation, withDiscordTimeout } from '@/constants/DiscordEnvironment';
@@ -19,13 +19,13 @@ function isActivityRuntime(): boolean {
     !!window.location && isDiscordActivityLocation(window.location.hostname, window.location.search);
 }
 
-if (discordClientId && isActivityRuntime()) {
-  try {
-    discordSdk = new DiscordSDK(discordClientId);
-  } catch (e) {
-    console.error("Failed to initialize Discord SDK:", e);
-  }
-}
+// The SDK (about 450 KB of source) is only fetched inside a Discord Activity; the browser, Telegram and
+// Android never download it. Everything that needs it waits for this promise, which never rejects.
+const discordSdkLoaded: Promise<void> | null = discordClientId && isActivityRuntime()
+  ? import('./discordSdk')
+      .then(({ DiscordSDK: Sdk }) => { discordSdk = new Sdk(discordClientId); })
+      .catch((e) => { console.error("Failed to initialize Discord SDK:", e); })
+  : null;
 
 /** Opens a page outside the game. Inside a Discord Activity the page itself may not leave Discord
  *  (Discord ends the activity), so the link goes through Discord's own "open external link" prompt. */
@@ -40,6 +40,13 @@ export async function openExternalLink(url: string): Promise<void> {
   }
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
     window.open(url, '_blank', 'noopener,noreferrer');
+    return;
+  }
+  // the installed app: hand the link to the phone (browser, Telegram, Play Store, mail)
+  try {
+    await Linking.openURL(url);
+  } catch (e) {
+    console.error('openURL failed:', e);
   }
 }
 
@@ -113,6 +120,7 @@ export function useDiscordSDK() {
     async function setupDiscord() {
       const activity = isActivityRuntime();
       if (mounted) setIsEmbedded(activity);
+      if (discordSdkLoaded) await discordSdkLoaded;
       if (!discordSdk) {
         if (mounted) {
           setIsReady(true);
