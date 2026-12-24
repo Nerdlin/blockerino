@@ -7,12 +7,13 @@ import { borders, engineAt, keepFor, KEEPS, KEEP_X, SCAFFOLD, constructionSites,
 import { frontier, plots } from "./Frontier";
 import { ISLANDS, posts, stationAt } from "./CampFront";
 import { SPOTS } from "./SpotArt";
-import { SIZE, wallStretch } from "./SceneScale";
+import { SIZE } from "./SceneScale";
+import { WALL_FOOT, WALL_WIDE } from "./BuildingArt";
 
 type Foot = { name: string; from: number; to: number };
 const around = (name: string, x: number, w: number): Foot => ({ name, from: x - w / 2, to: x + w / 2 });
 // the last painted column of each wall in the atlas, six pixels to a cell
-const wallWidth = (level: number) => (level ? [50, 60, 68, 78, 86, 96][level - 1] / 6 * wallStretch(level) : 0);
+const wallWidth = (level: number) => (level ? (WALL_FOOT + WALL_WIDE[level]) / 6 : 0);
 const prop = (name: string, x: number) => {
 	const p = WORLD_PROPS.filter((q) => q.motion !== "wind" || q.h < 7.5).sort((a, b) => Math.abs(a.x + a.w / 2 - x) - Math.abs(b.x + b.w / 2 - x))[0];
 	return { name, from: p.x, to: p.x + p.w };
@@ -27,17 +28,17 @@ function footprints({ wall, built, district, engine, ring }: { wall: number; bui
 		around("tower", SITE.tower, 8.6), around("banner", SITE.banner, 4.4),
 		around("treasury", SITE.treasury, 6.4),
 		around("anvil", SITE.anvil, 3.3), around("bomb", SITE.bomb, 3.3),
-		around("bakery", SITE.bakery, 2.6), 		// the shops of the outer ground stand once the outer wall does; the engine rolls with the line of the walls
+		around("bakery", SITE.bakery, SPOTS.bakery[2] / 6), 		// the shops of the outer ground stand once the outer wall does; the engine rolls with the line of the walls
 		...(ring ? [around("pikes", SITE.pikes, SPOTS.pikestall[2] / 6), around("workshop", SITE.workshop, SPOTS.workshop[2] / 6), around("barrel", SITE.barrel, 4)] : []),
 		...(engine ? [{ name: "engine", from: engineAt(west), to: engineAt(west) + 9.9 }] : []),
-		around("stable", SITE.stable, 2.6), around("shrine", SITE.shrine, 5),
+		around("stable", SITE.stable, SPOTS.stable[2] / 6), around("shrine", SITE.shrine, 5),
 		around("scythe", STANDS.scythe.x - .1, 3.2), around("hammer", STANDS.hammer.x, 3.2), around("bow", STANDS.bow.x, 3.2),
 		around("caravan", SITE.caravan, 10.6), around("wild mount", SITE.wildMount, 5), around("chest", SITE.forestChest, 3.2),
 		around("fire of the vagrants", SITE.hearth, 9.8), { name: "tent", from: TENT_X, to: TENT_X + 9.8 },
 		// at the border, outside the walls
 		{ name: "west post", from: west - 1.5 - (SPOTS.post[2] - 9) / 6, to: west }, { name: "east post", from: east, to: east + 1.5 + (SPOTS.post[2] - 9) / 6 }, around("gem chest", SITE.gemChest, 3.2),
 		around("first chest", SITE.firstChest, 3.2), around("ship", SITE.stocks, 25), around("mine", SITE.mine, 14),
-		prop("west flag", SITE.stable + 3.7),
+		prop("west flag", SITE.stable - 8.7),
 		...(district ? DISTRICTS.map((id) => around(id, DISTRICT_X[id], districtWidth(id, district)))
 			: [prop("farmhouse", SITE.mill), prop("target", 404), around("smithy", SITE.forge, SPOTS.smithy[2] / 6)]),
 		...plots.flatMap(({ x, type }, i) => (!(ring & (1 << i)) || type === "wall" ? [] : [around("plot " + i, x, type === "farm" ? 11.4 : 8.6)])),

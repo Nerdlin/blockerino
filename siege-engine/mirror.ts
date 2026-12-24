@@ -236,7 +236,7 @@ export class Mirror {
 				const come = (name: string) => { const el = pose(name); return !!el && Array.from(el.querySelectorAll("img")).every((img) => this.baker.source(img.src)); };
 				const gait = shot.hero?.gait ?? "idle";
 				// a beat of the wings is seen whatever he is doing
-				const show = come("hero-flap") ? "hero-flap" : gait === "idle" && come("hero-graze") ? "hero-graze" : gait === "idle" && has("hero-idle") ? "hero-idle" : gait === "gallop" && has("hero-run") ? "hero-run" : "hero-walk";
+				const show = come("hero-flap") ? "hero-flap" : gait === "idle" && come("hero-graze") ? "hero-graze" : gait === "idle" && has("hero-idle") ? "hero-idle" : gait === "gallop" && come("hero-run") ? "hero-run" : "hero-walk";
 				if (node.tag !== show) return;
 				if (show === "hero-flap") {
 					this.flapping = true;
@@ -247,12 +247,9 @@ export class Mirror {
 					this.grazedFrom ??= shot.time;
 				}
 				ctx.alpha = from.alpha;
-				if (node.tag === "hero-walk") {
-					this.layered = node.children.length > 1 && !has("hero-run");
-					if (node.children.length > 1 && this.stacked(node, m, ctx.alpha, ctx, shot)) return;
-				}
-				// the saddle and the outfit keep still over the sheet of the meal or of the wings
-				if ((node.tag === "hero-graze" || node.tag === "hero-flap") && node.children.length > 1 && this.stacked(node, m, ctx.alpha, ctx, shot)) return;
+				if (node.tag === "hero-walk") this.layered = node.children.length > 1 && !has("hero-run");
+				// over the sheet of the meal or of the wings the saddle and the outfit keep still
+				if (node.tag !== "hero-idle" && node.children.length > 1 && this.stacked(node, m, ctx.alpha, ctx, shot)) return;
 			}
 		}
 		// trees further off are darker, never see-through

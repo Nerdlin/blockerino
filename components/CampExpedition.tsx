@@ -3,7 +3,7 @@ import {CoastArt,CoastalSites,guideIds} from "./Coast";
 import {passenger,trained,blessing,type Guide} from "@/constants/CampFront";
 import { IslandArt, Detail } from "./IslandArt";
 import Animated, { withRepeat, Easing, useAnimatedStyle, cancelAnimation, useSharedValue, withTiming } from "react-native-reanimated";
-import { Alive, FrontArt } from "./FrontArt";
+import { Alive } from "./FrontArt";
 import { emitFx } from "@/siege-engine/fx";
 import { siegeTag } from "@/siege-engine/tag";
 import React from "react";
@@ -69,7 +69,7 @@ const guide=islandOf(front).sage;
 		<CoastalSites front={front} scale={scale} season={season} quiet={quiet} walls={walls}/>
   {[SITE.forestChest, SITE.gemChest, SITE.firstChest].map((x, i) => (i < 2 || (front.island??1) === 1) && <Treasure key={(front.island??1)+":"+x} x={x} index={i} open={!!((front.chests??0)&(1<<i))} hoard={hoard(front.island, i)} scale={scale} quiet={quiet} heroX={heroX}/>)}
     <View testID="gem-keeper" {...siegeTag({ siegeGlow: "yes" })} style={{ position: "absolute", left: (front.boat ? SITE.keeper + islandOf(front).inset - 1.5 : CORE_X + 15) * scale, top: (24-SIZE.foot) * scale }}>
-			<Alive ms={2300}><FrontArt name="sage" height={scale * SIZE.foot} flip/></Alive>
+			<Alive ms={2300}><View style={{ width: 3 * scale, height: SIZE.foot * scale }}><CoastArt id={8} x={1.5 * scale} y={SIZE.foot * scale} h={SIZE.foot * scale} flip/></View></Alive>
 			<Svg width={scale} height={scale} viewBox="0 0 8 8" style={{ position: "absolute", left: 2 * scale, top: -1.4 * scale }}>
 				<Path fill={front.vault ? "#93FFFF" : "#3CB8BA"} d="M0 3l2-3h4l2 3-4 5z"/>
 			</Svg>

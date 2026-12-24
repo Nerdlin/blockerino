@@ -44,6 +44,8 @@ const WOOD = [0xe2bd84, 0xc4935a, 0x8a5c36, 0x6a4228];
 // more blue than the purple wanted: the warm hours push it back
 const SLIME = [0x6a3cc8, 0x8e62f0, 0x42248a, 0xbc98ff];
 const WATERDROP = [0xcfe6f6, 0x9cc4e2, 0xf2fbff];
+const GOLD = [0xfff6d0, 0xffe08a, 0xf2b63c];
+const FLAME = [0xfff0b0, 0xffc24a, 0xff8a2a, 0xe2521c];
 const FIRE = [0xfff6d0, 0xffc24a, 0xff7a22, 0xc94cf0, 0x8a46e8];
 const LEAF: Record<Season, readonly number[]> = { spring: [0xf6c6d8, 0x9cc46a, 0xfbe4ec], summer: [0x7fae4a, 0xa8c65a, 0x5d8c3e], autumn: [0xd9822b, 0xb9502a, 0xe0b040], winter: [0xf2f7ff, 0xc9d8ea] };
 
@@ -211,6 +213,40 @@ export class Effects {
 			case "graze": {
 				const x = e.x * 6, green = stage.snow ? [0xe8f0fa, 0x9cb08a] : [0x8fbf52, 0x6a9a40, 0xb8d46a];
 				for (let i = 0; i < 4; i++) this.dirt(x + this.span(-3, 3), ground - this.span(2, 5), this.span(-12, 12), -this.span(10, 30), this.span(0.35, 0.7), 1, this.pick(green), 1, 110, ground - 1);
+				return 0;
+			}
+			case "aegis": {
+				const x = e.x * 6;
+				for (let i = 0; i < 40; i++) {
+					const turn = (i / 40) * Math.PI;
+					this.spark(x + Math.cos(turn) * this.span(20, 34), ground - Math.sin(turn) * this.span(20, 46), Math.cos(turn) * this.span(4, 26), -this.span(8, 34), this.span(0.6, 1.5), i % 5 ? 1 : 2, this.pick(GOLD), 12, 1e9, 0, 0.8, this.random() * 0.2);
+				}
+				return 0.8;
+			}
+			case "breath": {
+				const x = e.x * 6, long = (e.toX - e.x) * 6, way = Math.sign(long) || 1, time = e.ms / 1000;
+				for (let i = 0; i < 60; i++) {
+					const u = this.random();
+					this.spark(x + long * u, ground - this.span(2, 6 + 22 * u), way * this.span(10, 90), -this.span(10, 60), this.span(0.5, 1.4), i % 4 ? 1 : 2, this.pick(FLAME), 40, ground - 1, 0.2, 0.9, u * time);
+				}
+				for (let i = 0; i < 12; i++) {
+					const u = this.random(), size = 4 + Math.floor(this.random() * 5);
+					this.puff(x + long * u, ground - this.span(14, 30), way * this.span(4, 24), -this.span(8, 22), this.span(1, 2), size, 0x4a3c44, 0.4, u * time + 0.25);
+				}
+				return 1.6;
+			}
+			case "pounce": {
+				const x = e.x * 6;
+				for (let i = 0; i < 8; i++) {
+					const size = 2 + Math.floor(this.random() * 4);
+					this.puff(x - e.dir * this.span(6, 22), ground - size - this.span(0, 3), -e.dir * this.span(14, 50), -this.span(4, 18), this.span(0.4, 0.9), size, earth, 0.7);
+				}
+				for (let i = 0; i < 3; i++) this.launch(this.dust, "dust", x + e.dir * (6 + i * 3), ground - 16 + i * 5, e.dir * this.span(30, 50), 30, 0.16, 5, 1, 0xf2f6fa, 0.9, 0, 1e9, 0, 0, 0.1);
+				return 1.2;
+			}
+			case "hoofFire": {
+				const x = e.x * 6;
+				for (let i = 0; i < 4; i++) this.spark(x + this.span(-14, 12), ground - this.span(0, 3), -e.dir * this.span(20, 80), -this.span(14, 62), this.span(0.3, 0.8), i % 3 ? 1 : 2, this.pick(FLAME), 130, ground - 1, 0.35, 0.6);
 				return 0;
 			}
 			default: return 0;

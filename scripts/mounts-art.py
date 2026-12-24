@@ -1,3 +1,4 @@
+# OLD ART: do not run, it writes over the pictures now made by scripts/mounts_sheets.py.
 # The great stag and the griffin (assets/camp/people-hero_mount_*.png, 8 frames of 80 x 80, the measure of the chestnut, so
 # that every rider layer sits on their backs), the griffin's beating wings, and every mount with its head down in the grass
 # (people-hero_graze_*.png): frames 0-2 the head goes down, 3-7 it chews and flicks its tail.

@@ -4,6 +4,7 @@
 # The sheet has a row for each season: only the grass and the snow on things differ.   python scripts/spots-art.py
 import math, random
 from PIL import Image
+from rider_sheets import shrink
 OUT, TS = "assets/camp/spots.png", "constants/SpotArt.ts"
 hexc = lambda h, a=255: (int(h[1:3], 16), int(h[3:5], 16), int(h[5:7], 16), a)
 ramp = lambda s: [hexc(c) for c in s.split()]
@@ -514,226 +515,6 @@ def splinters(season, kind):
     return p
 
 # ---------- the buildings ----------
-def smithy(season, f):
-    """the smith's stone forge: slate on oak, a brick chimney (mouth at SMOKE), the bellows, the anvil and a fire that breathes"""
-    rnd = random.Random(5); p = Pic(66, 56); base = 55
-    masonry(p, 9, 31, 53, 51, rnd, course=5, moss=GRASS[season] if season != "winter" else None)
-    masonry(p, 7, 51, 55, 56, rnd, r=SLATE, course=5, light=.3)   # the plinth
-    p.rect(7, 50, 48, 1, MASON[5]); p.rect(9, 50, 44, 1, MASON[4])
-    for x in range(9, 53):   # the shadow of the eaves
-        for y in range(34, 37):
-            if p.on(x, y): p.put(x, y, mix(p.p[x, y], DARK, .5 - (y - 34) * .15))
-    for x in (8, 50): beam(p, x, 31, x, 50, 4)
-    beam(p, 8, 31, 53, 31, 3)
-    for x0, x1 in ((12, 17), (49, 44)): beam(p, x0, 40 if x0 < 30 else 40, x1, 34, 2)
-    chimney(p, 42, 3, 9, 27, rnd, season)
-    roof = [(3, 31), (13, 13), (47, 13), (58, 31)]
-    tiles(p, roof, rnd, r=SLATE, th=4, tw=6)
-    chimney(p, 42, 3, 9, 14, rnd, season)
-    for x in range(42, 51):   # the lead flashing and the shadow where the brick leaves the slates
-        p.put(x, 17, SLATE[5 if x < 46 else 4]); p.put(x + 2, 18, SLATE[1]); p.put(x + 2, 19, SLATE[1])
-    beam(p, 3, 30, 13, 13, 3); beam(p, 47, 13, 57, 30, 3)
-    p.rect(12, 11, 30, 1, OAK[4]); p.rect(12, 12, 30, 2, OAK[2])
-    for x in range(14, 42, 7): p.put(x, 11, OAK[5])
-    p.rect(3, 31, 55, 1, OAK[4]); p.rect(4, 32, 53, 1, OAK[1])
-    snowcap(p, season, 3, 58, 9, 31, deep=3)
-    snowline(p, season, 4, 41, 30)
-
-    # tools on the wall: tongs, a hammer, a horseshoe
-    p.rect(14, 35, 16, 1, OAK[4]); p.rect(14, 36, 16, 1, OAK[1])
-    for x, l in ((16, 7), (19, 6)): line(p, x, 37, x + (1 if x == 16 else -1), 37 + l, IRON[3]); p.put(x, 37, IRON[4])
-    p.rect(23, 37, 1, 6, OAK[5]); p.rect(21, 37, 5, 2, IRON[2]); p.rect(21, 37, 5, 1, IRON[4])
-    p.rows(27, 37, ".ii.\ni..i\ni..i\ni..i", {"i": IRON[3]})
-    selout(p)
-
-    # the hearth: an arch of voussoirs, and the fire in it
-    ax, aw, spring = 33, 16, 42
-    for x in range(-3, aw + 3):
-        for y in range(34, 51):
-            dx = x + .5 - aw / 2; inner = math.hypot(dx / (aw / 2), min(0, y + .5 - spring) / 6.2)
-            outer = math.hypot(dx / (aw / 2 + 3), min(0, y + .5 - spring) / 9.2)
-            if inner < 1: p.put(ax + x, y, DARK)
-            elif outer < 1:
-                stone = int((math.atan2(spring - y, dx) if y < spring else (0 if dx > 0 else 3.1)) * 4) if y < spring else y // 3
-                v = 4 - 1.6 * (x + 3) / (aw + 6) + (stone % 2) * .8
-                p.put(ax + x, y, MASON[1] if inner < 1.14 and y >= spring - 7 and (stone + y) % 5 == 0 else MASON[max(2, min(6, int(v + .5)))])
-    p.put(ax + aw // 2, 33, MASON[6]); p.put(ax + aw // 2 - 1, 33, MASON[6])
-    for x in range(aw):   # coals and tongues of flame
-        u = (x + .5) / aw
-        tall = 2 + 6.5 * math.sin(math.pi * u) + 2.2 * math.sin(x * 1.7 + f * 2.09) + 1.2 * math.sin(x * .7 - f * 2.09)
-        for y in range(int(min(tall, 11))):
-            t = y / max(1, tall); cy = 49 - y
-            if p.p[ax + x, cy] == DARK: p.put(ax + x, cy, EMBER[5 if t < .2 and .3 < u < .7 else 4 if t < .4 else 3 if t < .65 else 2 if t < .85 else 1])
-        p.put(ax + x, 50, EMBER[1 + (x * 5 + f) % 3]); p.put(ax + x, 49, EMBER[2 + (x * 3 + f * 2) % 3] if (x + f) % 2 else EMBER[1])
-    for x in range(8, 58):   # its light on the stones round it
-        for y in range(30, 56):
-            d = math.hypot((x - 41) / 17, (y - 46) / 14)
-            if d < 1 and p.on(x, y) and not (ax <= x < ax + aw and y > 35): p.put(x, y, mix(p.p[x, y], (255, 150, 60, 255), (1 - d) * (.3 + .06 * f)))
-    for i in range(5):   # sparks
-        t = (f / 3 + i * .37) % 1
-        p.put(36 + (i * 5) % 11 + math.sin(t * 6 + i) * 2, 36 - t * 14, EMBER[5 if t < .3 else 4 if t < .6 else 3])
-
-    # the bellows, pumping
-    q = Pic(66, 56); squeeze = (0, 2, 3)[f]
-    fill(q, [(21, 42 + squeeze), (31, 46), (31, 48), (21, 50)], ramp("#000000 #4a2618 #6e3a22")[2])
-    for k in range(1, 4): line(q, 22, 42 + squeeze + k * (8 - squeeze) / 4, 30, 46 + k * .5, hexc("#3a1c14"))
-    line(q, 19, 41 + squeeze, 31, 45, OAK[5], 2); line(q, 19, 50, 31, 48, OAK[3], 2); line(q, 17, 40 + squeeze, 20, 41 + squeeze, OAK[4], 2)
-    q.rect(31, 46, 4, 2, IRON[3]); q.rect(31, 46, 4, 1, IRON[4])
-    q.rect(24, 51, 3, 5, OAK[2]); q.rect(24, 51, 1, 5, OAK[4])
-    selout(q); p.im.alpha_composite(q.im); p.p = p.im.load()
-
-    wide = Pic(72, 56); wide.im.paste(p.im, (6, 0)); p = wide; p.p = p.im.load()
-    q = Pic(72, 56)   # the anvil on its stump
-    for x in range(8, 17):
-        for y in range(48, 56):
-            half = 4 + (y - 53) * .9 if y > 53 else 4
-            if abs(x - 12) <= half: q.put(x, y, OAK[4 if x < 10 else 3 if x < 14 else 2] if x % 3 else OAK[2])
-    q.rect(8, 47, 9, 1, OAK[5]); q.rect(10, 48, 5, 1, OAK[4])
-    q.rows(3, 40, """
-.....hhhhhhhhhhhhh
-..hhhmmmmmmmmmmmmm
-.smmmmmmmmmmmmmmmd
-....sss.mmmmmmddd.
-.........mmmmdd...
-.........mmmmd....
-.......hmmmmmmmd..
-.......sddddddds..""", {"h": IRON[4], "m": IRON[2], "d": IRON[1], "s": IRON[1]})
-    q.put(9, 40, hexc("#ffffff"))
-    if f == 1: q.put(12, 39, EMBER[5]); q.put(14, 38, EMBER[4])
-    q.rect(11, 39, 6, 1, EMBER[3 + f % 2]); q.put(17, 39, IRON[3])   # a bar still hot
-    selout(q); p.im.alpha_composite(q.im); p.p = p.im.load()
-    q = Pic(72, 56); barrel(q, 61, 44, 9, 12)
-    for i in range(2, 8): q.put(61 + i, 44, BROOK[3 if i != 3 + f else 4])
-    line(q, 67, 44, 69, 37, OAK[4]); q.rect(68, 35, 3, 3, IRON[2])
-    selout(q); p.im.alpha_composite(q.im); p.p = p.im.load()
-    grass_feet(p, season, ((0, -1), (2, 1), (24, 1), (70, 2), (71, -1)), base)
-    return p
-
-def house(season):
-    """the house for hire: half-timbered on a stone foot, a tiled roof, a lit door and the sign of the coin"""
-    rnd = random.Random(31); p = Pic(70, 56); base = 55
-    def plaster(x0, y0, x1, y1):
-        for x in range(x0, x1):
-            for y in range(y0, y1):
-                p.tone(x, y, PLASTER, .9 - .34 * (x - x0) / (x1 - x0) - (.22 if y < y0 + 3 else 0) + (rnd.random() - .5) * .16, dither=.4)
-    plaster(10, 27, 60, 49)
-    masonry(p, 8, 48, 62, 56, rnd, course=4, moss=GRASS[season] if season != "winter" else None)
-    p.rect(8, 47, 54, 1, MASON[5])
-    for x in (10, 25, 42, 57): beam(p, x, 27, x, 46, 3)
-    beam(p, 10, 27, 59, 27, 3); beam(p, 10, 45, 59, 45, 2); beam(p, 10, 36, 25, 36, 2); beam(p, 43, 36, 59, 36, 2)
-    beam(p, 13, 45, 24, 38, 2); beam(p, 56, 45, 45, 38, 2)
-    chimney(p, 49, 3, 7, 20, rnd, season)
-    roof = [(2, 27), (16, 7), (54, 7), (68, 27)]
-    tiles(p, roof, rnd, th=4, tw=5)
-    chimney(p, 49, 3, 7, 9, rnd, season)
-    p.rect(49, 12, 7, 1, SLATE[4]); p.rect(51, 13, 7, 2, TILE[0])
-    beam(p, 2, 26, 16, 7, 3); beam(p, 54, 7, 67, 26, 3)
-    p.rect(15, 5, 34, 1, TILE[5]); p.rect(15, 6, 34, 2, TILE[2])
-    for x in range(18, 48, 4): p.put(x, 6, TILE[0]); p.put(x + 1, 5, TILE[4])
-    p.rect(2, 27, 67, 1, OAK[4]); p.rect(3, 28, 65, 1, OAK[1])
-    # a little dormer with a light in it
-    fill(p, [(24, 20), (30, 12), (36, 20)], PLASTER[2])
-    window(p, 28, 17, 4, 5)
-    for k in range(8):
-        p.rect(22 + k, 20 - k, 2, 2, OAK[4 if k % 3 else 3]); p.rect(36 - k, 20 - k, 2, 2, OAK[2])
-    p.rect(29, 12, 2, 2, OAK[5]); p.rect(24, 24, 13, 1, TILE[0])
-    snowcap(p, season, 2, 68, 2, 27, deep=3)
-    snowline(p, season, 3, 68, 26)
-    selout(p)
-    # the door stands open, warm inside
-    for x in range(12):
-        for y in range(31, 56):
-            d = math.hypot((x - 5.5) / 6, min(0, y - 37) / 6)
-            if d >= 1.18: continue
-            if d >= .92 or x in (0, 11): p.put(28 + x, y, OAK[5 if x < 6 else 2]); continue
-            v = 1 - math.hypot((x - 3) / 10, (y - 43) / 14)
-            p.put(28 + x, y, EMBER[5] if v > .82 else EMBER[4] if v > .55 else EMBER[3] if v > .3 else EMBER[2])
-    for y in range(34, 54): p.put(36, y, OAK[3]); p.put(37, y, OAK[4]); p.put(38, y, OAK[2])
-    p.put(36, 45, GOLD[3]); p.rect(26, 54, 16, 2, MASON[4]); p.rect(26, 54, 16, 1, MASON[5])
-    window(p, 15, 33, 6, 7); window(p, 49, 33, 6, 7)
-    for wx in (15, 49):   # a box of herbs under each
-        p.rect(wx - 1, 43, 8, 2, OAK[3]); p.rect(wx - 1, 43, 8, 1, OAK[5])
-        for i in range(8):
-            if season != "winter": p.put(wx - 1 + i, 42 - (i * 3 % 2), GRASS[season][2 + i % 2]); 
-            else: p.put(wx - 1 + i, 42, SNOW[3 if i < 5 else 2])
-        if season in ("spring", "summer"): p.put(wx + 1, 41, hexc("#f6d0e0")); p.put(wx + 4, 41, hexc("#fff0b4"))
-    # the sign with a coin on an iron arm
-    p.rect(41, 29, 12, 1, IRON[2]); p.put(43, 30, IRON[3]); p.put(50, 30, IRON[3])
-    for y in range(7):
-        for x in range(9):
-            r = math.hypot(x - 4, (y - 3) * 1.15)
-            if r < 4.4: p.put(42 + x, 31 + y, GOLD[0] if r > 3.6 else GOLD[4] if x + y < 5 else GOLD[3] if x + y < 9 else GOLD[2])
-    p.rect(46, 32, 1, 5, GOLD[1])
-    barrel(p, 1, 45, 7, 11)
-    grass_feet(p, season, ((0, -1), (8, 2), (61, 1), (64, -2), (68, 1)), base)
-    return p
-
-def workshop(season):
-    """where the engine is built: an open shed under thatch, its bench and tools, a spare wheel, a ladder and the sign"""
-    rnd = random.Random(23); p = Pic(58, 44); base = 43
-    straw = GRASS[season] if False else ramp("#33211a #5a3c1f #876029 #b58a37 #d9b252 #f4d887")
-    dark = ramp("#150e14 #221519 #332020 #46302a #5a3e30")
-    for x in range(9, 49):   # the back wall of boards, in the shade of the roof
-        for y in range(20, 42):
-            board = (x - 9) // 5
-            v = 3 - (y < 25) * 1.6 - (x - 9) / 40 + ((board * 7) % 3 - 1) * .5
-            p.put(x, y, dark[0] if (x - 9) % 5 == 4 else dark[max(1, min(4, int(v + .5)))])
-        if (x - 9) % 5 == 1: p.put(x, 27, IRON[2]); p.put(x, 36, IRON[2])
-    # tools hung on it: a saw, a mallet, a coil of rope
-    line(p, 14, 24, 22, 26, IRON[3], 2); line(p, 14, 24, 22, 26, IRON[4]); p.rect(22, 25, 3, 4, OAK[4])
-    p.rect(27, 24, 5, 3, OAK[4]); p.rect(27, 24, 5, 1, OAK[5]); p.rect(29, 27, 1, 5, OAK[3])
-    for y in range(8):
-        for x in range(8):
-            r = math.hypot(x - 3.5, y - 3.5)
-            if 2 < r < 4: p.put(36 + x, 23 + y, hexc("#c3a368") if x + y < 7 else hexc("#86683c"))
-    # the bench, an iron gear and a vice on it
-    p.rect(13, 33, 31, 1, OAK[5]); p.rect(13, 34, 31, 2, OAK[3]); p.rect(13, 36, 31, 1, OAK[1])
-    for x in (15, 40): p.rect(x, 36, 3, 7, OAK[2]); p.rect(x, 36, 1, 7, OAK[4])
-    line(p, 17, 40, 40, 40, OAK[2], 2)
-    for y in range(7):
-        for x in range(7):
-            r = math.hypot(x - 3, y - 3)
-            if 1 <= r < 2.6 or (r < 3.6 and (x == 3 or y == 3 or abs(x - 3) == abs(y - 3))): p.put(19 + x, 26 + y, IRON[4 if x + y < 5 else 2])
-    p.rect(32, 29, 6, 4, IRON[2]); p.rect(32, 29, 6, 1, IRON[4]); p.rect(33, 27, 1, 2, IRON[3]); p.rect(36, 27, 1, 2, IRON[3])
-    masonry(p, 7, 41, 13, 44, rnd, course=3); masonry(p, 46, 41, 52, 44, rnd, course=3)
-    for x in (8, 47): beam(p, x, 20, x, 41, 4)
-    beam(p, 8, 20, 50, 20, 3)
-    beam(p, 12, 27, 18, 22, 2); beam(p, 46, 27, 40, 22, 2)
-    # thatch combed downward, laid in three courses, each casting its shade on the one below; ragged at the eaves
-    ragged = {x: rnd.randint(0, 2) for x in range(58)}
-    for x, y in poly([(1, 26), (15, 5), (43, 5), (57, 26)]):
-        if y >= 24 + ragged[x]: continue
-        course = (y - 5) % 7
-        comb = (x * 5 + (x // 3) * 2 + (y - 5) // 7 * 3) % 7
-        v = 3.9 - 2.4 * (x / 58) + (1 if course == 5 else 0) - (1.7 if course == 0 and y > 6 else 0) - (.6 if course == 6 else 0) + (-.8 if comb == 0 else .5 if comb == 3 else 0) + (rnd.random() - .5) * .7
-        p.put(x, y, straw[max(0, min(5, int(v + .5)))])
-    p.rect(17, 3, 24, 1, straw[5]); p.rect(16, 4, 26, 2, OAK[3])
-    for x in range(19, 40, 5): p.rect(x, 3, 2, 4, OAK[4]); p.put(x + 1, 6, OAK[1])
-    snowcap(p, season, 2, 56, 1, 24, deep=3)
-    snowline(p, season, 8, 30, 18); snowline(p, season, 14, 28, 11, 8)
-    selout(p)
-    q = Pic(58, 44)   # the ladder
-    for k in range(27):
-        x = 51 - k * .3; q.put(x, base - k, OAK[5]); q.put(x + 1, base - k, OAK[3]); q.put(x + 5, base - k, OAK[4]); q.put(x + 6, base - k, OAK[2])
-        if k % 5 == 2: q.rect(round(x) + 2, base - k, 3, 1, OAK[5])
-    for y in range(15):   # a spare wheel, iron shod
-        for x in range(15):
-            d = math.hypot(x - 7, y - 7); a = math.atan2(y - 7, x - 7)
-            if d >= 7.4: continue
-            if d > 6.2: c = IRON[4 if x + y < 11 else 2 if x + y < 18 else 1]
-            elif d > 4.4: c = OAK[5 if x + y < 10 else 4 if x + y < 17 else 3]
-            elif d < 1.9: c = IRON[4] if x + y < 13 else IRON[2]
-            elif abs(math.sin(a * 4)) < .36: c = OAK[4]
-            else: continue
-            q.put(1 + x, 29 + y, c)
-    q.rect(24, 12, 11, 8, OAK[1]); q.rect(25, 13, 9, 6, OAK[5]); q.rect(25, 18, 9, 1, OAK[4])   # the sign: an engine's arm
-    line(q, 26, 17, 31, 14, OAK[2]); q.rect(26, 17, 7, 1, OAK[1]); q.rect(31, 13, 2, 2, MASON[2]); q.put(27, 18, OAK[1]); q.put(31, 18, OAK[1])
-    q.rect(44, 21, 1, 4, IRON[2])
-    q.rows(42, 25, ".iii.\niyyyi\niywyi\niyyyi\n.iii.", {"i": IRON[1], "y": hexc("#ffc14a"), "w": hexc("#fff6cf")})
-    selout(q); p.im.alpha_composite(q.im); p.p = p.im.load()
-    grass_feet(p, season, ((1, -1), (19, 1), (55, 2), (57, -1)), base)
-    return p
-
 def pikestall(season):
     """the pikemen's stall: a counter with a striped awning, three pikes behind it, a red pennon and a round shield"""
     rnd = random.Random(8); p = Pic(32, 36); base = 35
@@ -892,55 +673,72 @@ def waterwheel(season, f):
             p.put(x, 35 - (i + f) % 3 // 2, BROOK[6 if (i + f) % 3 else 5]); p.put(x + 1, 35, BROOK[4])
     return p
 
+# ---------- the houses ----------
+# Painted by SpriteCook (scripts/art/siege/houses.png) and brought to the size of the scene. What moves is changed here: the
+# fire of the smith, the windows of the farm, the loaves on the baker's shelf; and in winter the snow.
+HOUSES = Image.open("scripts/art/siege/houses.png").convert("RGBA")
+def painted(box, k, season, eaves, roof, sheds=(), change=None):
+    """a house of the sheet at `k` of its size; `roof`: how many rows from the top may bear snow, `eaves`: (x0, x1, y) of drifts"""
+    art = HOUSES.crop(box)
+    if change: change(art)
+    im = shrink(art, k); im = im.crop(im.getbbox())
+    p = Pic(im.width + 2, im.height + 1); p.im.paste(im, (1, 1)); p.p = p.im.load()
+    # a lone bright pixel on the edge is what the shrinking left of a highlight
+    src = p.im.copy().load(); lum = lambda c: c[0] + c[1] + c[2]
+    for y in range(p.h):
+        for x in range(p.w):
+            if not src[x, y][3]: continue
+            near = [src[a, b] for a, b in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)) if 0 <= a < p.w and 0 <= b < p.h and src[a, b][3]]
+            if near and len(near) < 4 and lum(src[x, y]) > 90 + max(map(lum, near)) * .7 + 40: p.p[x, y] = min(near, key=lum)
+    if season == "winter":
+        snowcap(p, season, 0, p.w, 0, roof, deep=4)
+        rnd = random.Random(roof)
+        for x0, x1, y in eaves:
+            snowline(p, season, x0, x1, y)
+        for _ in range(p.w // 3):   # patches the wind has left on the slope
+            x, y, w = rnd.randrange(4, p.w - 8), rnd.randrange(4, max(5, roof - 2)), rnd.randrange(3, 7)
+            if all(p.on(x + i, y) and p.on(x + i, y - 3) for i in range(w)):
+                for i in range(w): p.put(x + i, y, SNOW[3 if i < w - 1 else 2])
+    return p
+
+def glow(p, box, f):
+    """the fire in a mouth of brick breathes: its bright pixels move from frame to frame"""
+    x0, y0, x1, y1 = box; src = p.im.copy().load()
+    hot = lambda c: c[3] and c[0] > 170 and c[0] > c[2] + 70
+    for x in range(x0, x1):
+        for y in range(y0, y1):
+            if not hot(src[x, y]): continue
+            up = src[x, min(y1 - 1, y + (1 if (x + f) % 3 == 0 else 0))]
+            p.p[x, y] = mix(up if hot(up) else src[x, y], EMBER[(5, 3, 4)[(x + y + f) % 3]], (.0, .22, .34)[(f + x) % 3])
+
+def smithy(season, f):
+    """the smith's open forge; three frames of its fire"""
+    p = painted((13, 124, 116, 203), .70, season, ((26, 72, 28),), 30)
+    glow(p, (24, 34, 38, 48), f); grass_feet(p, season, ((0, -1), (2, 1), (72, 1)), p.h - 1)
+    return p
+
+def house(season):
+    """the house for hire: half-timbered, two storeys, lit"""
+    p = painted((270, 114, 371, 201), .70, season, ((20, 70, 22),), 24)
+    grass_feet(p, season, ((3, -1), (5, 1), (66, 1), (68, -1)), p.h - 1)
+    return p
+
+def workshop(season):
+    """the open shed the catapult is built in"""
+    p = painted((135, 137, 247, 205), .60, season, ((3, 65, 14),), 15)
+    grass_feet(p, season, ((1, -1), (66, 1)), p.h - 1)
+    return p
+
 def farmhouse(season, f):
-    """the stone house of a farm that has grown: frame 0 by day, frame 1 with the windows warm; chimney mouth at SMOKE"""
-    rnd = random.Random(41); p = Pic(56, 50); base = 49; night = f == 1
-    masonry(p, 6, 27, 50, 46, rnd, moss=GRASS[season] if season != "winter" else None)
-    masonry(p, 4, 45, 52, 50, rnd, r=SLATE, course=5, light=.3)
-    p.rect(4, 45, 48, 1, MASON[5])
-    for y in range(27, 45):   # dressed corner stones
-        for x0 in (6, 46):
-            w = 4 if (y // 4) % 2 else 3; x = x0 if x0 < 20 else 50 - w
-            if y % 4 == 3: p.rect(x, y, w, 1, MASON[1])
-            else: p.rect(x, y, w, 1, MASON[6 if y % 4 == 0 and x0 < 20 else 5 if x0 < 20 or y % 4 == 0 else 4])
-    for x in range(6, 50):
-        for y in range(28, 31): p.put(x, y, mix(p.p[x, y], DARK, .55 - (y - 28) * .17))
-    chimney(p, 38, 3, 8, 16, rnd, season)
-    tiles(p, [(1, 28), (12, 8), (44, 8), (55, 28)], rnd, th=4, tw=5)
-    chimney(p, 38, 3, 8, 9, rnd, season)
-    p.rect(38, 12, 8, 1, SLATE[4]); p.rect(40, 13, 8, 2, TILE[0])
-    beam(p, 1, 27, 12, 8, 3); beam(p, 44, 8, 54, 27, 3)
-    p.rect(11, 6, 27, 1, TILE[5]); p.rect(11, 7, 27, 2, TILE[2])
-    for x in range(14, 36, 4): p.put(x, 7, TILE[0]); p.put(x + 1, 6, TILE[4])
-    p.rect(1, 28, 55, 1, OAK[4]); p.rect(2, 29, 53, 1, OAK[1])
-    snowcap(p, season, 1, 55, 2, 29, deep=3)
-    snowline(p, season, 2, 55, 27)
-    selout(p)
-    # an arched door of planks, and two windows with shutters
-    for x in range(10):
-        for y in range(30, 49):
-            d = math.hypot((x - 4.5) / 5, min(0, y - 36) / 5.6)
-            if d >= 1.25: continue
-            if d >= .92 or x in (0, 9): p.put(23 + x, y, MASON[6 if x < 5 else 4] if (y // 3 + x) % 4 else MASON[2])
-            else: p.put(23 + x, y, OAK[1] if x % 3 == 0 else OAK[3 if x < 5 else 2])
-    p.put(30, 41, GOLD[3]); p.rect(24, 36, 7, 1, IRON[1]); p.rect(24, 45, 7, 1, IRON[1])
-    p.rect(21, 48, 14, 2, MASON[4]); p.rect(21, 48, 14, 1, MASON[5])
-    for wx in (13, 38):
-        window(p, wx, 34, 6, 6, lit=night)
-        for x, tone in ((wx - 3, 4), (wx + 7, 3)):
-            p.rect(x, 33, 2, 8, OAK[tone]); p.rect(x, 35, 2, 1, OAK[1]); p.rect(x, 38, 2, 1, OAK[1])
-    window(p, 26, 18, 4, 4, lit=night)
-    fill(p, [(23, 17), (28, 12), (33, 17)], OAK[3]); beam(p, 22, 17, 28, 12, 2); beam(p, 32, 17, 28, 12, 2)
-    snowline(p, season, 24, 32, 12)
-    if night:
-        for wx in (13, 38):
-            for x in range(wx - 2, wx + 8): 
-                for y in (43, 44): p.put(x, y, mix(p.p[x, y], (255, 170, 80, 255), .34))
-    # a bench, a milk churn
-    p.rect(8, 45, 12, 1, OAK[5]); p.rect(8, 46, 12, 1, OAK[2]); p.rect(9, 47, 1, 3, OAK[2]); p.rect(18, 47, 1, 3, OAK[1])
-    barrel(p, 46, 39, 8, 11)
-    for i in range(2, 7): p.put(46 + i, 39, BROOK[3])
-    grass_feet(p, season, ((0, -1), (2, 1), (36, 1), (54, 2), (55, -1)), base)
+    """the stone house of a farm that has grown: frame 0 by day, frame 1 with the windows warm"""
+    def dark(art):
+        q = art.load()
+        for x in range(38, 98):
+            for y in range(38, 60):
+                r, g, b, a = q[x, y]
+                if a and r > 150 and g > 90 and b < 140 and r > b + 60: q[x, y] = mix(hexc("#3f5670"), hexc("#8fa9bd"), (r + g - 240) / 270)
+    p = painted((268, 24, 372, 94), .62, season, ((20, 63, 19),), 20, change=None if f else dark)
+    grass_feet(p, season, ((1, -1), (3, 1), (63, 1)), p.h - 1)
     return p
 
 def loaf_on(p, x, y):
@@ -953,109 +751,23 @@ def loaf(season):
     return p
 
 def bakery(season, f):
-    """the baker's oven house: a domed stone oven, a shelf for 0..3 loaves (the frame) in front; chimney mouth at SMOKE"""
-    rnd = random.Random(52); p = Pic(50, 46); base = 45
-    masonry(p, 5, 22, 45, 42, rnd, moss=None, light=.25)
-    masonry(p, 3, 41, 47, 46, rnd, r=SLATE, course=5)
-    p.rect(3, 41, 44, 1, MASON[5])
-    for x in (5, 42): beam(p, x, 22, x, 41, 3)
-    chimney(p, 33, 3, 8, 16, rnd, season)
-    tiles(p, [(1, 24), (10, 9), (38, 9), (49, 24)], rnd, th=4, tw=5)
-    chimney(p, 33, 3, 8, 9, rnd, season)
-    p.rect(33, 12, 8, 1, SLATE[4]); p.rect(35, 13, 7, 2, TILE[0])
-    beam(p, 1, 23, 10, 9, 3); beam(p, 38, 9, 48, 23, 3)
-    p.rect(9, 7, 23, 1, TILE[5]); p.rect(9, 8, 23, 2, TILE[2])
-    p.rect(1, 24, 49, 1, OAK[4]); p.rect(2, 25, 47, 1, OAK[1])
-    for x in range(5, 45):
-        for y in range(26, 29): p.put(x, y, mix(p.p[x, y], DARK, .55 - (y - 26) * .17))
-    snowcap(p, season, 1, 49, 2, 25, deep=3)
-    snowline(p, season, 2, 49, 23)
-    selout(p)
-    # the oven: a brick dome with the embers in its mouth
-    for x in range(8, 25):
-        for y in range(27, 41):
-            d = math.hypot((x - 16) / 8.6, min(0, y - 35) / 8.4)
-            if d < 1:
-                brick = (y % 3 == 0) or (x + (y // 3) * 2) % 5 == 0
-                v = 4.4 - 2.6 * (x - 8) / 17 - 1 * (d > .85)
-                p.put(x, y, BRICK[1] if brick else BRICK[max(1, min(5, int(v + .5)))])
-    for x in range(12, 21):
-        for y in range(31, 40):
-            d = math.hypot((x - 16) / 4.3, min(0, y - 35) / 4.4)
-            if d < 1: p.put(x, y, DARK if y < 36 else EMBER[1 if abs(x - 16) > 3 else 2 if y < 37 else 4 if (x + y) % 3 else 5 if y < 39 else 3])
-    for x in range(11, 22): p.put(x, 40, MASON[6 if x < 16 else 4])
-    # the long peel the bread comes out on, a small window, a string of herbs
-    line(p, 39, 27, 37, 40, OAK[4]); p.rect(38, 26, 4, 4, OAK[5]); p.rect(38, 29, 4, 1, OAK[2])
-    window(p, 28, 29, 5, 5)
-    p.rect(9, 26, 14, 1, OAK[2])
-    for x in (11, 15, 20): p.rect(x, 27, 2, 3, GRASS["summer"][2]); p.put(x, 27, GRASS["summer"][3]); p.put(x + 1, 30, GRASS["summer"][1])
-    # the shelf before the house, on two legs
-    q = Pic(50, 46)
-    for x in (24, 43): q.rect(x, 38, 2, 8, OAK[3]); q.rect(x, 38, 1, 8, OAK[4])
-    q.rect(21, 37, 27, 2, OAK[4]); q.rect(21, 37, 27, 1, OAK[5]); q.rect(22, 39, 25, 1, OAK[2])
-    line(q, 25, 45, 42, 40, OAK[2])
-    for i in range(f): loaf_on(q, 23 + i * 8, 33)
-    selout(q); p.im.alpha_composite(q.im); p.p = p.im.load()
-    q = Pic(50, 46); sack(q, 0, 36, 9, 10); selout(q); p.im.alpha_composite(q.im); p.p = p.im.load()
-    grass_feet(p, season, ((10, -1), (22, 1), (47, 2), (49, -1)), base)
+    """the baker's house: the oven, and shelves for 0..3 loaves (the frame)"""
+    def bare(art):   # the painted loaves are taken off, the real ones are laid on below
+        q = art.load()
+        for x in range(58, 84):
+            for y0, y1 in ((38, 44), (48, 52)):
+                for y in range(y0, y1): q[x, y] = mix(q[56, 36 + y % 3], DARK, .25 if y0 < 40 else .4)
+    p = painted((145, 27, 239, 94), .64, season, ((18, 60, 19),), 20, change=bare)
+    for x, y in ((39, 25), (46, 25), (42, 31))[:f]: loaf_on(p, x, y)
+    grass_feet(p, season, ((1, -1), (3, 1), (58, 1)), p.h - 1)
     return p
 
 def stable(season):
-    """an open timber stall for one horse: a board roof on posts, a manger of hay, bales, a bucket and a saddle on the rail"""
-    rnd = random.Random(63); p = Pic(58, 46); base = 45
-    hay = ramp("#4a3010 #7a5418 #ac8026 #d6aa3c #f0d068")
-    dark = ramp("#150e14 #221519 #332020 #46302a #5a3e30")
-    for x in range(6, 52):   # the back wall
-        for y in range(14, 45):
-            board = (x - 6) // 6
-            v = 3.1 - (y < 22) * 1.7 - (x - 6) / 46 * .9 + ((board * 5) % 3 - 1) * .5 + (.6 if (x - 6) % 6 == 0 else 0)
-            p.put(x, y, dark[0] if (x - 6) % 6 == 5 else dark[max(1, min(4, int(v + .5)))])
-    for y in range(20, 27):   # a small window on the sky
-        for x in range(12, 19): p.put(x, y, hexc("#587a98") if x + y < 36 else hexc("#35506e"))
-    p.rect(11, 19, 9, 1, OAK[2]); p.rect(11, 27, 9, 1, OAK[4]); p.rect(15, 20, 1, 7, OAK[1]); p.rect(11, 19, 1, 9, OAK[2]); p.rect(19, 19, 1, 9, OAK[2])
-    for y in range(8):   # a horseshoe and a bridle on the wall
-        for x in range(7):
-            r = math.hypot(x - 3, y - 3)
-            if 1.8 < r < 3.4 and not (y > 4 and abs(x - 3) < 2): p.put(28 + x, 20 + y, IRON[4 if x < 3 else 2])
-    line(p, 39, 18, 39, 27, OAK[4]); line(p, 39, 27, 43, 30, OAK[4]); line(p, 43, 30, 45, 24, OAK[3]); line(p, 45, 24, 43, 18, OAK[3]); p.rect(40, 28, 2, 2, IRON[3])
-    for x in range(6, 52):   # straw on the floor
-        for y in range(42, 45):
-            if rnd.random() < .35 + (y - 42) * .3: p.put(x, y, hay[rnd.randint(1, 3)])
-    # the manger of hay, in the east of the stall
-    for x in range(33, 49):
-        top = 30 - int(3.6 * math.sin((x - 33) / 15 * math.pi)) - (x * 7) % 3
-        for y in range(top, 35): p.put(x, y, hay[max(0, min(4, int(3.6 - (x - 33) / 9 + (y == top) - ((x * 3 + y * 5) % 7 == 0) * 2 - (y - top > 3))))])
-    p.rect(32, 34, 18, 2, OAK[5]); p.rect(32, 36, 18, 5, OAK[3]); p.rect(32, 40, 18, 1, OAK[1])
-    for x in range(34, 49, 4): p.rect(x, 36, 1, 4, OAK[1]); p.rect(x + 1, 36, 1, 4, OAK[4])
-    for x in (34, 46): p.rect(x, 41, 2, 4, OAK[2])
-    for x in (2, 52): beam(p, x, 12, x, 45, 4)
-    beam(p, 2, 13, 55, 13, 3)
-    beam(p, 6, 22, 14, 16, 2); beam(p, 51, 22, 43, 16, 2)
-    roof = [(0, 14), (8, 2), (50, 2), (58, 14)]
-    for x, y in poly(roof):   # boards laid down the slope
-        board = (x + (58 - x) * 0) // 4
-        v = 4 - 2 * x / 58 + ((board * 3) % 3 - 1) * .5 - (1.4 if x % 4 == 0 else 0) - (.9 if y in (7, 8) and x % 4 != 0 else 0) + (y == 9) * .8
-        p.put(x, y, OAK[max(0, min(5, int(v + .5)))])
-    p.rect(7, 1, 45, 1, OAK[5]); p.rect(8, 2, 43, 1, OAK[2])
-    p.rect(0, 13, 58, 1, OAK[4]); p.rect(0, 14, 58, 1, OAK[1])
-    snowcap(p, season, 0, 58, 0, 14, deep=3)
-    snowline(p, season, 1, 57, 12)
-    selout(p)
-    q = Pic(58, 46)   # bales by the western post, and a bucket
-    for bx, by, bw in ((5, 36, 14), (8, 27, 11)):
-        for x in range(bw):
-            for y in range(9):
-                v = 3.4 - x / bw * 1.4 - y / 9 * .9 + (y == 0) - ((x * 5 + y * 3) % 7 == 0) * 1.2 + ((x * 3 + y * 7) % 11 == 0)
-                if not ((x in (0, bw - 1)) and (y in (0, 8))): q.put(bx + x, by + y, hay[max(0, min(4, int(v + .5)))])
-        for k in (3, bw - 4): q.rect(bx + k, by, 1, 9, hexc("#6a2a20"))
-    q.rows(22, 37, ".hhhhhh.\nwwwwwwww\nkllllddk\nklllldk.\n.kllldk.\n.llllddk\n.kllddk.\n..kkkk..", {"h": IRON[3], "w": BROOK[5], "k": OAK[2], "l": OAK[4], "d": OAK[3]})
-    selout(q); p.im.alpha_composite(q.im); p.p = p.im.load()
-    if season == "winter":
-        for x in range(9, 18): p.put(x, 26, SNOW[3])
-    grass_feet(p, season, ((0, -1), (20, 1), (50, 2), (57, -1)), base)
+    """the stable, with two horses looking out of their stalls"""
+    p = painted((12, 35, 119, 95), .68, season, ((3, 70, 15),), 16)
+    grass_feet(p, season, ((2, -1), (71, 1)), p.h - 1)
     return p
 
-# ---------- the merchant ----------
 def tradercamp(season, f):
     """the merchant's camp in the wood: a striped awning on two poles, crates and sacks under it and a small fire (3 frames)"""
     rnd = random.Random(71); p = Pic(64, 40); base = 39
@@ -1098,89 +810,6 @@ def tradercamp(season, f):
         q.rect(x, y, w, 2, MASON[3]); q.rect(x, y, w - 1, 1, MASON[5])
     selout(q); p.im.alpha_composite(q.im); p.p = p.im.load()
     grass_feet(p, season, ((2, -1), (44, 1), (46, -1), (63, 1)), base)
-    return p
-
-def cart(season, f):
-    """the merchant's two-wheeled cart, facing east, shafts out in front, laden with sacks; 4 frames roll the wheel"""
-    p = Pic(48, 30)
-    q = Pic(48, 30)   # the load
-    sack(q, 4, 3, 11, 12); sack(q, 21, 4, 11, 11); sack(q, 13, 1, 11, 13)
-    q.rect(5, 9, 1, 5, OAK[3])
-    selout(q); p.im.alpha_composite(q.im); p.p = p.im.load()
-    q = Pic(48, 30)   # the bed and the shafts
-    q.rect(2, 13, 32, 7, OAK[3]); q.rect(2, 13, 32, 1, OAK[5]); q.rect(2, 16, 32, 1, OAK[1]); q.rect(2, 19, 32, 1, OAK[2])
-    for x in (2, 12, 23, 32): q.rect(x, 11, 2, 9, OAK[4]); q.rect(x + 1, 11, 1, 9, OAK[2]); q.put(x, 14, IRON[3]); q.put(x, 18, IRON[3])
-    line(q, 33, 18, 46, 16, OAK[4], 2); q.rect(46, 15, 2, 3, IRON[2])
-    if season == "winter":
-        for x in (2, 12, 23, 32): q.put(x, 10, SNOW[4]); q.put(x + 1, 10, SNOW[3])
-    selout(q); p.im.alpha_composite(q.im); p.p = p.im.load()
-    q = Pic(48, 30); cx, cy = 17, 21; turn = f * math.tau / 8 / 4
-    for y in range(12, 30):
-        for x in range(8, 27):
-            dx, dy = x - cx, y - cy; r = math.hypot(dx, dy); a = math.atan2(dy, dx)
-            if r >= 8.6: continue
-            if r >= 7.4: q.put(x, y, IRON[3 if dx + dy < -3 else 2 if dx + dy < 5 else 1])
-            elif r >= 5.6: q.put(x, y, OAK[5 if dx + dy < -3 else 4 if dx + dy < 4 else 3])
-            elif r < 2.3: q.put(x, y, IRON[4 if dx + dy < 0 else 2])
-            elif abs(math.sin((a - turn) * 4)) * r < 1.05: q.put(x, y, OAK[4])
-    q.put(cx, cy, IRON[1])
-    selout(q); p.im.alpha_composite(q.im); p.p = p.im.load()
-    return p
-
-def capsule(p, a, b, ra, rb, r, depth=0, soft=1.0):
-    """a rounded limb from a to b, lit from the upper left; `depth` steps the whole of it darker (the far side)"""
-    (ax, ay), (bx, by) = a, b
-    for y in range(int(min(ay - ra, by - rb)) - 1, int(max(ay + ra, by + rb)) + 2):
-        for x in range(int(min(ax - ra, bx - rb)) - 1, int(max(ax + ra, bx + rb)) + 2):
-            px, py = x + .5, y + .5
-            vx, vy = bx - ax, by - ay; l = vx * vx + vy * vy or 1
-            t = max(0, min(1, ((px - ax) * vx + (py - ay) * vy) / l))
-            rad = ra + (rb - ra) * t; dx, dy = px - ax - vx * t, py - ay - vy * t
-            d = math.hypot(dx, dy)
-            if d > rad: continue
-            light = (-dx * .55 - dy * .83) / max(1, rad)
-            v = (len(r) - 1) * .52 + light * (len(r) - 1) * .36 * soft - depth
-            p.put(x, y, r[max(1, min(len(r) - 1, int(v + .5)))])
-
-DONKEY = ramp("#1c1418 #3a2e30 #574744 #76645c #9a877a #c2b09e")
-def donkey(season, f):
-    """the merchant's donkey in harness, facing east: frame 0 stands, the eight walk (diagonal pairs, the near fore with the far hind)"""
-    p = Pic(40, 32); base = 31; t = f / 8
-    bob = (0, 0, -1, 0, 0, 0, -1, 0)[f]
-    def leg(x, y, phase, depth):
-        u = (t + phase) % 1
-        if f == 0: sx, lift = 0, 0
-        elif u < .62: sx, lift = 3.4 - u / .62 * 6.8, 0
-        else:
-            s = (u - .62) / .38; sx, lift = -3.4 + s * 6.8, math.sin(s * math.pi) * 3
-        foot = (x + sx, base - 1.6 - lift)
-        knee = (x + sx * .45 + (.8 if lift else 0), y + 4.6 - lift * .4)
-        capsule(p, (x, y), knee, 2.1, 1.3, DONKEY, depth)
-        capsule(p, knee, foot, 1.25, 1.05, DONKEY, depth)
-        p.rect(int(foot[0] - 1), int(foot[1]), 3, 2, DONKEY[1]); p.put(int(foot[0] - 1), int(foot[1]), DONKEY[2])
-    leg(12, 20 + bob, .5, 1.4); leg(26, 20 + bob, .0, 1.4)
-    tail = 0 if f == 0 else math.sin(t * math.tau) * 1.2
-    capsule(p, (9, 15 + bob), (6 - tail, 24 + bob), 1.1, .8, DONKEY, .6); capsule(p, (6 - tail, 24 + bob), (5.5 - tail, 27 + bob), 1.7, .8, DONKEY, 2)
-    capsule(p, (13, 17.5 + bob), (25, 17 + bob), 5.4, 5.2, DONKEY)
-    capsule(p, (15, 20.5 + bob), (23, 20.5 + bob), 2.8, 2.8, [DONKEY[0], DONKEY[3], DONKEY[4], DONKEY[5], DONKEY[5], hexc("#dccdbb")])
-    nod = 0 if f == 0 else (0, 1, 1, 0, 0, 1, 1, 0)[f]
-    hy = bob + nod
-    capsule(p, (26, 15 + bob), (31, 9 + hy), 4, 2.8, DONKEY)
-    for i in range(7): p.put(24 + i, int(12 + bob - i * .95), DONKEY[1]); p.put(24 + i, int(11 + bob - i * .95), DONKEY[2])
-    capsule(p, (29.5, 7.5 + hy), (27, 1.8 + hy), 1.5, .8, DONKEY, 1.2)   # the ears
-    capsule(p, (31.5, 8 + hy), (32.5, 1.5 + hy), 1.7, .8, DONKEY)
-    p.put(32, 4 + hy, hexc("#c89084")); p.put(32, 5 + hy, hexc("#c89084")); p.put(32, 3 + hy, hexc("#c89084"))
-    capsule(p, (31.5, 10 + hy), (35.5, 13.5 + hy), 3.1, 2.2, DONKEY)
-    capsule(p, (35.2, 13.6 + hy), (36.6, 14.6 + hy), 2.2, 1.8, [DONKEY[0], DONKEY[3], DONKEY[4], DONKEY[5], DONKEY[5], hexc("#dccdbb")])
-    p.put(37, 14 + hy, DONKEY[0]); p.put(33, 10 + hy, hexc("#0c080c")); p.put(33, 9 + hy, DONKEY[5])
-    leg(15, 20 + bob, .0, 0); leg(28, 20 + bob, .5, 0)
-    # the harness: a collar, a saddle pad and the girth
-    for k in range(9): p.put(27 + k * .45, 12 + bob + k, RED[3]); p.put(28 + k * .45, 12 + bob + k, RED[1])
-    p.rect(16, 12 + bob, 8, 3, RED[2]); p.rect(16, 12 + bob, 8, 1, RED[4]); p.rect(16, 14 + bob, 8, 1, GOLD[2])
-    p.rect(19, 15 + bob, 2, 8, OAK[2]); p.rect(19, 15 + bob, 1, 8, OAK[4])
-    line(p, 9, 18 + bob, 28, 19 + bob, OAK[2])
-    line(p, 34, 9 + hy, 33, 13 + hy, OAK[4]); line(p, 33, 13 + hy, 36, 12 + hy, OAK[4])
-    selout(p, .72)
     return p
 
 # ---------- small things ----------
@@ -1532,7 +1161,7 @@ PIECES = [("workshop", workshop, 1), ("pikestall", pikestall, 1), ("firebarrel",
           ("shield", shield, 1), ("banner", banner, 1), ("sword", sword, 1), ("ring", ring, 1), ("house", house, 1), ("hare", hare, 5),
           ("scaffold", scaffold, 1), ("smithy", smithy, 3), ("alarm", alarm, 1),
           ("waterwheel", waterwheel, FRAMES), ("farmhouse", farmhouse, 2), ("bakery", bakery, 4), ("loaf", loaf, 1), ("stable", stable, 1),
-          ("tradercamp", tradercamp, 3), ("cart", cart, 4), ("donkey", donkey, 8),
+          ("tradercamp", tradercamp, 3),
           ("fish", fish, 2), ("spearline", spearline, 2), ("spearbreak", spearbreak, 2), ("rock", rock, 2), ("redbell", redbell, 3),
           ("brokenpier", brokenpier, 1), ("pierwork", pierwork, 1), ("runes", runes, 4), ("ballista", ballista, 3), ("bolt", bolt, 1),
           ("mouse", mouse, 2), ("zzz", zzz, 3), ("barkmark", barkmark, 2), ("torch", torch, 4), ("warhorn", warhorn, 2)]

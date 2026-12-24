@@ -19,7 +19,7 @@ export function Chimney({ name, x, at, scale }: { name: "bakery" | "farmhouse" |
 export function BakeHouse({ loaves, season, scale }: { loaves: number; season: Season; scale: number }) {
 	return <>
 		<Spot name="bakery" testID="camp-bakery" x={SITE.bakery} frame={Math.min(LOAVES_MOST, loaves)} season={season} scale={scale} tag={siegeTag({ siege: "build", siegeLight: "window" })} />
-		<Chimney name="bakery" x={SITE.bakery} at={[37, 3]} scale={scale} />
+		<Chimney name="bakery" x={SITE.bakery} at={[22, 1]} scale={scale} />
 	</>;
 }
 

@@ -26,6 +26,10 @@ const EVENTS: SiegeFx[] = [
 	{ t: "caveBlast", x: 40, dir: 1 },
 	{ t: "collapse", x: 40, w: 8 },
 	{ t: "graze", x: 40 },
+	{ t: "aegis", x: 40 },
+	{ t: "breath", x: 40, toX: 20, ms: 500 },
+	{ t: "pounce", x: 40, dir: 1 },
+	{ t: "hoofFire", x: 40, dir: -1 },
 ];
 
 test("every new event is shown without a throw, fills no more than the pools and dies out", () => {

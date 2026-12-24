@@ -1,5 +1,5 @@
 import { SIZE } from "@/constants/SceneScale";
-import { companions } from "../SiegeMachine";
+import { pounce } from "@/constants/MountPowers";
 import { useSetAtom } from "jotai";
 import { frontAtom, type Front } from "@/constants/CampFront";
 import { plots, treeOf } from "@/constants/Frontier";
@@ -177,7 +177,7 @@ export function Walker({ who, sheet, scale, x: shared, from, feet = GROUND, face
 		return { transform: [
 			{ translateX: (x.value - w / 2) * scale },
 			{ scaleX: moving || face === undefined ? facing.value : face },
-			{ rotate: (bend && !moving ? Math.max(0, wave) * 24 : 0) + "deg" },
+			{ rotate: (bend && !moving && !work ? Math.max(0, wave) * 24 : 0) + "deg" },
 			{ scaleY: moving || rest ? 1 : 1 + .018 * wave },
 		] };
 	});
@@ -341,7 +341,7 @@ export function WinterBush({ picked, scale }: { picked: boolean; scale: number }
 }
 
 /** He grazes until the rider drives him to the field, where an archer has to be waiting before the arrow can fly. */
-export function ForestDeer({ start = 171, loose, onMarked, lure = false, ...drops }: Omit<React.ComponentProps<typeof CoinDrop>, "x"> & { start?: number; loose: boolean; onMarked: () => void; /** the rider sits on a stag: the deer of the wood run after him instead of away */ lure?: boolean }) {
+export function ForestDeer({ start = 171, loose, onMarked, lure = false, prey, ...drops }: Omit<React.ComponentProps<typeof CoinDrop>, "x"> & { start?: number; loose: boolean; onMarked: () => void; /** under a wolf: he brings it down himself */ prey?: Prowl; /** the rider sits on a stag: the deer of the wood run after him instead of away */ lure?: boolean }) {
 	const { scale, quiet, heroX, manual } = drops;
 	const x = useSharedValue(start);
 	const direction = useSharedValue(1);
@@ -354,6 +354,9 @@ export function ForestDeer({ start = 171, loose, onMarked, lure = false, ...drop
 	const tell = React.useRef(onMarked);
 	tell.current = onMarked;
 	const mark = React.useCallback(() => tell.current(), []);
+	const [bitten, bite] = React.useState<number>();
+	const hunter = React.useMemo(() => prey && { ...prey, caught: (at: number, key: number) => { marked.value = true; cancelAnimation(x); bite(at); prey.caught(at, key); } }, [prey, marked, x]);
+	useProwl(bitten === undefined ? hunter : undefined, () => x.value, start, DEER_SNAP);
 	useFrameCallback(frame => {
 		if (!manual?.value || !heroX || marked.value) return;
 		const distance = x.value - heroX.value, ms = Math.min(64, frame.timeSincePreviousFrame ?? 16);
@@ -401,6 +404,7 @@ export function ForestDeer({ start = 171, loose, onMarked, lure = false, ...drop
 	}, [loose]);
 	const motion = useAnimatedStyle(() => ({ transform: [{ translateX: (x.value - 3) * scale }, { scaleX: direction.value },
 		{ translateY: quiet ? 0 : -Math.abs(Math.sin((x.value - 171) * Math.PI / 4)) * .35 * scale }] }));
+	if (bitten !== undefined) return <>{[-1.5, 0, 1.5].map(dx => <CoinDrop {...drops} key={dx} x={bitten + dx} />)}</>;
 	if (kill) return <>{(herd ? [-4.5, -3, -1.5, 0, 1.5, 3, 4.5] : [-1.5, 0, 1.5]).map(dx => <CoinDrop {...drops} key={dx} x={FARM_X - 3 + dx} />)}</>;
 	return <>
 		{herd && !quiet && [5.2, 9.8].map((gap, i) => <Follower key={gap} x={x} gap={gap} scale={scale} size={i ? 4.6 : 5.2} />)}
@@ -595,17 +599,35 @@ export function Mate({ sheet, scale, at, quiet, cover }: { sheet: PeopleSheet; s
 		: <Walker testID="camp-mate" x={x} sheet={sheet} scale={scale} quiet={quiet} to={at} speed={CREW_SPEED} onArrive={() => setThere(true)} />;
 }
 
+/** The wolf is out hunting: `caught` is told where he brought it down. */
+export type Prowl={heroX:SharedValue<number>;gallop:SharedValue<number>;caught:(x:number,key:number)=>void};
+const HARE_SNAP=2.6,DEER_SNAP=3.6;
+/** Whoever a galloping wolf comes near is his. */
+function useProwl(prey:Prowl|undefined,at:()=>number,key:number,snap:number){
+ const now=React.useRef(at);
+ now.current=at;
+ useEffect(()=>{
+  if(!prey)return;
+  const look=setInterval(()=>{
+   const x=now.current(),rider=prey.heroX.value;
+   if(prey.gallop.value>0&&Math.abs(x-rider)<snap&&pounce(x,x<rider?-1:1))prey.caught(x,key);
+  },60);
+  return ()=>clearInterval(look);
+ },[prey,key,snap]);
+}
+
 /** The grass comes back on a cleared plot: two tall tufts the hares like. */
 /** A hare at home: he comes out of his tuft, hops about, sits and looks round. */
-function Nibbler({x:home,scale}:{x:number;scale:number}){
+function Nibbler({x:home,scale,prey}:{x:number;scale:number;prey?:Prowl}){
  const x=useSharedValue(home);
+ useProwl(prey,()=>x.value,home,HARE_SNAP);
  const {moving,dir}=useWalk(x,{to:home,roam:3.4,speed:5,roamSpeed:5,pause:2600+seeded(home,5)*2400});
  const {w,h}=spotSize("hare");
  const body=useAnimatedStyle(()=>({transform:[{translateX:(x.value-w/2)*scale},{translateY:-Math.abs(Math.sin(x.value*2.4))*.45*scale}]}));
  return <Animated.View testID="meadow-hare" style={[styles.actor,{top:(GROUND-h)*scale},body]}><SpotArt name="hare" k={scale/6} ms={moving?80:0} flip={dir<0}/></Animated.View>;
 }
 /** The tall grass of a clearing, and the hare that lives in it. */
-export function Meadow({x,since,scale,season,hare=false,dens=[-5.6,5.6]}:{x:number;since:number;scale:number;season:Season;/** he is out */hare?:boolean;/** where the tufts are, cells from `x` */dens?:readonly number[]}){
+export function Meadow({x,since,scale,season,hare=false,prey,dens=[-5.6,5.6]}:{x:number;since:number;scale:number;season:Season;/** he is out */hare?:boolean;prey?:Prowl;/** where the tufts are, cells from `x` */dens?:readonly number[]}){
  const [growth,grow]=React.useState(()=>Math.min(4,Math.floor((Date.now()-since)/1800)));
  useEffect(()=>{
   if(growth>=4)return;
@@ -613,12 +635,14 @@ export function Meadow({x,since,scale,season,hare=false,dens=[-5.6,5.6]}:{x:numb
   return ()=>clearTimeout(timer);
  },[growth]);
  return <>
-  {hare&&growth>=4&&<Nibbler x={x+dens[0]+(dens[0]<0?2.5:-2.5)} scale={scale}/>}
+  {hare&&growth>=4&&<Nibbler x={x+dens[0]+(dens[0]<0?2.5:-2.5)} scale={scale} prey={prey}/>}
   {dens.map((dx,i)=>growth>i*2+1&&<Spot key={dx} testID="camp-tuft" name="tuft" frame={i} season={season} x={x+dx} scale={scale} tag={siegeTag({siege:"back",siegeWind:"bush"})}/>)}
  </>;
 }
 
 const BARK_MS=6000;
+/** scripts/npc_sheets.py: a frame, and how much of it is the standing dog */
+const DOG={src:require("../../assets/camp/dog.png"),w:118,h:84,stands:72};
 /** Mice in the snow under the beak of the griffin: that is what he eats in winter. */
 function Mice({heroX,scale,quiet}:{heroX:SharedValue<number>;scale:number;quiet:boolean}){
  const [at]=React.useState(()=>heroX.value);
@@ -690,14 +714,13 @@ export function Wildlife({eating,front,day,stage,side,winter,gate,mount,gallop,a
   else if(warning){face.value=flank;barking.value+=dt;}
   stride.value=quiet||!moving?0:stride.value+Math.abs(travel)*.75;
  },!!front.dog);
- const unit=SIZE.dog*scale/21;
- const follower=useAnimatedStyle(()=>({left:dog.value*scale-16*unit,top:24*scale-unit*21,width:32*unit,height:21*unit,transformOrigin:"50% 100%",transform:[{scaleX:face.value},{scaleY:quiet||still.value<1500?1:1+.04*Math.sin(still.value/350)}]}));
+ const unit=SIZE.dog*scale/DOG.stands;
+ const follower=useAnimatedStyle(()=>({left:(dog.value*scale-DOG.w/2*unit),top:24*scale-unit*DOG.h,width:DOG.w*unit,height:DOG.h*unit,transformOrigin:"50% 100%",transform:[{scaleX:face.value},{scaleY:quiet||still.value<1500?1:1+.04*Math.sin(still.value/350)}]}));
+ // he runs on the first row; on the second he stands, and barks three times towards the raid
  const dogFrame=useAnimatedStyle(()=>{
-   const pose=Math.floor(stride.value)%8;
-   return {left:-(pose%4)*32*unit,top:-(pose<4?72:98)*unit};
+   const pose=Math.floor(stride.value)%8,runs=stride.value>0,barks=warning&&!quiet&&barking.value>0&&barking.value<2700;
+   return {left:-(runs?pose:barks?Math.floor(barking.value/112)%8:0)*DOG.w*unit,top:-(runs?0:DOG.h)*unit};
  });
- // three barks towards the raid, then he only watches
- const muzzle=useAnimatedStyle(()=>({transform:[{rotate:warning&& !quiet&&barking.value<2700?(-14*Math.abs(Math.sin(barking.value*Math.PI/900)))+"deg":"0deg"}]}));
  const flame=useAnimatedStyle(()=>({opacity:gallop.value?1:0,left:((heroX?.value??0)-2)*scale}));
  useEffect(()=>{
   if(!heroX||!winter||dead||front.boarDay===today)return;
@@ -728,9 +751,9 @@ export function Wildlife({eating,front,day,stage,side,winter,gate,mount,gallop,a
  const mark=useAnimatedStyle(()=>({opacity:warning&&barking.value<BARK_MS?1:0,transform:[{translateX:(dog.value-1.75+face.value*2)*scale},{translateY:(24-SIZE.dog-2.6)*scale}]}));
  return <>
  {front.dog&&!front.sailing&&<Animated.View testID="camp-dog" style={[styles.actor,follower]}>
- <Animated.View style={[{overflow:"hidden",width:32*unit,height:21*unit,transformOrigin:"25% 100%"},muzzle]}>
- <Animated.Image source={companions} resizeMode="stretch" style={[styles.actor,{width:128*unit,height:120*unit},PIXELATED,dogFrame]}/>
- </Animated.View></Animated.View>}
+ <View style={{overflow:"hidden",width:DOG.w*unit,height:DOG.h*unit}}>
+ <Animated.Image source={DOG.src} resizeMode="stretch" style={[styles.actor,{width:DOG.w*8*unit,height:DOG.h*2*unit},PIXELATED,dogFrame]}/>
+ </View></Animated.View>}
   {mount==="fire"&&<Animated.View style={[styles.actor,{top:24*scale},flame]}>{[0,1,2,3].map(i=><BurnPatch key={i} scale={scale*.61} quiet={quiet} index={i}/>)}</Animated.View>}
   {front.dog&&!front.sailing&&warning&&<Animated.View testID="dog-bark" pointerEvents="none" style={[styles.actor,mark]}><SpotArt name="barkmark" k={scale/6} ms={quiet?0:160}/></Animated.View>}
   {grazing!==undefined&&[-2.4,0,2.4].map((dx,i)=><CoinDrop key={"unicorn"+dx} {...drops} from={grazing-3} x={grazing-3+dx-(i===1?.6:0)}/>)}

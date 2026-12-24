@@ -96,7 +96,11 @@ export function heroSheets(wear: HeroWear): string[] {
 	return HERO_SLOTS.filter((slot) => slot !== "legend").map((slot) => `hero_${slot}_${wear[slot]}`);
 }
 
-// How far the rider's layers sit below their place on a horse, in sheet pixels (scripts/hero-parts.py draws to the same numbers).
+/** The back of every mount above the ground, in sheet pixels: scripts/mounts_sheets.py lays each of them on such a line. */
+export const MOUNT_BACK: Record<string, number> = { chestnut: 35, bone: 34, unicorn: 34, fire: 30, wolf: 30, crocodile: 14, stag: 29, griffin: 27 };
+
+/** How far the rider's layers sit below their place on the chestnut, in sheet pixels: he goes down with the back he sits on. */
 export function saddleOffset(base: string): number {
-	return base === "hero_mount_crocodile" ? 12 : 0;
+	const back = MOUNT_BACK[base.replace("hero_mount_", "")];
+	return back ? MOUNT_BACK.chestnut - back : 0;
 }

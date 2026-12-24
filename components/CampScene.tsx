@@ -1,15 +1,17 @@
-import {SIZE,wallStretch,mirrorScene,buildingCrop} from "@/constants/SceneScale";
+import {SIZE,mirrorScene,buildingRows} from "@/constants/SceneScale";
 import { onGlass } from "@/siege-engine/phone/shell";
+import { AEGIS_MS, AEGIS_REACH, BREATH_MS, BREATH_REACH, POWERS, powerReady, rideStats, type Aegis, type Power } from "@/constants/MountPowers";
 import { FoesContext, foeInReach, SweepContext, type Foes, type Sweep } from "@/constants/CampFoes";
 import { HudHint, HudLink, HudNote, HudStamina, HudStats, PixelButton, PixelFrame, SteerButton } from "./camp/PixelHud";
 import { Chimney } from "./camp/Bakery";
 import { MERCHANT_X, lastShelter } from "@/constants/MerchantWood";
 import { beastHere, beastOf, eatLoaves, LOAF_MS, merchantHere, PIER_COINS, pourGoods } from "@/constants/CampFront";
-import { canGraze, GRAZE_AFTER, GRAZE_S, GUST_REACH, GUST_REST_MS, GUST_STAMINA, onGrass } from "@/constants/CampWorld";
+import { canGraze, GRAZE_AFTER, GRAZE_S, GUST_REACH, onGrass } from "@/constants/CampWorld";
 import { farmGrows } from "@/constants/Frontier";
 import { ActionButton, type ActionIcon } from "./camp/ActionButton";
+import { heroSafe } from "./camp/HeroLoot";
 import {Shore,Disc,Water} from "./Shore";
-import { BUILD_MS, CUT_MS, RING, fallWall, frontier, postponePlot, sheltered as behindWalls, plots, overlapsPlot, plotAt, orderPlot, settlePlot, campGone, emptyLand, houseHire, houseHires, houseStands, lastTrees, takeBlow, treeOf, type Clearing } from "@/constants/Frontier";
+import { BUILD_MS, CUT_MS, RING, fallWall, frontier, postponePlot, sheltered as behindWalls, squadPosition, plots, overlapsPlot, plotAt, orderPlot, settlePlot, campGone, emptyLand, houseHire, houseHires, houseStands, lastTrees, takeBlow, treeOf, type Clearing } from "@/constants/Frontier";
 import { glowTargets } from "@/constants/Glow";
 import { Raise, Scaffold, usePast } from "./camp/Raise";
 import { Spot, SpotArt, spotSize } from "./camp/Spot";
@@ -134,12 +136,12 @@ function Tents({ scale, wide = false }: { scale: number; wide?: boolean }) {
 
 function BuildingImage({world=false,id,look,level,k,x,ground,onLoad}:{world?:boolean;id:BuildingId;look:StyleId;level:number;k:number;x:number;ground:number;onLoad?:()=>void}){
  const art=campSprite(id,look,level);
- const {rows,gap}=buildingCrop(id,look,level);
+ const rows=buildingRows(id,look,level);
  if(world && rows && (id==="flag"||id==="tower")) k*=6*(id==="tower"?SIZE.tower(level):SIZE.banner(level))/rows;
  const width=art.w*k,height=art.h*k;
  const visible=rows?rows*k/6:height;
  return <View {...siegeTag(id==="tower"?{siegeLight:"window"}:{})} style={{position:"absolute",left:x-width/2,top:ground-visible,width,height:visible,overflow:"hidden"}}>
-  <Image source={art.src} onLoad={onLoad} resizeMode="stretch" style={[PIXELATED,{position:"absolute",bottom:-gap*k/6,width,height}]}/>
+  <Image source={art.src} onLoad={onLoad} resizeMode="stretch" style={[PIXELATED,{position:"absolute",bottom:0,width,height}]}/>
  </View>;
 }
 /** The flame of the first hearth with its foot `lift` cells over the ground, in the middle of `x`. */
@@ -501,6 +503,8 @@ function SurfaceScene({
 	};
 	const clashHit = React.useCallback((side: Flank) => {
 		const now=Date.now();
+		// the golden shield goes with the squad it was raised over
+		if(aegisNow.current?.squad&&now<aegisNow.current.until)return;
 		setFront(prev=>takeBlow(prev,side,now));
 	},[setFront]);
 	const stations = React.useMemo(() => posts(boundary.west, boundary.east), [boundary.west, boundary.east]);
@@ -892,7 +896,8 @@ function SurfaceScene({
 	const [trader, setTrader] = React.useState(false);
 	const pour = React.useCallback(() => setFront(pourGoods), [setFront]);
 	const horn = React.useCallback((at: Flank) => emitFx({ t: "horn", x: boundary[at] }), [boundary.west, boundary.east]);
-	const stats = mountStats(steed);
+	const nightRide = dark || stage !== "away";
+	const stats = React.useMemo(() => rideStats(steed, nightRide), [steed, nightRide]);
 	const velocity = useSharedValue(0);
 	const lead = useSharedValue(0);
 	// Ride beside the escort. A direction press cancels the route, leaving the crew on duty.
@@ -919,25 +924,65 @@ function SurfaceScene({
 	// one blow that sweeps the road: a bolt of the ballista, or a beat of the griffin's wings
 	const [sweep, setSweep] = React.useState<Sweep | null>(null);
 	const [flap, setFlap] = React.useState(0);
-	const winged = interactive && steed === "griffin";
-	const [gustReady, setGustReady] = React.useState(false);
+	// what this mount can do at the press of a button (constants/MountPowers.ts), and when it last did
+	const power = interactive ? POWERS[steed]?.kind : undefined;
+	const [ready, setReady] = React.useState(false);
+	const usedPower = React.useRef(0);
+	const [breath, setBreath] = React.useState<Sweep | null>(null);
+	const heading = useSharedValue<1 | -1>(1), wasAt = useSharedValue(heroX.value);
+	/** the squad on the march, when it is near enough to be shielded */
+	const squadNear = React.useCallback((x: number) => !!front.assault?.squad && Math.abs(squadPosition(front.assault, Date.now()) - x) <= AEGIS_REACH, [front.assault]);
+	/** is there anybody to use it on */
+	const wanted = React.useCallback((kind: Power) => {
+		const x = heroX.value;
+		if (kind === "aegis") return squadNear(x) || (stage !== "away" && stage !== "die" && [boundary.west, boundary.east].some(wall => Math.abs(wall - x) <= AEGIS_REACH));
+		return [...foes.values()].some(place => {
+			const at = place();
+			if (at === null) return false;
+			return kind === "gust" ? Math.abs(at - x) <= GUST_REACH : (at - x) * heading.value > 0 && Math.abs(at - x) <= BREATH_REACH;
+		});
+	}, [heroX, foes, stage, squadNear, boundary.west, boundary.east, heading]);
+	const battle = stage === "walk" || stage === "attack" || !!front.assault || !!front.bomb;
 	useEffect(() => {
-		if (!winged || (stage !== "walk" && stage !== "attack")) { setGustReady(false); return; }
-		const look = setInterval(() => setGustReady(Date.now() > flap + GUST_REST_MS && ride.value.stamina >= GUST_STAMINA && !ride.value.tired
-			&& [...foes.values()].some(place => { const x = place(); return x !== null && Math.abs(x - heroX.value) <= GUST_REACH; })), 120);
+		if (!power || !battle) { setReady(false); return; }
+		const look = setInterval(() => setReady(powerReady(steed, usedPower.current, ride.value, Date.now()) && wanted(power)), 120);
 		return () => clearInterval(look);
-	}, [winged, stage, flap, foes, heroX, ride]);
-	const beat = React.useCallback(() => {
-		if (!winged || Date.now() < flap + GUST_REST_MS || ride.value.stamina < GUST_STAMINA || ride.value.tired) return;
+	}, [power, steed, battle, ride, wanted]);
+	const aegisNow = React.useRef<Aegis | null>(null);
+	const [aegis, setAegis] = React.useState<Aegis | null>(null);
+	useEffect(() => {
+		if (!aegis) return;
+		const over = setTimeout(() => { aegisNow.current = null; setAegis(null); }, aegis.until - Date.now());
+		return () => clearTimeout(over);
+	}, [aegis]);
+	const usePower = React.useCallback(() => {
 		const id = Date.now(), x = heroX.value;
-		ride.value = { ...ride.value, stamina: ride.value.stamina - GUST_STAMINA };
-		setFlap(id);
-		setGustReady(false);
-		setSweep({ id, kind: "gust", x, to: x, ms: 0 });
-		emitFx({ t: "wingBeat", x, dir: 1 });
-		emitFx({ t: "wingBeat", x, dir: -1 });
-	}, [winged, flap, ride, heroX]);
+		if (!power || !powerReady(steed, usedPower.current, ride.value, id)) return;
+		usedPower.current = id;
+		ride.value = { ...ride.value, stamina: ride.value.stamina - POWERS[steed]!.stamina };
+		setReady(false);
+		if (power === "gust") {
+			setFlap(id);
+			setSweep({ id, kind: "gust", x, to: x, ms: 0 });
+			emitFx({ t: "wingBeat", x, dir: 1 });
+			emitFx({ t: "wingBeat", x, dir: -1 });
+		} else if (power === "aegis") {
+			const shield = { id, x, until: id + AEGIS_MS, squad: squadNear(x) };
+			aegisNow.current = shield;
+			setAegis(shield);
+			// the rider is under it as well
+			heroSafe.value = Math.max(heroSafe.value, shield.until);
+			emitFx({ t: "aegis", x });
+		} else {
+			const way = heading.value, sweep: Sweep = { id, kind: "fire", x: x + way * 3.4, to: x + way * BREATH_REACH, ms: BREATH_MS };
+			setSweep(sweep);
+			setBreath(sweep);
+			emitFx({ t: "breath", x: sweep.x, toX: sweep.to, ms: sweep.ms });
+		}
+	}, [power, steed, ride, heroX, heading, squadNear]);
 	const clock = useFrameCallback((frame) => {
+		if (Math.abs(heroX.value - wasAt.value) > .002) heading.value = heroX.value > wasAt.value ? 1 : -1;
+		wasAt.value = heroX.value;
 		const location = manual.value && !dir.value && !velocity.value ? landmark(heroX.value, inset, afloat) : null;
 		if (location !== lastSpot.value) {
 			lastSpot.value = location;
@@ -1074,7 +1119,7 @@ function SurfaceScene({
 				if (!e.repeat) swing();
 				return;
 			}
-			if (e.code === "KeyQ" && winged) { if (!e.repeat) beat(); return; }
+			if (e.code === "KeyQ" && power) { if (!e.repeat && ready) usePower(); return; }
 			const k = name(e);
 			if (!k) return;
 			e.preventDefault();
@@ -1098,7 +1143,7 @@ function SurfaceScene({
 			window.removeEventListener("keydown", down, true);
 			window.removeEventListener("keyup", up);
 		};
-	}, [interactive, steer, swing, canSwing, shift, hiring, purchasable, plotAvailable, winged, beat]);
+	}, [interactive, steer, swing, canSwing, shift, hiring, purchasable, plotAvailable, power, ready, usePower]);
 	// Keep the engine, target and village in view on the non-interactive board strip.
 	const battleView = useSharedValue(CORE_X + 24);
 	const hasTrade = activity?.deposit !== undefined || activity?.route !== undefined || !!activity?.proceeds;
@@ -1217,7 +1262,7 @@ function SurfaceScene({
 				{interactive && <StallCoins target={held.target} price={held.price} count={held.count} paid={held.paid} scale={scale} heroX={heroX} quiet={!animate} />}
 				{own && !!front.pier && <Spot name={front.pier >= PIER_COINS ? "brokenpier" : "pierwork"} testID="broken-pier" x={pierX} floor={24 + 21 / 6} season={season} scale={scale} tag={siegeTag({ siege: "front" })} />}
 				{collapse === "blast" && !engine && <Image source={require("../scripts/art/siege/blast.png")} style={[PIXELATED,{position:"absolute",left:(portalX(front,"east")-17)*scale,top:-4*scale,width:34*scale,height:34*scale}]}/>}
-    {active && !lost && <CampWorldLife eating={eating} flap={flap} trader={setTrader} pour={own && interactive ? pour : undefined} convoy={convoy} loose={own ? setSweep : undefined} dusk={dusk} fell={fell} stubborn={stubborn} shot={stage === "attack" ? { time: Math.max(burning, stoneShot), fire: burning > stoneShot } : undefined} engineHit={own && interactive ? engineHit : undefined} engineReady={engineReady} towerLook={styles?.tower} clashHit={own ? clashHit : undefined} rob={own && interactive ? rob : undefined} repair={repair} westWear={westWear} eastWear={eastWear} westDown={westWear === 1} eastDown={eastWear === 1} contact={interactive ? contact : undefined} season={season} blood={moon === "blood" && dark} night={night} burning={ignited && !!burning} stations={stations} tier={tier} front={own ? front : visit} passenger={own && front.hermit === "riding"} blessed={own && front.blessed} trained={own && trained(front,"watch")} assault={assault} recruits={recruits} fallen={fallen} daylight={!dark} harvest={harvest && grow} rifts={rifts} hasEngine={hasEngine} crew={crew} skyRows={skyRows} quiet={!animate} manual={manual} pickup={interactive ? shop?.pickup : undefined} camp={{ earned, levels }} scale={scale} threat={threat} surge={surge} hero={localMount ? { ...(hero ?? defaultHero()), legend: "none", mount: steed } : hero ?? defaultHero()} heroX={heroX} gallop={gallop} stage={stage} side={side} sites={sites} payment={payment} strike={strike} swinging={swinging} />}
+    {active && !lost && <CampWorldLife aegis={aegis} breath={breath} eating={eating} flap={flap} trader={setTrader} pour={own && interactive ? pour : undefined} convoy={convoy} loose={own ? setSweep : undefined} dusk={dusk} fell={fell} stubborn={stubborn} shot={stage === "attack" ? { time: Math.max(burning, stoneShot), fire: burning > stoneShot } : undefined} engineHit={own && interactive ? engineHit : undefined} engineReady={engineReady} towerLook={styles?.tower} clashHit={own ? clashHit : undefined} rob={own && interactive ? rob : undefined} repair={repair} westWear={westWear} eastWear={eastWear} westDown={westWear === 1} eastDown={eastWear === 1} contact={interactive ? contact : undefined} season={season} blood={moon === "blood" && dark} night={night} burning={ignited && !!burning} stations={stations} tier={tier} front={own ? front : visit} passenger={own && front.hermit === "riding"} blessed={own && front.blessed} trained={own && trained(front,"watch")} assault={assault} recruits={recruits} fallen={fallen} daylight={!dark} harvest={harvest && grow} rifts={rifts} hasEngine={hasEngine} crew={crew} skyRows={skyRows} quiet={!animate} manual={manual} pickup={interactive ? shop?.pickup : undefined} camp={{ earned, levels }} scale={scale} threat={threat} surge={surge} hero={localMount ? { ...(hero ?? defaultHero()), legend: "none", mount: steed } : hero ?? defaultHero()} heroX={heroX} gallop={gallop} stage={stage} side={side} sites={sites} payment={payment} strike={strike} swinging={swinging} />}
 		</SweepContext.Provider></FoesContext.Provider>
 	);
 	return (
@@ -1293,8 +1338,8 @@ function SurfaceScene({
 			{interactive && plotAvailable && !!shop?.hire && <CampPayment {...stall(plots[plot].x, 1)} key={"plot"+plot+land.cleared}
 				label={t("camp.plot." + (farmGrows(land,plot) ? "manor" : land.cleared & (1<<plot) ? plots[plot].type : lastTrees(land,plot) ? "last" : merchantHere(front) && lastShelter(land,plot) ? "merchant" : "cut"))} price={1} big={roomy} affordable={shop.coins>=1}
 				sound={shop.sound} width={width} destination={(skyRows+19)*scale} animate={animate} pay={()=>void develop()}/>}
-			{gustReady && <ActionButton testID="camp-wings" icon="wing" tone="find" big={roomy} place={pad ? { right: 24, bottom: 108 } : { right: 54, bottom: 56 }} onPress={beat}
-				label={t("camp.act.wings")} title={t("camp.act.wings")} detail={onGlass() ? undefined : "Q"} />}
+			{ready && power && <ActionButton testID={power === "gust" ? "camp-wings" : "camp-power"} icon={POWER_ICON[power]} tone="find" big={roomy} place={pad ? { right: 24, bottom: 108 } : { right: 54, bottom: 56 }} onPress={usePower}
+				label={t("camp.act." + POWER_NAME[power])} title={t("camp.act." + POWER_NAME[power])} detail={onGlass() ? undefined : "Q"} />}
 			{interactive && needy && shop && <CampPayment {...stall(needy.x, 1)} key={"stray" + needy.key} label={t("camp.stray")} price={1} big={roomy} affordable={shop.coins >= 1}
 				sound={shop.sound} width={width} destination={(skyRows + 17) * scale} animate={animate} pay={() => void help()} />}
 			{striking && (
@@ -1400,11 +1445,11 @@ function Homestead({ x, manor, upgrade, due, scale, season, live, quiet, dark, f
 	const patch = (at: number) => <Animated.View key={at} testID="farm-patch" {...siegeTag({ siege: "back", siegeWind: "field" })} style={[{ position: "absolute", left: 0, top: 0, width: 0, height: GROUND_Y * scale, transformOrigin: "50% 100%" }, fieldHeight]}><IslandArt id={8} x={at} h={3} scale={scale} /></Animated.View>;
 	const box = { scale, quiet, season };
 	const wheel = <Spot name="waterwheel" testID="farm-wheel" x={x + WHEEL_AT} season={season} scale={scale} ms={live && season !== "winter" ? 140 : 0} tag={siegeTag({ siege: "build" })} />;
-	const house = <><Spot name="farmhouse" testID="farm-house" x={x + 2.4} frame={dark ? 1 : 0} season={season} scale={scale} tag={siegeTag({ siege: "build", ...(dark ? { siegeLight: "window" as const } : {}) })} />{!due && <Chimney name="farmhouse" x={x + 2.4} at={[42, 3]} scale={scale} />}</>;
+	const house = <><Spot name="farmhouse" testID="farm-house" x={x + 2.4} frame={dark ? 1 : 0} season={season} scale={scale} tag={siegeTag({ siege: "build", ...(dark ? { siegeLight: "window" as const } : {}) })} />{!due && <Chimney name="farmhouse" x={x + 2.4} at={[47, 1]} scale={scale} />}</>;
 	return <>
 		{(manor ? [x - 10.5, x + 9.6] : due && !upgrade ? [] : [x + 4.6]).map(patch)}
 		{due !== undefined && !upgrade ? <PlotRaise {...box} due={due} x={x + WHEEL_AT} w={6.5} h={6}>{wheel}</PlotRaise> : wheel}
-		{(manor || upgrade) && <PlotRaise {...box} due={upgrade ? due : undefined} x={x + 2.4} w={9.4} h={8.4}>{house}</PlotRaise>}
+		{(manor || upgrade) && <PlotRaise {...box} due={upgrade ? due : undefined} x={x + 2.4} w={11} h={7.4}>{house}</PlotRaise>}
 	</>;
 }
 /** The wheel turns where the brook comes out of the bank. */
@@ -1744,8 +1789,8 @@ const WorldSides = React.memo(function WorldSides({ farmed = false, warned = fal
 				<Spot name="smithy" testID="camp-smithy" x={SITE.forge} season={season} scale={scale} ms={animate && live ? 170 : 0} tag={siegeTag({ siege: "build", siegeLight: "fire" })} />}
 			{warned && <><Alarm x={SITE.tent} row={13} scale={scale} quiet={!animate} /><Alarm x={SITE.hearth} row={19} scale={scale} quiet={!animate} /></>}
 			{farmed && <Alarm x={MERCHANT_X} row={16} scale={scale} quiet={!animate} />}
-			{!districts?.forge && shopStands({ land }, "forge", tier) && <Chimney name="smithy" x={SITE.forge} at={[52, 3]} scale={scale} />}
-			{own && houseStands(land) && <Chimney name="house" x={SITE.tent} at={[52, 3]} scale={scale} />}
+			{!districts?.forge && shopStands({ land }, "forge", tier) && <Chimney name="smithy" x={SITE.forge} at={[27, 1]} scale={scale} />}
+			{own && houseStands(land) && <Chimney name="house" x={SITE.tent} at={[53, 1]} scale={scale} />}
 			{own && <HireHouse stands={houseStands(land)} scale={scale} season={season} quiet={!animate} />}
 			{DISTRICTS.map(id => {
 				const n = districts?.[id];
@@ -1785,15 +1830,17 @@ const WorldSides = React.memo(function WorldSides({ farmed = false, warned = fal
 
 /** days completed when the first snow falls */
 const FIRST_WINTER = 6;
+const POWER_ICON: Record<Power, ActionIcon> = { gust: "wing", aegis: "shield", breath: "flame" };
+const POWER_NAME: Record<Power, string> = { gust: "wings", aegis: "aegis", breath: "breath" };
 const MISSION_ICON: Record<NonNullable<ReturnType<typeof expeditionAction>>, ActionIcon> = {
 	mount: "horse", treasure: "chest", crystal: "chest", vault: "gem", sage: "gem", tower: "gem", shrine: "gem", purse: "chest", ship: "ship", bell: "ship", pier: "ship", beast: "horse", mine: "coin", sail: "ship", heart: "swords",
 };
 // the window of a card onto each building: its top row, width and height in cells. The building stands in the middle of it.
 const THUMB_VIEW: Record<BuildingId, readonly [top: number, width: number, height: number]> = {
-	wall: [8, 20, 17.2],
-	tower: [0, 20, 26],
-	fire: [8, 18, 18],
-	flag: [6, 14, 20],
+	wall: [10.3, 17.7, 15.2],
+	tower: [7.6, 14, 18.2],
+	fire: [6, 19.5, 19.5],
+	flag: [3.2, 16, 22.9],
 };
 
 /** One building at one level, small, for its card. Its fire burns, or stands still for those who want less motion. */

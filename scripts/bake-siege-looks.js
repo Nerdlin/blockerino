@@ -1,3 +1,4 @@
+// OLD ART: do not run, it writes over the pictures now made by scripts/folk_sheets.py and fort_sheets.py.
 // Run last after the base camp, people, folk and rampart generators; then python scripts/trim-bleed.py.
 const fs = require("node:fs");
 const { PNG } = require("pngjs");

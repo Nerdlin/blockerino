@@ -5,7 +5,7 @@ import { AT_ONCE, HUD_GLYPHS, HUD_TONES, PixelFrame, PixelIcon, type HudTone } f
 // The one button at the bottom of the Siege: what can be done here and now. A picture, one short word and, below it, on what.
 // It is on the screen only while the action would work: riding through a quiet camp leaves the bottom of the picture empty.
 
-export type ActionIcon = "coin" | "swords" | "flame" | "chest" | "gem" | "ship" | "horse" | "wing";
+export type ActionIcon = "coin" | "swords" | "flame" | "chest" | "gem" | "ship" | "horse" | "wing" | "shield";
 
 export { AT_ONCE };
 export const ACTION_GLYPHS: Pick<typeof HUD_GLYPHS, ActionIcon> = HUD_GLYPHS;

@@ -1,3 +1,4 @@
+# OLD ART: do not run, it writes over the pictures now made by scripts/folk_sheets.py (only squire() is still in use).
 # The soldiers of a squad, made of sheets the game already has: the archer takes off his green hood for a steel cap and the
 # purple of the banner, the spearman becomes a squire with a light round shield.   python scripts/troops-art.py
 from PIL import Image

@@ -1,3 +1,4 @@
+# OLD ART: do not run, it writes over the pictures now made by scripts/rider_sheets.py.
 # The layers of the player's own hero (assets/camp/people-hero_<slot>_<item>.png, 8 frames of 80 x 80), drawn to the measure of the
 # silver knight: a slim rider with a small head, an arm on the reins, a leg in the stirrup, a cape over the croup, lit from the
 # upper left, outlined in dark tones. Run: python scripts/hero-parts.py [proof.png]

@@ -4,8 +4,7 @@ import Svg, { Path } from "react-native-svg";
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
 import { STYLE_IDS, type StyleId } from "@/constants/Camp";
 import { campFlame } from "@/constants/CampFlames";
-import { WALL_DECK } from "@/constants/CampWorld";
-import { wallStretch } from "@/constants/SceneScale";
+import { WALL_DECK, WALL_FOOT, WALL_ROWS, WALL_WIDE } from "@/constants/BuildingArt";
 import { emitFx } from "@/siege-engine/fx";
 import { siegeTag } from "@/siege-engine/tag";
 import { Flame } from "./Flame";
@@ -13,20 +12,19 @@ import { GROUND, PIXELATED, seeded } from "./parts";
 
 // Everything here is measured in pixels of the art: a tile of the atlas is 96x108, six to a cell, heights counted from the ground.
 const TILE_W = 96, TILE_H = 108;
-/** the walkway, and the two faces of the masonry, by level (measured on assets/camp/ramparts.png) */
-const BODY = [[30, 6, 34], [39, 6, 37], [46, 5, 34], [55, 5, 40], [63, 5, 45], [71, 5, 50]] as const;
-/** how far the whole thing reaches, stairs included */
-const REACH = [50, 60, 68, 78, 86, 96] as const;
-/** how wide a wall of this level is, stairs included, in cells */
-export const rampartWidth = (level: number) => (level ? REACH[level - 1] / 6 * wallStretch(level) : 0);
+/** the walkway, and the two faces of the wall, by level */
+const BODY = WALL_WIDE.slice(1).map((wide, i) => [WALL_DECK[i + 1], WALL_FOOT, WALL_FOOT + wide] as const);
+/** how wide a wall of this level is, in cells */
+export const rampartWidth = (level: number) => (level ? BODY[level - 1][2] / 6 : 0);
 /** dark, main and light of each look, for what breaks off it: the two palisades, then the masonry */
+const WOOD = ["#4d3220", "#7a5230", "#b07c46"];
 const PALETTE: Record<StyleId, readonly [readonly string[], readonly string[]]> = {
-	classic: [["#5d3d25", "#96623c", "#cf8753"], ["#5b534e", "#93867d", "#b8aa9e"]],
-	ember: [["#462b31", "#71464f", "#9c616d"], ["#462b31", "#80505a", "#b16e7c"]],
-	jade: [["#2d4841", "#497469", "#65a091"], ["#2d4841", "#538477", "#73b6a4"]],
-	bone: [["#665b49", "#a59375", "#e4cba1"], ["#665b49", "#bca785", "#e4cba1"]],
-	royal: [["#36394f", "#575c80", "#787fb1"], ["#36394f", "#636891", "#8990c8"]],
-	crystal: [["#345066", "#5481a5", "#74b2e4"], ["#345066", "#6093bb", "#84cbff"]],
+	classic: [WOOD, ["#4c4a47", "#85806f", "#b3ac94"]],
+	ember: [["#2a1b19", "#4a2f26", "#7d5a3a"], ["#26242c", "#47434e", "#76707c"]],
+	jade: [WOOD, ["#454641", "#797a6c", "#a5a48f"]],
+	bone: [WOOD, ["#474541", "#7a7363", "#c8d3da"]],
+	royal: [WOOD, ["#5d5a55", "#a39a82", "#cfc6a8"]],
+	crystal: [["#4d4a5c", "#8a8396", "#c3cad8"], ["#2f4d6b", "#5f93b0", "#b4ecf4"]],
 };
 const DARK = "#171019", EDGE = "#281828";
 
@@ -75,9 +73,9 @@ export function standing(level: number, stage: number): [number, number, number,
 		// the last wall before the heap is still held: the struck corner is gone and so is all that stood on the deck, not the deck under the archers
 		return [[0, x0 + 5, 0, deck * .52], [x0 + 4.5, x0 + 10, 0, deck * .76], [x0 + 9.5, TILE_W, 0, deck + .5]];
 	}
-	// the band of the battlements (the roof slab, where there are none) with pieces knocked out of it
-	const [lo, hi] = level <= 2 ? [deck + 1, level === 1 ? 40 : 49] : level === 3 ? [deck - 6, deck + 1] : [deck + 1, deck + 11];
-	const gaps: [number, number][] = level <= 2 ? [[14, 20], [28, 34]] : level === 3 ? (stage === 2 ? [[24, 33]] : [[10, 16], [24, 36]]) : stage === 2 ? [[21, 32]] : [[21, 32], [36, 47]];
+	// the band of the battlements (the points of a palisade) with pieces knocked out of it
+	const lo = deck, hi = WALL_ROWS[level] + 10, wide = WALL_WIDE[level];
+	const gaps = ([[.16, .32], [.52, .74]] as const).slice(stage === 2 ? 1 : 0).map(([from, to]) => [Math.round(x0 + wide * from), Math.round(x0 + wide * to)] as [number, number]);
 	const parts: [number, number, number, number][] = [[0, TILE_W, 0, lo + .5], [0, TILE_W, hi, TILE_H]];
 	let x = 0;
 	for (const [from, to] of gaps) { parts.push([x, from, lo, hi + .5]); x = to; }
@@ -88,7 +86,7 @@ export function standing(level: number, stage: number): [number, number, number,
 type Block = { x: number; y: number; w: number; h: number; turn: number; color: number };
 /** The heap a fallen wall leaves: as wide as it was, boards from a palisade, blocks from masonry. */
 export function rubble(level: number): Block[] {
-	const reach = REACH[level - 1], wood = level <= 2, [, x0, x1] = BODY[level - 1];
+	const wood = level <= 2, [, x0, x1] = BODY[level - 1], reach = x1 + 6;
 	const rows: [number, number, number][] = [[0, reach, 0], [x0 + 1, x1 + 8, 5], [x0 + 8, x1 - 3, 10], ...(level >= 4 ? [[x0 + 14, x1 - 12, 15] as [number, number, number]] : [])];
 	return rows.flatMap(([from, to, y], row) => {
 		const wide = wood ? 15 : 10;
@@ -141,8 +139,8 @@ function Chip({ t, i, x, out, scale, color }: { t: { value: number }; i: number;
 }
 
 /**
- * Six finishes in the atlas, with the platform height shared by defenders and torches. The box is 16x18 cells scaled by one
- * factor about the outer foot, so the face the raiders hit and the ground line stay put; the east wall is the west one mirrored.
+ * Six finishes in the atlas, with the platform height shared by defenders and torches. The box is 16x18 cells
+ * from the outer foot, so the face the raiders hit and the ground line stay put; the east wall is the west one mirrored.
  * `damage` 0..1 is shown in stages down to a heap.
  */
 export function Rampart({ damage = 0, level, look, scale, left, right = false, animate = false, heard = animate }: {
@@ -168,8 +166,7 @@ export function Rampart({ damage = 0, level, look, scale, left, right = false, a
 	}, [damage, level]);
 	useEffect(() => () => cancelAnimation(tremor), [tremor]);
 
-	const k = wallStretch(level);
-	const a = k * scale / 6;
+	const a = scale / 6;
 	const w = TILE_W * a, h = TILE_H * a;
 	const base = right ? (left + 16) * scale - w : left * scale;
 	const impact = useAnimatedStyle(() => ({ left: base + tremor.value * scale }));
@@ -207,10 +204,10 @@ export function Rampart({ damage = 0, level, look, scale, left, right = false, a
 					{rubble(level).filter((b, i) => b.y === 0 && i < (stage === 4 ? 4 : 2)).map((b, i) => block({ ...b, w: b.w * .7, h: b.h * .8 }, "foot" + i))}
 				</>}
 				{stage === 5 && rubble(level).map((b, i) => block(b, i, i ? "rampart-rubble" : "rampart-impact"))}
-				{stage < 4 && torch && level >= 4 && <Flame torch animate={animate} scale={scale * k} sheet={{ ...torch, x: (35 + (level - 1) * 5 + 2) / 6 - 1.4, y: 18 - (WALL_DECK[level] + 17) / 6 - 3.1, w: 2.8, h: 3.6 }} />}
+				{stage < 4 && torch && level >= 4 && <Flame torch animate={animate} scale={scale} sheet={{ ...torch, x: (x1 - 6.5) / 6 - 1.43, y: 18 - (WALL_ROWS[level] + 5) / 6 - 3.2, w: 2.8, h: 3.6 }} />}
 			</Animated.View>
 			{animate && blow.n > 0 && <Chips key={"chips" + blow.n} x={edge} out={right ? 1 : -1} scale={scale} colors={colors} />}
-			{animate && blow.fell > 0 && stage === 5 && <Dust key={"fall" + blow.fell} x={edge + (right ? -1 : 1) * REACH[level - 1] * k / 12} y={GROUND - 1} wide={REACH[level - 1] * k / 6} scale={scale} color={colors[2]} ms={800} />}
+			{animate && blow.fell > 0 && stage === 5 && <Dust key={"fall" + blow.fell} x={edge + (right ? -1 : 1) * rampartWidth(level) / 2} y={GROUND - 1} wide={rampartWidth(level)} scale={scale} color={colors[2]} ms={800} />}
 		</View>
 	);
 }

@@ -1,3 +1,4 @@
+# OLD ART: do not run, it writes over the pictures now made by scripts/folk_sheets.py.
 # Recolours the folk of the Kingdom art (assets/kingdom) into looks for the camp: assets/camp/folk/<look>-<role>.png,
 # and writes constants/CampFolk.ts. Skin tones stay as they are; cloth and leather take the palette of the look.
 import colorsys, os, sys

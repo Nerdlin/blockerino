@@ -430,6 +430,26 @@ export function collapse(k: Kit, t: number) {
 	}
 }
 
+/** The golden shield: a warm chord that opens, and a shimmer over it. */
+export function aegis(k: Kit, t: number) {
+	for (const [i, freq] of [261.6, 392, 523.3, 784].entries()) tone(k, { t: t + i * 0.04, peak: 0.06, attack: 0.08, hold: 0.25, release: 0.9, freq: freq * 0.98, to: freq, glide: 0.2, type: i ? "sine" : "triangle" });
+	for (const [i, freq] of [1568, 2093, 2637].entries()) tone(k, { t: t + 0.12 + i * 0.07, peak: 0.03, attack: 0.004, dur: 0.4, freq });
+}
+
+/** Fire blown out in one long breath. */
+export function breath(k: Kit, t: number) {
+	hiss(k, { t, peak: 0.34, attack: 0.09, hold: 0.45, release: 0.7, brown: true, filters: [["lowpass", 500, 1]], to: 1500, glide: 0.4 });
+	hiss(k, { t: t + 0.05, peak: 0.07, attack: 0.1, hold: 0.4, release: 0.8, filters: [["bandpass", 1800, 0.6]] });
+	tone(k, { t, peak: 0.12, attack: 0.03, dur: 0.5, freq: 95, to: 48, type: "sawtooth" });
+}
+
+/** The wolf: a short snarl and the thud of his landing. */
+export function pounce(k: Kit, t: number) {
+	tone(k, { t, peak: 0.1, attack: 0.015, dur: 0.2, freq: 150, to: 70, type: "sawtooth" });
+	hiss(k, { t, peak: 0.09, attack: 0.02, dur: 0.18, filters: [["bandpass", 700, 2]] });
+	tone(k, { t: t + 0.24, peak: 0.16, dur: 0.1, freq: 110, to: 55 });
+}
+
 /** Grass torn and chewed, hardly heard. */
 export function graze(k: Kit, t: number) {
 	for (let i = 0; i < 3; i++) hiss(k, { t: t + i * 0.13 + k.random() * 0.03, peak: 0.035, attack: 0.008, dur: 0.05, filters: [["bandpass", 1500 + k.random() * 900, 1.2]] });

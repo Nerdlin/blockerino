@@ -128,5 +128,235 @@
     "label": "siege-companions.png",
     "asset_id": "69ed0de1-1e02-4c0f-a57e-16bab0cb2153",
     "sha12": "19ef6f388924"
+  },
+  {
+    "label": "mounts-run-a.png",
+    "asset_id": "eca9dec9-094f-43b5-8c16-7d613fd3ff6a",
+    "sha12": "6eaf919fb150"
+  },
+  {
+    "label": "mounts-run-b.png",
+    "asset_id": "d0d7e818-b1c1-4888-87df-1f073da6f1c6",
+    "sha12": "698a34f7cf64"
+  },
+  {
+    "label": "mounts-walk-a.png",
+    "asset_id": "5c11d969-b3f3-4b6f-b383-e83bd3379de2",
+    "sha12": "0e6f4ee06ba9"
+  },
+  {
+    "label": "mounts-walk-b.png",
+    "asset_id": "a11b08e8-a594-4d9f-ad7b-45e515706e9d",
+    "sha12": "0bef6dc05e50"
+  },
+  {
+    "label": "mounts-graze-a.png",
+    "asset_id": "5d3af749-0b76-48d6-be2b-72d42ac0687d",
+    "sha12": "18ed5f28b25f"
+  },
+  {
+    "label": "mounts-graze-b.png",
+    "asset_id": "82610941-9db3-4301-8cdb-767cb6c47a17",
+    "sha12": "9eda3e381631"
+  },
+  {
+    "label": "griffin-flap.png",
+    "asset_id": "3d44b690-d6ce-478d-8bc0-f00a2e4fe33c",
+    "sha12": "bb20c2a7b298"
+  },
+  {
+    "label": "rider-outfits.png",
+    "asset_id": "d63d2d34-f940-43a7-b22e-ccab53a10314",
+    "sha12": "90d869b5afea"
+  },
+  {
+    "label": "rider-heads.png",
+    "asset_id": "4a4508f9-ff50-41ff-993f-0a07dd0dfd3c",
+    "sha12": "c4cb8ae02d97"
+  },
+  {
+    "label": "rider-capes.png",
+    "asset_id": "721301ab-5c51-4b5a-b8c2-e70f43274750",
+    "sha12": "37b5c86126de"
+  },
+  {
+    "label": "mount-powers.png",
+    "asset_id": "6ea534bb-adfe-4aa0-bf15-145750ad95f4",
+    "sha12": "39d20c2217a8"
+  },
+  {
+    "label": "folk-walk-classic.png",
+    "asset_id": "04467548-a6bc-45b6-9b69-2f9df8963f91",
+    "sha12": "e291e3eaf91f"
+  },
+  {
+    "label": "folk-walk-forest.png",
+    "asset_id": "ef66fb43-afec-44c1-8511-7066a347c5d3",
+    "sha12": "f333eeb26543"
+  },
+  {
+    "label": "folk-walk-ember.png",
+    "asset_id": "78ed29e3-2f60-4060-8647-ace094232276",
+    "sha12": "9d0fe0fae72a"
+  },
+  {
+    "label": "folk-walk-frost.png",
+    "asset_id": "2bfb0cec-3e30-48f7-890f-941e596c91de",
+    "sha12": "0925d5c36dfc"
+  },
+  {
+    "label": "folk-walk-royal.png",
+    "asset_id": "037fa124-20d3-47bc-ae39-a12cad78a846",
+    "sha12": "1a4ee2349395"
+  },
+  {
+    "label": "folk-walk-bone.png",
+    "asset_id": "4bdfb17e-d19f-4d20-a4c2-d02ff7376417",
+    "sha12": "7b46d9d371d8"
+  },
+  {
+    "label": "folk-work.png",
+    "asset_id": "552eef4f-59a6-45c2-9419-7c7be036eaf6",
+    "sha12": "bf43fe774b90"
+  },
+  {
+    "label": "folk-hammer.png",
+    "asset_id": "287a9b41-d68f-44a5-a0da-96e6a6b7bf71",
+    "sha12": "6f973e2b8f5b"
+  },
+  {
+    "label": "folk-shot.png",
+    "asset_id": "6234ca93-855c-4541-9417-74b9d1b62f30",
+    "sha12": "75cd052aeb6c"
+  },
+  {
+    "label": "guard-shot.png",
+    "asset_id": "13530204-21a8-470e-9c95-daaf3ef8f0a5",
+    "sha12": "b889e265da25"
+  },
+  {
+    "label": "merchant-walk.png",
+    "asset_id": "fa5ce4f5-ba5e-49ba-bc8b-df7b49d3f17c",
+    "sha12": "0c21ecd774ba"
+  },
+  {
+    "label": "dog-run.png",
+    "asset_id": "030f1649-fc9e-4568-81ec-242d637fedc9",
+    "sha12": "52376d657a29"
+  },
+  {
+    "label": "dog-bark.png",
+    "asset_id": "e4de0afe-bd7d-4f4e-bb3e-52ce2d56effc",
+    "sha12": "7e237fe10b89"
+  },
+  {
+    "label": "houses.png",
+    "asset_id": "68bedcb6-3971-4749-8517-d83a2560dad4",
+    "sha12": "7191948e41cd"
+  },
+  {
+    "label": "flames.png",
+    "asset_id": "baa0b3ae-67ce-488e-a32d-aa755fd61887",
+    "sha12": "9e6b00508bcd"
+  },
+  {
+    "label": "fort-classic.png",
+    "asset_id": "8499c23a-abe5-48ff-aa5f-3b4e6559f848",
+    "sha12": "2873557a8f42"
+  },
+  {
+    "label": "fort-ember.png",
+    "asset_id": "61c3f46b-7ebd-4197-a04d-d7a951969360",
+    "sha12": "0795228fa1a3"
+  },
+  {
+    "label": "fort-jade.png",
+    "asset_id": "f1e82ed2-b31f-45d3-b0fc-4b072487d86f",
+    "sha12": "f4b6dc5fc82c"
+  },
+  {
+    "label": "fort-bone.png",
+    "asset_id": "2cfc1d89-bb2b-4525-ac89-380efec84deb",
+    "sha12": "4c81dae9a3fd"
+  },
+  {
+    "label": "fort-royal.png",
+    "asset_id": "6fc4af74-6265-4c87-b981-49d8f7e25a12",
+    "sha12": "f558caec46aa"
+  },
+  {
+    "label": "fort-crystal.png",
+    "asset_id": "c52ba2fc-384f-4c16-bb55-276bac133784",
+    "sha12": "d1b0114e3600"
+  },
+  {
+    "label": "camp-classic.png",
+    "asset_id": "faa1fadf-80ca-4486-9f9c-4e9fc385390a",
+    "sha12": "a611d8087da9"
+  },
+  {
+    "label": "camp-ember.png",
+    "asset_id": "64507e30-4e79-454d-959e-f94eea1fd601",
+    "sha12": "ed4f739850c8"
+  },
+  {
+    "label": "camp-jade.png",
+    "asset_id": "2e1183e7-53e3-41ba-85c5-1844d82af7ad",
+    "sha12": "59928072eb8f"
+  },
+  {
+    "label": "camp-bone.png",
+    "asset_id": "3e92298f-6798-4f90-9f2e-b8f119ca960c",
+    "sha12": "95b0668444d1"
+  },
+  {
+    "label": "camp-royal.png",
+    "asset_id": "eee61d25-167c-459f-9184-dc4bae2fde20",
+    "sha12": "5bd20de73b11"
+  },
+  {
+    "label": "camp-crystal.png",
+    "asset_id": "b8702ecb-3f5c-48b3-9475-8f988fa28989",
+    "sha12": "0f0d03c3d1fb"
+  },
+  {
+    "label": "still: mounts a",
+    "asset_id": "20388ab6-0335-4870-9a86-1f754df98ba7"
+  },
+  {
+    "label": "still: mounts b",
+    "asset_id": "e62f488a-a2b6-4cca-b83d-9f71b3f4983e"
+  },
+  {
+    "label": "still: folk classic",
+    "asset_id": "3d41a1f3-ef8e-4b36-9aa3-ce0b6711a4c2"
+  },
+  {
+    "label": "still: folk forest",
+    "asset_id": "1e2a9ecf-7aff-4c1e-aaaa-63cb0b0f6675"
+  },
+  {
+    "label": "still: folk ember",
+    "asset_id": "763d9b4d-5e13-4efc-a342-6fd1e4bb6acc"
+  },
+  {
+    "label": "still: folk frost",
+    "asset_id": "f6fe65e9-9933-4a4b-bc97-b18920070419"
+  },
+  {
+    "label": "still: folk royal",
+    "asset_id": "c5f257df-ee57-4c39-8080-c1808c9afd50"
+  },
+  {
+    "label": "still: folk bone",
+    "asset_id": "2dad4e38-a18b-48cf-9453-a569348d1a8e"
+  },
+  {
+    "label": "still: merchant",
+    "asset_id": "216c9715-d723-4b60-a1e7-87d62984b67e"
+  },
+  {
+    "label": "still: dog",
+    "asset_id": "76b7b715-bb97-44d6-a630-16c9d6300eff"
   }
 ]

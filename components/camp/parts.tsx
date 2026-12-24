@@ -9,29 +9,29 @@ import { FOLK } from "@/constants/CampFolk";
 
 export const GROUND = 24;
 
-const BOW_SHOT: PeopleSheet = { ...FOLK.classic.archer, src: require("../../assets/kingdom/archer-attack.png") };
+const pose = (src: PeopleSheet["src"]): PeopleSheet => ({ ...FOLK.classic.archer, src });
+const BOW_SHOT = pose(require("../../assets/camp/folk/shot-archer.png"));
 
-/** The archer of a squad: a helmet, mail and the colours of the banner instead of the hunter's hood. */
-export const SQUAD_ARCHER: PeopleSheet = { ...FOLK.classic.archer, src: require("../../assets/camp/squad-archer.png") };
-const SQUAD_SHOT: PeopleSheet = { ...SQUAD_ARCHER, src: require("../../assets/camp/squad-archer-attack.png") };
+/** The archer of a squad: a helmet, mail and the blue of the squads instead of the hunter's hood. */
+export const SQUAD_ARCHER = pose(require("../../assets/camp/squad-archer.png"));
+const SQUAD_SHOT = pose(require("../../assets/camp/squad-archer-attack.png"));
 
-export const HAMMER_SWING: PeopleSheet = { ...FOLK.classic.builder, src: require("../../assets/kingdom/builder-attack.png") };
+/** From the hammer over his shoulder to the blow. */
+export const HAMMER_SWING = pose(require("../../assets/camp/folk/hammer-builder.png"));
 
-export const HARVEST: PeopleSheet = { ...FOLK.classic.farmer, src: require("../../assets/kingdom/farmer-idle.png") };
+export const HARVEST = pose(require("../../assets/camp/folk/rest-farmer.png"));
 
 export const RESTING = new Map<PeopleSheet, PeopleSheet>([
-	[FOLK.classic.archer, { ...FOLK.classic.archer, src: require("../../assets/kingdom/archer-idle.png") }],
-	[FOLK.classic.builder, { ...FOLK.classic.builder, src: require("../../assets/kingdom/builder-idle.png") }],
-	[FOLK.classic.poor, { ...FOLK.classic.poor, src: require("../../assets/kingdom/vagrant-idle.png") }],
-	[FOLK.classic.villager, { ...FOLK.classic.villager, src: require("../../assets/kingdom/peasant-idle.png") }],
+	[FOLK.classic.archer, pose(require("../../assets/camp/folk/rest-archer.png"))],
+	[FOLK.classic.builder, pose(require("../../assets/camp/folk/rest-builder.png"))],
+	[FOLK.classic.poor, pose(require("../../assets/camp/folk/rest-poor.png"))],
+	[FOLK.classic.villager, pose(require("../../assets/camp/folk/rest-villager.png"))],
 	[FOLK.classic.farmer, HARVEST],
-	[SQUAD_ARCHER, { ...SQUAD_ARCHER, src: require("../../assets/camp/squad-archer-idle.png") }],
+	[SQUAD_ARCHER, pose(require("../../assets/camp/squad-archer-idle.png"))],
 ]);
 
-const classicPoseHeight=new Map<PeopleSheet,number>();
-for(const [walk,idle] of RESTING) classicPoseHeight.set(idle,folkHeight(walk)??folkHeight(FOLK.classic.archer)!);
-classicPoseHeight.set(HAMMER_SWING,folkHeight(FOLK.classic.builder)!);
-for(const sheet of [BOW_SHOT,SQUAD_ARCHER,SQUAD_SHOT]) classicPoseHeight.set(sheet,folkHeight(FOLK.classic.archer)!);
+// all of them are painted at the size of the walk
+const poseHeight = new Map<PeopleSheet, number>([BOW_SHOT, SQUAD_ARCHER, SQUAD_SHOT, HAMMER_SWING, ...RESTING.values()].map(sheet => [sheet, folkHeight(FOLK.classic.archer)!]));
 
 export function seeded(i: number, salt: number): number {
 	const v = Math.sin(i * 12.9898 + salt * 78.233) * 43758.5453;
@@ -83,7 +83,7 @@ function gait(t: number, span: number, stride: number = STRIDE_CELLS): { pos: nu
 /** One sheet of frames shown through a window: `frame` picks the frame, the sheet slides behind the window. */
 export function SheetView({ sheet, scale, frame, full = false }: { full?: boolean; sheet: PeopleSheet; scale: number; frame: SharedValue<number> }) {
 	const k = scale / (sheet.ppc ?? 6); // screen pixels to a sprite pixel
- const bodyPixels=folkHeight(sheet) ?? classicPoseHeight.get(sheet);
+ const bodyPixels=folkHeight(sheet) ?? poseHeight.get(sheet);
  const footScale=bodyPixels?SIZE.foot*(sheet.ppc??6)/bodyPixels:.74;
 	const style = useAnimatedStyle(() => ({ transform: [{ translateX: -Math.round(frame.value) * sheet.w * k }] }));
 	return (

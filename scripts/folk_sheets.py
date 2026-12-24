@@ -1,0 +1,140 @@
+# The folk of the camp in the six cultures the village unlocks, and the archers of a squad, cut out of the SpriteCook sheets
+# (scripts/art/siege/folk-walk-<look>.png and folk-work, folk-hammer, folk-shot, guard-shot). Every man stands on the last row
+# of his frame with his hips in its middle, so a pose never makes him jump. Writes assets/camp/folk/*.png, assets/camp/
+# squad-archer*.png and constants/CampFolk.ts.
+#   python scripts/folk_sheets.py
+import colorsys
+from pathlib import Path
+import numpy as np
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parent.parent
+ART, OUT = ROOT / "scripts/art/siege", ROOT / "assets/camp"
+SIDE, FRAMES = 104, 8
+ROLES = ["poor", "villager", "farmer", "builder", "archer"]
+LOOKS = {"classic": 0, "forest": 15, "ember": 50, "frost": 110, "royal": 220, "bone": 380}   # look -> stones to unlock it
+CELL, MID, REACH = 242, [25, 71, 119, 167, 217], 46       # the five men side by side in one frame of a sheet
+
+def pieces(on):
+	"""8-connected pieces of a mask, as lists of (y, x)."""
+	seen, out = ~on, []
+	for y, x in zip(*np.nonzero(on)):
+		if seen[y, x]: continue
+		seen[y, x] = True
+		todo, piece = [(y, x)], []
+		while todo:
+			v, u = todo.pop(); piece.append((v, u))
+			for b in range(max(0, v - 1), min(on.shape[0], v + 2)):
+				for a in range(max(0, u - 1), min(on.shape[1], u + 2)):
+					if not seen[b, a]: seen[b, a] = True; todo.append((b, a))
+		out.append(piece)
+	return out
+
+def men(frame):
+	"""The five men of a frame, each alone on it. Two who touch are parted at the thinnest place between them."""
+	a = np.asarray(frame.convert("RGBA")).copy()
+	on = a[:, :, 3] > 90
+	cols = on.sum(0)
+	cuts = [min(range(m - 9, m + 10), key=lambda x: (cols[x], abs(x - m))) for m in ((p + q) // 2 for p, q in zip(MID, MID[1:]))]
+	masks = np.zeros((5, *on.shape), bool)
+	for piece in pieces(on):
+		if len(piece) < 12: continue
+		ys, xs = np.array(piece).T
+		if np.ptp(xs) < 68:
+			masks[np.abs(np.array(MID) - xs.mean()).argmin()][ys, xs] = True
+		else:
+			who = np.searchsorted(cuts, xs, "right")
+			for i in range(5): masks[i][ys[who == i], xs[who == i]] = True
+	out = []
+	for mask in masks:
+		b = a.copy(); b[~mask] = 0; b[mask, 3] = 255
+		out.append(b)
+	return out
+
+def seat(frames):
+	"""Frames of one man on the ground, hips in the middle: one shift for all of them, so he does not slide."""
+	mid = np.median([np.nonzero(f[-34:-22, :, 3])[1].mean() for f in map(ground, frames)])
+	strip = Image.new("RGBA", (SIDE * len(frames), SIDE))
+	for i, f in enumerate(frames):
+		im = Image.fromarray(ground(f))
+		cell = Image.new("RGBA", (SIDE, SIDE))
+		cell.paste(im, (SIDE // 2 - round(mid), SIDE - im.height))
+		strip.paste(cell, (i * SIDE, 0))
+	return strip
+
+def ground(f):
+	last = np.nonzero(f[:, :, 3].any(1))[0][-1]
+	return f[:last + 1]
+
+def sheet(name, size=None):
+	im = Image.open(ART / f"{name}.png").convert("RGBA")
+	size = size or im.height
+	return [im.crop((x, 0, x + size, im.height)) for x in range(0, im.width, size)]
+
+def alone(name):
+	out = []
+	for f in sheet(name):
+		a = np.asarray(f).copy(); on = a[:, :, 3] > 90
+		keep = np.zeros_like(on)
+		for p in pieces(on):
+			if len(p) >= 30: ys, xs = np.array(p).T; keep[ys, xs] = True
+		a[~keep] = 0; a[keep, 3] = 255
+		out.append(a)
+	return out
+
+def pick(frames, order): return [frames[i] for i in order]
+
+def blue(im):
+	"""The purple of the royal guard turned into the blue of the squads."""
+	p = im.load()
+	for y in range(im.height):
+		for x in range(im.width):
+			r, g, b, a = p[x, y]
+			if not a: continue
+			h, s, v = colorsys.rgb_to_hsv(r / 255, g / 255, b / 255)
+			if .68 <= h <= .93 and s > .14:
+				p[x, y] = (*(round(c * 255) for c in colorsys.hsv_to_rgb(.6, min(1, s * 1.35), min(1, v * 1.05))), a)
+	return im
+
+def main():
+	(OUT / "folk").mkdir(exist_ok=True)
+	rows = {}
+	def save(im, name):
+		im.save(OUT / f"{name}.png", optimize=True)
+		a = np.asarray(im)[:, :, 3]
+		rows[name] = [int(SIDE - np.nonzero(a[:, i * SIDE:(i + 1) * SIDE].any(1))[0][0]) for i in range(im.width // SIDE)]
+	walks = {}
+	for look in LOOKS:
+		frames = [men(f) for f in sheet(f"folk-walk-{look}", CELL)]
+		for i, role in enumerate(ROLES):
+			walks[look, role] = seat([f[i] for f in frames])
+			save(walks[look, role], f"folk/{look}-{role}")
+	work = [men(f) for f in sheet("folk-work", CELL)]
+	for i, role, order in ((0, "poor", [0, 1, 1, 7, 7, 1, 0, 0]), (1, "villager", [0, 1, 1, 7, 7, 1, 0, 0]), (3, "builder", [0, 1, 2, 2, 1, 0, 0, 0]),
+			(4, "archer", [0, 1, 7, 7, 1, 0, 0, 0]), (2, "farmer", [0, 2, 3, 4, 6, 6, 7, 7])):
+		save(seat(pick([f[i] for f in work], order)), f"folk/rest-{role}")
+	save(blue(walks["royal", "archer"]), "squad-archer")
+	shot = alone("guard-shot")
+	save(seat(pick(shot, [0, 0, 1, 1, 1, 0, 0, 0])), "squad-archer-idle")
+	save(seat(shot), "squad-archer-attack")
+	save(seat(alone("folk-shot")), "folk/shot-archer")
+	save(seat(pick(alone("folk-hammer"), [4, 4, 4, 5, 5, 6, 6, 7])), "folk/hammer-builder")
+	lines = ["// Generated by scripts/folk_sheets.py: the folk of the camp (poor, villagers, farmers, builders, archers) in the looks the village unlocks.",
+		'import type { ImageSourcePropType } from "react-native";', "",
+		"export type FolkRole = " + " | ".join(f'"{r}"' for r in ROLES) + ";",
+		"export const FOLK_ROLES: readonly FolkRole[] = [" + ", ".join(f'"{r}"' for r in ROLES) + "];",
+		"export type FolkLook = " + " | ".join(f'"{l}"' for l in LOOKS) + ";",
+		"export const FOLK_LOOKS: readonly FolkLook[] = [" + ", ".join(f'"{l}"' for l in LOOKS) + "];", "",
+		"/** Stones the camp must have earned in all before a look is open to wear. */",
+		"export const FOLK_UNLOCK: Record<FolkLook, number> = { " + ", ".join(f"{l}: {u}" for l, u in LOOKS.items()) + " };", "",
+		"export type FolkSheet = { src: ImageSourcePropType; frames: number; w: number; h: number; ppc: number };", "",
+		"export const FOLK: Record<FolkLook, Record<FolkRole, FolkSheet>> = {"]
+	for look in LOOKS:
+		lines.append(f"\t{look}: {{")
+		lines += [f'\t\t{role}: {{ src: require("../assets/camp/folk/{look}-{role}.png"), frames: {FRAMES}, w: {SIDE}, h: {SIDE}, ppc: 27 }},' for role in ROLES]
+		lines.append("\t},")
+	(ROOT / "constants/CampFolk.ts").write_text("\n".join(lines) + "\n};\n", encoding="utf-8", newline="\n")
+	for name, r in rows.items(): print(name, r)
+
+if __name__ == "__main__":
+	main()

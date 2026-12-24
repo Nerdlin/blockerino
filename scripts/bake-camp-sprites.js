@@ -1,3 +1,4 @@
+// OLD ART: do not run, it writes over the pictures now made by scripts/fort_sheets.py.
 // Bakes the camp buildings into detailed sprites (assets/camp/<building>-<look>-<level>.png) and writes constants/CampSprites.ts.
 // The shapes come from constants/CampArt.ts (buildingRects); dump them to JSON first, then: node scripts/bake-camp-sprites.js rects.json
 // Then run scripts/ground-feet.py and scripts/camp-start.py: they put the feet on the ground and draw level 0 and the first two hearths.

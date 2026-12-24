@@ -243,6 +243,7 @@ export class SiegeEngine {
 		if (this.state.still) return;
 		const shaken = this.effects.handle(e, this.stageNow());
 		if (shaken) this.shake = Math.max(this.shake, shaken);
+		if (e.t === "pounce") this.leap = 0;
 		if (e.t === "shake") this.shake = Math.max(this.shake, e.px);
 		else if (e.t === "coinSlot") this.particles.burst(e.x * CELL, e.row * CELL, 5);
 		else if (e.t === "coinPick") this.particles.burst(e.x * CELL, this.state.ground * CELL - 6, 5);
@@ -252,6 +253,8 @@ export class SiegeEngine {
 		else if (e.t === "treeFall") this.particles.foliage(e.x * CELL, this.state.ground * CELL, e.h * CELL, e.way, this.state.season);
 	}
 
+	/** seconds since the wolf took off */
+	private leap = 9;
 	private stageNow(): EffectStage {
 		const s = this.state;
 		return { ground: Math.round(s.ground * CELL), line: s.water === null || s.day.cave ? null : Math.round(s.water * CELL), season: s.season, snow: s.season === "winter" || s.weather === "snow" };
@@ -418,6 +421,11 @@ export class SiegeEngine {
 		this.shine(dt);
 		const ride = s.ride?.value;
 		this.spent = !!ride && !s.watch && isSpent(ride);
+		// the wolf in the air over his prey
+		if (this.leap < 0.42) {
+			this.leap += dt;
+			this.hero.bob += Math.round(9 * Math.sin(Math.min(1, this.leap / 0.42) * Math.PI));
+		}
 		// a spent horse standing still heaves
 		if (this.spent && this.hero.gait === "idle") this.hero.bob = Math.round(Math.abs(Math.sin((this.time * Math.PI) / 0.7)));
 		this.follow(dt, snapped);
