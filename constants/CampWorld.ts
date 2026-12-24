@@ -16,7 +16,7 @@ export const RIFT_HEIGHT = 10.8;
 export const RIFT_WEST = 18;
 export const RIFT_EAST = WORLD_W - RIFT_WEST;
 /** daylight between the end of one night and the first march of the next */
-export const DAY_MS = 12000;
+export const DAY_MS = 40000;
 export const MARCH_MS = 26000;
 // Keep the homestead clear of the west gate kill zone even with the deepest wall.
 export const FARM_X = VILLAGE_OFFSET - 17;

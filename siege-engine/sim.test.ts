@@ -1,4 +1,4 @@
-import { coast, mountStats, rideStep, type RideState } from "@/constants/CampWorld";
+import { DAY_MS, coast, mountStats, rideStep, type RideState } from "@/constants/CampWorld";
 import { SIEGE_CONFIG } from "./config";
 import { Particles, type AirInput } from "./particles";
 import { blendLook, cameraTarget, clampCamera, fitView, fixedSteps, flicker, heroAt, heroPlaced, heroStep, isSpent, leadStep, lookOf, nightFactor, phaseFor, richAt, shakeOffset, shakeStep, shouldDraw, strideFrame, type HeroMotion } from "./sim";
@@ -86,7 +86,11 @@ describe("camera", () => {
 describe("time of day", () => {
 	const day = { stage: "away" as const, blood: false, dark: false };
 	it("goes sunrise, day, sunset, night, sunrise", () => {
-		expect([1, 5, 10].map((age) => phaseFor({ ...day, age }))).toEqual(["dawn", "day", "dusk"]);
+		const D = SIEGE_CONFIG.dawnSeconds, S = SIEGE_CONFIG.duskFrom, end = DAY_MS / 1000;
+		expect([1, D + 1, S - 1, S + 1, end].map((age) => phaseFor({ ...day, age }))).toEqual(["dawn", "day", "day", "dusk", "dusk"]);
+		// most of the day is plain daylight, and the sunset is over before the raid sets out
+		expect(S - D).toBeGreaterThan(end / 2);
+		expect(end - S).toBeGreaterThan(4);
 		expect([1, 10].map((age) => phaseFor({ stage: "walk", age, blood: false, dark: true }))).toEqual(["dusk", "night"]);
 		expect(phaseFor({ stage: "attack", age: 1, blood: true, dark: true })).toBe("blood");
 		expect(phaseFor({ stage: "die", age: 1, blood: false, dark: true })).toBe("dawn");
