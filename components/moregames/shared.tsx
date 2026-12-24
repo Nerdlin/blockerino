@@ -440,7 +440,7 @@ export function OnlineRoomControls({
 						{(shareGame ?? inviteGame) && roomCode ? <ShareRoomButton game={(shareGame ?? inviteGame)!} code={roomCode} /> : null}
 	
 						<Text style={[styles.waitingStatus, { color: currentTheme.textSecondary }]}>
-							{playerCount && connectedPlayersCount ? `WAITING FOR PLAYERS (${connectedPlayersCount}/${playerCount})...` : t("mp.waitingFriend")}
+							{playerCount && connectedPlayersCount ? t("mp.waitingPlayers", { n: connectedPlayersCount, max: playerCount }) : t("mp.waitingFriend")}
 						</Text>
 						<PixelLoader size="large" color={currentTheme.accent} style={{ marginVertical: 20 }} />
 						{inviteGame && roomCode ? <InviteFriendsPanel game={inviteGame} roomCode={roomCode} hostName={inviteHostName || "Player"} /> : null}
@@ -458,6 +458,21 @@ export function OnlineRoomControls({
 				);
 			}
 		}
+	}
+
+	// In a room with everyone there: one line, so the board keeps the screen.
+	if (role) {
+		return (
+			<View style={styles.roomLine} testID="room-line">
+				<Text style={[styles.roomMeta, { color: status === "error" ? "#F87171" : currentTheme.textSecondary }]} numberOfLines={1}>
+					{status === "connected" ? t("moregames.inRoom") : t("moregames.noLink")}
+				</Text>
+				<Pressable onPress={() => Clipboard.setString(roomCode)} accessibilityRole="button" accessibilityLabel={t("mp.copy")} style={styles.roomCodeChip} hitSlop={6}>
+					<Text style={[styles.roomCodeText, { color: currentTheme.accent }]}>{roomCode} ⧉</Text>
+				</Pressable>
+				<StylizedButton text={t("common.leave")} onClick={onDisconnect} backgroundColor={cssColors.spaceGray} style={styles.leaveRoomButton} textStyle={styles.tinyButtonText} />
+			</View>
+		);
 	}
 
 	return (
@@ -478,12 +493,21 @@ export function OnlineRoomControls({
 			</View>
 			<View style={styles.roomMetaRow}>
 				<Text style={[styles.roomMeta, { color: currentTheme.textSecondary }]}>
-					{role ? `${roleLabel(role)} | ${status.toUpperCase()} | ${roomCode || t("moregames.noCode")}` : t("moregames.createOrJoin")}
+					{t("moregames.createOrJoin")}
 				</Text>
-				{role && (
-					<StylizedButton text={t("common.leave")} onClick={onDisconnect} backgroundColor={cssColors.spaceGray} style={styles.leaveRoomButton} textStyle={styles.tinyButtonText} />
-				)}
 			</View>
+		</View>
+	);
+}
+
+/** In place of the lobby while two people play on one device: says so and offers the way back to the rooms. */
+export function LocalDuoLine({ onLobby }: { onLobby: () => void }) {
+	const { currentTheme } = useTheme();
+	const { t } = useLanguage();
+	return (
+		<View style={styles.roomLine}>
+			<Text style={[styles.roomMeta, { color: currentTheme.textSecondary }]} numberOfLines={1}>{t("moregames.localDuo")}</Text>
+			<StylizedButton text={t("moregames.toRooms")} onClick={onLobby} backgroundColor={cssColors.spaceGray} style={styles.leaveRoomButton} textStyle={styles.tinyButtonText} />
 		</View>
 	);
 }

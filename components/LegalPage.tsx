@@ -1,9 +1,10 @@
-import React from "react";
+import React, { useEffect } from "react";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import Head from "expo-router/head";
 import { useFonts } from "expo-font";
 import AnimatedBackground from "@/components/AnimatedBackground";
+import { useLanguage } from "@/constants/Localization";
 
 export const LegalHeading = ({ children }: { children: React.ReactNode }) => <Text style={styles.heading}>{children}</Text>;
 export const LegalParagraph = ({ children }: { children: React.ReactNode }) => <Text style={styles.paragraph}>{children}</Text>;
@@ -23,6 +24,9 @@ export default function LegalPage({ title, children }: { title: string; children
 	// Opened straight from a link the game has not loaded its fonts yet, so the pixel font is requested here as well.
 	useFonts({ Silkscreen: require("../assets/fonts/Silkscreen-Regular.ttf") });
 	const compact = width < 600;
+	// the same for a page opened straight from a link: the player's saved language
+	const { t, loadLanguage } = useLanguage();
+	useEffect(() => { void loadLanguage(); }, [loadLanguage]);
 
 	return (
 		<View style={styles.container}>
@@ -33,7 +37,7 @@ export default function LegalPage({ title, children }: { title: string; children
 			<ScrollView contentContainerStyle={[styles.scrollContent, compact && styles.scrollContentCompact]}>
 				<View style={styles.topRow}>
 					<TouchableOpacity onPress={() => router.push("/")} style={styles.backButton} accessibilityRole="button">
-						<Text style={styles.backText}>BACK</Text>
+						<Text style={styles.backText}>{t("mp.back").toUpperCase()}</Text>
 					</TouchableOpacity>
 				</View>
 				<View style={[styles.card, compact && styles.cardCompact]}>
