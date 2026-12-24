@@ -5,6 +5,8 @@ import { ChatButton, EmptyCard } from "@/components/ChatParts";
 import { CHAT_LOOK as L } from "@/constants/ChatLook";
 import { LeaderboardAvatar } from "@/components/LeaderboardPodium";
 import { useLanguage } from "@/constants/Localization";
+import { useSetAtom } from "jotai";
+import { chatRoomsAtom, openChatRoomAtom } from "@/constants/ChatInbox";
 import { useOpenPlayerProfile } from "@/constants/PlayerProfile";
 import { askBlock, askReport } from "@/constants/ChatSafety";
 import { EmojiText, PixelEmoji } from "@/components/PixelEmoji";
@@ -69,6 +71,15 @@ export default function ChatRoom({ roomId, canModerate = false, readMarks = true
 		setNotice(text);
 		setTimeout(() => setNotice((current) => (current === text ? null : current)), 3500);
 	}, []);
+
+	// The open conversation counts as read at once and is never announced.
+	const setOpenChat = useSetAtom(openChatRoomAtom);
+	const setRooms = useSetAtom(chatRoomsAtom);
+	useEffect(() => {
+		setOpenChat(roomId);
+		setRooms((rooms) => (rooms?.some((room) => room.id === roomId && room.unread > 0) ? rooms.map((room) => (room.id === roomId ? { ...room, unread: 0 } : room)) : rooms));
+		return () => setOpenChat((current) => (current === roomId ? null : current));
+	}, [roomId, setOpenChat, setRooms]);
 
 	const loadNew = useCallback(async () => {
 		const rows = lastId.current > 0 ? await fetchChatHistory(roomId, { after: lastId.current, limit: 50 }) : await fetchChatHistory(roomId, { limit: 40 });

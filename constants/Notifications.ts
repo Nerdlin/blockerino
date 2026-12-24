@@ -15,6 +15,7 @@ import { getAccountSession } from './AccountSession';
 const TOKEN_KEY = "PUSH_TOKEN";
 const ENABLED_KEY = "PUSH_ENABLED";
 const PROMPTED_KEY = "PUSH_PROMPTED";
+const CHAT_KEY = "PUSH_CHAT";
 
 export type PushStatus = "enabled" | "denied" | "needs_account" | "unsupported" | "error";
 export type PushPermission = "granted" | "denied" | "undetermined" | "unsupported";
@@ -47,13 +48,12 @@ export async function setupNotifications(): Promise<void> {
 	if (!isPushSupported()) return;
 	try {
 		Notifications.setNotificationHandler({
-			// A match invite while the app is open is already a popup (live message); the push would repeat it.
-			handleNotification: async (notification) => ({
-				shouldShowBanner: notification.request.content.data?.kind !== "invite",
-				shouldShowList: notification.request.content.data?.kind !== "invite",
-				shouldPlaySound: false,
-				shouldSetBadge: false,
-			}),
+			// A match invite and a chat message are already shown by the open app; the push would repeat them.
+			handleNotification: async (notification) => {
+				const kind = notification.request.content.data?.kind;
+				const shown = kind !== "invite" && kind !== "chat";
+				return { shouldShowBanner: shown, shouldShowList: shown, shouldPlaySound: false, shouldSetBadge: false };
+			},
 		});
 		if (Platform.OS === "android") {
 			await Notifications.setNotificationChannelAsync("default", {
@@ -121,6 +121,7 @@ async function registerToken(requestPermission: boolean): Promise<PushStatus> {
 
 		await AsyncStorage.setItem(TOKEN_KEY, token);
 		await AsyncStorage.setItem(ENABLED_KEY, "true");
+		await sendChatPushChoice();
 		return "enabled";
 	} catch {
 		return "error";
@@ -192,6 +193,62 @@ export async function askPushAtLaunch(): Promise<PushStatus | null> {
 	if (!(await shouldOfferPush())) return null;
 	await markPushOffered();
 	return enablePush();
+}
+
+// ---- messages ---------------------------------------------------------------------------------
+// The server half is a draft (docs/chat-push-draft.md). Until it is applied the choice is only kept on the device.
+
+/** On by default wherever push itself is on; only an explicit "off" turns it off. */
+export async function isChatPushOn(): Promise<boolean> {
+	try {
+		return (await AsyncStorage.getItem(CHAT_KEY)) !== "false";
+	} catch {
+		return true;
+	}
+}
+
+async function sendChatPushChoice(): Promise<void> {
+	try {
+		const token = await AsyncStorage.getItem(TOKEN_KEY);
+		if (token && (await hasSession())) await supabase.rpc("set_push_chat", { p_token: token, p_enabled: await isChatPushOn() });
+	} catch {
+		// sent again at the next launch
+	}
+}
+
+export async function setChatPush(enabled: boolean): Promise<void> {
+	await AsyncStorage.setItem(CHAT_KEY, String(enabled)).catch(() => undefined);
+	await sendChatPushChoice();
+}
+
+export interface ChatPushData { room: string | null; guild: boolean }
+
+export function chatPushData(data: unknown): ChatPushData | null {
+	const row = data && typeof data === "object" ? (data as Record<string, unknown>) : null;
+	if (!row || row.kind !== "chat") return null;
+	return { room: typeof row.room === "string" ? row.room : null, guild: row.guild === true };
+}
+
+/** Calls `onOpen` when a notification about a message is tapped, also the one that started the app. */
+export function subscribeToChatPushTaps(onOpen: (data: ChatPushData) => void): () => void {
+	if (!isPushSupported()) return () => {};
+	try {
+		const handle = (response: Notifications.NotificationResponse | null) => {
+			const data = chatPushData(response?.notification.request.content.data);
+			if (data) onOpen(data);
+		};
+		void Notifications.getLastNotificationResponseAsync()
+			.then((response) => {
+				handle(response);
+				// handled once: the next start must not jump to the chat again
+				if (response) return Notifications.clearLastNotificationResponseAsync();
+			})
+			.catch(() => undefined);
+		const subscription = Notifications.addNotificationResponseReceivedListener(handle);
+		return () => subscription.remove();
+	} catch {
+		return () => {};
+	}
 }
 
 // ---- in-app inbox ---------------------------------------------------------------------------

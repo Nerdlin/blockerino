@@ -1,7 +1,7 @@
 import { Platform } from "react-native";
 import { SHOP_ITEMS } from "./Shop";
 import { createAudioPlayer } from "expo-audio";
-import { getAudioModeOptions, getMusicTrackKey, hasMusicTrackForPack, hasSfxAssetsForPack, mapSfxForPack, shouldPauseMusicForAppState, soundManager, SoundManager } from "./Sound";
+import { getAudioModeOptions, getMusicTrackKey, hasMusicTrackForPack, hasSfxAssetsForPack, mapSfxForPack, sfxGain, shouldPauseMusicForAppState, soundManager, SoundManager } from "./Sound";
 
 jest.mock("expo-audio", () => ({
 	createAudioPlayer: jest.fn(),
@@ -196,4 +196,12 @@ describe("music playlist", () => {
 			}
 		}
 	});
+});
+
+it("turns down the effects that were recorded louder than the music", () => {
+	expect(sfxGain("placeBlock", "placeBlock")).toBe(1);
+	expect(sfxGain("chessWin", "chessWin")).toBe(0.6);
+	expect(sfxGain("cardPlay", "cardPlay")).toBe(0.6);
+	expect(sfxGain("placeBlock", "sfxWoodPlace")).toBe(0.7);
+	expect(sfxGain("chatPing", "chatPing")).toBe(0.75);
 });

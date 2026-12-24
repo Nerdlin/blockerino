@@ -22,10 +22,10 @@ export const mainmenu: ScreenDictionary = {
 		"mainmenu.siegeFlavor": "ride, pay, hold the night",
 
 		"mainmenu.challengesTitle": "Challenges",
-		"mainmenu.challengesFlavor": "daily, speed & move trials",
+		"mainmenu.challengesFlavor": "levels and puzzles",
+		"mainmenu.moreGamesFlavor": "chess, durak and more",
 
 		"mainmenu.moreGamesTitle": "More Games",
-		"mainmenu.moreGamesFlavor": "battle, cards, chess & puzzles",
 
 		"mainmenu.highScoresTitle": "High Scores",
 		"mainmenu.optionsTitle": "Options",
@@ -52,10 +52,10 @@ export const mainmenu: ScreenDictionary = {
 		"mainmenu.siegeFlavor": "скачи, плати, переживи ночь",
 
 		"mainmenu.challengesTitle": "Испытания",
-		"mainmenu.challengesFlavor": "дневные, на скорость и ходы",
+		"mainmenu.challengesFlavor": "уровни и головоломки",
+		"mainmenu.moreGamesFlavor": "шахматы, дурак и другое",
 
 		"mainmenu.moreGamesTitle": "Ещё игры",
-		"mainmenu.moreGamesFlavor": "битвы, карты, шахматы и пазлы",
 
 		"mainmenu.highScoresTitle": "Рекорды",
 		"mainmenu.optionsTitle": "Настройки",

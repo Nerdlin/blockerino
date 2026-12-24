@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
-import { useAtom } from "jotai";
+import { useAtom, useSetAtom } from "jotai";
+import { chatRoomsAtom, unreadCounts, unreadLabel } from "@/constants/ChatInbox";
 import PixelLoader from "@/components/PixelLoader";
 import { EmojiText } from "@/components/PixelEmoji";
 import UiIcon from "@/components/UiIcon";
@@ -61,6 +62,7 @@ export default function ChatMenu() {
 	const [picker, setPicker] = useState<Picker>(null);
 	const [terms, setTerms] = useState<"loading" | "needed" | "ok" | "failed">("loading");
 	const ready = signedIn && terms === "ok";
+	const setSharedRooms = useSetAtom(chatRoomsAtom);
 
 	const checkTerms = useCallback(async () => {
 		setTerms("loading");
@@ -79,8 +81,10 @@ export default function ChatMenu() {
 		if (list === null) { setFailed(true); return null; }
 		setFailed(false);
 		setRooms(list);
+		// the menu button and the notices read the same list
+		setSharedRooms(list);
 		return list;
-	}, []);
+	}, [setSharedRooms]);
 
 	const back = useCallback(() => {
 		if (picker) { setPicker(null); return; }
@@ -100,8 +104,9 @@ export default function ChatMenu() {
 	// Another screen (a friend's profile, the friends list) asked to open a conversation.
 	useEffect(() => {
 		if (!request || !ready) return;
-		if (request.tab) setTab(request.tab);
+		if (request.tab) { setTab(request.tab); setOpenRoom(null); setPicker(null); }
 		if (request.room) {
+			setPicker(null);
 			setTab("chats");
 			void loadRooms().then((list) => {
 				const found = list?.find((room) => room.id === request.room);
@@ -113,8 +118,7 @@ export default function ChatMenu() {
 
 	const globalRoom = useMemo(() => (rooms ? globalRoomFor(rooms, language) : undefined), [rooms, language]);
 	const privateRooms = useMemo(() => (rooms ?? []).filter((room) => room.kind === "dm" || room.kind === "group"), [rooms]);
-	const privateUnread = privateRooms.reduce((sum, room) => sum + room.unread, 0);
-	const guildUnread = (rooms ?? []).filter((room) => room.kind === "guild").reduce((sum, room) => sum + room.unread, 0);
+	const unread = unreadCounts(rooms, null);
 
 	const openGuestProfile = () => { setProfileAuthIntent("login"); appendAppState(MenuStateType.PROFILE); };
 
@@ -175,10 +179,10 @@ export default function ChatMenu() {
 		});
 	};
 
-	const tabs: { id: Tab; label: string; dot: boolean }[] = [
-		{ id: "global", label: t("chat.tabGlobal"), dot: false },
-		{ id: "guild", label: t("chat.tabGuild"), dot: guildUnread > 0 },
-		{ id: "chats", label: t("chat.tabChats"), dot: privateUnread > 0 },
+	const tabs: { id: Tab; label: string; count: number }[] = [
+		{ id: "global", label: t("chat.tabGlobal"), count: 0 },
+		{ id: "guild", label: t("chat.tabGuild"), count: unread.guild },
+		{ id: "chats", label: t("chat.tabChats"), count: unread.chats },
 	];
 
 	const title = picker ? t(PICKER_TITLES[picker]) : openRoom ? roomTitle(openRoom, t) : t("chat.title");
@@ -221,7 +225,7 @@ export default function ChatMenu() {
 					{tabs.map((item) => (
 						<Pressable key={item.id} onPress={() => setTab(item.id)} accessibilityRole="tab" accessibilityState={{ selected: tab === item.id }} style={[styles.tab, tab === item.id && styles.tabOn]}>
 							<Text style={[styles.tabText, tab === item.id && { color: L.accentText }]}>{item.label}</Text>
-							{item.dot && tab !== item.id && <View style={styles.dot} />}
+							{item.count > 0 && tab !== item.id && <Text style={styles.tabCount}>{unreadLabel(item.count)}</Text>}
 						</Pressable>
 					))}
 				</View>
@@ -424,7 +428,7 @@ const styles = StyleSheet.create({
 	tab: { flex: 1, paddingVertical: 9, borderRadius: 8, borderWidth: 1, borderColor: L.border, alignItems: "center" },
 	tabOn: { backgroundColor: L.accent, borderColor: L.accentBorder },
 	tabText: { fontFamily: "SilkscreenBold", fontSize: 11, color: L.muted },
-	dot: { position: "absolute", top: 3, right: 6, width: 9, height: 9, borderRadius: 5, backgroundColor: L.badge },
+	tabCount: { position: "absolute", top: -5, right: -3, minWidth: 18, textAlign: "center", fontFamily: "SilkscreenBold", fontSize: 9, color: "#FFFFFF", backgroundColor: L.badge, paddingHorizontal: 4, paddingVertical: 1, borderRadius: 9, overflow: "hidden" },
 	body: { flex: 1 },
 	fill: { flex: 1, width: "100%" },
 	centered: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10 },

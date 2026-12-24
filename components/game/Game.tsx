@@ -17,6 +17,7 @@ import { StatsGameHud, StickyGameHud } from '@/components/game/GameHud';
 import BlockGrid from '@/components/game/BlockGrid';
 import { createRandomHand, createRandomHandWorklet, createSeededHand, getDailyPuzzleKey, getNumericSeedFromDate } from '@/constants/Hand';
 import { movedBeyondDropTarget, useWebDragRelease } from '@/hooks/useWebDragRelease';
+import { useReportDragging } from '@/hooks/useReportDragging';
 import HandPieces from '@/components/game/HandPieces';
 import { GameModeType, activeComboAtom, nightDepthAtom } from '@/hooks/useAppState';
 import { nightDepth } from '@/constants/NightSky';
@@ -156,6 +157,7 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 	const lineClear = useSharedValue<ClearedLines | null>(null);
 	const draggingPiece = useSharedValue<number | null>(null);
 	const { lastUpdate: lastDragPosition, releasedAt } = useWebDragRelease(draggingPiece);
+	useReportDragging(draggingPiece);
 	const lastHoveredDropId = useSharedValue<string | null>(null);
 	const possibleBoardDropSpots = useSharedValue<PossibleBoardSpots>(JS_emptyPossibleBoardSpots(boardLength));
 	const hand = useSharedValue(opening.hand);

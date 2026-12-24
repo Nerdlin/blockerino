@@ -3,6 +3,12 @@ import type { ScreenDictionary } from "./index";
 export const chat: ScreenDictionary = {
 	en: {
 		"chat.title": "Chat",
+		"chat.newOne": "{n} new message",
+		"chat.newFew": "{n} new messages",
+		"chat.newMany": "{n} new messages",
+		"chat.inChats": "In several chats",
+		"settings.chatPush": "New messages",
+		"settings.chatPushDesc": "Private and guild chats.",
 		"chat.menuButton": "Chat",
 		"chat.tabGlobal": "Global",
 		"chat.tabGuild": "Guild",
@@ -142,6 +148,12 @@ export const chat: ScreenDictionary = {
 	},
 	ru: {
 		"chat.title": "Чат",
+		"chat.newOne": "{n} новое сообщение",
+		"chat.newFew": "{n} новых сообщения",
+		"chat.newMany": "{n} новых сообщений",
+		"chat.inChats": "В нескольких чатах",
+		"settings.chatPush": "Новые сообщения",
+		"settings.chatPushDesc": "Личные и гильдия.",
 		"chat.menuButton": "Чат",
 		"chat.tabGlobal": "Общий",
 		"chat.tabGuild": "Гильдия",

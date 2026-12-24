@@ -21,7 +21,7 @@ import { isAnalyticsEnabled, setAnalyticsEnabled } from "@/constants/Analytics";
 import { useRouter, type Href } from "expo-router";
 import { useAccountIdentity } from "@/hooks/useAccountIdentity";
 import { PROFILE_VISIBILITIES, getProfileVisibility, setProfileVisibility, type ProfileVisibility } from "@/constants/PlayerProfile";
-import { disablePush, enablePush, isPushEnabled, isPushSupported } from "@/constants/Notifications";
+import { disablePush, enablePush, isChatPushOn, isPushEnabled, isPushSupported, setChatPush } from "@/constants/Notifications";
 
 // Green means on and grey means off; red is never an "on" colour.
 const SWITCH_TRACK = { false: "#4B5563", true: "#10B981" };
@@ -166,6 +166,15 @@ export default function OptionsMenu() {
 		if (status === "denied") setPushNote(t("notif.pushDenied"));
 		else if (status === "needs_account") setPushNote(t("notif.pushNeedsAccount"));
 		else if (status === "error") setPushNote(t("notif.pushError"));
+	};
+
+	const [chatPush, setChatPushOn] = useState(true);
+	useEffect(() => { if (pushAvailable) void isChatPushOn().then(setChatPushOn); }, [pushAvailable]);
+	const handleChatPushToggle = async (value: boolean) => {
+		setChatPushOn(value);
+		await setChatPush(value);
+		// messages need notifications on; asking the system for them here is the player's own tap
+		if (value && !pushOn) await handlePushToggle(true);
 	};
 
 	const handleSfxToggle = (value: boolean) => {
@@ -411,6 +420,20 @@ export default function OptionsMenu() {
 								/>
 							</SettingLabel>
 							{pushNote && <Text style={[styles.settingDesc, { color: currentTheme.textSecondary }]}>{pushNote}</Text>}
+							{signedIn && (
+								<SettingLabel
+									title={t("settings.chatPush")}
+									description={t("settings.chatPushDesc")}
+									labelStyle={{ color: currentTheme.textPrimary }}
+									descStyle={{ color: currentTheme.textSecondary }}
+								>
+									<Switch
+										value={pushOn && chatPush}
+										onValueChange={(value) => void handleChatPushToggle(value)}
+										trackColor={SWITCH_TRACK}
+									/>
+								</SettingLabel>
+							)}
 						</>
 					)}
 				</View>

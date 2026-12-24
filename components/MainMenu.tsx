@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { fetchChatUnread } from "@/constants/Chat";
+import { chatRoomsAtom, unreadCounts, unreadLabel } from "@/constants/ChatInbox";
 import FadeInView from "./FadeInView";
 import { Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import Animated, { ZoomIn, BounceInUp, Easing, useAnimatedStyle, useDerivedValue, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from "react-native-reanimated";
@@ -15,6 +15,7 @@ import UiIcon from "@/components/UiIcon";
 import { useAtomValue, useSetAtom } from "jotai";
 import { shouldCheckConnectionBeforeStart } from "@/constants/GameStart";
 import PixelIcon from "./PixelIcon";
+import PixelAnim from "./PixelAnim";
 import { useLanguage } from "@/constants/Localization";
 import { getDailyQuests, subscribeToDailyQuests } from "@/constants/DailyQuests";
 import { useAccountIdentity } from "@/hooks/useAccountIdentity";
@@ -75,16 +76,8 @@ export default function MainMenu() {
 	const { pass: seasonPass } = useSeasonPass();
 	const passReady = signedIn && claimableTiers(seasonPass).length > 0;
 
-	// A red dot on Chat while messages from friends, groups or the guild wait to be read.
-	const [chatUnread, setChatUnread] = useState(false);
-	useEffect(() => {
-		if (!signedIn) { setChatUnread(false); return; }
-		let active = true;
-		const check = () => void fetchChatUnread().then((count) => { if (active) setChatUnread(count > 0); });
-		check();
-		const timer = setInterval(check, 60000);
-		return () => { active = false; clearInterval(timer); };
-	}, [signedIn]);
+	// Messages from friends, groups and the guild that wait to be read (kept fresh by ChatToastHost).
+	const chatUnread = unreadCounts(useAtomValue(chatRoomsAtom), null).total;
 
 	// A green dot on the medal while finished daily quests wait to be collected.
 	const [questReady, setQuestReady] = useState(false);
@@ -126,9 +119,9 @@ export default function MainMenu() {
 			accessibilityRole="button"
 			accessibilityLabel={t("chat.menuButton")}
 		>
-			<UiIcon name="chat" size={18} />
+			{chatUnread > 0 ? <PixelAnim name="chatSignal" size={20} /> : <UiIcon name="chat" size={18} />}
 			{!chatInTopRow && <Text style={styles.chatButtonText}>{t("chat.menuButton")}</Text>}
-			{chatUnread && <View style={[styles.badgeDot, styles.unreadDot]} />}
+			{chatUnread > 0 && <View style={styles.countBadge}><Text style={styles.countText}>{unreadLabel(chatUnread)}</Text></View>}
 		</Pressable>
 
 		{streakStatus ? (
@@ -225,11 +218,13 @@ export default function MainMenu() {
 		<View style={[styles.rowWrap, isShortScreen && { marginBottom: 8 }]}>
 			<MainTile
 				title={t("mainmenu.challengesTitle")}
+				note={t("mainmenu.challengesFlavor")}
 				color="#FFD700"
 				onClick={() => appendAppState(MenuStateType.DAILY_CHALLENGES)}
 			/>
 			<MainTile
 				title={t("mainmenu.moreGamesTitle")}
+				note={t("mainmenu.moreGamesFlavor")}
 				color="#38BDF8"
 				onClick={() => appendAppState(MenuStateType.MORE_GAMES)}
 			/>
@@ -250,7 +245,7 @@ export default function MainMenu() {
 
 // Secondary destinations share a row: a dark tile with a coloured outline, so the three game modes above stay the
 // loudest thing on the screen.
-function MainTile({ title, color, onClick }: { title: string; color: string; onClick: () => void }) {
+function MainTile({ title, note, color, onClick }: { title: string; note: string; color: string; onClick: () => void }) {
 	const { height } = useWindowDimensions();
 	return (
 		<Pressable
@@ -258,11 +253,13 @@ function MainTile({ title, color, onClick }: { title: string; color: string; onC
 			style={({ pressed }) => [
 				styles.tile,
 				{ borderColor: color, backgroundColor: "#1C1626" }, // opaque: falling pieces must not show through
-				height < 700 && { height: 40 },
+				height < 700 && { height: 44 },
 				pressed && { opacity: 0.7 },
 			]}
 		>
-			<Text style={[styles.tileText, { color }]}>{title}</Text>
+			<Text style={[styles.tileText, { color }]} numberOfLines={1} adjustsFontSizeToFit>{title}</Text>
+			{/* what is behind the door, for someone who has not opened it yet */}
+			<Text style={styles.tileNote} numberOfLines={1} adjustsFontSizeToFit>{note}</Text>
 		</Pressable>
 	);
 }
@@ -561,6 +558,12 @@ const styles = StyleSheet.create({
 		fontSize: 15,
 		textAlign: "center",
 	},
+	tileNote: {
+		fontFamily: "Silkscreen",
+		fontSize: 8,
+		color: "rgba(255, 255, 255, 0.6)",
+		textAlign: "center",
+	},
 	quietButton: {
 		flex: 1,
 		minWidth: 0,
@@ -638,9 +641,6 @@ const styles = StyleSheet.create({
 		fontFamily: "Silkscreen",
 		fontSize: 12,
 		color: "white",
-	},
-	unreadDot: {
-		backgroundColor: "#EF4444",
 	},
 	streakButton: {
 		position: "absolute",

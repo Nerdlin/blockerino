@@ -23,6 +23,7 @@ import { StatsGameHud, StickyGameHud } from '@/components/game/GameHud';
 import BlockGrid, { ReadOnlyBlockGrid } from '@/components/game/BlockGrid';
 import { Hand, createRandomHand, createRandomHandWorklet } from '@/constants/Hand';
 import { movedBeyondDropTarget, useWebDragRelease } from '@/hooks/useWebDragRelease';
+import { useReportDragging } from '@/hooks/useReportDragging';
 import HandPieces, { ReadOnlyHandPieces } from '@/components/game/HandPieces';
 import { GameModeType, MenuStateType, useAppState, activeComboAtom } from '@/hooks/useAppState';
 import { supabase, getPlayerProfileData } from '@/constants/Supabase';
@@ -154,6 +155,7 @@ export default function MultiplayerGame({ roomId, myRole, opponentName, gameMode
 	const lineClear = useSharedValue<ClearedLines | null>(null);
 	const draggingPiece = useSharedValue<number | null>(null);
 	const { lastUpdate: lastDragPosition, releasedAt } = useWebDragRelease(draggingPiece);
+	useReportDragging(draggingPiece);
 	const lastHoveredDropId = useSharedValue<string | null>(null);
 	const possibleBoardDropSpots = useSharedValue<PossibleBoardSpots>(JS_emptyPossibleBoardSpots(boardLength));
 	const hand = useSharedValue(opening.hand);
