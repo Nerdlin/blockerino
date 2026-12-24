@@ -4,7 +4,7 @@ import type { SelOut } from "./selout";
 // "cells" (one world cell is 6 virtual pixels); times are seconds; colours are 0xRRGGBB.
 
 export const SIEGE_CONFIG = {
-	view: { width: 480, height: 270, cell: 6 },
+	view: { width: 480, height: 270, cell: 6, /** pixels past either edge that are drawn already, so nothing comes into being in sight */ ahead: 170 },
 	loop: { step: 1 / 60, maxSteps: 5, maxFps: 105 },
 
 	/** The rider on the screen follows the rider of the game rules on a spring, so he speeds up, coasts and turns with weight. */
@@ -31,7 +31,7 @@ export const SIEGE_CONFIG = {
 		/** layers this rich or richer move towards `warmRich` under dusk light */ warmFrom: 1.1, warmRich: 0.88,
 	},
 	/** The deep wood: how much darker the sky and the far trees, the trees by the road, and the road itself; the light that falls through; the mist. */
-	woods: { sky: 0.5, trees: 0.3, road: 0.1, shafts: 0.3, moonShafts: 0.09, mist: 0.5, /** the roof moves a little faster than the road */ roof: 1.14, roofBack: 0.8, roofStep: 70, /** pixels between the five places over which the roof is evened out */ roofFade: 44 },
+	woods: { sky: 0.5, trees: 0.3, road: 0.1, shafts: 0.3, moonShafts: 0.09, mist: 0.5, /** the roof moves a little faster than the road */ roof: 1.14, roofBack: 0.8, roofStep: 70, /** pixels between the five places over which the roof is evened out */ roofFade: 44, /** seconds for the trees of a new glade to go */ fade: 2.4 },
 	/** Things behind the road are a little darker than things on it. */
 	depth: { forest: 1, back: 0.8, build: 1, fire: 1, units: 1, hero: 1, front: 1, bank: 1 },
 	/** Spring camera: cells ahead of the rider at rest and at full gallop. */
@@ -39,7 +39,7 @@ export const SIEGE_CONFIG = {
 	/** Multiplies the light and the haze of every hour. */
 	seasons: { spring: [0.97, 1.02, 1], summer: [1.04, 1, 0.94], autumn: [1.07, 0.94, 0.84], winter: [0.92, 0.97, 1.09] },
 
-	wind: { strength: 1, gustSpeed: 1.05, travel: 0.03, treePixels: 2.4, bushPixels: 1.2, grassPixels: 2, stormBoost: 1.7 },
+	wind: { strength: 1, gustSpeed: 1.05, travel: 0.03, bushPixels: 1.2, grassPixels: 2, stormBoost: 1.7 },
 
 	water: {
 		/** The mirror stands still. Share of its rows that are a pixel out of place, and how many times a second a row changes. */

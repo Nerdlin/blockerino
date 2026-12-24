@@ -2,22 +2,27 @@ import React, { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
 import { ASSAULT_MS } from "@/constants/CampFront";
-import { squadPosition } from "@/constants/Frontier";
-import { blessing, trained as specialist, raiders, islandOf, portalX, type Front, type Station, type Assault } from "@/constants/CampFront";
+import { plots, squadPosition } from "@/constants/Frontier";
+import { blessing, manned, trained as specialist, raiders, islandOf, portalX, type Front, type Station, type Assault } from "@/constants/CampFront";
 import { type FolkRole } from "@/constants/CampFolk";
 import { type HeroWear } from "@/constants/CampHero";
 import { type PeopleSheet } from "@/constants/CampPeople";
-import { FIRE_REACH, MONSTER_SIZE, OPEN_MS, RIFT_EAST, RIFT_WEST, SPAWN_GAP_MS, coinHeight, type RiftHealth } from "@/constants/CampWorld";
+import { BREAK_MS, FIRE_REACH, MONSTER_SIZE, RAID_RUN, OPEN_MS, RIFT_EAST, RIFT_WEST, SPAWN_GAP_MS, coinHeight, type RiftHealth } from "@/constants/CampWorld";
 import { emitFx } from "@/siege-engine/fx";
 import type { Season } from "@/siege-engine/scenery";
 import { siegeTag } from "@/siege-engine/tag";
 import { CoinArt } from "./drops";
-import { BombTrain, EastPike, FishingGuard, MilitaryPosts, Sortie } from "./military";
+import { BombTrain, EastPike, FishingGuard, MilitaryPosts, PIKE_POST, Sortie } from "./military";
 import { GROUND, styles } from "./parts";
 import { Blast, BurnPatch, CaveGuard, CounterWave, Greed, HeroLoot, type Contact, type GreedStage } from "./raiders";
 
+/** the engine shoots again so long after the wave has reached the wall */
+export const SECOND_SHOT_MS = 3700;
 export type Bow = { x: number; row: number; side: "west" | "east"; delay: number; /** how far he shoots, when that is less than the archers on the wall */ reach?: number };
 type Props = {
+	/** where the people of each side hide once the last wall is lost */ cover?: { west: number; east: number };
+	/** a wall lost this night, and how long the raiders run to the next */ fell?: Partial<Record<"west" | "east", number>>;
+	/** an outer wall that cannot be held tonight: the last of the wave live to break it */ stubborn?: Partial<Record<"west" | "east", boolean>>;
 	season: Season;
 	front: Front; tier: number; stations?: Record<Station, number>; assault?: Assault;
 	/** the walls that stand between the raid and the village, and what is left of them */
@@ -84,15 +89,31 @@ function LostCoin({ x, back, scale, done }: { x: number; back: number; scale: nu
 }
 
 /** The night itself: raiders of both flanks, the men and the arrows that meet them, the sortie, the bomb and the thief. */
-export function Invaders({ season, front, tier, stations, assault, leftWall, rightWall, westDown, eastDown, westWear, eastWear, rifts, fallen, night, blood, burning, daylight, stage, side, hero, heroX, gallop, strike, manual, pickup, scale, quiet, folk, contact, clashHit, aim, disarm, bows, alert }: Props) {
+export function Invaders({ cover, fell, stubborn, season, front, tier, stations, assault, leftWall, rightWall, westDown, eastDown, westWear, eastWear, rifts, fallen, night, blood, burning, daylight, stage, side, hero, heroX, gallop, strike, manual, pickup, scale, quiet, folk, contact, clashHit, aim, disarm, bows, alert }: Props) {
 	const drops = { quiet, manual, pickup, heroX, scale };
 	const pikemen = front.pikes || specialist(front,"guard");
 	const swift = blessing(front,"speed");
 	const wave = raiders(night, blood, front.island);
+	const crewed = manned(front);
+	// the last of the wave outlive the wall
+	const lasting = Math.max(0, wave.length - 4);
+	/** the watchtower the raiders run past once the wall before it is lost: it goes on shooting, and brings down the first of them */
+	const passed = (flank: "west" | "east") => {
+		const at = flank === "west" ? 1 : 4;
+		return fell?.[flank] && (front.land?.built ?? 0) & (1 << at) ? bows.find(b => b.reach && b.side === flank) : undefined;
+	};
 	const guardTime = (i: number, flank: "left" | "right") => {
+		const way = flank === "left" ? "west" as const : "east" as const;
+		if (wave[i] !== "flyer") {
+			const run = fell?.[way];
+			if (run) return i === lasting && passed(way) ? BREAK_MS + 3700 : run + Math.min(6300, 900 + (i - lasting + 4) * 620);
+			if (stubborn?.[way] && i >= lasting && !(pikemen && !i)) return 6500 + (i - lasting) * 60;
+		}
 		if (pikemen && !i) return 710;
 		if (wave[i] === "hunter") return 6100;
-		if (front.engine && flank === "left" && i < 2) return 820 + i * 140;
+		if (crewed && flank === "left" && i < 2) return 820 + i * 140;
+		// the second stone
+		if (crewed && flank === "left" && i === 2) return SECOND_SHOT_MS + 720;
 		const delay = side === flank ? 1400 + i * 1100 : 3400 + i * 1300;
 		const guards = front.squads?.filter(team => (front.horn??team.side) === (flank === "left" ? "west" : "east") && team !== assault?.squad) ?? [];
 		const strength = guards.reduce((n, g) => n + g.archers + (g.knight ? 3 : 1) + Number(g.armour > 0), 0);
@@ -101,11 +122,15 @@ export function Invaders({ season, front, tier, stations, assault, leftWall, rig
 	// Who is seen to kill raider `i` standing at `x`: the nearest free archer who can reach it. The pike, the hunter's end and the
 	// catapult's work have no arrow.
 	const bowFor = (i: number, flank: "west" | "east", x: number) => {
-		if ((pikemen && !i) || wave[i] === "hunter" || (front.engine && flank === "west" && i < 2)) return undefined;
+		if ((pikemen && !i) || wave[i] === "hunter" || (crewed && !fell?.west && flank === "west" && i < 3)) return undefined;
+		if (fell?.[flank] && i === lasting && passed(flank)) return passed(flank);
 		return bows.filter(b => b.side === flank && Math.abs(b.x - x) < (b.reach ?? 34)).sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x))[0];
 	};
-	const westEnd = (kind: string, i: number) => westDown ? leftWall + 10 + i : kind === "flyer" ? leftWall + 1 : kind === "hunter" ? leftWall + 5 : leftWall - MONSTER_SIZE - i * 2.65;
-	const eastEnd = (kind: string, i: number) => eastDown ? rightWall - 12 - i : kind === "flyer" ? rightWall - 4 : kind === "hunter" ? rightWall - 7 : rightWall + i * 2.65;
+	// what flies has taken off with its prey before the wall falls: it keeps to its way
+	const held = useRef({ left: leftWall, right: rightWall });
+	if (stage !== "attack") held.current = { left: leftWall, right: rightWall };
+	const westEnd = (kind: string, i: number) => kind === "flyer" && fell?.west ? held.current.left + 1 : westDown ? leftWall + 10 + i : kind === "flyer" ? leftWall + 1 : kind === "hunter" ? leftWall + 5 : leftWall - MONSTER_SIZE - i * 2.65;
+	const eastEnd = (kind: string, i: number) => kind === "flyer" && fell?.east ? held.current.right - 4 : eastDown ? rightWall - 12 - i : kind === "flyer" ? rightWall - 4 : kind === "hunter" ? rightWall - 7 : rightWall + i * 2.65;
 	return <>
 		<HeroLoot chase={front.chase} bows={bows} {...drops} />
 		{burning && <View testID="camp-fire-line" style={[styles.actor, { width: FIRE_REACH * scale, height: 3.5 * scale, left: (leftWall - FIRE_REACH) * scale, top: (GROUND - 3.5) * scale }]}>
@@ -116,8 +141,8 @@ export function Invaders({ season, front, tier, stations, assault, leftWall, rig
 		{front.bomb && <BombTrain escorts={Math.min(2, front.squads?.filter(team => team.knight).length ?? 0)} start={front.bomb} target={portalX(front, "east") - 4} scale={scale} quiet={quiet} sheet={folk("builder")} />}
 		{stations && <MilitaryPosts {...{ front, stations, scale, tier, quiet, alert, season }} sheet={folk("archer")} villager={folk("villager")} />}
 		{pikemen && <>
-			<FishingGuard {...drops} gate={leftWall} daylight={daylight} alert={alert} />
-			<EastPike scale={scale} gate={rightWall} daylight={daylight} alert={alert} quiet={quiet} />
+			<FishingGuard {...drops} gate={leftWall} post={westDown ? cover?.west ?? leftWall + 10 : leftWall + PIKE_POST} daylight={daylight} alert={alert} />
+			<EastPike scale={scale} gate={rightWall} post={eastDown ? cover?.east ?? rightWall - 10 : rightWall - PIKE_POST} daylight={daylight} alert={alert} quiet={quiet} />
 		</>}
 		{assault && <Sortie scale={scale} order={assault} quiet={quiet} />}
 		{assault?.squad && <ShieldCoins key={assault.start} order={assault} scale={scale} quiet={quiet} />}

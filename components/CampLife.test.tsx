@@ -335,14 +335,19 @@ describe("the people of the wide camp", () => {
 	});
 });
 
+// reanimated sets up its frame callbacks at import, on the real clock: let that finish before the clock is faked
+beforeAll(() => new Promise(done => setTimeout(done, 100)));
+
 it("sends a new recruit off from the tent in his rags and keeps him on screen until he has changed", async () => {
 	jest.useFakeTimers();
 	let tree!: TestRenderer.ReactTestRenderer;
 	const has = () => tree.root.findAll(n => n.props?.testID === "camp-recruit-2" && typeof n.type === "string").length;
+	// most of his way is behind him: every millisecond of it costs the mocked clock a frame
+	const way = trainingMs(2, FARM_X + 23.5), left = 4000;
 	try {
-		await act(async () => { tree = TestRenderer.create(<CampWorldLife camp={{ earned: 30, levels: { wall: 0, tower: 0, fire: 0, flag: 0 } }} scale={4} heroX={{ value: 300 } as never} gallop={{ value: 0 } as never} recruits={[0, 0, Date.now()]} />); });
+		await act(async () => { tree = TestRenderer.create(<CampWorldLife camp={{ earned: 30, levels: { wall: 0, tower: 0, fire: 0, flag: 0 } }} scale={4} heroX={{ value: 300 } as never} gallop={{ value: 0 } as never} recruits={[0, 0, Date.now() - (way - left)]} />); });
 		expect(has()).toBe(1);
-		await act(async () => { jest.advanceTimersByTime(trainingMs(2, FARM_X + 23.5) + 500); });
+		await act(async () => { jest.advanceTimersByTime(left + 500); });
 		expect(has()).toBe(1);
 		const worn = tree.root.findAll(n => n.props?.testID === "camp-recruit-2")[0].findAll(n => !!n.props?.sheet).map(n => n.props.sheet);
 		expect(worn.some(sheet => sheet === FOLK.classic.farmer || sheet === RESTING.get(FOLK.classic.farmer))).toBe(true);

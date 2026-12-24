@@ -25,7 +25,7 @@ it("resumes one marching squad, never a second copy in the garrison", () => {
 
 it("finishes elapsed jobs without duplicating rewards or discarding the thief", () => {
 	const army = purchaseAt(freshFront, "westShield", 6, 6, 100, 285);
-	const smith = purchaseAt(army, "forge", 6, 6, 200, 325);
+	const smith = purchaseAt({ ...army, land: { cleared: 4, built: 4 } }, "forge", 6, 6, 200, 325);
 	expect(restoreFront(encodeFront(smith), 3800).squads?.[0].knight).toBe(true);
 	const departure = { ...army, hp: {west: 0, east: 0}, boat: true, sailing: 50, days: 17 };
 	const next = restoreFront(encodeFront(departure), 6000);
@@ -37,6 +37,17 @@ it("finishes elapsed jobs without duplicating rewards or discarding the thief", 
 	expect(arrival.detonated).toBeUndefined();
 	expect(arrival.tunnel?.phase).toBe("advance");
 	expect(restoreFront(encodeFront(arrival), 90000)).toEqual(arrival);
+});
+
+it("keeps a lost wall and the stack of barrels, and reads a save with the single barrel", () => {
+	const kept = { ...freshFront, land: { cleared: 36, built: 32, fallen: 4 }, engine: true, cracked: true, barrels: 3, strays: [{ key: "gunner1", tool: "hammer" as const, x: 140 }] };
+	expect(restoreFront(encodeFront(kept), 100)).toMatchObject({ land: { cleared: 36, built: 32, fallen: 4 }, engine: true, barrels: 3, strays: kept.strays });
+	const old = restoreFront(encodeFront({ ...freshFront, engine: true, days: 9, barrel: true } as Front), 100);
+	expect(old).toMatchObject({ days: 9, barrels: 1 });
+	expect("barrel" in old).toBe(false);
+	// a wall cannot stand and lie in ruins at once, nor fall where none was built; seven barrels do not fit
+	for (const wrong of [{ land: { cleared: 4, built: 4, fallen: 4 } }, { land: { cleared: 0, built: 0, fallen: 4 } }, { land: { cleared: 2, built: 0, fallen: 2 } }, { barrels: 7 }])
+		expect(restoreFront(encodeFront({ ...freshFront, days: 9, ...wrong }), 100).days ?? 0).toBe(0);
 });
 
 it("isolates guest and accounts across restarts and cannot restore a pre-loss write", async () => {

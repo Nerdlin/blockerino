@@ -3,7 +3,7 @@ import { BOARD_MS, CAMERA_WEST, DOG_X, GUIDE_HOME, RIDER_WEST, SHORE_SLOPE, SHOR
 import { districtWidth } from "@/components/camp/Districts";
 import { DISTRICTS } from "./Camp";
 import { DISTRICT_X } from "./DistrictArt";
-import { borders, ENGINE_X, keepFor, KEEPS, KEEP_X, SCAFFOLD, constructionSites, STANDS, TENT_X, WORLD_PROPS } from "./CampWorld";
+import { borders, engineAt, keepFor, KEEPS, KEEP_X, SCAFFOLD, constructionSites, STANDS, TENT_X, WORLD_PROPS } from "./CampWorld";
 import { frontier, plots } from "./Frontier";
 import { ISLANDS, posts, stationAt } from "./CampFront";
 import { SPOTS } from "./SpotArt";
@@ -20,15 +20,16 @@ const prop = (name: string, x: number) => {
 
 /** Everything that stands on the ground of an island with this much built. People, bushes and trees may stand in front or behind. */
 function footprints({ wall, built, district, engine, ring }: { wall: number; built: number; district: number; engine: boolean; ring: number }): Foot[] {
-	const { west, east } = frontier(wall, engine, ring);
+	const { west, east } = frontier(wall, ring), inner = borders(wall);
 	const thick = wallWidth(wall);
 	const things: Foot[] = [
 		around("keep", KEEP_X, keepFor({ any: built }).w),
 		around("tower", SITE.tower, 8.6), around("banner", SITE.banner, 4.4),
 		around("treasury", SITE.treasury, 6.4),
-		around("anvil", SITE.anvil, 3.3), around("barrel", SITE.barrel, 2), around("bomb", SITE.bomb, 3.3),
-		around("bakery", SITE.bakery, 2.6), around("pikes", SITE.pikes - .4, 3.1),
-		...(engine ? [{ name: "engine", from: west + ENGINE_X, to: west + ENGINE_X + 9.9 }] : [around("workshop", SITE.workshop, 9.9)]),
+		around("anvil", SITE.anvil, 3.3), around("bomb", SITE.bomb, 3.3),
+		around("bakery", SITE.bakery, 2.6), 		// the shops of the outer ground stand once the outer wall does; the engine rolls with the line of the walls
+		...(ring ? [around("pikes", SITE.pikes, SPOTS.pikestall[2] / 6), around("workshop", SITE.workshop, SPOTS.workshop[2] / 6), around("barrel", SITE.barrel, 4)] : []),
+		...(engine ? [{ name: "engine", from: engineAt(west), to: engineAt(west) + 9.9 }] : []),
 		around("stable", SITE.stable, 2.6), around("shrine", SITE.shrine, 5),
 		around("scythe", STANDS.scythe.x - .1, 3.2), around("hammer", STANDS.hammer.x, 3.2), around("bow", STANDS.bow.x, 3.2),
 		around("caravan", SITE.caravan, 10.6), around("wild mount", SITE.wildMount, 5), around("chest", SITE.forestChest, 3.2),
@@ -41,7 +42,8 @@ function footprints({ wall, built, district, engine, ring }: { wall: number; bui
 			: [prop("farmhouse", SITE.mill), prop("target", 404), around("smithy", SITE.forge, SPOTS.smithy[2] / 6)]),
 		...plots.flatMap(({ x, type }, i) => (!(ring & (1 << i)) || type === "wall" ? [] : [around("plot " + i, x, type === "farm" ? 11.4 : 8.6)])),
 	];
-	if (wall) things.push({ name: "west wall", from: west, to: west + thick }, { name: "east wall", from: east - thick, to: east });
+	if (wall) things.push({ name: "west wall", from: inner.west, to: inner.west + thick }, { name: "east wall", from: inner.east - thick, to: inner.east });
+	if (wall && ring) things.push({ name: "outer west wall", from: west, to: west + thick }, { name: "outer east wall", from: east - thick, to: east });
 	return things.sort((a, b) => a.from - b.from);
 }
 
@@ -117,7 +119,7 @@ it("leaves nothing that stands on the ground in the sea, and nothing but water w
 		// (the portal and the lighthouse move in with the island's end)
 		for (const p of WORLD_PROPS) expect(p.x + p.w / 2 + (p.motion === "portal" && !p.flip ? inset : 0)).toBeGreaterThan(land);
 		for (const { x, type } of plots) expect(x - (type === "farm" ? 11.4 : 8.6) / 2).toBeGreaterThan(land);
-		const { west, east } = frontier(6, true, 63);
+		const { west, east } = frontier(6, 63);
 		for (const x of Object.values(posts(west, east))) expect(x).toBeGreaterThan(land);
 		for (const [name, x] of Object.entries(SITE)) if (name !== "pier") expect(x + (name === "beacon" || name === "bell" ? inset : 0)).toBeGreaterThan(land);
 		// forty cells of open sea beyond her bow are within the camera's reach

@@ -390,7 +390,99 @@ def alarm(season):
     p.put(6, 9, hexc("#3a1512"))
     return p
 
-PIECES = [("mound", mound, 1), ("boulder", boulder, 1), ("stream", stream, FRAMES), ("tuft", tuft, 2), ("cross", cross, 1), ("stump", stump, 1), ("post", post, 4),
+def workshop(season):
+    # where the engine is built: an open shed under thatch, a wheel and a ladder against it, a sign, a lantern
+    p = Pic(58, 44); base = 43; g = GRASS[season]; r = random.Random(23)
+    straw = g if season == "winter" else ramp("#3a2716 #6b4a22 #9c7430 #c9a046 #ecd07a")
+    dark = ramp("#1a1118 #2c1b1f #43281f #5b3826")
+    for x in range(8, 50):   # the back wall of boards, in shadow
+        for y in range(21): p.tone(x, base - y, dark, .75 - .5 * (y / 21) - (.35 if x % 6 == 0 else 0), dither=.3)
+    p.rect(14, 30, 28, 2, WOOD[3]); p.rect(14, 30, 28, 1, WOOD[4])   # the bench and what lies on it
+    for x in (16, 38): p.rect(x, 32, 2, 11, WOOD[2])
+    p.rect(20, 28, 7, 2, IRON[3]); p.rect(20, 28, 7, 1, IRON[4]); p.rect(31, 26, 2, 4, WOOD[4]); p.rect(29, 25, 6, 2, IRON[2])
+    for x in (8, 28, 48):   # posts
+        for y in range(22, 44): p.put(x, y, WOOD[4]); p.put(x + 1, y, WOOD[3]); p.put(x + 2, y, WOOD[2])
+    for k in range(7): p.rect(11 + k, 28 - k, 2, 1, WOOD[3]); p.rect(46 - k, 28 - k, 2, 1, WOOD[2])
+    for y in range(20):   # thatch, combed downward, ragged at the eaves
+        half = 28 - y * 1.02
+        for x in range(58):
+            dx = x - 28.5
+            if abs(dx) > half: continue
+            v = .66 - .36 * dx / 29 - (.3 if y % 6 == 0 else 0) + (r.random() - .5) * .34
+            p.tone(x, 22 - y, straw, v, dither=.2)
+    for x in range(2, 56):
+        for k in range(r.randint(0, 3)): p.put(x, 23 + k, straw[3 if x < 26 else 2])
+    p.rect(20, 2, 18, 2, WOOD[4]); p.rect(20, 3, 18, 1, WOOD[2])
+    p.outline(WOOD[0])
+    for k in range(27):   # the ladder
+        x = 50 - k * .28; p.put(x, base - k, WOOD[5]); p.put(x + 5, base - k, WOOD[3])
+        if k % 4 == 2: p.rect(round(x) + 1, base - k, 4, 1, WOOD[4])
+    for y in range(13):   # a spare wheel
+        for x in range(13):
+            d = math.hypot(x - 6, y - 6)
+            if d < 6.6: p.put(1 + x, base - 12 + y, WOOD[0] if d > 5.7 else WOOD[4 if x + y < 11 else 3] if d > 4 else IRON[3] if d < 1.3 else WOOD[4] if abs(x - 6) < 1 or abs(y - 6) < 1 else WOOD[1])
+    p.rect(24, 21, 13, 9, WOOD[0]); p.rect(25, 22, 11, 7, WOOD[5]); p.rect(25, 28, 11, 1, WOOD[3])   # the sign: an engine's arm
+    for k in range(7): p.put(27 + k, 27 - k * .7, WOOD[1])
+    p.rect(27, 27, 6, 1, WOOD[1]); p.put(34, 23, RED[3])
+    p.rows(42, 24, ".iii.\niyyyi\niywyi\niyyyi\n.iii.", {"i": IRON[1], "y": hexc("#ffc14a"), "w": hexc("#fff6cf")})
+    for x, l in ((1, -1), (3, 1), (55, 2), (57, -1)): blade(p, x, base, 4 + x % 3, l, g, .5)
+    return p
+
+def pikestall(season):
+    # the stall of the pikemen: a counter with a striped awning, three pikes on the rack behind it, a red pennon
+    p = Pic(32, 36); base = 35
+    for x, top in ((7, 3), (14, 0), (21, 3)):
+        for y in range(top + 6, 26): p.put(x, y, WOOD[4]); p.put(x + 1, y, WOOD[2])
+        p.rows(x - 1, top, ".ww.\n.wi.\nwwii\nwwii\n.wi.\n.ii.", {"w": IRON[4], "i": IRON[2]})
+    for x in range(8):
+        for y in range(6):
+            if y <= 5 - x * .6 and y >= x * .25: p.put(16 + x, 8 + y, RED[3 if y < 2 else 2])
+    for x in (2, 28):
+        for y in range(16, 36): p.put(x, y, WOOD[4]); p.put(x + 1, y, WOOD[2])
+    for y in range(7):   # the awning
+        for x in range(30 - (0 if y else 4)):
+            at = 1 + x + (2 if not y else 0); stripe = (x // 5) % 2
+            if y == 6 and x % 5 in (0, 4): continue
+            p.put(at, 15 + y, (g4(season, y) if season == "winter" and y < 2 else (RED[4 if y < 2 else 3 if y < 5 else 2] if stripe else hexc("#f4e2bd") if y < 5 else hexc("#c9a982"))))
+    p.rect(3, 26, 26, 10, WOOD[2])
+    for x in range(3, 29, 5): p.rect(x, 28, 1, 8, WOOD[1])
+    p.rect(2, 25, 28, 2, WOOD[5]); p.rect(2, 27, 28, 1, WOOD[1])
+    for x in (8, 18): p.rect(x, 23, 5, 2, IRON[3]); p.put(x, 23, IRON[4]); p.put(x + 4, 24, IRON[2])
+    p.outline(WOOD[0])
+    return p
+g4 = lambda season, y: GRASS[season][4 - y]
+
+def firebarrel(season):
+    # tarred staves, iron hoops, a painted flame and a stub of a fuse
+    p = Pic(12, 14)
+    for y in range(12):
+        half = 4.2 + 1.2 * math.sin((y + .5) / 12 * math.pi)
+        for x in range(12):
+            dx = x - 5.5
+            if abs(dx) > half: continue
+            hoop = y in (2, 9)
+            p.put(x, 2 + y, IRON[3 if dx < 0 else 2] if hoop else RED[4 if dx < -2.6 else 3 if dx < .6 else 2 if dx < 3.4 else 1])
+    p.outline(RED[0], True)
+    p.rows(4, 5, ".y..\n.yy.\nywy.\n.y..", {"y": GOLD[3], "w": GOLD[4]})
+    p.put(6, 1, WOOD[4]); p.put(7, 0, hexc("#ffd45a"))
+    return p
+
+def splinters(season, kind):
+    # what is left where a fence or an engine stood: broken stakes, boards, a chip or two
+    p = Pic(26, 11); r = random.Random(61 + kind); base = 10
+    for n in range(3):
+        x = 3 + n * 8 + r.randint(-1, 1); tall = r.randint(3, 8)
+        for y in range(tall):
+            for w in range(3):
+                if y > tall - 3 and (w + n) % 3 < y - tall + 3: continue
+                p.put(x + w, base - y, WOOD[4 if w == 0 else 3 if w == 1 else 2])
+    for n in range(4):
+        x, w = r.randint(1, 17), r.randint(4, 8); y = base - r.randint(0, 2)
+        for k in range(w): p.put(x + k, y - k * r.choice((0, .3)), WOOD[r.choice((3, 4, 5))]); p.put(x + k, y + 1, WOOD[1])
+    p.outline(WOOD[0])
+    return p
+
+PIECES = [("workshop", workshop, 1), ("pikestall", pikestall, 1), ("firebarrel", firebarrel, 1), ("splinters", splinters, 3), ("mound", mound, 1), ("boulder", boulder, 1), ("stream", stream, FRAMES), ("tuft", tuft, 2), ("cross", cross, 1), ("stump", stump, 1), ("post", post, 4),
           ("shield", shield, 1), ("banner", banner, 1), ("sword", sword, 1), ("ring", ring, 1), ("house", house, 1), ("hare", hare, 5),
           ("scaffold", scaffold, 1), ("smithy", smithy, 3), ("alarm", alarm, 1)]
 SEASONS = ("spring", "summer", "autumn", "winter")

@@ -19,7 +19,7 @@ import { VERTEX } from "./shaders/common";
 import { LIGHT } from "./shaders/light";
 import { SKY } from "./shaders/sky";
 import { WATER } from "./shaders/water";
-import { forestEdge, openAt, thickAt, treeKeep } from "./shore";
+import { forestEdge, openAt, thickAt, treeStands } from "./shore";
 import { biomeIndex, biomeOf, blendLook, cameraTarget, clampCamera, fixedSteps, flicker, heroAt, heroPlaced, heroStep, isSpent, leadStep, lookOf, nightFactor, phaseFor, rgb, shakeOffset, shakeStep, shouldDraw, springStep, windAt, type Gait, type HeroMotion, type Look, type PhaseId, type Spring } from "./sim";
 import { onFx, emitFx, type HoofGait, type SiegeFx } from "./fx";
 import { beats, siegeAudio, surfaceAt } from "./audio";
@@ -112,6 +112,9 @@ class Pool {
 	}
 }
 
+/** How far past the edges of the picture things are drawn, virtual pixels: whatever comes into view was ready long before. */
+const AHEAD = SIEGE_CONFIG.view.ahead;
+const NO_GLADES: readonly Glade[] = [];
 /** plants the wind does not move */
 const STIFF = /^(boulder|stones|log|stump|mushrooms)/;
 
@@ -506,17 +509,24 @@ export class SiegeEngine {
 		// 2. the world, unlit, layer by layer
 		for (const id of LAYERS) this.layers[id].begin();
 		const trees = shore === undefined ? -1 : LAYERS.indexOf("forest");
-		const wood = shore === undefined ? 0 : forestEdge(shore, middle, par.farForest);
+		this.woodland(s.glades ?? NO_GLADES, biomeIndex(s.island));
+		const paled = s.still ? 1 : Math.min(1, Math.max(0, this.time - this.paledAt) / C.woods.fade);
+		this.paledAt = this.time;
 		for (const item of this.mirror.items) {
-			// the trees behind the road get lower and sparser toward the sea (their parallax is the far forest's)
-			const id_ = item.x - shot.forestShift + left;
-			let keep = item.layer === trees ? treeKeep(item.x + item.w / 2, wood, id_) : 1;
-			// and give way before a glade, each at its own moment
-			if (keep && item.layer === trees) {
-				const open = openAt(item.x + item.w / 2, middle, par.wall, this.columns.glades), luck = Math.abs(Math.sin(Math.round(id_) * 78.233) * 9631.7) % 1;
-				keep *= Math.max(0, Math.min(1, (1 - open) * 2.2 - luck * 0.8));
+			// a tree behind the road stands whole or not at all: it is decided once for the tree, not anew for every place on the screen
+			let shown = 1;
+			if (item.layer === trees) {
+				const place = item.x - shot.forestShift + left;
+				let tree = this.wood.get(place);
+				if (!tree) {
+					const stands = treeStands((place + item.w / 2) / CELL, par.wall, place, this.woodGlades, shore, this.woodAt.west);
+					this.wood.set(place, (tree = { w: item.w, stands, shown: Number(stands) }));
+				}
+				// one that the axe has reached pales where it stands
+				if (tree.shown !== Number(tree.stands)) tree.shown = tree.stands ? Math.min(1, tree.shown + paled) : Math.max(0, tree.shown - paled);
+				shown = tree.shown;
 			}
-			if (keep < 0.12) continue;
+			if (!shown) continue;
 			const sprite = this.layers[LAYERS[item.layer]].next(item.texture ?? Texture.WHITE);
 			const w = sprite.texture.width, h = sprite.texture.height;
 			if (item.tilt) {
@@ -525,14 +535,13 @@ export class SiegeEngine {
 			} else {
 				sprite.rotation = 0;
 				sprite.skew.set(0, 0);
-				sprite.scale.set((item.flip ? -1 : 1) * (item.w * keep / w), item.h * keep / h);
-				// it shrinks about its foot
-				sprite.position.set(item.x + item.w * (1 - keep) / 2 + (item.flip ? item.w * keep : 0), item.y + item.h * (1 - keep));
+				sprite.scale.set((item.flip ? -1 : 1) * (item.w / w), item.h / h);
+				sprite.position.set(item.x + (item.flip ? item.w : 0), item.y);
 			}
 			const id = LAYERS[item.layer];
 			const behind = id === "back" || id === "forest";
 			sprite.tint = s.day.cave ? item.tint : darker(behind ? times(item.tint, biome.leaf) : item.tint, C.depth[id] * (behind ? 1 - C.woods.trees * this.thick(item.x + item.w / 2) : 1));
-			sprite.alpha = item.alpha;
+			sprite.alpha = item.alpha * shown;
 		}
 		if (!s.day.cave) this.meadow(left, ground + shake, gust, heroX);
 		if (!s.day.cave) this.undergrowth(left, ground + shake, line + shake, gust);
@@ -677,8 +686,8 @@ export class SiegeEngine {
 			const plant = g.shore ? g.plant : groundKin(g.plant, i, island);
 			const [u, v, w, h] = PLANTS[plant];
 			const x = Math.round(g.x * CELL - w / 2) - left;
-			if (x > VW + 4) break;
-			if (x < -w - 4 || g.x < land || (g.x > west - 3 && g.x < east + 3) || (g.shore && g.x < s.pier + 22)) continue;
+			if (x > VW + AHEAD) break;
+			if (x < -w - AHEAD || g.x < land || (g.x > west - 3 && g.x < east + 3) || (g.shore && g.x < s.pier + 22)) continue;
 			const soft = !STIFF.test(plant);
 			const bend = s.still || !soft ? 0 : Math.max(-2, Math.min(2, Math.round(windAt(this.time, g.x * CELL, g.seed) * C.wind.bushPixels * gust * (h < 13 ? 1 : 1.3))));
 			const texture = this.baker.get(sheet, { x: u, y: v, w, h }, w, h, bend, false, 1, 0, g.shore ? C.air.rich.bank : C.air.rich.back);
@@ -691,19 +700,35 @@ export class SiegeEngine {
 		this.roof(sheet, left, gust, "forest", C.woods.roofBack, 0.62);
 		this.roof(sheet, left, gust, "bank", C.woods.roof, 0.8);
 	}
-	/** One row of boughs overhead. Each piece comes down as the place under it gets deeper. */
+	/** Every tree of the forest layer by its place in it: does it stand, and how much of it is still seen. */
+	private wood = new Map<number, { w: number; stands: boolean; shown: number }>();
+	private woodGlades: readonly Glade[] = [];
+	private woodAt = { island: -1, shore: 0 as number | undefined, west: 0 };
+	private paledAt = 0;
+	/** The trees are judged anew only when the land changes: another island, or a glade the axe has opened. */
+	private woodland(glades: readonly Glade[], island: number) {
+		const { shore, bounds, width } = this.state, west = bounds[0] + width / CELL / 2, was = this.woodAt;
+		const moved = was.island !== island || was.shore !== shore || was.west !== west;
+		if (!moved && this.woodGlades === glades) return;
+		if (moved) this.wood.clear();
+		this.woodAt = { island, shore, west };
+		this.woodGlades = glades;
+		for (const [place, tree] of this.wood) tree.stands = treeStands((place + tree.w / 2) / CELL, SIEGE_CONFIG.parallax.wall, place, glades, shore, west);
+	}
+	/** One row of boughs overhead. Each piece hangs as low as the place under it is deep, and keeps its height while the camera passes. */
 	private roof(sheet: string, left: number, gust: number, layer: "forest" | "bank", parallax: number, light: number) {
 		const s = this.state, C = SIEGE_CONFIG, far = layer === "forest" ? 4 : 0;
 		const step = C.woods.roofStep, drift = Math.round(left * parallax) + far * 8;
-		for (let i = Math.floor(drift / step) - 1; i * step - drift < VW; i++) {
+		for (let i = Math.floor((drift - AHEAD) / step) - 1; i * step - drift < VW + AHEAD; i++) {
 			const x = i * step - drift, kind = CANOPYS[far + (((i * 7) % 4) + 4 + (i & 1)) % 4];
 			const [u, v, w, h] = PLANTS[kind];
-			// boughs reach far over the edge of a glade, so the roof thins out over several pieces
+			// boughs reach far over the edge of a glade, so the roof thins out over several pieces; judged as they hang over the rider
+			const under = ((i * step + w / 2 - far * 8 - VW / 2) / parallax + VW / 2) / CELL;
 			let deep = 0;
-			for (let k = -2; k <= 2; k++) deep += this.thick(x + w / 2 + k * C.woods.roofFade) / 5;
+			for (let k = -2; k <= 2; k++) deep += thickAt(VW / 2 + k * C.woods.roofFade, under, this.columns.stands, this.columns.glades) / 5;
 			deep = Math.min(1, deep * 1.15);
 			if (deep < 0.04) continue;
-			const bend = s.still ? 0 : Math.round(windAt(this.time, i * step, i) * 1.4 * gust);
+			const bend = s.still ? 0 : Math.max(-1, Math.min(1, Math.round(windAt(this.time, i * step, i) * gust)));
 			const texture = this.baker.get(sheet, { x: u, y: v, w, h }, w, h);
 			if (texture) this.stand(this.layers[layer].next(texture), x + bend, Math.round(-h * (1 - deep)), (i * 5) % 3 === 0, light);
 		}

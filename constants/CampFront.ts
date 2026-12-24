@@ -22,7 +22,7 @@ export type Stray = { key: string; tool: Stand; x: number };
 export type Assault = { charge?: boolean; lastHit?: number; origin?: number; target?: number; squad?: Squad; side: Flank; start: number; hits: number };
 export type Guide="watch"|"guard"|"baker"|"groom";
 export type Blessing="harvest"|"speed"|"shield"|"charge";
-type Coast={regrowth?:number[];land?:Front["land"];beacon?:number;chests?:number;gates?:number;engine?:boolean;day:number;
+type Coast={regrowth?:number[];land?:Front["land"];beacon?:number;chests?:number;gates?:number;engine?:boolean;barrels?:number;day:number;
  /** what is left of the portals; a save of before this field left only a cleared island */ hp?:RiftHealth; /** its cave is blown up */ cave?:boolean; /** coins already paid into its mine */ mine?:number};
 export type Front = {
  coasts?:Record<number,Coast>; credited?:number; wreck?:boolean; decay?:number;
@@ -47,6 +47,7 @@ export type Front = {
 	days?: number;
 	pikes?: boolean;
 	engine?: boolean;
+	/** the engine has taken one blow; the next one breaks it */ cracked?: boolean;
 	forging?: { index: number; start: number };
 	deposit?: boolean;
 	caravan?: boolean;
@@ -56,7 +57,8 @@ export type Front = {
 	defeated?: boolean;
 
 	squads?: Squad[];
-	barrel?: boolean;
+	/** fire barrels in the stack by the workshop, one for a shot */
+	barrels?: number;
 	vault?: number;
 	sailing?: number;
 	detonated?: boolean;
@@ -122,7 +124,7 @@ export const PIER_X = SITE.pier;
 export type Landmark = "mount" | "treasure" | "crystal" | "purse" | "vault" | "sage" | "tower" | "shrine" | "stocks" | "bell" | "boat" | "mine" | "heart";
 export function landmark(x: number, inset = 0): Landmark | null {
 	"worklet";
-	if (Math.abs(x - SITE.forestChest) < 6) return "treasure";
+	if (Math.abs(x - SITE.forestChest) < 3.2) return "treasure";
 	if (Math.abs(x - SITE.gemChest) < 6) return "crystal";
 	if (Math.abs(x - SITE.wildMount) < 4) return "mount";
 	if (Math.abs(x - SITE.firstChest) < 6) return "purse";
@@ -131,7 +133,7 @@ export function landmark(x: number, inset = 0): Landmark | null {
 	if (Math.abs(x - SITE.bell - inset) < 4) return "bell";
 	if (Math.abs(x - CORE_X - 18) < 3) return "vault";
 	if (Math.abs(x - HERMIT_X) < 4) return "sage";
-	if (Math.abs(x - SHRINE_X) < 8) return "shrine";
+	if (Math.abs(x - SHRINE_X) < 5) return "shrine";
 	if (Math.abs(x - PIER_X - inset) < 10) return "boat";
 	if (Math.abs(x - RIFT_EAST + inset) <= 9) return "heart";
 	if (Math.abs(x - CORE_X - 52) < 6) return "tower";
@@ -287,7 +289,7 @@ function crossSea(f:Front):Front{
  const goal=chart(f).find(c=>c.id===f.course&&c.open);
  const island=goal?.id??current%ISLANDS.length+1;
  const day=f.days??0;
- const coasts:Record<number,Coast>={...f.coasts,[current]:{regrowth:f.regrowth,land:f.land,beacon:f.beacon,chests:f.chests,gates:f.gates,engine:f.engine,day,hp:f.hp,cave:f.detonated,mine:f.mine}};
+ const coasts:Record<number,Coast>={...f.coasts,[current]:{regrowth:f.regrowth,land:f.land,beacon:f.beacon,chests:f.chests,gates:f.gates,engine:f.engine,barrels:f.barrels,day,hp:f.hp,cave:f.detonated,mine:f.mine}};
  const prior=coasts[island] as Coast|undefined;
  const protection=prior?.beacon??0;
  const decay=prior?decayAfter(prior,day):0;
@@ -301,7 +303,7 @@ function crossSea(f:Front):Front{
   // without a lighthouse she runs onto the rocks: half of her can be saved
   boat:!!prior&&!!protection,wreck:!!prior&&!protection,...(prior&&!protection?{ship:SHIP_COINS/2}:{}),
   credited:prior?earnedHere({island,chests:prior.chests,hp}):0,
-  gates:prior?.gates,chests:prior?.chests,engine:prior?.engine&&!decay,detonated:prior?.cave,mine:prior?.mine,
+  gates:prior?.gates,chests:prior?.chests,engine:prior?.engine&&!decay,barrels:decay?undefined:prior?.barrels,detonated:prior?.cave,mine:prior?.mine,
   dog:f.dog,tamed:f.tamed,mounts:f.mounts,steed:f.steed,blessings:blessings(f),guides:guides(f),passenger:passenger(f),
   pikes:f.pikes,deposit:f.deposit,caravan:f.caravan,proceeds:f.proceeds,vault:f.vault,squads:f.squads,
   bankedGems:(f.bankedGems??0)+earnedHere(f)-(f.credited??0),
@@ -330,6 +332,29 @@ export function stationAt(x: number, locations: Record<Station, number>): Statio
 	}
 	return best;
 }
+/**
+ * The great shops come late, as the camp grows from a tent to a castle and its walls move outward: the stall of the pikemen, the
+ * workshop of the engine behind the outer western wall, the forge with either of the outer walls.
+ */
+export type Shop = "pikes" | "workshop" | "forge";
+export const SHOP_TIER: Record<Shop, number> = { pikes: 3, workshop: 4, forge: 5 };
+export function shopStands(front: Pick<Front, "land">, shop: Shop, tier: number) {
+	const rings = (front.land?.built ?? 0) | (front.land?.fallen ?? 0);
+	return tier >= SHOP_TIER[shop] && !!(rings & (shop === "forge" ? 36 : 4));
+}
+/** It sells only while the wall before it is whole. */
+export const shopOpen = (front: Pick<Front, "land">, shop: Shop, tier: number) => shopStands(front, shop, tier) && (shop === "forge" || !!(front.land!.built & 4));
+/** as many barrels as the stack holds */
+export const BARRELS_MOST = 6;
+/** The two builders who serve the engine, by the keys of whoever is robbed. */
+export const GUNNERS = ["gunner0", "gunner1"] as const;
+/** Is there an engine that can shoot: whole, and with a man at it? */
+export const manned = (front: Pick<Front, "engine" | "strays">) => !!front.engine && GUNNERS.some(key => !front.strays?.some(s => s.key === key));
+/** Two blows break the engine; the crew mends one by the morning. */
+export function engineBlow(front: Front): Front {
+	if (!front.engine) return front;
+	return front.cracked ? { ...front, engine: undefined, cracked: undefined } : { ...front, cracked: true };
+}
 export function teamFor(front: Front, side: Flank) {
 	return front.squads?.filter(team => team.side === side) ?? [];
 }
@@ -338,14 +363,14 @@ export function canPayAt(front: Front, slot: Station, tier: number, flag: number
 	const group = teamFor(front, side);
 	if (front.sailing || (front.forging && (slot.endsWith("Flag") || slot === "forge" || slot === "bomb"))) return false;
 	switch (slot) {
-		case "engine": return tier >= 3 && !front.engine;
-		case "pikes": return tier >= 2 && !front.pikes;
+		case "engine": return shopOpen(front, "workshop", tier) && !front.engine;
+		case "pikes": return shopOpen(front, "pikes", tier) && !front.pikes;
 		case "deposit": return tier >= 2 && !front.deposit && !front.proceeds;
 		case "caravan": return tier >= 2 && !front.caravan;
 		case "westShield": case "eastShield": return tier >= 2 && group.length < SHIELDS;
 		case "westCoin": case "eastCoin": return group.some(team => team.armour < wears(team)) && !front.assault;
-		case "forge": return tier >= 5 && !front.assault && !!front.squads?.some(team => !team.knight);
-		case "barrel": return tier >= 4 && !front.barrel;
+		case "forge": return shopOpen(front, "forge", tier) && !front.assault && !!front.squads?.some(team => !team.knight);
+		case "barrel": return shopOpen(front, "workshop", tier) && !!front.engine && (front.barrels ?? 0) < BARRELS_MOST;
 		case "bomb": return !front.chase && !front.sailing && !front.tunnel && tier === 6 && !front.hp.east && !front.bomb && !front.detonated && !front.assault && !!front.squads?.some(team => team.knight);
 		default: return flag > 0 && group.length > 0 && !front.assault && front.hp[side] > 0;
 	}
@@ -368,7 +393,7 @@ export function purchaseAt(front: Front, slot: Station, tier: number, flag: numb
 			const index = squads.findIndex(s => !s.knight);
 			return { ...front, forging: { index, start: now } };
 		}
-		case "barrel": return { ...front, engine: true, barrel: true };
+		case "barrel": return { ...front, barrels: (front.barrels ?? 0) + 1 };
 		case "bomb": return { ...front, bomb: now };
 		default: return orderAssault(front, now, side, origin, teamFor(front, side).sort((a,b) => b.armour - a.armour)[0]);
 	}
@@ -432,6 +457,7 @@ const refill = (front: Front): Front => {
 export const BANK_MOST = 8;
 export function settleAtDawn(was: Front): Front {
 	let front = refill(was);
+	if(front.cracked) front={...front,cracked:undefined};
 	if(front.horn||front.decay) front={...front,horn:undefined,decay:Math.max(0,(front.decay??0)-1)};
 	// what is left with the banker grows by a coin a night
 	const interest = Number(!!front.proceeds && front.proceeds < BANK_MOST);

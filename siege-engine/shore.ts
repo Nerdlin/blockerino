@@ -13,6 +13,8 @@ export function forestEdge(shore: number, middle: number, parallax: number) {
 	return width / 2 + Math.max(shore + FOREST_END.margin - middle, (shore - FOREST_END.inland - middle) * parallax) * cell;
 }
 
+/** The cell all the layers of the forest are pinned to. */
+const WORLD_MIDDLE = 320;
 const ease = (v: number) => { const t = Math.max(0, Math.min(1, v)); return t * t * (3 - 2 * t); };
 /** A layer that drifts slower than the road has narrower glades, or they would run into one another. */
 const narrower = (parallax: number) => 0.42 + 0.58 * parallax;
@@ -44,10 +46,20 @@ export function thickAt(x: number, middle: number, stands: readonly Stand[], gla
 	return deep && deep * (1 - 0.92 * openAt(x, middle, parallax, glades));
 }
 
-/** How tall a single tree of the forest layer stands, 0 gone to 1 whole: lower and sparser toward the sea. `id` never changes for a tree. */
-export function treeKeep(x: number, edge: number, id: number) {
-	const f = (x - edge) / (FOREST_END.taper * SIEGE_CONFIG.view.cell);
-	if (f >= 1) return 1;
-	const luck = Math.abs(Math.sin(Math.round(id) * 12.9898) * 43758.5453) % 1;
-	return f <= 0 || luck > f * 1.5 ? 0 : 0.35 + 0.65 * f;
+/** A number of its own for every tree, 0..1, that never changes. */
+const luckOf = (id: number, salt: number) => Math.abs(Math.sin(Math.round(id) * salt) * 43758.5453) % 1;
+/**
+ * Whether a tree of a layer that drifts with `parallax` stands at all. `at` is the place of its trunk in the layer, in cells. The answer
+ * depends on nothing but the tree and the land, never on where the camera is, so no tree changes or comes and goes while the rider rides.
+ * `west` is as far west as the middle of the camera ever goes: a tree that would come to stand over the sea there does not grow.
+ */
+export function treeStands(at: number, parallax: number, id: number, glades: readonly Glade[], shore?: number, west = 0) {
+	const drift = 1 - parallax;
+	if (shore !== undefined) {
+		const f = (at + (west - WORLD_MIDDLE) * drift - shore - FOREST_END.margin) / FOREST_END.taper;
+		if (f <= 0 || luckOf(id, 12.9898) > f * 1.5) return false;
+	}
+	// judged where the rider sees it straight ahead
+	const open = openAt(SIEGE_CONFIG.view.width / 2, (at - WORLD_MIDDLE * drift) / parallax, parallax, glades);
+	return (1 - open) * 2.2 - luckOf(id, 78.233) * 0.8 > 0.5;
 }

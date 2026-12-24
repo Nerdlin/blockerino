@@ -1,7 +1,8 @@
-import { ENGINE_X, FIRE_REACH, KEEP_X, siegeProjectile, WALL_DECK } from "./CampWorld";
+import { engineAt, FIRE_REACH, KEEP_X, siegeProjectile, WALL_DECK } from "./CampWorld";
 import { SITE } from "./CampLayout";
 import { wallStretch } from "./SceneScale";
-import { portalX, finishSword, SMITH_MS, gateDamage, settleAtDawn, BANK_MOST, wantsGem, chasePosition, resolveChase, purchaseAt, stationAt, posts, canPayAt, advanceExpedition, expeditionAction, gems, ASSAULT_MS, orderAssault, resolveAssault, freshFront, damageFront } from "./CampFront";
+import { BARRELS_MOST, engineBlow, manned, shopStands, type Front, portalX, finishSword, SMITH_MS, gateDamage, settleAtDawn, BANK_MOST, wantsGem, chasePosition, resolveChase, purchaseAt, stationAt, posts, canPayAt, advanceExpedition, expeditionAction, gems, ASSAULT_MS, orderAssault, resolveAssault, freshFront, damageFront } from "./CampFront";
+import { fallWall, plots } from "./Frontier";
 import { RIFT_HP, TENT_X, hitRift, coast, leadTarget, HERO_TIRED, mountStats, arrowFlight, coinHeight, freshRide, rideStep, borders, RIFT_WEST, RIFT_EAST, RIFT_HEIGHT, MARCH_MS, SPAWN_GAP_MS, OPEN_MS, constructionSites, SCAFFOLD, hireRoute, canCollectDrop, STANDS, standAt, CAMERA_MARGIN, CORE_X, HERO_ROUTE, HERO_RUN, HERO_TROT, WORLD_PROPS, WORLD_W, cameraStops, keepFor } from "./CampWorld";
 
 describe("the wide camp", () => {
@@ -181,11 +182,14 @@ it("leads a walker but never past the ends of its walk", () => {
 
 it("leaves room for the catapult behind every western wall without moving the other flank", () => {
 	for (let level = 0; level <= 6; level++) {
-		const { west, east } = borders(level, true);
-		expect(west + ENGINE_X + 10).toBeLessThan(SITE.treasury - 3);
+		const { west, east } = borders(level);
+		// (there is no engine without a wall)
+		if (level) expect(engineAt(west) + 10).toBeLessThan(SITE.treasury - 3);
 		expect(west).toBeGreaterThan(STANDS.scythe.x);
-		expect(east).toBe(borders(level).east);
 	}
+	// behind the outer wall the pikemen come first, and the watchtower after it
+	expect(engineAt(115)).toBeGreaterThan(SITE.pikes + 2.6);
+	expect(engineAt(115) + 9.9).toBeLessThan(plots[1].x - 4.4);
 });
 
 it("keeps a wooded approach on each side of the roadside camp and limits damage to the nearby rift", () => {
@@ -251,7 +255,7 @@ it("caps garrisons by side, forges swords and sends a paid squad from its own fl
 	const map = posts(260, 375);
 	expect(stationAt(map.eastFlag, map)).toBe("eastFlag");
 	expect(canPayAt(freshFront, "eastFlag", 6, 4)).toBe(false);
-	let front = freshFront;
+	let front: Front = { ...freshFront, land: { cleared: 32, built: 32 } };
 	for (const id of ["eastShield","westShield","eastShield","westShield"] as const) {
 		front = purchaseAt(front, id, 6, 4, 100, map[id]);
 	}
@@ -309,19 +313,61 @@ it("wins the beast of an island over for one gem, once", () => {
 	expect(gems(advanceExpedition({ ...riding, boat: true }, "sail"))).toBe(1);
 });
 
+/** a camp whose outer walls stand on both sides */
+const grown: Front = { ...freshFront, land: { cleared: 36, built: 36 } };
+
+it("opens the shops one after another, and only behind an outer wall", () => {
+	const west: Front = { ...freshFront, land: { cleared: 4, built: 4 } }, east: Front = { ...freshFront, land: { cleared: 32, built: 32 } };
+	// a village inside its first walls has none of them, however tall its castle is
+	for (const id of ["pikes", "engine", "barrel", "forge"] as const) for (let tier = 0; tier <= 6; tier++) expect(canPayAt(freshFront, id, tier, 6)).toBe(false);
+	const opens = (front: Front, shop: "pikes" | "workshop" | "forge") => [0, 1, 2, 3, 4, 5, 6].find(tier => shopStands(front, shop, tier));
+	expect([opens(west, "pikes"), opens(west, "workshop"), opens(west, "forge")]).toEqual([3, 4, 5]);
+	expect([opens(east, "pikes"), opens(east, "workshop"), opens(east, "forge")]).toEqual([undefined, undefined, 5]);
+	// with the wall lost they stand there still, and sell nothing until there is a new one
+	const lost = fallWall(west, "west");
+	expect(shopStands(lost, "pikes", 6) && shopStands(lost, "workshop", 6)).toBe(true);
+	expect(canPayAt(lost, "pikes", 6, 6) || canPayAt(lost, "engine", 6, 6)).toBe(false);
+});
+
 it("only sells a pair of pikes once", () => {
-	expect(canPayAt(freshFront, "pikes", 1, 1)).toBe(false);
-	const guards = purchaseAt(freshFront, "pikes", 2, 1, 100, 0);
+	expect(canPayAt(grown, "pikes", 2, 1)).toBe(false);
+	const guards = purchaseAt(grown, "pikes", 3, 1, 100, 0);
 	expect(guards.pikes).toBe(true);
 	expect(canPayAt(guards, "pikes", 6, 1)).toBe(false);
 });
 
-it("deploys the engine before firing, with a bundled engine for the first barrel", () => {
-	expect(canPayAt(freshFront, "engine", 2, 1)).toBe(false);
-	const deployed = purchaseAt(freshFront, "engine", 3, 1, 500, 0);
+it("sells the engine first, then fire barrels one by one until the stack is full", () => {
+	expect(canPayAt(grown, "engine", 3, 1)).toBe(false);
+	expect(canPayAt(grown, "barrel", 6, 1)).toBe(false);
+	const deployed = purchaseAt(grown, "engine", 4, 1, 500, 0);
 	expect(deployed.engine).toBe(true);
 	expect(canPayAt(deployed, "engine", 6, 1)).toBe(false);
-	expect(purchaseAt(freshFront, "barrel", 4, 1, 600, 0)).toMatchObject({engine: true, barrel: true});
+	let stocked = deployed;
+	for (let n = 1; n <= BARRELS_MOST; n++) {
+		stocked = purchaseAt(stocked, "barrel", 4, 1, 600, 0);
+		expect(stocked.barrels).toBe(n);
+	}
+	expect(purchaseAt(stocked, "barrel", 4, 1, 600, 0)).toBe(stocked);
+});
+
+it("breaks the engine at the second blow, and lets the crew mend one by the morning", () => {
+	const engine: Front = { ...grown, engine: true, barrels: 2 };
+	const hit = engineBlow(engine);
+	expect(hit).toMatchObject({ engine: true, cracked: true });
+	expect(settleAtDawn(hit).cracked).toBeUndefined();
+	const broken = engineBlow(hit);
+	expect(broken.engine || broken.cracked).toBeFalsy();
+	// the stack by the workshop is not lost with it, and there is a new engine to be had
+	expect(broken.barrels).toBe(2);
+	expect(canPayAt(broken, "engine", 4, 1)).toBe(true);
+	expect(engineBlow(broken)).toBe(broken);
+});
+
+it("needs a man at the engine", () => {
+	const engine: Front = { ...grown, engine: true }, robbed = (...keys: string[]) => ({ ...engine, strays: keys.map(key => ({ key, tool: "hammer" as const, x: 150 })) });
+	expect(manned(engine) && manned(robbed("gunner0"))).toBe(true);
+	expect(manned(robbed("gunner0", "gunner1"))).toBe(false);
+	expect(manned(grown)).toBe(false);
 });
 
 it("opens a breach on an undefended flank but spares a cleared coast", () => {
@@ -332,7 +378,7 @@ it("opens a breach on an undefended flank but spares a cleared coast", () => {
 
 it("clears the rampart and lands in the middle of the enemy lane, clear of the farm", () => {
 	for (let level = 1; level <= 6; level++) {
-		const wall = borders(level, true);
+		const wall = borders(level);
 		expect(STANDS.scythe.x + 3).toBeLessThan(wall.west - FIRE_REACH);
 		for (let step = 0; step <= 100; step++) {
 			const point = siegeProjectile(step / 100);

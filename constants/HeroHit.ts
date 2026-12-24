@@ -210,7 +210,7 @@ export type HuntInput = {
 	seen: boolean; rider: number;
 	/** he may be struck: not blinking, nothing of his on the ground */
 	ready: boolean;
-	hunter: boolean; home: number; lo: number; hi: number;
+	hunter: boolean; /** he has fallen behind the others, who run for the next wall */ late?: number; home: number; lo: number; hi: number;
 };
 
 /** One step of a raider going for the rider. `hit` is true on the step his lunge lands. */
@@ -268,7 +268,7 @@ export function huntStep(h: Hunt, dt: number, i: HuntInput): { hunt: Hunt; hit: 
 		if (next.t >= RECOVER_MS) change(i.seen ? "run" : "home");
 	} else {
 		if (i.seen) change("run");
-		else if (to(i.home, speed)) change("idle");
+		else if (to(i.home, Math.max(speed, i.late ?? 0))) change("idle");
 	}
 	return { hunt: next, hit };
 }
