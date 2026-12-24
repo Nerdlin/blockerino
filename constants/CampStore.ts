@@ -1,11 +1,11 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { atom, useAtom } from "jotai";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { queueCrownLoss, settleCrownLoss } from "./CrownLoss";
 import { supabase } from "./Supabase";
 import { getAccountSession } from "./AccountSession";
 import { siegeEventAt } from "./SiegeEvent";
-import { buildDistrict, type District, breakHeart, settleCave, type BuildingId, type CampState, type StyleId, buyHero, buyStyle, wearHero, earnStones, emptyCamp, normalizeCamp, stonesForRun, upgradeBuilding, wearStyle, type UpgradeResult } from "./Camp";
+import { buildDistrict, type District, breakHeart, settleCave, type BuildingId, type CampState, type StyleId, buyHero, buyStyle, wearHero, earnStones, emptyCamp, normalizeCamp, stonesForRun, potOn, type ScenePot, FIRST_RUN_BONUS, SCENE_POT_MAX, SCENE_POT_PER_NIGHT, upgradeBuilding, wearStyle, type UpgradeResult } from "./Camp";
 import type { HeroSlot } from "./CampHero";
 import { buildDistrictOnServer, breakHeartOnServer, addServerStones, buyHeroOnServer, wearHeroOnServer, buyServerStones, buyStyleOnServer, fetchServerCamp, importServerCamp, upgradeOnServer, wearStyleOnServer, type ServerCamp } from "./CampApi";
 
@@ -15,6 +15,8 @@ import { buildDistrictOnServer, breakHeartOnServer, addServerStones, buyHeroOnSe
 const CAMP_KEY = "CAMP_STATE_V1";
 const PENDING_KEY = "CAMP_PENDING_STONES_V1";
 const FIRST_GAME_KEY = "CAMP_FIRST_GAME_DAY_V1";
+const FIRST_RUN_KEY = "SIEGE_FIRST_RUN_DAY_V1";
+const POT_KEY = "CAMP_SCENE_POT_V1";
 
 export async function loadCamp(): Promise<CampState> {
 	return settleCave(await readCamp(), Date.now());
@@ -55,6 +57,30 @@ async function savePending(amount: number): Promise<void> {
 	}
 }
 
+const utcDay = (now: Date = new Date()) => now.toISOString().slice(0, 10);
+
+async function readPot(): Promise<ScenePot> {
+	try {
+		const raw = await AsyncStorage.getItem(POT_KEY);
+		return potOn(raw ? JSON.parse(raw) : null, utcDay());
+	} catch {
+		return potOn(null, utcDay());
+	}
+}
+
+async function savePot(pot: ScenePot): Promise<void> {
+	try {
+		await AsyncStorage.setItem(POT_KEY, JSON.stringify(pot));
+	} catch {
+		// same as the camp itself
+	}
+}
+
+/** How many coins the island's scene can still pay today. */
+export async function loadScenePot(): Promise<number> {
+	return (await readPot()).left;
+}
+
 async function isSignedIn(): Promise<boolean> {
 	try {
 		const { data } = await getAccountSession();
@@ -68,6 +94,17 @@ let queue: Promise<unknown> = Promise.resolve();
 function serialize<T>(task: () => Promise<T>): Promise<T> {
 	const next = queue.then(task, task);
 	queue = next.catch(() => undefined);
+	return next;
+}
+
+// A purchase asked for again while it is still on its way is the same purchase: a double tap, or a tap on the card while
+// the rider pays at the stand, would otherwise buy (and charge) two levels.
+const inFlight = new Map<string, Promise<unknown>>();
+function once<T>(key: string, task: () => Promise<T>): Promise<T> {
+	const running = inFlight.get(key);
+	if (running) return running as Promise<T>;
+	const next = serialize(task).finally(() => inFlight.delete(key));
+	inFlight.set(key, next);
 	return next;
 }
 
@@ -106,17 +143,18 @@ async function syncNow(): Promise<CampView> {
 	const found = await fetchServerCamp();
 	if (found.kind === "ok") {
 		let server = found.server;
-		const pending = await loadPending();
-		if (pending > 0) {
-			const sent = await addServerStones(pending);
-			if (sent.kind === "ok") {
-				server = sent.server;
-				await savePending(0);
-			} else {
-				// still offline: show what the server has plus what is waiting
-				server = { ...server, camp: earnStones(server.camp, pending) };
-			}
+		let pending = await loadPending();
+		// the server takes at most 100 a call: the rest goes in further calls, not away
+		while (pending > 0) {
+			const part = Math.min(100, pending);
+			const sent = await addServerStones(part);
+			if (sent.kind !== "ok") break;
+			server = sent.server;
+			pending -= part;
+			await savePending(pending);
 		}
+		// still offline: show what the server has plus what is waiting
+		if (pending > 0) server = { ...server, camp: earnStones(server.camp, pending) };
 		await saveCamp(server.camp);
 		return viewOf(server);
 	}
@@ -133,7 +171,8 @@ async function syncNow(): Promise<CampView> {
 }
 
 export function saveVillageAction(district?: District) {
-	return serialize(async () => {
+	const run = district ? <T>(task: () => Promise<T>) => once("district:" + district, task) : serialize;
+	return run(async () => {
 		const { camp, meta } = await syncNow();
 		const next = district ? buildDistrict(camp, district) : breakHeart(camp, Date.now());
 		if (camp === next || meta.resetPending) return null;
@@ -152,15 +191,22 @@ export function syncCamp(): Promise<CampView> {
 	return serialize(syncNow);
 }
 
-/** A physical pickup is one coin, independent of the weekly board multiplier.
- * Use the same serialized balance and offline queue as board rewards. */
-export function collectRaidCoin(): Promise<CampView> {
+/** A physical pickup is one coin, independent of the weekly board multiplier, taken from the scene's pot: with an empty
+ * pot it pays nothing until a run or a new day fills it. Use the same serialized balance and offline queue as board rewards. */
+export function collectRaidCoin(own = false): Promise<CampView> {
 	return serialize(async () => {
+		// a coin won back from a thief and the coins of a chest are found once: they are not the pot's to refuse
+		if (!own) {
+			const pot = await readPot();
+			if (pot.left < 1) return syncNow();
+			await savePot({ ...pot, left: pot.left - 1 });
+		}
+		const signedIn = await isSignedIn();
+		// waiting for the server first: if the app closes here, the coin is sent later instead of being written over
+		if (signedIn) await savePending((await loadPending()) + 1);
 		const camp = earnStones(await loadCamp(), 1);
 		await saveCamp(camp);
-		if (!(await isSignedIn())) return { camp, meta: DEFAULT_META };
-		await savePending((await loadPending()) + 1);
-		return syncNow();
+		return signedIn ? syncNow() : { camp, meta: DEFAULT_META };
 	});
 }
 
@@ -184,16 +230,75 @@ export function payRecruit(): Promise<CampView | null> {
 	});
 }
 
+/** What the last run brought home, told once to whoever shows the camp next. */
+export interface RunReport {
+	nights: number;
+	coins: number;
+	/** The part of `coins` that was for the first run of the day. */
+	bonus: number;
+	/** How much the island's pot grew. */
+	pot: number;
+}
+
+let runReport: RunReport | null = null;
+export function takeRunReport(): RunReport | null {
+	const report = runReport;
+	runReport = null;
+	return report;
+}
+
+type CampChange = { camp: CampState; meta?: CampMeta };
+const listeners = new Set<(change: CampChange) => void>();
+/** A game pays outside the camp's screen, which may still be open underneath: it hears of it here. */
+export function onCampChange(listener: (change: CampChange) => void): () => void {
+	listeners.add(listener);
+	return () => {
+		listeners.delete(listener);
+	};
+}
+
+async function claimFirstRun(nights: number): Promise<number> {
+	if (nights < 2) return 0;
+	try {
+		if ((await AsyncStorage.getItem(FIRST_RUN_KEY)) === utcDay()) return 0;
+		await AsyncStorage.setItem(FIRST_RUN_KEY, utcDay());
+		return FIRST_RUN_BONUS;
+	} catch {
+		return 0;
+	}
+}
+
+/** The note of the last run, for a screen that may have stayed open under the game; null until there is one. */
+export function useRunReport(): RunReport | null {
+	const [report, setReport] = useState<RunReport | null>(null);
+	useEffect(() => {
+		const read = () => {
+			const next = takeRunReport();
+			if (next) setReport(next);
+		};
+		read();
+		return onCampChange(read);
+	}, []);
+	return report;
+}
+
 /** Pays the stones of a finished Siege run: into the device camp at once, to the server when it can be reached. */
 export function earnRunStones(nights: number): Promise<number> {
-	const amount = stonesForRun(nights, siegeEventAt().stoneMultiplier);
-	if (amount <= 0) return Promise.resolve(0);
+	const base = stonesForRun(nights, siegeEventAt().stoneMultiplier);
+	if (base <= 0) return Promise.resolve(0);
 	return serialize(async () => {
-		await saveCamp(earnStones(await loadCamp(), amount));
-		if (await isSignedIn()) {
-			await savePending((await loadPending()) + amount);
-			await syncNow();
-		}
+		const bonus = await claimFirstRun(Math.floor(nights));
+		const amount = base + bonus;
+		const pot = await readPot();
+		const left = Math.min(SCENE_POT_MAX, pot.left + Math.floor(nights) * SCENE_POT_PER_NIGHT);
+		await savePot({ ...pot, left });
+		const signedIn = await isSignedIn();
+		if (signedIn) await savePending((await loadPending()) + amount);
+		let change: CampChange = { camp: earnStones(await loadCamp(), amount) };
+		await saveCamp(change.camp);
+		if (signedIn) change = await syncNow();
+		runReport = { nights: Math.floor(nights), coins: amount, bonus, pot: left - pot.left };
+		listeners.forEach((listener) => listener(change));
 		return amount;
 	});
 }
@@ -201,7 +306,7 @@ export function earnRunStones(nights: number): Promise<number> {
 export type CampUpgrade = UpgradeResult | { ok: false; camp: CampState; reason: "offline" };
 
 export function upgradeSavedBuilding(id: BuildingId): Promise<CampUpgrade & { meta?: CampMeta }> {
-	return serialize(async () => {
+	return once("upgrade:" + id, async () => {
 		if (!(await isSignedIn())) {
 			const result = upgradeBuilding(await loadCamp(), id);
 			if (result.ok) await saveCamp(result.camp);
@@ -310,7 +415,7 @@ export type BuyResult =
 
 /** Stones for coins (the server takes the coins and keeps the daily limit). Only for signed-in players. */
 export function buyStones(count: number): Promise<BuyResult> {
-	return serialize(async () => {
+	return once("stones", async () => {
 		if (!(await isSignedIn())) return { ok: false, reason: "guest", view: { camp: await loadCamp(), meta: DEFAULT_META } } as const;
 		const view = await syncNow();
 		if (view.meta.resetPending) return { ok: false, reason: "offline", view } as const;
@@ -337,6 +442,7 @@ export async function claimFirstGameOfDay(now: Date = new Date()): Promise<boole
 }
 
 export const viewAtom = atom<CampView | null>(null);
+const potAtom = atom<number | null>(null);
 
 export function loseCamp() {
 	const player = getAccountSession().then(({ data }) => data.session?.user?.id).catch(() => undefined);
@@ -358,14 +464,23 @@ export function loseCamp() {
 /** The camp for a screen: the device copy at once, then whatever the server says; follows upgrades and purchases. */
 export function useCamp() {
 	const [view, setView] = useAtom(viewAtom);
+	const [pot, setPot] = useAtom(potAtom);
+	useEffect(() => {
+		const stop = onCampChange(({ camp, meta }) => {
+			setView((current) => ({ camp, meta: meta ?? current?.meta ?? DEFAULT_META }));
+			void loadScenePot().then(setPot);
+		});
+		return stop;
+	}, [setView, setPot]);
 	useEffect(() => {
 		let alive = true;
+		void loadScenePot().then((left) => alive && setPot(left));
 		void loadCamp().then((camp) => alive && setView((current) => current ?? { camp, meta: DEFAULT_META }));
 		void syncCamp().then((synced) => alive && setView(synced));
 		return () => {
 			alive = false;
 		};
-	}, [setView]);
+	}, [setView, setPot]);
 	const until = view?.camp.caveUntil;
 	useEffect(() => {
 		if (!until) return;
@@ -384,10 +499,11 @@ export function useCamp() {
 		if (result) setView(result);
 		return !!result;
 	}, [setView]);
-	const collect = useCallback(async () => {
-		const synced = await collectRaidCoin();
+	const collect = useCallback(async (own = false) => {
+		const synced = await collectRaidCoin(own);
 		setView(synced);
-	}, [setView]);
+		setPot(await loadScenePot());
+	}, [setView, setPot]);
 	const upgrade = useCallback(
 		async (id: BuildingId) => {
 			const result = await upgradeSavedBuilding(id);
@@ -436,5 +552,5 @@ export function useCamp() {
 		},
 		[setView]
 	);
-	return { hire, villageAction, camp: view?.camp ?? null, meta: view?.meta ?? DEFAULT_META, collect, upgrade, buy, buyLook, wearLook, buyHeroItem, wearHeroItem };
+	return { pot, hire, villageAction, camp: view?.camp ?? null, meta: view?.meta ?? DEFAULT_META, collect, upgrade, buy, buyLook, wearLook, buyHeroItem, wearHeroItem };
 }

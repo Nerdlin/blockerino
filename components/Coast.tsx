@@ -2,14 +2,16 @@ import { SIZE } from "@/constants/SceneScale";
 import React,{useEffect,useState} from "react";
 import {View,Image,Pressable,Text} from "react-native";
 import {useAtom} from "jotai";
-import {CORE_X,FARM_X,WORLD_W} from "@/constants/CampWorld";
-import {frontAtom,gateDestination,advanceExpedition,passenger,trained,portalX,islandOf,PIER_X,type Guide,type Front} from "@/constants/CampFront";
+import {WORLD_W} from "@/constants/CampWorld";
+import {SITE} from "@/constants/CampLayout";
+import {frontAtom,gateDestination,advanceExpedition,passenger,trained,portalX,islandOf,type Guide,type Front} from "@/constants/CampFront";
 import {useLanguage} from "@/constants/Localization";
 import {IslandArt} from "./IslandArt";
 import {siegeTag} from "@/siege-engine/tag";
 
-const art=[ [2,64,41,72],[58,62,44,74],[107,64,40,72],[153,60,43,76],
- [8,47,37,84],[49,70,53,61],[105,101,45,30],[152,95,47,36] ];
+// (u, v, width, height); the height ends on the last painted row, so a picture stands on the ground and not above it
+const art=[ [2,64,41,70],[58,62,44,72],[107,64,40,70],[153,60,43,74],
+ [8,47,37,81],[49,70,53,58],[105,101,45,27],[152,95,47,33] ];
 const pos={position:"absolute"} as const;
 export const guideIds:Guide[]=["watch","baker","groom","guard"];
 export const DOG=506;
@@ -27,13 +29,14 @@ function TradeSign({x,scale,stable=false}:{x:number;scale:number;stable?:boolean
   style={[{...pos,left:Math.round(x*scale-w/2),top:Math.round(24*scale-h),width:w,height:h},{imageRendering:"pixelated"} as object]}/>;
 }
 export function CoastalSites({front:f,scale:s}:{front:Front;scale:number}){
- const pier=PIER_X+islandOf(f).inset;
+ // on the shore behind the berth
+ const beacon=SITE.beacon+islandOf(f).inset;
  return <>
- {f.beacon?<CoastArt id={4} x={(pier+17)*s} y={24*s} h={s*SIZE.beacon(f.beacon)}/>:<IslandArt wild id={9} x={pier+17} scale={s} h={2}/>} 
+ {f.beacon?<CoastArt id={4} x={beacon*s} y={24*s} h={s*SIZE.beacon(f.beacon)}/>:<IslandArt wild id={9} x={beacon} scale={s} h={2}/>} 
   {[0,1].map(i=>((f.gates??0)&(1<<i))!==0&&<CoastArt key={i} id={5} x={portalX(f,i?"east":"west")*s} y={24*s} h={s*8}/>)}
   {!f.dog&&<><CoastArt id={6} x={DOG*s} y={24*s} h={SIZE.dog*s}/><IslandArt wild id={5} x={DOG-1.5} scale={s} h={4}/></>}
-  {trained(f,"baker")&&<TradeSign x={CORE_X+47} scale={s}/>}
-  {trained(f,"groom")&&<TradeSign stable x={FARM_X+6} scale={s}/>}
+  {trained(f,"baker")&&<TradeSign x={SITE.bakery} scale={s}/>}
+  {trained(f,"groom")&&<TradeSign stable x={SITE.stable} scale={s}/>}
  </>;
 }
 
@@ -65,7 +68,8 @@ export function CoastActions({heroX,busy,hire,jump,west,east,owned,farm}:ActionP
  </Pressable>;
  const mounts=Array.from(new Set(["chestnut",...(f.mounts??[]),...owned.filter(k=>k.startsWith("mount:")).map(k=>k.slice(6))]));
  const next=mounts[(mounts.indexOf(f.steed??"chestnut")+1)%mounts.length];
- return <View pointerEvents="box-none" style={{...pos,top:map?80:52,alignSelf:"center",alignItems:"center",width:"86%"}}>
+ // below the big number of the dawn, above the pay button, side by side so a small window holds them
+ return <View pointerEvents="box-none" style={{...pos,top:"38%",alignSelf:"center",alignItems:"center",justifyContent:"center",flexDirection:"row",flexWrap:"wrap",gap:6,width:"86%"}}>
   {gate&&((f.gates??0)&bit?map?
    <Pressable accessibilityRole="button" accessibilityLabel={ru?"Выбрать место":"Choose destination"}
     onLayout={e=>{bar.current=e.nativeEvent.layout.width;}}
@@ -84,11 +88,11 @@ export function CoastActions({heroX,busy,hire,jump,west,east,owned,farm}:ActionP
     <Text pointerEvents="none" style={{textAlign:"center",color:"#afffe8"}}>{ru?"Запад   ·   Нажмите на шкалу острова   ·   Восток":"West   ·   Tap the island scale   ·   East"}</Text>
    </Pressable>:<Pressable accessibilityRole="button" onPress={()=>show(true)} style={{padding:11,backgroundColor:"#143347",borderRadius:6}}><Text style={{color:"#86ffe8"}}>{ru?"Перенестись":"Teleport"}</Text></Pressable>
    :button(ru?"Построить телепорт":"Build portal",a=>({...a,gates:(a.gates??0)|bit})))}
-  {near(PIER_X+inset+17)&&(f.beacon??0)<3&&button((ru?"Маяк · ":"Beacon · ")+(ru?["дерево","камень","железо"]:["wood","stone","iron"])[f.beacon??0],a=>({...a,beacon:(a.beacon??0)+1}))}
+  {near(SITE.beacon+inset)&&(f.beacon??0)<3&&button((ru?"Маяк · ":"Beacon · ")+(ru?["дерево","камень","железо"]:["wood","stone","iron"])[f.beacon??0],a=>({...a,beacon:(a.beacon??0)+1}))}
   {near(DOG)&&!f.dog&&button(ru?"Освободить собаку":"Rescue dog",a=>({...a,dog:true}))}
-  {near(CORE_X+52)&&trained(f,"baker")&&(f.recruits?.length??0)<3&&!f.bread&&button(ru?"Испечь хлеб":"Bake bread",a=>({...a,bread:Date.now()}))}
-  {near(FARM_X+6)&&farm&&passenger(f)==="groom"&&button(ru?"Открыть конюшню":"Open stable",a=>advanceExpedition(a,"tower"),true)}
-  {near(FARM_X+6)&&trained(f,"groom")&&mounts.length>1&&button(t("camp.hero.item.mount."+next),a=>({...a,steed:next,mounted:true}))}
+  {near(SITE.bakery)&&trained(f,"baker")&&(f.recruits?.length??0)<3&&!f.bread&&button(ru?"Испечь хлеб":"Bake bread",a=>({...a,bread:Date.now()}))}
+  {near(SITE.stable)&&farm&&passenger(f)==="groom"&&button(ru?"Открыть конюшню":"Open stable",a=>advanceExpedition(a,"tower"),true)}
+  {near(SITE.stable)&&trained(f,"groom")&&mounts.length>1&&button(t("camp.hero.item.mount."+next),a=>({...a,steed:next,mounted:true}))}
   {near(side==="west"?west:east)&&trained(f,"guard")&&f.squads?.some(s=>s.side!==side)&&button(ru?"Рог созыва":"Rally horn",a=>({...a,horn:side}))}
  </View>;
 }

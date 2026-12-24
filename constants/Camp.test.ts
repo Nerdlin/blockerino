@@ -33,9 +33,9 @@ import {
 } from "./Camp";
 
 describe("camp stones", () => {
-	it("pays one stone per night survived", () => {
+	it("pays three stones per night survived", () => {
 		expect(stonesForRun(0)).toBe(0);
-		expect(stonesForRun(4)).toBe(4);
+		expect(stonesForRun(4)).toBe(12);
 		expect(stonesForRun(-3)).toBe(0);
 		expect(stonesForRun(NaN)).toBe(0);
 	});

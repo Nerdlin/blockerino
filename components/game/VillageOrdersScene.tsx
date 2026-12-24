@@ -1,13 +1,16 @@
 import { SiegeMachine } from "../SiegeMachine";
 import { SIZE } from "@/constants/SceneScale";
-import { CoastArt } from "../Coast";
 import { IslandArt } from "../IslandArt";
-import { FrontArt } from "../FrontArt";
+import { Alive, FrontArt } from "../FrontArt";
+import { HAMMER_SWING, RESTING, SheetView, STRIDE_CELLS } from "../camp/parts";
+import { FOLK } from "@/constants/CampFolk";
+import type { PeopleSheet } from "@/constants/CampPeople";
 import React, { useEffect } from "react";
 import { View } from "react-native";
-import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 import Svg, { Path, Rect } from "react-native-svg";
 import { CORE_X, siegeProjectile, ENGINE_X, FIRE_REACH } from "@/constants/CampWorld";
+import { SITE } from "@/constants/CampLayout";
 import type { VillageOrders } from "@/constants/Siege";
 import { siegeTag } from "@/siege-engine/tag";
 
@@ -15,6 +18,34 @@ export type VillageActivity = VillageOrders & { incendiary?: boolean; shot?: num
 
 const ink = "#251728";
 const ground = 24;
+
+/** A villager or a builder of the village, his feet `floor` cells down: walking, resting or at his hammer. */
+function Hand({ role, pose, scale, floor, flip }: { role: "villager" | "builder"; pose: "walk" | "rest" | "work"; scale: number; floor: number; flip?: boolean }) {
+	const walk = FOLK.classic[role];
+	const sheet: PeopleSheet = pose === "walk" ? walk : pose === "work" ? HAMMER_SWING : RESTING.get(walk)!;
+	const frame = useSharedValue(0);
+	useEffect(() => {
+		frame.value = 0;
+		frame.value = withRepeat(withTiming(sheet.frames - .51, { duration: pose === "walk" ? STRIDE_CELLS * 360 : sheet.frames * 130, easing: Easing.linear }), -1, false);
+		return () => cancelAnimation(frame);
+	}, [frame, sheet.frames, pose]);
+	const w = sheet.w / (sheet.ppc ?? 6), h = sheet.h / (sheet.ppc ?? 6);
+	return <View testID={"hand-" + role + "-" + pose} style={{ position: "absolute", left: -w / 2 * scale, top: (floor - h) * scale, transform: [{ scaleX: flip ? -1 : 1 }] }}>
+		<SheetView key={pose} sheet={sheet} scale={scale} frame={frame} />
+	</View>;
+}
+
+/** Walking while it rolls in, hammering for a moment after a shot, otherwise resting. */
+function usePose(rolling: number, key: number) {
+	const [busy, setBusy] = React.useState(false);
+	useEffect(() => {
+		if (!rolling) return;
+		setBusy(true);
+		const done = setTimeout(() => setBusy(false), rolling);
+		return () => { clearTimeout(done); setBusy(false); };
+	}, [rolling, key]);
+	return busy;
+}
 
 function Engine({ incendiary, scale, west, charge, hit, quiet }: {
 	incendiary?: boolean; scale: number; west: number; charge: number; hit: number; quiet: boolean;
@@ -34,9 +65,6 @@ function Engine({ incendiary, scale, west, charge, hit, quiet }: {
 	const push = useAnimatedStyle(() => ({
 		transform: [{ translateX: (1 - travel.value) * 8 * scale }],
 	}));
-	const steps = useAnimatedStyle(() => ({
-		transform: [{ translateX: Math.sin(travel.value * Math.PI * 12) * k }],
-	}));
 	const arm = useAnimatedStyle(() => {
 		const t = phase.value;
 		const turn = Math.min(1, t / 0.19, (1 - t) / 0.35);
@@ -55,18 +83,23 @@ function Engine({ incendiary, scale, west, charge, hit, quiet }: {
 		return { opacity: t < 0 ? 0 : Math.max(0, 1 - t), transform: [{ scale: 1 + Math.max(0, t) }] };
 	});
 	const loaded = useAnimatedStyle(() => ({ opacity: charge === 2 || (hit && phase.value < 0.19 && !quiet) ? 1 : 0 }));
+	const rolling = usePose(quiet || hit ? 0 : 1800, 0);
+	const cranking = usePose(hit && !quiet ? 800 : 0, hit);
 	return (
 		<Animated.View testID="siege-engine" style={[{ position: "absolute", top: (ground - 7) * scale, left: (west + ENGINE_X) * scale }, push]}>
  <Animated.View style={[{position:"absolute",top:(7-SIZE.rider)*scale,transformOrigin:"20% 100%"},arm]}>
  <SiegeMachine scale={scale}/>
  <Animated.View style={[{position:"absolute",top:-.55*scale,right:.1*scale,width:.8*scale,height:.8*scale,backgroundColor:"#64617b",borderColor:ink,borderWidth:1},loaded]}/>
  </Animated.View>
- <Animated.View style={[{position:"absolute",left:10*scale,top:7*scale},steps]}><CoastArt id={2} h={SIZE.foot*scale} flip/></Animated.View>
+ <View testID="siege-operator" style={{position:"absolute",left:10.6*scale,top:0}}><Hand role="builder" pose={cranking ? "work" : rolling ? "walk" : "rest"} scale={scale} floor={7} flip /></View>
 			{!!hit && !quiet && <>
 				<Animated.View testID={incendiary ? "siege-fire-barrel" : "siege-boulder"} style={[{ position: "absolute", top: 0, left: 0, width: 6 * k, height: 6 * k, borderRadius: 2 * k, backgroundColor: incendiary ? "#EF6524" : "#B1B4CD", borderWidth: k, borderColor: incendiary ? "#FFC554" : ink }, stone]}>
-					{incendiary && <Svg {...siegeTag({ siegeLight: "torch" })} width={6 * k} height={10 * k} viewBox="0 0 6 10" style={{ position: "absolute", top: -7 * k }}>
-						<Path fill="#FF8633" d="M0 8L1 3l2 2V0l3 8z" /><Path fill="#FFEA83" d="M2 8l1-3 2 3z"/>
-					</Svg>}
+					{/* a view around the flame: that is what the renderer lights */}
+					{incendiary && <View {...siegeTag({ siegeLight: "torch" })} style={{ position: "absolute", top: -7 * k, width: 6 * k, height: 10 * k }}>
+						<Svg width={6 * k} height={10 * k} viewBox="0 0 6 10">
+							<Path fill="#FF8633" d="M0 8L1 3l2 2V0l3 8z" /><Path fill="#FFEA83" d="M2 8l1-3 2 3z"/>
+						</Svg>
+					</View>}
 				</Animated.View>
 				<Animated.View style={[{ position: "absolute", top: 14 * k, left: -(ENGINE_X + FIRE_REACH / 2 + 2) * scale }, burst]}>
 					<Svg width={16 * k} height={14 * k} viewBox="0 0 16 14">
@@ -81,18 +114,24 @@ function Engine({ incendiary, scale, west, charge, hit, quiet }: {
 
 function Caravan({ scale, route, quiet, hub }: { hub?: boolean; scale: number; route: number; quiet: boolean }) {
 	const k = scale / 4;
-	const destination = hub ? (route ? 119 : 162) : route === 3 ? 31 : route ? 35 : 39;
-	const x = useSharedValue(hub ? 119 : 52);
+	const parked = SITE.caravan - 4.8 - CORE_X;
+	const destination = hub ? (route ? parked : 162) : route === 3 ? 31 : route ? 35 : 39;
+	const x = useSharedValue(hub ? parked : 52);
+	const [going, setGoing] = React.useState<{ back: boolean }>();
 	useEffect(() => {
-		x.value = quiet ? destination : withTiming(destination, { duration: hub ? 7400 : 1350, easing: Easing.inOut(Easing.quad) });
-		return () => cancelAnimation(x);
+		const ms = hub ? 7400 : 1350;
+		const far = Math.abs(x.value - destination) > .5;
+		if (!quiet && far) setGoing({ back: destination < x.value });
+		x.value = quiet ? destination : withTiming(destination, { duration: ms, easing: Easing.inOut(Easing.quad) });
+		const stop = setTimeout(() => setGoing(undefined), quiet || !far ? 0 : ms);
+		return () => { clearTimeout(stop); cancelAnimation(x); };
 	}, [destination, quiet, x]);
 	const position = useAnimatedStyle(() => ({ transform: [{ translateX: x.value * scale }] }));
 	return (
 		<Animated.View testID="siege-caravan" style={[{ position: "absolute", top: (ground - 7) * scale, left: CORE_X * scale }, position]}>
 			<IslandArt id={1} x={3.5} h={5.3} floor={7} scale={scale}/>
-			<View style={{position:"absolute",left:7.3*scale,top:(7-SIZE.foot)*scale}}>
-				<FrontArt name="banker" height={SIZE.foot*scale} flip={route!==3}/>
+			<View testID="caravan-driver" style={{position:"absolute",left:8.6*scale,top:0}}>
+				<Hand role="villager" pose={going ? "walk" : "rest"} scale={scale} floor={7} flip={going ? going.back : route === 3} />
 			</View>
 		</Animated.View>
 	);
@@ -108,9 +147,9 @@ export default function VillageOrdersScene({ hub, activity, scale, west, quiet }
 		<>
 			{activity.charge !== undefined && <Engine incendiary={activity.incendiary} scale={scale} west={west} charge={activity.charge} quiet={quiet} hit={activity.shot ?? 0} />}
 			{route !== undefined && <Caravan hub={hub} scale={scale} route={route} quiet={quiet} />}
-			{(!!activity.deposit || proceeds >= 4) && <View testID="siege-treasury" style={{ position: "absolute", top: (ground - SIZE.foot) * scale, left: (CORE_X + (hub ? 1 : 23)) * scale }}>
-				<FrontArt name="banker" height={SIZE.foot * scale}/>
-				<View style={{position: "absolute", bottom: 0, left: 3.4 * scale}}><FrontArt name="chest" height={2.6 * scale}/></View>
+			{(!!activity.deposit || proceeds >= 4) && <View testID="siege-treasury" style={{ position: "absolute", top: (ground - SIZE.foot) * scale, left: (SITE.treasury - 3.2) * scale }}>
+				<Alive sway={!quiet} ms={2600}><FrontArt name="banker" height={SIZE.foot * scale}/></Alive>
+				<View style={{position: "absolute", bottom: 0, left: 3.4 * scale}}><FrontArt name="chest" height={1.6 * scale}/></View>
 				
 			</View>}
 		</>

@@ -3,26 +3,28 @@ import {CoastArt,CoastalSites,guideIds} from "./Coast";
 import {passenger,trained,blessing,type Guide} from "@/constants/CampFront";
 import { IslandArt, Detail } from "./IslandArt";
 import Animated, { withRepeat, Easing, useAnimatedStyle, cancelAnimation, useSharedValue, withTiming } from "react-native-reanimated";
-import { FrontArt } from "./FrontArt";
+import { Alive, FrontArt } from "./FrontArt";
+import { emitFx } from "@/siege-engine/fx";
 import { siegeTag } from "@/siege-engine/tag";
 import React from "react";
 import { View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { islandOf, HERMIT_X, SHRINE_X, PIER_X, type Front } from "@/constants/CampFront";
 import { CORE_X } from "@/constants/CampWorld";
+import { GUIDE_HOME, SITE, VOYAGE_MS, voyageX } from "@/constants/CampLayout";
 
 export function Sage({ scale, guide="watch" }: { scale: number; riding?: boolean; guide?:Guide }) {
 	return <CoastArt id={guideIds.indexOf(guide)} x={scale*1.5} y={scale*5} h={scale*5}/>;
 }
 
-export default function CampExpedition({ front, scale, quiet = false }: { quiet?: boolean; front: Front; scale: number }) {
+export default function CampExpedition({ front, scale, quiet = false, heroX }: { quiet?: boolean; front: Front; scale: number; /** where the rider is, so the coins of a chest can fly to him */ heroX?: { value: number } }) {
 	const sailing = useSharedValue(0);
 	React.useEffect(() => {
 		if (!front.sailing) sailing.value = 0;
 		else {
 			const age = Math.max(0, Date.now() - front.sailing);
-			sailing.value = quiet ? .4 : Math.min(1, age / 5500);
-			if (!quiet) sailing.value = withTiming(1, { duration: Math.max(0, 5500 - age), easing: Easing.linear });
+			sailing.value = quiet ? .4 : Math.min(1, age / VOYAGE_MS);
+			if (!quiet) sailing.value = withTiming(1, { duration: Math.max(0, VOYAGE_MS - age), easing: Easing.linear });
 		}
 		return () => cancelAnimation(sailing);
 	}, [front.sailing, sailing, quiet]);
@@ -32,71 +34,144 @@ export default function CampExpedition({ front, scale, quiet = false }: { quiet?
     if(!quiet) tide.value=withRepeat(withTiming(1,{duration:3800,easing:Easing.linear}),-1,false);
     return ()=>cancelAnimation(tide);
   },[quiet,tide]);
+  // Bow to the west on open water: once the crew is aboard she casts off and runs out of the picture. CampScene moves the
+  // rider with the same voyageX.
   const boat=useAnimatedStyle(()=>({transform:[
-    {translateX:-scale*38*Math.max(0,(sailing.value-.4)/.6)},
-    {translateY:scale*.14*Math.sin(tide.value*6.283)}
+    {translateX:scale*(voyageX(sailing.value*VOYAGE_MS)-voyageX(0))},
+    {translateY:scale*(sailing.value>.4?.24:.14)*Math.sin(tide.value*6.283)}
   ]}));
-  const sail=useAnimatedStyle(()=>({transform:[{skewX:(Math.sin(tide.value*12.566)*1.1)+"deg"}]}));
+  // she rolls with the swell, and her canvas fills: harder once she is under way
+  const under=!!front.sailing;
+  const sail=useAnimatedStyle(()=>({transform:[{rotate:(quiet?0:Math.sin(tide.value*6.283+1.3)*(under?2.2:.9))+"deg"}]}));
+  const canvas=useAnimatedStyle(()=>({transform:[{scaleX:quiet?1:1+(under?.07:.02)*(1+Math.sin(tide.value*18.85))/2+(under&&sailing.value>.4?.05:0)}]}));
+  const wake=useAnimatedStyle(()=>({opacity:Math.min(1,Math.max(0,(sailing.value-.4)*5))*(.55+.3*Math.sin(tide.value*37.7))}));
   const embarking = useAnimatedStyle(() => ({ transform: [
 		{ translateX: scale * 16 * Math.max(0, 1 - sailing.value / .4) },
 		{ translateY: -scale * 1.5 * Math.abs(Math.sin(Math.min(1, sailing.value / .4) * Math.PI)) },
 	] }));
 	
 	const guide=islandOf(front).sage;
- const sage = trained(front,guide) ? CORE_X + 43 : HERMIT_X;
+ const sage = trained(front,guide) ? GUIDE_HOME[guide] : HERMIT_X;
 	return <>
 		<CoastalSites front={front} scale={scale}/>
-  {[138, 526].map((x, i) => <Treasure key={x} x={x} index={i} open={!!((front.chests??0)&(1<<i))} scale={scale} quiet={quiet}/>)}
+  {[SITE.forestChest, SITE.gemChest].map((x, i) => <Treasure key={(front.island??1)+":"+x} x={x} index={i} open={!!((front.chests??0)&(1<<i))} scale={scale} quiet={quiet} heroX={heroX}/>)}
     <View testID="gem-keeper" style={{ position: "absolute", left: (CORE_X + 15) * scale, top: (24-SIZE.foot) * scale }}>
-			<FrontArt name="sage" height={scale * SIZE.foot} flip/>
+			<Alive ms={2300}><FrontArt name="sage" height={scale * SIZE.foot} flip/></Alive>
 			<Svg width={scale} height={scale} viewBox="0 0 8 8" style={{ position: "absolute", left: 2 * scale, top: -1.4 * scale }}>
 				<Path fill={front.vault ? "#93FFFF" : "#3CB8BA"} d="M0 3l2-3h4l2 3-4 5z"/>
 			</Svg>
 		</View>
 		{!front.sailing && front.hermit !== "riding" && <View testID="forest-sage" style={{ position: "absolute", left: sage * scale, top: (24-SIZE.foot) * scale }}>
-			<Sage guide={guide} scale={scale * SIZE.foot/5} />
+			<Alive sway={!quiet} ms={3000}><Sage guide={guide} scale={scale * SIZE.foot/5} /></Alive>
 		</View>}
 		<View testID="forest-statue" style={{position:"absolute",opacity:blessing(front,islandOf(front).shrine)?1:.89}}>
       <Detail id={0} x={SHRINE_X} h={8.6} scale={scale}/>
       {blessing(front,islandOf(front).shrine) && <View {...siegeTag({ siegeLight: "gem" })} style={{position:"absolute",left:0,top:0}}><Detail id={6} x={SHRINE_X} floor={14.9} h={1.2} scale={scale}/></View>}
     </View>
-    <Animated.View testID="island-boat" style={[{ position: "absolute", left: (PIER_X + islandOf(front).inset - 12) * scale, top: 14 * scale }, boat]}>
+    <Animated.View testID="island-boat" style={[{ position: "absolute", left: (PIER_X + islandOf(front).inset - 12) * scale, top: 14.4 * scale, width: 24 * scale, height: 13 * scale, transformOrigin: "50% 100%" }, boat]}>
 			{!front.wreck&&<Animated.View style={[{position:"absolute",width:24*scale,height:14.6*scale,transformOrigin:"50% 100%"},sail]}>
         <IslandArt id={0} x={12} h={15.6} floor={13} scale={scale}/>
+        {/* the sail again, over itself, swelling from the mast */}
+        <Animated.View testID="boat-sail" style={[{position:"absolute",left:7.6*scale,top:-1.04*scale,width:8.8*scale,height:8.8*scale,overflow:"hidden"},canvas]}>
+          <View style={{position:"absolute",left:-7.6*scale,top:1.04*scale}}><IslandArt id={0} x={12} h={15.6} floor={13} scale={scale}/></View>
+        </Animated.View>
       </Animated.View>}
-      {front.wreck&&<View style={{position:"absolute",top:10*scale,height:4*scale,width:24*scale,overflow:"hidden"}}><IslandArt id={0} x={12} h={19} floor={4} scale={scale}/></View>}
-      {!!front.sailing && <Animated.View testID="boarding" style={[{ position: "absolute", left: .4*scale, top: 6.8 * scale, flexDirection: "row" }, embarking]}>
-				{Array.from({length: 1 + Number(!!front.hermit) + (front.squads?.length ?? 0)}, (_, i) => <FrontArt key={i} name={!i ? "banker" : i === 1 && front.hermit ? "sage" : front.squads?.[i - 1 - Number(!!front.hermit)].knight ? "knight" : "spear"} height={scale * SIZE.foot} />)}
+      {!!front.sailing && !quiet && <Animated.View testID="boat-wake" style={[{position:"absolute",left:0,top:11.9*scale},wake]}>
+        {/* foam thrown up at the bow, and the wake trailing from the stern */}
+        {[0,1].map(i=><View key={"bow"+i} style={{position:"absolute",left:(.6+i*1.3)*scale,top:(.35-i*.3)*scale,width:(1.2-i*.4)*scale,height:.35*scale,backgroundColor:"#eaf8ff"}}/>)}
+        {[0,1,2,3].map(i=><View key={i} style={{position:"absolute",left:(21.5+i*2.4)*scale,top:(.25+(i%2)*.25)*scale,width:(2-i*.35)*scale,height:.3*scale,backgroundColor:"#d6f1ff",opacity:1-i*.2}}/>)}
+      </Animated.View>}
+      {/* the hull stands on the water line, most of it out of the water */}
+      {front.wreck&&<View testID="boat-wreck" style={{position:"absolute",top:8*scale,height:5.5*scale,width:24*scale,overflow:"hidden",transform:[{rotate:"-4deg"}]}}><IslandArt id={0} x={12} h={19} floor={5.5} scale={scale}/></View>}
+      {!!front.sailing && <Animated.View testID="boarding" style={[{ position: "absolute", left: 0, top: 6.8 * scale }, embarking]}>
+				{/* a hermit never walks aboard: he is on the horse already, or he stayed in his tower.
+				    The others go up westwards and look to the bow, on the deck between the dragon's neck and the mast. */}
+				{Array.from({length: 1 + (front.squads?.length ?? 0)}, (_, i) => <View key={i} style={{ position: "absolute", left: (4.7 + (i % 4) * 2.1 + (i > 3 ? 1 : 0)) * scale, top: -.25 * scale }}>
+					<FrontArt name={!i ? "banker" : front.squads?.[i - 1].knight ? "knight" : "spear"} height={scale * SIZE.foot} flip />
+				</View>)}
 			</Animated.View>}
 		</Animated.View>
 	</>;
 }
 
-function Treasure({x,index,open,quiet,scale}:{x:number;index:number;open:boolean;quiet:boolean;scale:number}) {
+const CHEST_MS = 2600;
+/** What leaps out: seven coins and two stones from the forest chest, two coins and five stones from the crystal one. */
+const HOARD = [[false,false,true,false,false,true,false,false,false],[true,true,false,true,true,false,true]];
+
+function Treasure({x,index,open,quiet,scale,heroX}:{x:number;index:number;open:boolean;quiet:boolean;scale:number;heroX?:{value:number}}) {
  const wasOpen=React.useRef(open);
  const time=useSharedValue(open?1:0);
+ const [opening,setOpening]=React.useState(false);
  React.useEffect(()=>{
-  time.value=open && !wasOpen.current && !quiet ? withTiming(1,{duration:1250,easing:Easing.linear}) : Number(open);
+  const now=open && !wasOpen.current;
   wasOpen.current=open;
-  return ()=>cancelAnimation(time);
- },[open,quiet,time]);
- const closed=useAnimatedStyle(()=>({opacity:time.value<.12?1:0,transform:[{scaleY:1-Math.min(.1,time.value)}]}));
- const opened=useAnimatedStyle(()=>({opacity:time.value>=.12?1:0,transform:[{scaleY:Math.min(1,.48+time.value*2.1)}]}));
+  time.value=now && !quiet ? 0 : Number(open);
+  if(!now)return;
+  emitFx({t:"chest",x,row:22});
+  if(quiet)return;
+  setOpening(true);
+  time.value=withTiming(1,{duration:CHEST_MS,easing:Easing.linear});
+  const done=setTimeout(()=>setOpening(false),CHEST_MS+50);
+  return ()=>{clearTimeout(done);cancelAnimation(time);};
+ },[open,quiet,time,x]);
+ const glint=useSharedValue(0);
+ React.useEffect(()=>{
+  if(!open && !quiet) glint.value=withRepeat(withTiming(1,{duration:2400,easing:Easing.linear}),-1,false);
+  return ()=>cancelAnimation(glint);
+ },[open,quiet,glint]);
+ const shine=useAnimatedStyle(()=>{
+  const k=Math.max(0,1-Math.abs(glint.value-.5)*9);
+  return {opacity:k,transform:[{scale:.4+.6*k},{rotate:glint.value*180+"deg"}]};
+ });
+ // the lid is the top of the shut chest, swinging back on its hinge; then the open chest takes over
+ const shut=useAnimatedStyle(()=>({opacity:time.value<.14?1:0,transform:[{scaleY:1-Math.min(.1,time.value*2)}]}));
+ const lid=useAnimatedStyle(()=>({transform:[{rotate:-75*Math.min(1,Math.max(0,time.value-.05)/.09)+"deg"}]}));
+ const opened=useAnimatedStyle(()=>({opacity:time.value>=.14?1:0}));
+ // the heap goes as the things leap out of it
+ const emptied=useAnimatedStyle(()=>({opacity:Math.min(1,Math.max(0,time.value-.2)*5)}));
+ const k=3.1*scale/52;
  return <View testID={"forest-chest-"+index} style={{position:"absolute",left:(x-2)*scale,top:20*scale,width:4*scale,height:4*scale}}>
-   <Animated.View style={[{...anchor},closed]}><Detail id={7} x={2} floor={4} h={2.8} scale={scale}/></Animated.View>
-   <Animated.View style={[{...anchor},opened]}><Detail id={8} x={2} floor={4} h={3.1} scale={scale}/></Animated.View>
-   {open && !quiet && (index?[2]:[0,1,3,4]).map(i=><Prize key={i} i={i} gem={!!index} time={time} scale={scale}/>)}
+   {!open && <Animated.View style={[{...anchor},{position:"absolute"}]}><Detail id={7} x={2} floor={4} h={2.8} scale={scale}/></Animated.View>}
+   {open && <>
+     <Animated.View style={[{...anchor},shut]}>
+       <View style={{position:"absolute",left:0,top:2.5*scale,width:4*scale,height:1.5*scale,overflow:"hidden"}}><View style={{position:"absolute",top:-2.5*scale}}><Detail id={7} x={2} floor={4} h={2.8} scale={scale}/></View></View>
+       <Animated.View style={[{position:"absolute",left:0,top:0,width:4*scale,height:2.5*scale,overflow:"hidden",transformOrigin:"15% 100%"},lid]}><Detail id={7} x={2} floor={4} h={2.8} scale={scale}/></Animated.View>
+     </Animated.View>
+     <Animated.View style={[{...anchor},opened]}>
+       <Detail id={8} x={2} floor={4} h={3.1} scale={scale}/>
+       <Animated.View testID="chest-empty" style={[{position:"absolute",left:2*scale-26*k,top:4*scale-52*k},emptied]}>
+         <Svg width={52*k} height={52*k} viewBox="0 0 52 52"><Path fill="#3a2024" d="M8 27L27 19.5H37L48 25.6 21 33.4z"/></Svg>
+       </Animated.View>
+     </Animated.View>
+   </>}
+   {!open && !quiet && <Animated.View testID="chest-glint" style={[{position:"absolute",left:2.2*scale,top:1.1*scale},shine]}>
+     <Svg width={.9*scale} height={.9*scale} viewBox="0 0 9 9"><Path fill="#FFF7C2" d="M4 0h1v3l1 1h3v1H6L5 6v3H4V6L3 5H0V4h3l1-1z"/></Svg>
+   </Animated.View>}
+   {opening && HOARD[index].map((gem,i)=><Prize key={i} i={i} of={HOARD[index].length} gem={gem} time={time} scale={scale} x={x} heroX={heroX}/>)}
  </View>
 }
 const anchor={position:"absolute" as const,width:"100%" as const,height:"100%" as const,transformOrigin:"50% 100%"};
-function Prize({i,time,scale,gem}:{i:number;gem:boolean;time:{value:number};scale:number}){
+/** One coin or stone: up and out on a small arc, a bounce on the grass, then into the rider's hands. */
+function Prize({i,of,time,scale,gem,x,heroX}:{i:number;of:number;gem:boolean;time:{value:number};scale:number;x:number;heroX?:{value:number}}){
+ const spread=(i/(of-1)-.5)*7+(i%2?.4:-.4);
+ const high=2.6+((i*5)%of)*.28;
  const motion=useAnimatedStyle(()=>{
-  const t=(time.value-.13-i*.04)/.7;
-  return {opacity:t>=0&&t<1?1:0,transform:[{translateX:scale*(i-2)*2*t},{translateY:scale*(1.7*t-(16+i)*t*(1-t))}]};
+  const ms=time.value*CHEST_MS-260-i*75;
+  // cells from the mouth of the chest (2 across, 2 down); the grass is 1.6 below it
+  let dx=0,dy=0;
+  if(ms<520){const t=ms/520;dx=spread*t;dy=1.6*t*t-high*4*t*(1-t);}
+  else if(ms<820){const t=(ms-520)/300;dx=spread*(1+.15*t);dy=1.6-.8*4*t*(1-t);}
+  else{
+   const t=Math.min(1,(ms-820)/480),e=t*t;
+   const to=(heroX?.value??x)-x;
+   dx=spread*1.15+(to-spread*1.15)*e;
+   dy=1.6-2.8*e-1.5*Math.sin(t*Math.PI);
+  }
+  return {opacity:ms<0||ms>=1300?0:1,transform:[{translateX:scale*dx},{translateY:scale*dy}]};
  });
- return <Animated.View style={[{position:"absolute",top:1.6*scale,left:1.7*scale},motion]}>
+ return <Animated.View testID="chest-prize" style={[{position:"absolute",top:1.65*scale,left:1.65*scale},motion]}>
    <Svg width={.7*scale} height={.7*scale} viewBox="0 0 7 7">
-    <Path fill={gem?"#32EACD":"#FFB22B"} d="M2 0h3v1h1v1h1v3H6v1H5v1H2V6H1V5H0V2h1V1h1z"/>
+    <Path fill={gem?"#32EACD":"#FFB22B"} d={gem?"M0 2l2-2h3l2 2-3.500 5z":"M2 0h3v1h1v1h1v3H6v1H5v1H2V6H1V5H0V2h1V1h1z"}/>
     <Path fill="#FFF7C2" d="M2 1h2v1H2v2H1V2h1z"/>
    </Svg>
  </Animated.View>

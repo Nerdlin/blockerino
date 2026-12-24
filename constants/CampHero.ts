@@ -96,14 +96,7 @@ export function heroSheets(wear: HeroWear): string[] {
 	return HERO_SLOTS.filter((slot) => slot !== "legend").map((slot) => `hero_${slot}_${wear[slot]}`);
 }
 
-// Saddle heights relative to the chestnut's back (row 42 in the 80px sheets).
-export function saddleOffset(base:string) {
- switch(base){
-  case "hero_mount_crocodile":return 5;
-  case "hero_mount_wolf":
-  case "hero_mount_fire":return -1;
-  case "hero_mount_bone":return -2;
-  case "hero_mount_unicorn":return 2;
-  default:return 0;
- }
+// How far the rider's layers sit below their place on a horse, in sheet pixels (scripts/hero-parts.py draws to the same numbers).
+export function saddleOffset(base: string): number {
+	return base === "hero_mount_crocodile" ? 12 : 0;
 }

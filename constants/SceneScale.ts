@@ -8,13 +8,14 @@ export const SIZE = {
  rider:H, mount:.88*H, foot:.59*H, dog:.25*H, stand:.74*H, target:.8*H,
  banner:(level:number)=>H*(1.2+.032*level),
  house:(level:number)=>H*(1.6+.09*level),
- wall:(level:number)=>H*(1.3+.05*level),
+ wall:(level:number)=>wallPixels[level]*wallStretch(level)/6,
  tower:(level:number)=>H*(1.8+.05*level),
  beacon:(level:number)=>H*(2.3+.1*level),
- castle:(stage:number)=>H*(2.4+.08*stage),
 };
 const wallPixels=[0,39,48,46,75,83,100];
-export function wallStretch(level:number){return level?6*SIZE.wall(level)/wallPixels[level]:1}
+// One factor for the width and the height of a wall, so its bricks keep their shape. The deck still rises with every level.
+const wallScale=[1,1,1,.95,.8,.75,.7];
+export function wallStretch(level:number){return wallScale[level]??1}
 export function towerFloor(level:number,look:string){
  const ledge=look==="classic"?[0,60/72,76/88,.88,.88,.88,.88][level]:look==="royal"?.55:.66;
  return 24-SIZE.tower(level)*ledge;

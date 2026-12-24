@@ -13,7 +13,7 @@ export default function SiegeIntroModal({ onDone }: { onDone: () => void }) {
 		<SimplePopupView style={[styles.popup, { backgroundColor: opaqueColor(currentTheme.menuBackground) }]}>
 			<Text style={[styles.title, { color: "#7C8CF8" }]} testID="siege-intro">{t("siege.rules.title")}</Text>
 			<View style={styles.lines}>
-				{["siege.rules.1", "siege.rules.2", "siege.rules.3"].map((key) => (
+				{["siege.rules.1", "siege.rules.2", "siege.rules.3", "siege.rules.4"].map((key) => (
 					<Text key={key} style={[styles.line, { color: currentTheme.textPrimary }]}>{t(key)}</Text>
 				))}
 			</View>

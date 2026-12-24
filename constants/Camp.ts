@@ -111,9 +111,31 @@ export function normalizeCamp(raw: unknown): CampState {
 	return { ...caveFields(levels, source.caveHits, source.caveUntil, source.districts), stones, earned: Math.max(toCount(source.earned), stones), levels, styles: stylesOf(source.styles, ownedStyles), ownedStyles, hero: heroOf(source.hero, ownedHero), ownedHero };
 }
 
-/** The stones a finished Siege run pays: one per night survived. */
+// The board run is where stones are made; the island's own coins (hunting, harvest, raiders) are a top-up from a pot that
+// the runs fill, so riding about can never pay better than playing. The server only limits a day's total (camp_add_stones).
+export const STONES_PER_NIGHT = 3;
+/** Extra stones for the first run of a UTC day that survives at least two nights. */
+export const FIRST_RUN_BONUS = 6;
+/** What the pot holds at least on a new day, what a survived night adds to it, and the most it holds. */
+export const SCENE_POT_DAILY = 10;
+export const SCENE_POT_PER_NIGHT = 1;
+export const SCENE_POT_MAX = 25;
+
+export interface ScenePot {
+	day: string;
+	left: number;
+}
+
+/** The pot on a UTC day: a new day tops it up to the daily amount and keeps what runs had put in above that. */
+export function potOn(raw: unknown, day: string): ScenePot {
+	const stored = raw && typeof raw === "object" ? (raw as Partial<ScenePot>) : null;
+	const left = Math.min(SCENE_POT_MAX, toCount(stored?.left));
+	return { day, left: stored?.day === day ? left : Math.max(SCENE_POT_DAILY, left) };
+}
+
+/** The stones a finished Siege run pays: three per night survived. */
 export function stonesForRun(nights: number, multiplier = 1): number {
-	const base = toCount(nights);
+	const base = toCount(nights) * STONES_PER_NIGHT;
 	return multiplier > 1 && Number.isFinite(multiplier) ? Math.ceil(base * multiplier) : base;
 }
 

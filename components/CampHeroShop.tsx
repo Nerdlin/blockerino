@@ -4,11 +4,12 @@ import { mountStats } from "@/constants/CampWorld";
 import HeroPreview from "./HeroPreview";
 import { useTheme } from "@/constants/Theme";
 import { useLanguage } from "@/constants/Localization";
+import { fitFontSize } from "@/constants/FitName";
 import { HERO_ITEMS, HERO_SLOTS, type HeroSlot, heroCost, heroKey } from "@/constants/CampHero";
 import type { CampState } from "@/constants/Camp";
 
 const COLOR = "#E3B341";
-const RIDER = { x: 4, y: 0, w: 34, h: 28 };
+const RIDER = { x: 6, y: 1, w: 28, h: 28 };
 
 /**
  * The hero's wardrobe: four slots (mount, cape, outfit, weapon), each a row of items shown on the hero himself.
@@ -47,7 +48,7 @@ export default function CampHeroShop({ camp, width, onChoose }: { camp: CampStat
 									style={[styles.item, { width: perRow === 2 ? "47%" : "31%", borderColor: worn ? COLOR : "rgba(255,255,255,0.18)" }]}
 								>
 									{slot === "mount" || slot === "legend" ? <View style={{height:42*pixel,justifyContent:"flex-end"}}><HeroPreview wear={{ ...camp.hero, ...(slot === "legend" ? {} : { legend: "none" }), [slot]: item }} pixel={pixel} /></View> : <HeroPreview wear={{ ...camp.hero, legend: "none", [slot]: item }} pixel={riderPixel} crop={RIDER} />}
-									<Text style={[styles.name, { color: currentTheme.textPrimary }]} numberOfLines={2}>{t(`camp.hero.item.${slot}.${item}`)}</Text>
+									<Text style={[styles.name, { color: currentTheme.textPrimary, fontSize: fitFontSize(t(`camp.hero.item.${slot}.${item}`), cardWidth - 8, 10) }]} numberOfLines={1}>{t(`camp.hero.item.${slot}.${item}`)}</Text>
 									{stats && <Text style={[styles.note, { color: currentTheme.textSecondary, textAlign: "center" }]}>{t("camp.hero.stats", { speed: stats.speed, sprint: stats.sprint, rest: stats.rest })}</Text>}
 									<View style={[styles.chip, { backgroundColor: worn ? COLOR : owned ? "rgba(255,255,255,0.12)" : "#B8860B" }]}>
 										<Text style={[styles.state, { color: worn ? "#0B0B14" : "#FFFFFF" }]} numberOfLines={1}>{stateText}</Text>
@@ -71,7 +72,7 @@ const styles = StyleSheet.create({
 	title: { fontFamily: "SilkscreenBold", fontSize: 12 },
 	row: { justifyContent: "center", flexDirection: "row", flexWrap: "wrap", gap: 8 },
 	item: { alignItems: "center", gap: 4, paddingVertical: 6, borderRadius: 10, borderWidth: 2, backgroundColor: "rgba(0,0,0,0.25)" },
-	name: { textAlign: "center", minHeight: 29, paddingHorizontal: 2, fontFamily: "Silkscreen", fontSize: 10 },
+	name: { textAlign: "center", minHeight: 15, paddingHorizontal: 2, fontFamily: "Silkscreen", fontSize: 10 },
 	chip: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5 },
 	state: { fontFamily: "SilkscreenBold", fontSize: 9 },
 });

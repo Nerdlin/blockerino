@@ -1,0 +1,130 @@
+import { siegeTag, useSiegeEngineOn } from "@/siege-engine/tag";
+import { riderPpc, mirrorScene } from "@/constants/SceneScale";
+import type { Guide } from "@/constants/CampFront";
+import React, { useEffect } from "react";
+import { View } from "react-native";
+import { Sage } from "../CampExpedition";
+import Svg, { Rect } from "react-native-svg";
+import Animated, { Easing, cancelAnimation, useAnimatedStyle, useFrameCallback, useSharedValue, withRepeat, withTiming, type SharedValue } from "react-native-reanimated";
+import { saddleOffset } from "@/constants/CampHero";
+import { PEOPLE } from "@/constants/CampPeople";
+import { WATER_TOP } from "@/constants/CampArt";
+import { CORE_X } from "@/constants/CampWorld";
+import { GROUND, SheetView, styles } from "./parts";
+import { heroBlink, heroKnock } from "./HeroLoot";
+
+// the built hero's crown is the top of the king's clothes: without it his own head shows
+const BARE_KING = require("../../assets/camp/people-hero_outfit_king_bare.png");
+// sheet pixels: the hair that covers a legend's clipped head
+const HAIR = [[34, 13, 5, 1, "#2A1620"], [33, 14, 7, 1, "#7A4430"], [32, 15, 9, 1, "#5C3128"]] as const;
+
+/**
+ * The monarch riding the camp: his place is `x` (cells), driven from outside so the camera can follow him as it does in Kingdom Two Crowns.
+ * He faces the way he goes and his gait follows the ground covered.
+ */
+export function Rider({ guide, uncrowned, passenger, quiet = false, sprite, scale, x, gallop, fighting }: { guide?:Guide; uncrowned?: boolean; passenger?: boolean; quiet?: boolean; sprite: string[]; scale: number; x: SharedValue<number>; gallop: SharedValue<number>; fighting: boolean }) {
+	const layers = sprite.map((name) => ({ ...PEOPLE[name], ppc: riderPpc(sprite[0]) }));
+	const sheet = layers[0];
+	// a legend (the monarch as drawn) has a gallop sheet of its own: a trot shows the walk, a gallop swaps to it
+	const run = layers.length === 1 ? PEOPLE[`${sprite[0]}_run`] : undefined;
+	const frame = useSharedValue(0);
+	const runFrame = useSharedValue(0);
+	const last = useSharedValue(0);
+  const travelled=useSharedValue(0);
+	const dir = useSharedValue(1);
+	const moving = useSharedValue(false);
+ const lastMotion=useSharedValue(-100);
+	const idleFrame = useSharedValue(0);
+	const silver = sprite[0] === "hero_legend_silver";
+	const engine = useSiegeEngineOn();
+	useEffect(() => {
+		if (quiet) return;
+		idleFrame.value = withRepeat(withTiming(7.49, { duration: 1280, easing: Easing.linear }), -1, false);
+		return () => cancelAnimation(idleFrame);
+	}, [idleFrame, silver, quiet]);
+	useFrameCallback(({timestamp}) => {
+		const dx = last.value ? x.value - last.value : 0;
+		if (Math.abs(dx) > .002) {
+   lastMotion.value=timestamp;
+   dir.value = dx > 0 ? 1 : -1;
+   travelled.value+=Math.abs(dx);
+  }
+  moving.value=timestamp-lastMotion.value<70;
+		last.value = x.value;
+	});
+	const body = useAnimatedStyle(() => {
+		const walking = moving.value;
+		frame.value = walking ? Math.floor(((travelled.value / (gallop.value > 0 && !run ? 2.6 : 4.2)) % 1 + 1) % 1 * sheet.frames) % sheet.frames : 0;
+		if (run) runFrame.value = walking ? Math.floor(((travelled.value / 7) % 1 + 1) % 1 * run.frames) % run.frames : 0;
+		const facing = fighting && !walking ? (x.value < CORE_X + 32 ? -1 : 1) : dir.value;
+		// struck: thrown a little and blinking while he cannot be struck again
+		return { opacity: heroBlink.value, transform: [{ translateX: (x.value + heroKnock.value - sheet.w / (sheet.ppc ?? 6) / 2) * scale }, { scaleX: facing < 0 ? -1 : 1 }] };
+	});
+	const walkStyle = useAnimatedStyle(() => ({
+		transformOrigin: "50% 100%",
+		transform: [{ scaleY: moving.value || silver ? 1 : 1 + 0.014 * Math.sin(idleFrame.value * 2 * Math.PI / 7.49) }],
+		opacity: (silver && !moving.value) || (run && moving.value && gallop.value > 0) ? 0 : 1 }));
+	const runStyle = useAnimatedStyle(() => ({ opacity: moving.value && gallop.value > 0 ? 1 : 0 }));
+	const idleStyle = useAnimatedStyle(() => ({ opacity: moving.value ? 0 : 1 }));
+	const ppc = sheet.ppc ?? 6;
+	const w = sheet.w / ppc;
+	const h = sheet.h / ppc;
+	// The original rider strips include the crown. Clip it on both banks during a chase.
+	const trim = uncrowned && layers.length === 1 ? h * scale * 16 / 76 : 0;
+	const model = (
+		<>
+			{passenger && <View testID="mounted-sage" style={[styles.actor, { left: (w / 2 - 3.15) * scale, top: (h - 6.2) * scale }]}>
+				<Sage guide={guide} scale={scale * .74} riding />
+			</View>}
+			<View style={{ height: h * scale - trim, marginTop: trim, overflow: trim ? "hidden" : "visible" }}>
+			<View style={{top: -trim}}>
+			<Animated.View {...siegeTag({ siege: "hero-walk" })} style={walkStyle}>
+				{layers.map((layer, i) => (
+					<View key={i} style={i === 0 ? undefined : [styles.layer,{top: saddleOffset(sprite[0])*scale/ppc}]}>
+						<SheetView full sheet={uncrowned && sprite[i] === "hero_outfit_king" ? { ...layer, src: BARE_KING } : layer} scale={scale} frame={frame} />
+					</View>
+				))}
+			</Animated.View>
+			{run && <Animated.View {...siegeTag({ siege: "hero-run" })} style={[styles.layer, runStyle]}>
+				<SheetView full sheet={{...run,ppc}} scale={scale} frame={runFrame} />
+			</Animated.View>}
+			{silver && <Animated.View {...siegeTag({ siege: "hero-idle" })} style={[styles.layer, idleStyle]}>
+				<SheetView full sheet={{ ...sheet, src: require("../../assets/kingdom/monarch-idle.png") }} scale={scale} frame={idleFrame} />
+			</Animated.View>}
+			</View>
+			</View>
+			{/* his hair where the crown sat, in sheet pixels */}
+			{!!trim && HAIR.map(([left, top, width, height, color]) => <View key={top} style={[styles.actor, { left: left * scale / ppc, top: top * scale / ppc, width: width * scale / ppc, height: height * scale / ppc, backgroundColor: color }]} />)}
+		</>
+	);
+	return (
+		<Animated.View {...siegeTag({ siege: "rider" })} style={[styles.actor, { top: (GROUND - h) * scale, width: w * scale, height: h * scale }, body]}>
+			{model}
+			{!mirrorScene && !engine && <View style={[styles.layer, { top: (h + 2 * (WATER_TOP - GROUND)) * scale, opacity: 0.26, transform: [{ scaleY: -1 }] }]}>
+				{model}
+ </View>}
+			{fighting && <Slash scale={scale} left={w * 0.8} />}
+		</Animated.View>
+	);
+}
+
+/** A sword's arc in front of the monarch, flashing while he fights. */
+function Slash({ scale, left }: { scale: number; left: number }) {
+	const t = useSharedValue(0);
+	useEffect(() => {
+		t.value = withRepeat(withTiming(1, { duration: 380, easing: Easing.out(Easing.quad) }), -1, false);
+		return () => cancelAnimation(t);
+	}, [t]);
+	const style = useAnimatedStyle(() => ({ opacity: 1 - t.value, transform: [{ rotate: `${-40 + t.value * 80}deg` }, { scale: 0.8 + t.value * 0.4 }] }));
+	return (
+		<Animated.View style={[{ position: "absolute", left: left * scale, top: scale * 0.6, width: 2.4 * scale, height: 2.4 * scale }, style]}>
+			<Svg width={2.4 * scale} height={2.4 * scale} viewBox="0 0 12 12">
+				<Rect x={1} y={9} width={2} height={2} fill="#FFFFFF" />
+				<Rect x={3} y={7} width={2} height={2} fill="#FFFFFF" />
+				<Rect x={5} y={5} width={2} height={2} fill="#E2E8F0" />
+				<Rect x={7} y={3} width={2} height={2} fill="#E2E8F0" />
+				<Rect x={9} y={1} width={2} height={2} fill="#FFE08A" />
+			</Svg>
+		</Animated.View>
+	);
+}
