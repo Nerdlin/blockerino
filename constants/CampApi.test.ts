@@ -3,8 +3,9 @@ jest.mock("./Supabase", () => ({ supabase: { rpc: jest.fn() } }));
 
 import fs from "fs";
 import path from "path";
-import { BUILDING_COSTS, BUILDING_IDS, STYLE_COSTS } from "./Camp";
-import { parsePlayerCamp, parseServerCamp } from "./CampApi";
+import { BUILDING_COSTS, BUILDING_IDS, DISTRICT_COST, emptyCamp, STYLE_COSTS } from "./Camp";
+import { addServerStones, importServerCamp, parsePlayerCamp, parseServerCamp } from "./CampApi";
+import { supabase } from "./Supabase";
 
 const SQL = fs.readFileSync(path.join(__dirname, "..", "supabase", "migrations", "20261202110000_siege_camps.sql"), "utf8");
 
@@ -100,5 +101,26 @@ describe("the daily reward bonus", () => {
 		const sql = fs.readFileSync(path.join(__dirname, "..", "supabase", "migrations", "20261203110000_camp_daily_bonus.sql"), "utf8");
 		expect(sql).toContain("SELECT 5 * flag FROM public.siege_camps");
 		expect(sql).toContain("public.streak_reward_coins(v_streak) + public.camp_daily_bonus(auth.uid())");
+	});
+});
+
+describe("moving in and being paid once", () => {
+	const REPAIR = fs.readFileSync(path.join(__dirname, "..", "supabase", "migrations", "20261224120000_siege_camp_import_grants.sql"), "utf8");
+	const rpc = supabase.rpc as jest.Mock;
+
+	it("names the arguments as the migration does", async () => {
+		rpc.mockResolvedValue({ data: null, error: null });
+		await addServerStones(7, "request-1");
+		await importServerCamp({ ...emptyCamp(), districts: { mill: 1 }, ownedStyles: ["wall:jade"] });
+		for (const [fn, args] of rpc.mock.calls as [string, Record<string, unknown>][]) {
+			const signature = new RegExp(String.raw`create or replace function public\.${fn}\(([\s\S]*?)\)\s*returns`).exec(REPAIR)![1];
+			expect(Object.keys(args).sort()).toEqual([...signature.matchAll(/p_\w+/g)].map((m) => m[0]).sort());
+		}
+		expect(rpc.mock.calls[1][1]).toMatchObject({ p_districts: { mill: 1 }, p_owned_styles: ["wall:jade"], p_owned_hero: [] });
+	});
+
+	it("values a district as the client sells it", () => {
+		const totals = [0, 1, 2].map((level) => DISTRICT_COST.slice(0, level + 1).reduce((sum, price) => sum + price, 0));
+		expect(REPAIR).toContain(`(array[${totals.join(", ")}])[v_level]`);
 	});
 });

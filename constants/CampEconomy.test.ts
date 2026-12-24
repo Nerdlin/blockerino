@@ -74,7 +74,7 @@ it("a part that does not arrive keeps waiting", async () => {
 	mockAdd.mockResolvedValueOnce({ kind: "ok", server: server(100) }).mockResolvedValue({ kind: "error" });
 	const view = await syncCamp();
 	expect(view.camp.stones).toBe(130);
-	expect(await AsyncStorage.getItem("CAMP_PENDING_STONES_V1")).toBe("30");
+	expect(await AsyncStorage.getItem("CAMP_PENDING_STONES_V1")).toContain('"amount":30');
 });
 
 it("the coins of a run wait for the server before the device camp shows them (app closed between the two)", async () => {
