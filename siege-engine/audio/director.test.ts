@@ -404,3 +404,21 @@ test("a context that cannot be made is not tried again and breaks nothing", () =
 	expect(tries).toBe(1);
 	audio.release(owner);
 });
+
+test("every blow and beast of the scene has its sound", () => {
+	const { ctx } = setup();
+	const events: SiegeFx[] = [
+		{ t: "stoneThrow", x: 0, toX: 8, flightMs: 700 }, { t: "stoneHit", x: 0 }, { t: "spit", x: 0 }, { t: "grab", x: 0, row: 18 }, { t: "wingBeat", x: 0, dir: 1 },
+		{ t: "horn", x: 200 }, { t: "splash", x: 0 }, { t: "spearBreak", x: 0 }, { t: "bolt", x: 0, toX: 20, flightMs: 600 }, { t: "caveBlast", x: 200, dir: -1 }, { t: "collapse", x: 0, w: 8 }, { t: "graze", x: 0 },
+	];
+	const warn = jest.spyOn(console, "warn");
+	for (const e of events) {
+		const before = sources(ctx().nodes).length;
+		emitFx(e);
+		expect([e.t, sources(ctx().nodes).length > before]).toEqual([e.t, true]);
+		for (const s of sources(ctx().nodes).slice(before)) expect(s.stopped).toBeGreaterThan(s.started!);
+		ctx().currentTime += 3;
+	}
+	expect(warn).not.toHaveBeenCalled();
+	warn.mockRestore();
+});

@@ -68,8 +68,10 @@ export const SIEGE_CONFIG = {
 			beacon: { radius: 26, power: 1.5, flicker: 0.05, halo: 0.3 },
 			rift: { radius: 13, power: 0.95, flicker: 0.1, halo: 0.2 },
 			gem: { radius: 6, power: 0.8, flicker: 0.06, halo: 0.16 },
-			/** a small lantern on the saddle, so the rider is never lost in the dark */
-			rider: { radius: 11, power: 0.7, flicker: 0.05, halo: 0.03 },
+			/** the torch in the rider's hand, so the rider is never lost in the dark */
+			rider: { radius: 12.5, power: 0.92, flicker: 0.17, halo: 0.1 },
+			/** carved stones: a slow blue-gold breathing */
+			rune: { radius: 6, power: 0.24, flicker: 0.5, halo: 0.2 },
 			cave: { radius: 17, power: 1.35, flicker: 0.12, halo: 0.12 },
 			blast: { radius: 30, power: 2, flicker: 0.2, halo: 0.4 },
 			/** the light on what the rider can pay for */

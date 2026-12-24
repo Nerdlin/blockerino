@@ -10,7 +10,7 @@ export const treeOf = (index: number) => plots[index].x + (index < 3 ? -4 : 4);
 /** the axe and the hammer: how long a plot takes once the builder is there */
 export const CUT_MS = 3500, BUILD_MS = 5200;
 /** `fallen` are the outer walls that stood and were lost: their rubble lies on the mound until somebody pays for a new one */
-export type Clearing = {cleared: number; built: number; fallen?: number; job?: {index:number; due:number}};
+export type Clearing = {cleared: number; built: number; fallen?: number; /** farms with a stone house: their farmers sleep there */ manor?: number; job?: {index:number; due:number}};
 /** the bit of the outer wall of each side */
 export const RING = {west:4,east:32} as const;
 /** An outer wall is lost: its place is free again, and everything falls back to the next wall. */
@@ -47,9 +47,13 @@ export function plotAt(x:number) {
 /** The one builder waits by the east gate. His walk to the plot, 77 ms a cell, comes before the work. */
 export const BUILDER_POST = 364;
 export const travelMs = (i:number, from=BUILDER_POST) => Math.round(Math.abs(plots[i].x-2-from)*77);
+/** A farm with its water wheel can be given a stone house, once. */
+export const farmGrows = (land:Clearing, i:number) => plots[i]?.type==="farm" && !!(land.built & (1<<i)) && !((land.manor??0) & (1<<i));
+/** How many men work an outer farm: two at the water wheel, four with the stone house. */
+export const farmhands = (land:Clearing|undefined, i:number) => ((land?.manor??0) & (1<<i)) ? 4 : 2;
 export function orderPlot(front:Front, i:number, now:number, from?:number) {
 	const land=front.land ?? emptyLand;
-	if (!plots[i] || land.job || (land.built & (1<<i)) || front.bomb || front.sailing || front.assault) return front;
+	if (!plots[i] || land.job || ((land.built & (1<<i)) && !farmGrows(land,i)) || front.bomb || front.sailing || front.assault) return front;
 	return {...front,land:{...land,job:{index:i,due:now+travelMs(i,from)+((land.cleared & (1<<i))?BUILD_MS:CUT_MS)}}};
 }
 export function settlePlot(front:Front, now:number): Front {
@@ -59,7 +63,8 @@ export function settlePlot(front:Front, now:number): Front {
 	const regrowth=[...(front.regrowth??[0,0,0,0,0,0])];
  regrowth[land.job.index]=land.job.due;
  const built=land.built|(land.cleared & bit), fallen=(land.fallen??0) & ~built;
- return {...front,regrowth,land:{cleared:land.cleared|bit,built,...(fallen?{fallen}:{})}};
+ const manor=(land.manor??0)|(farmGrows(land,land.job.index)?bit:0);
+ return {...front,regrowth,land:{cleared:land.cleared|bit,built,...(fallen?{fallen}:{}),...(manor?{manor}:{})}};
 }
 export function frontier(level:number, built=0) {
 	const inner=borders(level);

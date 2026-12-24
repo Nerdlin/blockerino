@@ -6,10 +6,12 @@ import type { LayerId, LightKind } from "./config";
 
 export type Tag = {
 	/** the depth row this thing and everything inside it belongs to */
-	siege?: LayerId | "skip" | "hero-walk" | "hero-run" | "hero-idle" | "rider" | "held";
+	siege?: LayerId | "skip" | "hero-walk" | "hero-run" | "hero-idle" | "hero-graze" | "hero-flap" | "rider" | "held";
 	siegeLight?: LightKind;
 	/** bends in the wind: a bush, a banner or a field of wheat. A tree never does: a row of pixels out of place breaks its trunk */
 	siegeWind?: "bush" | "field";
+	/** a light smoke rises from the top centre of its box while it is on the screen */
+	siegeSmoke?: "chimney";
 	/** takes on the golden light when the rider can pay for it: needed for people and small things, a building is found by its place */
 	siegeGlow?: "yes";
 };

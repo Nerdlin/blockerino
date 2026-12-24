@@ -11,3 +11,19 @@ export function foeInReach(places: Iterable<number | null>, rider: number, was: 
 	for (const x of places) if (x !== null && Math.abs(x - rider) <= reach) return true;
 	return false;
 }
+
+/** One blow that sweeps the road from `x` to `to`: the heavy bolt of the ballista goes through everybody in its way, a beat of the griffin's wings throws them back. */
+export type Sweep = { id: number; kind: "bolt" | "gust"; x: number; to: number; /** the bolt: ms from end to end */ ms: number };
+export const SweepContext = createContext<Sweep | null>(null);
+/** The blows of one bolt; it goes on through so many cells after the first man it meets. */
+export const BOLT_DAMAGE = 2, BOLT_THROUGH = 15;
+/** When a bolt gets to somebody at `x`, or null when he is not in its way. */
+export const boltReaches = (sweep: Sweep, x: number) => (x - sweep.x) * (x - sweep.to) > 0 || sweep.to === sweep.x ? null : Math.abs(x - sweep.x) / Math.abs(sweep.to - sweep.x) * sweep.ms;
+/** Where to shoot from `x`: through the nearest of them and on, on the side where they stand thickest; null when nobody is in reach. */
+export function boltAt(x: number, foes: number[], reach: number): number | null {
+	const near = foes.filter((at) => Math.abs(at - x) <= reach && Math.abs(at - x) > 4);
+	if (!near.length) return null;
+	const east = near.filter((at) => at > x), way = east.length * 2 >= near.length ? 1 : -1;
+	const first = Math.min(...(way > 0 ? east : near.filter((at) => at < x)).map((at) => Math.abs(at - x)));
+	return x + way * (first + BOLT_THROUGH);
+}

@@ -239,16 +239,19 @@ export function Harvester({ sheet, scale, night, home, harvest, winter, from, on
 
 const FIELDHAND = { key: "field", tool: "scythe" } as const;
 
-/** The farmer of an outer farm. When the bell of dusk rings he bolts his door if a whole wall stands before it, or runs behind one. */
-export function PlotFarmer({ index, x, safe, night, shelter, from, sheet, scale }: { index: number; x: number; /** his farm lies inside the walls */ safe: boolean; night: boolean; shelter: number; from?: number; sheet: PeopleSheet; scale: number }) {
-	const at = useSharedValue(from ?? (night && !safe ? shelter : x - 1));
-	const [indoors, setIndoors] = React.useState(night && safe && from === undefined);
-	const home = night && safe;
+/** Where the men of one farm work: two at the water wheel, four with the stone house. */
+export const FARMHANDS = [-1, -6.5, 5, 8.5] as const;
+/** One farmer of an outer farm. When the bell of dusk rings he runs behind the nearest whole wall; with a stone house he goes in and bolts the door. */
+export function PlotFarmer({ index, hand = 0, x, manor, night, shelter, from, sheet, scale }: { index: number; hand?: number; x: number; manor: boolean; night: boolean; shelter: number; from?: number; sheet: PeopleSheet; scale: number }) {
+	const spot = x + FARMHANDS[hand];
+	const at = useSharedValue(from ?? (night && !manor ? shelter : spot));
+	const [indoors, setIndoors] = React.useState(night && manor && from === undefined);
+	const home = night && manor;
 	if (indoors && !home) setIndoors(false);
 	const who = React.useMemo(() => ({ key: "farm" + index, tool: "scythe" as const }), [index]);
 	if (indoors && home) return null;
-	return <Walker testID={"camp-plot-farmer-" + index} who={who} x={at} sheet={sheet} scale={scale} to={home ? x + 1 : night ? shelter : x - 1}
-		roam={night ? 0 : 3.5} speed={night ? FOLK_RUN : 6} roamSpeed={2} work={night || sheet !== FOLK.classic.farmer ? undefined : HARVEST} bend={!night} onArrive={() => { if (home) setIndoors(true); }} />;
+	return <Walker testID={"camp-plot-farmer-" + index + (hand ? "-" + hand : "")} who={hand ? undefined : who} x={at} sheet={sheet} scale={scale} to={home ? x + 1 : night ? shelter + hand * 1.7 : spot}
+		roam={night ? 0 : hand ? 1.6 : 3.5} speed={night ? FOLK_RUN : 6} roamSpeed={2 - hand * .2} work={night || sheet !== FOLK.classic.farmer ? undefined : HARVEST} bend={!night} onArrive={() => { if (home) setIndoors(true); }} />;
 }
 
 /** A builder at work: he stands at the site and swings his hammer in time. */
@@ -338,23 +341,33 @@ export function WinterBush({ picked, scale }: { picked: boolean; scale: number }
 }
 
 /** He grazes until the rider drives him to the field, where an archer has to be waiting before the arrow can fly. */
-export function ForestDeer({ start = 171, loose, onMarked, ...drops }: Omit<React.ComponentProps<typeof CoinDrop>, "x"> & { start?: number; loose: boolean; onMarked: () => void }) {
+export function ForestDeer({ start = 171, loose, onMarked, lure = false, ...drops }: Omit<React.ComponentProps<typeof CoinDrop>, "x"> & { start?: number; loose: boolean; onMarked: () => void; /** the rider sits on a stag: the deer of the wood run after him instead of away */ lure?: boolean }) {
 	const { scale, quiet, heroX, manual } = drops;
 	const x = useSharedValue(start);
 	const direction = useSharedValue(1);
 	const [kill, setKill] = React.useState(false);
 	const marked = useSharedValue(false);
 	const fled = useSharedValue(false);
+	// two more come out of the wood once he has called them, and stay with the first
+	const [herd, gather] = React.useState(false);
+	if (lure && !herd) gather(true);
 	const tell = React.useRef(onMarked);
 	tell.current = onMarked;
 	const mark = React.useCallback(() => tell.current(), []);
 	useFrameCallback(frame => {
 		if (!manual?.value || !heroX || marked.value) return;
-		const distance = x.value - heroX.value;
-		fled.value = Math.abs(distance) <= 18;
+		const distance = x.value - heroX.value, ms = Math.min(64, frame.timeSincePreviousFrame ?? 16);
+		// he comes to a stag from far away, and keeps a little behind him
+		fled.value = Math.abs(distance) <= (lure ? LURE_FROM : 18);
 		if (!fled.value) return;
-		direction.value = distance > 0 ? 1 : -1;
-		x.value = Math.max(105, Math.min(FARM_X - 3, x.value + Math.min(64, frame.timeSincePreviousFrame ?? 16) * .009 * direction.value));
+		if (lure) {
+			if (Math.abs(distance) < LURE_GAP) return;
+			direction.value = distance > 0 ? -1 : 1;
+			x.value = Math.max(105, Math.min(FARM_X - 3, x.value + direction.value * Math.min(ms * .0145, Math.abs(distance) - LURE_GAP)));
+		} else {
+			direction.value = distance > 0 ? 1 : -1;
+			x.value = Math.max(105, Math.min(FARM_X - 3, x.value + ms * .009 * direction.value));
+		}
 		if (x.value >= FARM_X - 3) {
 			marked.value = true;
 			runOnJS(mark)();
@@ -388,13 +401,29 @@ export function ForestDeer({ start = 171, loose, onMarked, ...drops }: Omit<Reac
 	}, [loose]);
 	const motion = useAnimatedStyle(() => ({ transform: [{ translateX: (x.value - 3) * scale }, { scaleX: direction.value },
 		{ translateY: quiet ? 0 : -Math.abs(Math.sin((x.value - 171) * Math.PI / 4)) * .35 * scale }] }));
-	if (kill) return <>{[-1.5, 0, 1.5].map(dx => <CoinDrop {...drops} key={dx} x={FARM_X - 3 + dx} />)}</>;
+	if (kill) return <>{(herd ? [-4.5, -3, -1.5, 0, 1.5, 3, 4.5] : [-1.5, 0, 1.5]).map(dx => <CoinDrop {...drops} key={dx} x={FARM_X - 3 + dx} />)}</>;
 	return <>
+		{herd && !quiet && [5.2, 9.8].map((gap, i) => <Follower key={gap} x={x} gap={gap} scale={scale} size={i ? 4.6 : 5.2} />)}
 		<Animated.View testID="forest-deer" style={[styles.actor, { top: (GROUND - 6) * scale }, motion]}>
 			{quiet ? <FrontArt name="stag" height={6 * scale}/> : <MarchArt name="stag" height={6 * scale} distance={x}/>}
 		</Animated.View>
 		{loose && !quiet && <Arrow fromX={FARM_X + 10} target={FARM_X - 4} row={GROUND - 2} dir={-1} delay={0} scale={scale} />}
 	</>;
+}
+
+/** cells from which the deer hear a stag, and how far behind him they keep */
+const LURE_FROM = 48, LURE_GAP = 6;
+/** One more deer that runs in the track of the first. */
+function Follower({ x: lead, gap, size, scale }: { x: SharedValue<number>; gap: number; size: number; scale: number }) {
+	const x = useSharedValue(lead.value - gap - 6), way = useSharedValue(1);
+	useFrameCallback(frame => {
+		const d = lead.value - x.value;
+		if (Math.abs(d) <= gap) return;
+		way.value = d > 0 ? 1 : -1;
+		x.value += way.value * Math.min(Math.min(64, frame.timeSincePreviousFrame ?? 16) * .013, Math.abs(d) - gap);
+	});
+	const motion = useAnimatedStyle(() => ({ transform: [{ translateX: (x.value - 3) * scale }, { scaleX: way.value }, { translateY: -Math.abs(Math.sin(x.value * Math.PI / 4)) * .35 * scale }] }));
+	return <Animated.View testID="forest-herd" style={[styles.actor, { top: (GROUND - size) * scale }, motion]}><MarchArt name="stag" height={size * scale} distance={x} /></Animated.View>;
 }
 
 const GROVE = TENT_X - 52;
@@ -589,7 +618,29 @@ export function Meadow({x,since,scale,season,hare=false,dens=[-5.6,5.6]}:{x:numb
  </>;
 }
 
-export function Wildlife({front,day,stage,side,winter,gate,mount,gallop,archer,canShoot,...drops}:Drops&{
+const BARK_MS=6000;
+/** Mice in the snow under the beak of the griffin: that is what he eats in winter. */
+function Mice({heroX,scale,quiet}:{heroX:SharedValue<number>;scale:number;quiet:boolean}){
+ const [at]=React.useState(()=>heroX.value);
+ const run=useSharedValue(0);
+ useEffect(()=>{
+  if(!quiet)run.value=withTiming(1,{duration:1300,easing:Easing.linear});
+  return ()=>cancelAnimation(run);
+ },[run,quiet]);
+ const flee=useAnimatedStyle(()=>({opacity:run.value<1?1:0,transform:[{translateX:(at+4+run.value*6)*scale}]}));
+ return <Animated.View testID="snow-mouse" pointerEvents="none" style={[styles.actor,{width:0,height:0},flee]}><Spot name="mouse" x={0} scale={scale} ms={quiet?0:90}/></Animated.View>;
+}
+
+/** Quiet letters over somebody asleep. */
+export function Zzz({x,scale,quiet}:{x:number;scale:number;quiet:boolean}){
+ const [on,show]=React.useState(quiet);
+ // he has to lie down first
+ useEffect(()=>{const id=setTimeout(()=>show(true),4500);return ()=>clearTimeout(id);},[]);
+ return on?<Spot name="zzz" testID="camp-zzz" x={x+1.2} floor={GROUND-3.6} scale={scale} ms={quiet?0:350} tag={siegeTag({siege:"units",siegeGlow:"yes"})}/>:null;
+}
+
+export function Wildlife({eating,front,day,stage,side,winter,gate,mount,gallop,archer,canShoot,...drops}:Drops&{
+ /** the mount has its head down in the grass */eating?:boolean;
  front:Front;day:boolean;stage:GreedStage;side:"left"|"right";winter:boolean;gate:number;mount:string;gallop:SharedValue<number>;archer:PeopleSheet;canShoot:boolean
 }){
  const {scale,heroX,quiet,pickup}=drops;
@@ -667,24 +718,23 @@ export function Wildlife({front,day,stage,side,winter,gate,mount,gallop,archer,c
   const id=setTimeout(()=>{kill(true);set(f=>({...f,boarDay:today}));},1800);
   return ()=>clearTimeout(id);
  },[aim,today,set]);
+ // a unicorn that has eaten leaves three coins, once a day
  useEffect(()=>{
-  if(!heroX||mount!=="unicorn"||!day||winter||front.grazed===today)return;
-  let at=heroX.value;
-  const id=setInterval(()=>{
-   if(Math.abs(heroX.value-at)<.15&&(at<222||at>410)){
-    graze(at);set(f=>({...f,grazed:today}));clearInterval(id);
-   }
-   at=heroX.value;
-  },3600);
-  return ()=>clearInterval(id);
- },[heroX,mount,day,winter,front.grazed,today,set]);
+  if(!heroX||!eating||mount!=="unicorn"||!day||winter||front.grazed===today)return;
+  const id=setTimeout(()=>{graze(heroX.value);set(f=>({...f,grazed:today}));},1100);
+  return ()=>clearTimeout(id);
+ },[heroX,eating,mount,day,winter,front.grazed,today,set]);
+ // the dog has caught the scent of them: a sign over his head while he barks
+ const mark=useAnimatedStyle(()=>({opacity:warning&&barking.value<BARK_MS?1:0,transform:[{translateX:(dog.value-1.75+face.value*2)*scale},{translateY:(24-SIZE.dog-2.6)*scale}]}));
  return <>
  {front.dog&&!front.sailing&&<Animated.View testID="camp-dog" style={[styles.actor,follower]}>
  <Animated.View style={[{overflow:"hidden",width:32*unit,height:21*unit,transformOrigin:"25% 100%"},muzzle]}>
  <Animated.Image source={companions} resizeMode="stretch" style={[styles.actor,{width:128*unit,height:120*unit},PIXELATED,dogFrame]}/>
  </Animated.View></Animated.View>}
   {mount==="fire"&&<Animated.View style={[styles.actor,{top:24*scale},flame]}>{[0,1,2,3].map(i=><BurnPatch key={i} scale={scale*.61} quiet={quiet} index={i}/>)}</Animated.View>}
-  {grazing!==undefined&&<CoinDrop {...drops} x={grazing}/>}
+  {front.dog&&!front.sailing&&warning&&<Animated.View testID="dog-bark" pointerEvents="none" style={[styles.actor,mark]}><SpotArt name="barkmark" k={scale/6} ms={quiet?0:160}/></Animated.View>}
+  {grazing!==undefined&&[-2.4,0,2.4].map((dx,i)=><CoinDrop key={"unicorn"+dx} {...drops} from={grazing-3} x={grazing-3+dx-(i===1?.6:0)}/>)}
+  {eating&&winter&&mount==="griffin"&&heroX&&<Mice heroX={heroX} scale={scale} quiet={quiet}/>}
   {winter&&front.boarDay!==today&&<CoastArt id={7} x={boar*scale} y={24*scale} flip={boarWest.current} h={scale*3.2}/>}
   {aim&&<><Perch sheet={archer} left={gate-4} row={24} alert scale={scale} delay={0}/><Arrow fromX={gate-2} row={22} target={boar} dir={1} delay={100} scale={scale}/></>}
   {dead&&winter&&Array.from({length:10},(_,i)=><CoinDrop key={i} x={boar-5+i} {...drops}/>)}

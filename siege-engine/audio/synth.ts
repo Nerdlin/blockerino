@@ -336,6 +336,105 @@ export function ooze(k: Kit, t: number) {
 	for (let i = 0; i < bubbles; i++) bubble(k, t + k.random() * 0.6, 90 + k.random() * 230, 0.03 + k.random() * 0.04);
 }
 
+/** Air swept aside: a band of noise that rushes past. */
+function whoosh(k: Kit, t: number, peak: number, from: number, to: number, dur: number) {
+	hiss(k, { t, peak, attack: dur * 0.4, hold: 0, release: dur * 0.6, to, glide: dur, filters: [["bandpass", from, 1.6]] });
+}
+
+/** A brute heaves a rock: a short grunt and the rock cutting the air. */
+export function stoneThrow(k: Kit, t: number) {
+	tone(k, { t, peak: 0.07, attack: 0.03, dur: 0.14, freq: 120 * vary(k, 0.1), to: 78, type: "sawtooth" });
+	whoosh(k, t + 0.08, 0.07, 500, 1100, 0.35);
+}
+
+/** It bursts: a heavy knock, then pieces raining down. */
+export function stoneHit(k: Kit, t: number) {
+	tone(k, { t, peak: 0.18, dur: 0.16, freq: 110, to: 48 });
+	hiss(k, { t, peak: 0.18, dur: 0.1, filters: [["lowpass", 900]] });
+	for (let i = 0; i < 6; i++) hiss(k, { t: t + 0.06 + i * 0.05 + k.random() * 0.04, peak: 0.09 * (1 - i / 8), dur: 0.025, filters: [["bandpass", 900 + k.random() * 1800, 2]] });
+}
+
+/** Something wet is spat out and slaps the ground. */
+export function spit(k: Kit, t: number) {
+	hiss(k, { t, peak: 0.13, attack: 0.02, hold: 0.04, release: 0.14, filters: [["bandpass", 450, 5]], to: 1500, glide: 0.18 });
+	for (let i = 0; i < 4; i++) bubble(k, t + 0.03 + i * 0.055 + k.random() * 0.02, 130 + k.random() * 160, 0.06);
+	for (let i = 0; i < 3; i++) hiss(k, { t: t + 0.4 + i * 0.07 + k.random() * 0.04, peak: 0.08, dur: 0.04, filters: [["lowpass", 700]] });
+}
+
+/** Claws close on somebody: a rush and a dull snap. */
+export function grab(k: Kit, t: number) {
+	whoosh(k, t, 0.08, 1400, 500, 0.2);
+	tone(k, { t: t + 0.14, peak: 0.12, dur: 0.08, freq: 160, to: 70, type: "triangle" });
+	tone(k, { t: t + 0.16, peak: 0.035, attack: 0.02, dur: 0.14, freq: 880, to: 520, type: "sawtooth" });
+}
+
+/** One beat of great wings: the air is pushed down and leaves rustle after it. */
+export function wingBeat(k: Kit, t: number) {
+	hiss(k, { t, peak: 0.3, attack: 0.1, hold: 0.03, release: 0.25, brown: true, filters: [["lowpass", 250, 2]], to: 700, glide: 0.2 });
+	hiss(k, { t: t + 0.12, peak: 0.035, attack: 0.08, dur: 0.3, filters: [["highpass", 2500], ["lowpass", 6000]] });
+}
+
+/** The long war horn: it swells up to its note, holds, and sags as the breath runs out. */
+export function warHorn(k: Kit, t: number) {
+	const mouth = k.ctx.createBiquadFilter();
+	mouth.type = "lowpass";
+	mouth.frequency.setValueAtTime(300, t);
+	mouth.frequency.linearRampToValueAtTime(1000, t + 0.6);
+	mouth.frequency.linearRampToValueAtTime(400, t + 2.6);
+	mouth.connect(k.out);
+	for (const [freq, share] of [[98, 1], [98.7, 0.8], [147.3, 0.45]]) {
+		tone(k, { t, peak: 0.08 * share, attack: 0.45, hold: 1.4, release: 0.8, freq: freq * 0.94, to: freq, glide: 0.5, type: "sawtooth", into: mouth });
+	}
+}
+
+/** A fish leaps: it breaks the water, and falls back into it. */
+export function splash(k: Kit, t: number) {
+	hiss(k, { t, peak: 0.09, attack: 0.01, dur: 0.18, filters: [["bandpass", 2400, 0.8]] });
+	bubble(k, t + 0.04, 300, 0.04);
+	hiss(k, { t: t + 0.95, peak: 0.12, attack: 0.008, dur: 0.25, filters: [["lowpass", 2600]], to: 600, glide: 0.25 });
+	for (let i = 0; i < 3; i++) bubble(k, t + 1.02 + i * 0.07, 380 + k.random() * 300, 0.025);
+}
+
+export function spearBreak(k: Kit, t: number) {
+	hiss(k, { t, peak: 0.2, attack: 0.001, dur: 0.025, filters: [["bandpass", 2100, 1.5]] });
+	tone(k, { t, peak: 0.1, dur: 0.07, freq: 420 * vary(k, 0.08), to: 180, type: "triangle" });
+	for (const at of [0.04, 0.09]) hiss(k, { t: t + at, peak: 0.08, attack: 0.001, dur: 0.018, filters: [["bandpass", 1300 + k.random() * 900, 3]] });
+}
+
+/** The ballista: a thick string, the arms knocking their stops, and the bolt's low flight. */
+export function bolt(k: Kit, t: number, flight: number) {
+	tone(k, { t, peak: 0.16, dur: 0.28, freq: 110, to: 82, type: "triangle" });
+	tone(k, { t, peak: 0.05, dur: 0.18, freq: 221, to: 165, type: "sawtooth" });
+	hiss(k, { t: t + 0.02, peak: 0.16, dur: 0.05, filters: [["lowpass", 1100]] });
+	whoosh(k, t + 0.04, 0.07, 1200, 600, Math.max(0.25, flight));
+}
+
+/** The mouth of the cave bursts: a crack, a boom that falls into the floor, and a long tail rolling off. */
+export function caveBlast(k: Kit, t: number) {
+	hiss(k, { t, peak: 0.24, attack: 0.001, dur: 0.12, filters: [["highpass", 600], ["lowpass", 5000]] });
+	tone(k, { t, peak: 0.3, attack: 0.005, dur: 0.9, freq: 82, to: 28 });
+	tone(k, { t: t + 0.01, peak: 0.13, dur: 0.35, freq: 150, to: 45, type: "triangle" });
+	hiss(k, { t: t + 0.01, peak: 0.34, attack: 0.02, dur: 1.1, brown: true, filters: [["lowpass", 1600]], to: 120, glide: 1.1 });
+	// the roll that comes back off the hills
+	hiss(k, { t: t + 0.55, peak: 0.16, attack: 0.3, hold: 0.2, release: 1.4, brown: true, filters: [["lowpass", 220, 1.5]] });
+	for (let i = 0; i < 8; i++) hiss(k, { t: t + 0.35 + i * 0.12 + k.random() * 0.08, peak: 0.08 * (1 - i / 10), dur: 0.03, filters: [["bandpass", 600 + k.random() * 1600, 2]] });
+}
+
+/** Rock slides over the mouth: a grinding rumble full of knocks that thin out. */
+export function collapse(k: Kit, t: number) {
+	hiss(k, { t, peak: 0.28, attack: 0.15, hold: 0.6, release: 1, brown: true, filters: [["lowpass", 320]] });
+	for (let i = 0; i < 14; i++) {
+		const at = t + 0.15 + i * 0.085 + k.random() * 0.06, level = 0.14 * (1 - i / 18);
+		hiss(k, { t: at, peak: level, dur: 0.05, filters: [["lowpass", 500 + k.random() * 1200]] });
+		if (i % 3 === 0) tone(k, { t: at, peak: level, dur: 0.1, freq: 100 * vary(k, 0.2), to: 55 });
+	}
+}
+
+/** Grass torn and chewed, hardly heard. */
+export function graze(k: Kit, t: number) {
+	for (let i = 0; i < 3; i++) hiss(k, { t: t + i * 0.13 + k.random() * 0.03, peak: 0.035, attack: 0.008, dur: 0.05, filters: [["bandpass", 1500 + k.random() * 900, 1.2]] });
+}
+
 /** A sound that goes on: its gain starts at 0 and the director moves it. */
 export type Bed = { gain: GainNode; filter?: BiquadFilterNode; stop(at: number): void };
 export type BedId = "wind" | "rain" | "fire" | "cave" | "rumble";

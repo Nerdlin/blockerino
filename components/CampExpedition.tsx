@@ -13,13 +13,15 @@ import { chestCoins, gemsInChest, islandOf, HERMIT_X, SHRINE_X, PIER_X, type Fro
 import { CORE_X } from "@/constants/CampWorld";
 import { DOCK_MS, GUIDE_HOME, SITE, VOYAGE_MS, landingX, voyageX } from "@/constants/CampLayout";
 import { deckSpot, HandArt, type Hand } from "./camp/Shipyard";
+import { Spot } from "./camp/Spot";
+import type { Season } from "@/siege-engine/scenery";
 import type { PeopleSheet } from "@/constants/CampPeople";
 
 export function Sage({ scale, guide="watch" }: { scale: number; riding?: boolean; guide?:Guide }) {
 	return <CoastArt id={guideIds.indexOf(guide)} x={scale*1.5} y={scale*5} h={scale*5}/>;
 }
 
-export default function CampExpedition({ front, scale, quiet = false, heroX, landing = false, hands = [], folk }: { /** the ship is coming in, or has just put the rider ashore */ landing?: boolean; /** who is on deck */ hands?: Hand[]; folk: { archer: PeopleSheet; builder: PeopleSheet }; quiet?: boolean; front: Front; scale: number; /** where the rider is, so the coins of a chest can fly to him */ heroX?: { value: number } }) {
+export default function CampExpedition({ walls, season, front, scale, quiet = false, heroX, landing = false, hands = [], folk }: { /** the outermost whole walls: the war horns hang behind them */ walls?: { west: number; east: number }; season?: Season; /** the ship is coming in, or has just put the rider ashore */ landing?: boolean; /** who is on deck */ hands?: Hand[]; folk: { archer: PeopleSheet; builder: PeopleSheet }; quiet?: boolean; front: Front; scale: number; /** where the rider is, so the coins of a chest can fly to him */ heroX?: { value: number } }) {
 	const sailing = useSharedValue(0);
 	React.useEffect(() => {
 		if (!front.sailing) sailing.value = 0;
@@ -64,9 +66,9 @@ export default function CampExpedition({ front, scale, quiet = false, heroX, lan
 const guide=islandOf(front).sage;
  const sage = trained(front,guide) ? GUIDE_HOME[guide] : HERMIT_X;
 	return <>
-		<CoastalSites front={front} scale={scale}/>
+		<CoastalSites front={front} scale={scale} season={season} quiet={quiet} walls={walls}/>
   {[SITE.forestChest, SITE.gemChest, SITE.firstChest].map((x, i) => (i < 2 || (front.island??1) === 1) && <Treasure key={(front.island??1)+":"+x} x={x} index={i} open={!!((front.chests??0)&(1<<i))} hoard={hoard(front.island, i)} scale={scale} quiet={quiet} heroX={heroX}/>)}
-    <View testID="gem-keeper" {...siegeTag({ siegeGlow: "yes" })} style={{ position: "absolute", left: (CORE_X + 15) * scale, top: (24-SIZE.foot) * scale }}>
+    <View testID="gem-keeper" {...siegeTag({ siegeGlow: "yes" })} style={{ position: "absolute", left: (front.boat ? SITE.keeper + islandOf(front).inset - 1.5 : CORE_X + 15) * scale, top: (24-SIZE.foot) * scale }}>
 			<Alive ms={2300}><FrontArt name="sage" height={scale * SIZE.foot} flip/></Alive>
 			<Svg width={scale} height={scale} viewBox="0 0 8 8" style={{ position: "absolute", left: 2 * scale, top: -1.4 * scale }}>
 				<Path fill={front.vault ? "#93FFFF" : "#3CB8BA"} d="M0 3l2-3h4l2 3-4 5z"/>
@@ -77,8 +79,9 @@ const guide=islandOf(front).sage;
 		</View>}
 		<View testID="forest-statue" {...siegeTag({ siegeGlow: "yes" })} style={{position:"absolute",opacity:blessing(front,islandOf(front).shrine)?1:.89}}>
       <Detail id={0} x={SHRINE_X} h={8.6} scale={scale}/>
-      {blessing(front,islandOf(front).shrine) && <View {...siegeTag({ siegeLight: "gem" })} style={{position:"absolute",left:0,top:0}}><Detail id={6} x={SHRINE_X} floor={14.9} h={1.2} scale={scale}/></View>}
     </View>
+    {/* the runes cut in its stone burn for as long as its blessing holds */}
+    {blessing(front,islandOf(front).shrine) && <Spot name="runes" testID="statue-runes" x={SHRINE_X} floor={24-8.6+52/6} ms={quiet?0:260} scale={scale} tag={siegeTag({siegeLight:"rune",siegeGlow:"yes"})}/>}
     {(front.boat || !!front.sailing || landing) && <Animated.View testID="island-boat" style={[{ position: "absolute", left: (PIER_X + islandOf(front).inset - 12) * scale, top: 14.4 * scale, width: 24 * scale, height: 13 * scale, transformOrigin: "50% 100%" }, boat]}>
 			{<Animated.View style={[{position:"absolute",width:24*scale,height:14.6*scale,transformOrigin:"50% 100%"},sail]}>
         <IslandArt id={0} x={12} h={15.6} floor={13} scale={scale}/>

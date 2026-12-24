@@ -84,3 +84,59 @@ void main() {
 	if (v < 0.0) c = vec4(vec3(0.62, 0.20, 0.06) * exp(v / 9.0) * smoothstep(-6.0, 16.0, d) * step(bayer(p), 0.35 + 0.65 * exp(v / 6.0)), 0.0);
 	finalColor = vec4(c.rgb + glow * (1.0 - c.a), c.a);
 }`;
+
+/**
+ * The shock wave out of a cave mouth into the open air: a white-hot flash, then a torn front of violet and orange running
+ * along the ground, far one way and less the other, with the glow of the fire fading under it. It shines by itself over the
+ * lit picture and is drawn only while it lasts.
+ */
+export const BURST = HEAD + `
+uniform float uAge, uGround, uCamera;
+uniform vec4 uMouth; // column, row, the way it is thrown, seconds it lasts
+
+void main() {
+	vec2 p = pixel();
+	float t = uAge, k = clamp(t / uMouth.w, 0.0, 1.0);
+	vec2 d = p - uMouth.xy;
+	vec2 way = d / max(1.0, length(d));
+	// thrown one way more than the other, with no seam between the two
+	float out_ = smoothstep(-0.75, 0.75, way.x * uMouth.z);
+	// it flies at once and slows down; flatter than it is wide
+	float reach = (1.0 - exp(-t * 3.4)) * mix(105.0, 265.0, out_);
+	vec2 q = vec2(d.x, d.y * mix(2.1, 1.6, out_));
+	float r = length(q);
+	float torn = noise(way * 6.0 + vec2(20.0, 20.0 + t * 3.0)) * 0.6 + noise(vec2(p.x + uCamera, p.y - t * 60.0) * 0.085) * 0.4;
+	float front = reach * (0.9 + 0.2 * torn);
+	float behind = front - r;
+	float thick = mix(52.0, 14.0, k);
+	vec4 c = vec4(0.0);
+	float left_ = 1.0 - k;
+	if (behind > 0.0 && behind < thick) {
+		float heat = (1.0 - behind / thick) * (0.35 + 1.1 * left_) - 0.25 * k + (noise(q * 0.07 + t * 7.0) - 0.5) * 0.5;
+		if (heat > 0.16) c = vec4(0.36, 0.14, 0.62, 1.0);
+		if (heat > 0.34) c = vec4(0.62, 0.27, 0.90, 1.0);
+		if (heat > 0.52) c = vec4(0.93, 0.36, 0.12, 1.0);
+		if (heat > 0.70) c = vec4(1.00, 0.64, 0.18, 1.0);
+		if (heat > 0.90) c = vec4(1.00, 0.93, 0.68, 1.0);
+		// it frays into grains as it tires
+		c *= step(bayer(p), 0.25 + 1.3 * left_);
+	}
+	// the fire left inside: violet tongues that burn out
+	if (behind >= thick) {
+		float n = fbm(vec2(p.x + uCamera, p.y + t * 90.0) * 0.045 + vec2(0.0, t));
+		float body = n * 1.5 - 0.2 - t * 1.05 + 0.7 * (1.0 - r / max(1.0, front));
+		if (body > 0.12) c = vec4(0.30, 0.10, 0.45, 1.0) * step(bayer(p), 0.8);
+		if (body > 0.28) c = vec4(0.72, 0.22, 0.50, 1.0);
+		if (body > 0.44) c = vec4(0.98, 0.48, 0.14, 1.0);
+		if (body > 0.60) c = vec4(1.00, 0.85, 0.45, 1.0);
+	}
+	// the flash: white at the mouth, and the whole air lit for a blink
+	float flash = max(0.0, 1.0 - t / 0.22);
+	float heart = length(vec2(d.x, d.y * 1.3)) / (20.0 + 190.0 * t);
+	if (flash > 0.0 && heart + (bayer(p) - 0.5) * 0.3 < 1.0) c = vec4(mix(vec3(1.0, 0.72, 0.30), vec3(1.0, 0.98, 0.90), step(heart, 0.62)), 1.0);
+	vec3 glow = mix(vec3(0.55, 0.20, 0.75), vec3(1.0, 0.55, 0.20), flash) * (0.55 * left_ * left_ * exp(-r / 130.0) + 0.35 * flash);
+	glow = floor(glow * 24.0 + bayer(p)) / 24.0;
+	// under the floor there is only its light
+	if (p.y > uGround + 1.0) c = vec4(0.0);
+	finalColor = vec4(c.rgb + glow * (1.0 - c.a), c.a);
+}`;

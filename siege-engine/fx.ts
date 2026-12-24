@@ -22,7 +22,19 @@ export type SiegeFx =
 	/** a tree `h` cells high goes over, eastward with `way` 1 */ | { t: "treeFall"; x: number; h: number; way: 1 | -1 }
 	| { t: "chest"; x: number; row: number }
 	| { t: "nightFalls"; night: number; blood: boolean }
-	/** the cave: a core opens, an incubator comes down, the sea mouth bubbles */ | { t: "caveOpen" | "caveBreak" | "ooze"; x: number };
+	/** the cave: a core opens, an incubator comes down, the sea mouth bubbles */ | { t: "caveOpen" | "caveBreak" | "ooze"; x: number }
+	/** a brute throws a rock, it flies `flightMs` to `toX` */ | { t: "stoneThrow"; x: number; toX: number; flightMs: number }
+	/** the rock bursts, `row` cells from the top (the ground without it) */ | { t: "stoneHit"; x: number; row?: number }
+	/** the brute spits out small raiders */ | { t: "spit"; x: number }
+	/** a flyer takes hold of somebody, `row` cells from the top */ | { t: "grab"; x: number; row: number }
+	/** a beat of great wings sweeps the dust and leaves towards `dir` */ | { t: "wingBeat"; x: number; dir: 1 | -1 }
+	/** the long war horn */ | { t: "horn"; x: number }
+	/** a fish leaps out of the water by the bank */ | { t: "splash"; x: number }
+	/** a spear breaks */ | { t: "spearBreak"; x: number }
+	/** the heavy ballista looses its bolt */ | { t: "bolt"; x: number; toX: number; flightMs: number }
+	/** the shock wave out of a cave mouth, mostly towards `dir` */ | { t: "caveBlast"; x: number; dir: 1 | -1 }
+	/** rocks fall and close the mouth, `w` cells wide */ | { t: "collapse"; x: number; w: number }
+	/** a beast crops the grass */ | { t: "graze"; x: number };
 
 type Handler = (e: SiegeFx) => void;
 const handlers = new Set<Handler>();
@@ -36,3 +48,11 @@ export function onFx(handler: Handler): () => void {
 	handlers.add(handler);
 	return () => void handlers.delete(handler);
 }
+
+/** Whether a renderer is awake and listening. */
+export const fxHeard = () => handlers.size > 0;
+
+let shown = false;
+/** The renderer draws its first pictures in the dark: what must be seen waits until the curtain is up. */
+export const curtain = (up: boolean) => void (shown = up);
+export const fxSeen = () => shown && fxHeard();

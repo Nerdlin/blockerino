@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 
 import { Image, PixelRatio, View, type ImageSourcePropType } from "react-native";
 import { FOREST_ART } from "@/components/camp/Wood";
 import { SIEGE_CONFIG } from "./config";
+import { curtain as raiseCurtain } from "./fx";
 import type { SiegeEngine } from "./engine";
 import type { SiegeStageProps } from "./SiegeStage";
 
@@ -86,6 +87,7 @@ export function SiegeStage({ width, height, zoom, scale, world, children }: Sieg
 					if (!ready.settled && Date.now() - since < 2500) return;
 					clearInterval(curtain);
 					canvas.style.opacity = "1";
+					raiseCurtain(true);
 				}, 50);
 			})
 			.catch((error) => live && giveUp(error));
@@ -99,6 +101,7 @@ export function SiegeStage({ width, height, zoom, scale, world, children }: Sieg
 		watcher?.observe(canvas);
 		return () => {
 			live = false;
+			raiseCurtain(false);
 			clearInterval(curtain);
 			watcher?.disconnect();
 			canvas.removeEventListener("webglcontextlost", lost);

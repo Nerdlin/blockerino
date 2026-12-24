@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from "react";
 import { useSetAtom } from "jotai";
-import { Modal, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent } from "react-native";
+import { Modal, Platform, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import CampScene from "./CampScene";
+import { PixelButton } from "./camp/PixelHud";
 import { phoneCampBusy, phoneCampIdle } from "@/siege-engine/phone/PhoneCamp";
 import { useLanguage } from "@/constants/Localization";
 import type { BuildingId, CampStyles } from "@/constants/Camp";
@@ -55,20 +56,14 @@ export default function CampFullscreen({ levels, earned, styles: looks, hero, sh
 	const edge = plan.turned ? { top: 12, left: 14 + insets.top } : { top: 12 + insets.top, left: 14 + insets.left };
 	return (
 		<>
-			<Pressable testID="camp-fullscreen-open" accessibilityRole="button" accessibilityLabel={t("camp.fullscreen")} onPress={() => setOpen(true)} hitSlop={8} style={styles.open}>
-				<Text style={styles.glyph}>⛶</Text>
-			</Pressable>
+			<PixelButton testID="camp-fullscreen-open" icon="expand" label={t("camp.fullscreen")} size={28} onPress={() => setOpen(true)} style={styles.open} />
 			<Modal visible={open} transparent={false} animationType="fade" onRequestClose={() => setOpen(false)} statusBarTranslucent navigationBarTranslucent>
 				{open && Platform.OS !== "web" && <StatusBar hidden />}
 				<View style={styles.stage} testID="camp-fullscreen" onLayout={measure}>
 					<View style={[styles.middle, plan.turned ? { position: "absolute", width: plan.w, height: plan.h, left: (width - plan.w) / 2, top: (height - plan.h) / 2, transform: [{ rotate: "90deg" }] } : StyleSheet.absoluteFill]}>
 						<CampScene levels={levels} earned={earned} styles={looks} width={plan.width} worldScale={plan.scale} rows={plan.h / plan.scale} hero={hero ?? defaultHero()} wide shop={shop} pad={pad} />
-						<Pressable testID="camp-fullscreen-close" accessibilityRole="button" accessibilityLabel={t("camp.fullscreenClose")} onPress={() => setOpen(false)} hitSlop={8} style={[styles.close, edge]}>
-							<Text style={styles.closeText}>✕</Text>
-						</Pressable>
-						{plan.tall && <Pressable testID="camp-fullscreen-turn" accessibilityRole="button" accessibilityLabel={t("camp.turn")} onPress={() => setUpright(value => !value)} hitSlop={6} style={[styles.close, edge, { left: edge.left + 50 }]}>
-							<Text style={styles.closeText}>⟳</Text>
-						</Pressable>}
+						<PixelButton testID="camp-fullscreen-close" icon="close" label={t("camp.fullscreenClose")} onPress={() => setOpen(false)} style={[styles.close, edge]} />
+						{plan.tall && <PixelButton testID="camp-fullscreen-turn" icon="rotate" label={t("camp.turn")} onPress={() => setUpright(value => !value)} style={[styles.close, edge, { left: edge.left + 50 }]} />}
 					</View>
 				</View>
 			</Modal>
@@ -77,10 +72,8 @@ export default function CampFullscreen({ levels, earned, styles: looks, hero, sh
 }
 
 const styles = StyleSheet.create({
-	open: { position: "absolute", top: 6, left: 6, width: 28, height: 28, borderRadius: 8, backgroundColor: "rgba(0,0,0,0.5)", borderWidth: 1, borderColor: "rgba(255,255,255,0.3)", alignItems: "center", justifyContent: "center", zIndex: 5 },
-	glyph: { color: "#FFFFFF", fontSize: 16, lineHeight: 18 },
+	open: { position: "absolute", top: 6, left: 6, zIndex: 5 },
 	stage: { flex: 1, backgroundColor: "#000000" },
 	middle: { alignItems: "center", justifyContent: "center" },
-	close: { position: "absolute", width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(0,0,0,0.6)", borderWidth: 1, borderColor: "rgba(255,255,255,0.35)", alignItems: "center", justifyContent: "center" },
-	closeText: { color: "#FFFFFF", fontSize: 20 },
+	close: { position: "absolute" },
 });

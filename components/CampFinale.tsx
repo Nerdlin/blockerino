@@ -1,21 +1,23 @@
 import React, { useEffect } from "react";
-import { Image, Pressable, ScrollView, Text, View } from "react-native";
+import { Image, ScrollView, Text, View } from "react-native";
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withTiming } from "react-native-reanimated";
-import { campaignStats, type Front } from "@/constants/CampFront";
+import { campaignStats, MOUNTS_ALL, type Front } from "@/constants/CampFront";
 import { CAMPAIGN } from "@/constants/CampaignArt";
 import { roman } from "@/constants/DawnCounter";
 import { useLanguage } from "@/constants/Localization";
 import { PIXELATED } from "./camp/parts";
+import { PixelButton, PixelFrame } from "./camp/PixelHud";
 import { Sprite } from "./camp/Sprite";
 
 /** The end of a campaign: the last cave is gone (1), or all five are (2). What was done on the way is counted out line by line. */
 export default function CampFinale({ front, kind, width, height, quiet, done, reward }: { front: Front; kind: 1 | 2; width: number; height: number; quiet: boolean; done: () => void; /** what the account gets for it */ reward?: string }) {
 	const { t } = useLanguage();
-	const big = width >= 640;
+	// a phone on its side is wide but low: the big print would push the button off the screen
+	const big = width >= 640 && height >= 480;
 	const stats = campaignStats(front);
 	const lines: [string, string][] = [
 		[t("camp.finale.days"), roman(Math.min(3999, stats.days))], [t("camp.finale.caves"), stats.caves + "/5"], [t("camp.finale.portals"), stats.portals + "/10"],
-		[t("camp.finale.beacons"), stats.beacons + "/5"], [t("camp.finale.guides"), stats.guides + "/4"], [t("camp.finale.shrines"), stats.shrines + "/4"], [t("camp.finale.mounts"), stats.mounts + "/5"],
+		[t("camp.finale.beacons"), stats.beacons + "/5"], [t("camp.finale.guides"), stats.guides + "/4"], [t("camp.finale.shrines"), stats.shrines + "/4"], [t("camp.finale.mounts"), stats.mounts + "/" + MOUNTS_ALL],
 	];
 	const k = big ? Math.max(1, Math.min(2, Math.floor(height / 260))) : .7;
 	return <View testID="camp-finale" style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0, zIndex: 10, backgroundColor: "#160C22", overflow: "hidden" }}>
@@ -23,19 +25,18 @@ export default function CampFinale({ front, kind, width, height, quiet, done, re
 		<View style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0, backgroundColor: "#120A1E40" }} />
 		{!quiet && Array.from({ length: 22 }, (_, i) => <Spark key={i} i={i} width={width} height={height} />)}
 		<ScrollView contentContainerStyle={{ minHeight: height, alignItems: "center", justifyContent: "center", padding: big ? 16 : 6 }}>
-			<View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: big ? 28 : 8, borderRadius: 10, borderWidth: 2, borderColor: "#7A5B3A", backgroundColor: "#170E22E0", paddingHorizontal: big ? 28 : 8, paddingVertical: big ? 18 : 6 }}>
+			<PixelFrame px={big ? 3 : 2} style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: big ? 28 : 8, paddingHorizontal: big ? 30 : 12, paddingVertical: big ? 20 : 7 }}>
 				<Trophy k={k} quiet={quiet} />
-				<View style={{ width: big ? 420 : Math.min(250, width - 72) }}>
-					<Text accessibilityRole="header" style={{ color: "#FFE08A", fontFamily: "SilkscreenBold", fontSize: big ? 28 : 14 }}>{t(kind === 2 ? "camp.finale.all" : "camp.finale.last")}</Text>
-					<Text style={{ color: "#F3E6F7", fontSize: big ? 14 : 10, lineHeight: big ? 20 : 13, marginTop: 4, marginBottom: 6 }}>{t(kind === 2 ? "camp.finale.allText" : stats.caves < 5 ? "camp.finale.lastText" : "camp.finale.allText", { n: 5 - stats.caves })}</Text>
+				<View style={{ width: big ? 420 : Math.min(360, width - 130) }}>
+					<Text accessibilityRole="header" style={{ color: "#FFE08A", fontFamily: "SilkscreenBold", fontSize: big ? 28 : 14, lineHeight: big ? 34 : 17 }}>{t(kind === 2 ? "camp.finale.all" : "camp.finale.last")}</Text>
+					<Text style={{ color: "#F3E6F7", fontFamily: "Silkscreen", fontSize: big ? 12 : 8, lineHeight: big ? 17 : 11, marginTop: big ? 4 : 2, marginBottom: big ? 6 : 2 }}>{t(kind === 2 ? "camp.finale.allText" : stats.caves < 5 ? "camp.finale.lastText" : "camp.finale.allText", { n: 5 - stats.caves })}</Text>
 					{lines.map(([name, value], i) => <Line key={name} i={i} quiet={quiet} big={big} name={name} value={value} />)}
 				</View>
-			</View>
-			{!!reward && <Text style={{ backgroundColor: "#170E22E0", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, color: "#FFD875", fontSize: big ? 13 : 9, textAlign: "center", maxWidth: 620, marginTop: 6 }}>{reward}</Text>}
-			<Pressable testID="finale-done" accessibilityRole="button" onPress={done}
-				style={({ pressed }) => ({ marginTop: big ? 14 : 5, minHeight: big ? 48 : 34, justifyContent: "center", paddingHorizontal: 22, borderRadius: 8, borderWidth: 1.5, borderColor: "#FFD469", backgroundColor: pressed ? "#67401F" : "#3A2418" })}>
-				<Text style={{ color: "#FFE08A", fontFamily: "SilkscreenBold", fontSize: big ? 17 : 12 }}>{t(kind === 2 ? "camp.finale.reign" : "camp.finale.on")}</Text>
-			</Pressable>
+			</PixelFrame>
+			{!!reward && <PixelFrame tone="gold" style={{ marginTop: 6, maxWidth: 620, paddingHorizontal: 12, paddingVertical: 6 }}>
+				<Text style={{ color: "#FFD875", fontFamily: "Silkscreen", fontSize: big ? 11 : 8, textAlign: "center" }}>{reward}</Text>
+			</PixelFrame>}
+			<PixelButton testID="finale-done" tone="gold" size={big ? 48 : 36} text={t(kind === 2 ? "camp.finale.reign" : "camp.finale.on")} label={t(kind === 2 ? "camp.finale.reign" : "camp.finale.on")} onPress={done} style={{ marginTop: big ? 14 : 5 }} />
 		</ScrollView>
 	</View>;
 }
@@ -51,8 +52,8 @@ function Line({ i, name, value, quiet, big }: { i: number; name: string; value: 
 	useEffect(() => { if (!quiet) shown.value = withDelay(700 + i * 260, withTiming(1, { duration: 320 })); }, [shown, i, quiet]);
 	const style = useAnimatedStyle(() => ({ opacity: shown.value, transform: [{ translateX: (1 - shown.value) * 18 }] }));
 	return <Animated.View style={[{ flexDirection: "row", justifyContent: "space-between", borderBottomWidth: 1, borderColor: "#FFFFFF22", paddingVertical: big ? 3 : 0 }, style]}>
-		<Text style={{ color: "#D9CFE6", fontSize: big ? 14 : 10 }}>{name}</Text>
-		<Text style={{ color: "#FFE08A", fontFamily: "SilkscreenBold", fontSize: big ? 15 : 10 }}>{value}</Text>
+		<Text style={{ color: "#D9CFE6", fontFamily: "Silkscreen", fontSize: big ? 12 : 9, lineHeight: big ? 18 : 13 }}>{name}</Text>
+		<Text style={{ color: "#FFE08A", fontFamily: "SilkscreenBold", fontSize: big ? 15 : 10, lineHeight: big ? 18 : 13 }}>{value}</Text>
 	</Animated.View>;
 }
 /** Embers of the last cave rising into the evening. */

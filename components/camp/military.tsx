@@ -6,15 +6,15 @@ import { FrontArt, MarchArt } from "../FrontArt";
 import { SITE } from "@/constants/CampLayout";
 import { useWalk, Walker } from "./people";
 import { emitFx } from "@/siege-engine/fx";
-import { SHIELDS, SMITH_MS, shopStands, type Front, type Station, type Assault, ASSAULT_MS } from "@/constants/CampFront";
+import { BOMB_FROM, convoyStep, convoyWaits, SHIELDS, SMITH_MS, shopStands, type Front, type Station, type Assault, ASSAULT_MS } from "@/constants/CampFront";
 import Svg, { Path } from "react-native-svg";
-import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withTiming, type SharedValue } from "react-native-reanimated";
+import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useDerivedValue, useFrameCallback, useSharedValue, withRepeat, withTiming, type SharedValue } from "react-native-reanimated";
 import type { PeopleSheet } from "@/constants/CampPeople";
-import { CORE_X, FOLK_RUN, RIFT_WEST, RIFT_EAST } from "@/constants/CampWorld";
+import { FOLK_RUN, RIFT_WEST, RIFT_EAST } from "@/constants/CampWorld";
 import { GROUND, SheetView, Perch, Guard, SQUAD_ARCHER, styles } from "./parts";
 import type { Season } from "@/siege-engine/scenery";
 import { siegeTag } from "@/siege-engine/tag";
-import { SpotArt, spotSize } from "./Spot";
+import { Spot, SpotArt, spotSize } from "./Spot";
 import { Arrow } from "./arrow";
 import { CoinArt, CoinDrop } from "./drops";
 
@@ -35,93 +35,165 @@ function Soldier({ x, knight = false, squire = false, moving, facing = 1, west, 
 	</View>;
 }
 
-/** The west pikeman walks down to the shore by day and fishes with his spear; at dusk he runs back and stands close behind the wall. */
-export function FishingGuard({ gate, post, daylight, alert, ...drops }: Omit<React.ComponentProps<typeof CoinDrop>, "x"> & {
-	gate: number; /** where he holds the line */ post: number; daylight: boolean; alert: boolean;
+/** A spear lasts for so many uses: a fish, or two seconds of a fight. */
+const SPEAR_USES = 6;
+/** Fish that are worth a coin, on either shore. */
+const CATCH = 2;
+/** the line is in the water for so long before something bites, and the fish is in the air this long */
+const BITE_MS = 5200, LAND_MS = 900;
+
+/**
+ * A pikeman. By day he stands at the water's edge before his gate with a line on his spear; at dusk he runs back and holds the wall
+ * from inside, his spear through its gateway. A spear wears out: it breaks, and he runs to the stall for the next one.
+ */
+export function Pikeman({ side, gate, post, daylight, alert, ...drops }: Omit<React.ComponentProps<typeof CoinDrop>, "x"> & {
+	side: "west" | "east"; gate: number; /** where he holds the line */ post: number; daylight: boolean; alert: boolean;
 }) {
 	const { scale, quiet } = drops;
-	const shore = gate - 16;
+	const out = side === "west" ? -1 : 1;
+	// in the west the ship lies on her stocks a little further on: he keeps to the open bank before her
+	const shore = gate + out * (out < 0 ? 8 : 16);
 	const x = useSharedValue(quiet && daylight ? shore : post);
+	const uses = React.useRef(side === "west" ? 0 : 2);
+	const [errand, setErrand] = React.useState<"stall" | undefined>();
+	const [broken, setBroken] = React.useState<{ id: number; x: number }>();
 	const [there, setThere] = React.useState(false);
-	const [thrust, setThrust] = React.useState(false);
-	const [caught, setCaught] = React.useState(false);
-	const to = daylight ? shore : post;
-	const { moving, dir } = useWalk(x, { to, speed: daylight ? 6 : FOLK_RUN, quiet, onArrive: () => setThere(daylight) });
+	const [fish, setFish] = React.useState<{ id: number; n: number }>();
+	const to = errand ? SITE.pikes : daylight ? shore : post;
+	const { moving, dir } = useWalk(x, { to, speed: errand ? FOLK_RUN : daylight ? 6 : FOLK_RUN, quiet, onArrive: () => {
+		if (errand) {
+			emitFx({ t: "spark", x: SITE.pikes });
+			setErrand(undefined);
+		} else setThere(daylight);
+	} });
+	const wear = React.useRef(() => {});
+	wear.current = () => {
+		if (quiet || errand || ++uses.current < SPEAR_USES) return;
+		uses.current = 0;
+		emitFx({ t: "spearBreak", x: x.value + out * 2 });
+		setBroken({ id: Date.now(), x: x.value + out * 2 });
+		setThere(false);
+		setErrand("stall");
+	};
+	useEffect(() => { if (!daylight) { setThere(false); setFish(undefined); } }, [daylight]);
 	useEffect(() => {
-		if (!daylight) { setThere(false); setCaught(false); setThrust(false); }
-	}, [daylight]);
-	// wait, thrust once, wait again; only the first fish of the day is worth a coin
+		if (!alert || errand) return;
+		const fight = setInterval(() => wear.current(), 2000);
+		return () => clearInterval(fight);
+	}, [alert, errand]);
+	const caught = React.useRef(0);
+	useEffect(() => { if (daylight) caught.current = 0; }, [daylight]);
 	useEffect(() => {
-		if (!there) return;
-		let back: ReturnType<typeof setTimeout>;
-		const beat = setInterval(() => {
-			setThrust(true);
-			setCaught(true);
-			back = setTimeout(() => setThrust(false), 750);
-		}, 4000);
-		return () => { clearInterval(beat); clearTimeout(back); setThrust(false); };
-	}, [there]);
+		if (!there || !daylight || errand) return;
+		let landed: ReturnType<typeof setTimeout>;
+		const bite = setInterval(() => {
+			if (caught.current >= CATCH) return;
+			const n = ++caught.current;
+			emitFx({ t: "splash", x: shore + out * 2.6 });
+			setFish({ id: Date.now(), n });
+			landed = setTimeout(() => wear.current(), LAND_MS + 200);
+		}, BITE_MS);
+		return () => { clearInterval(bite); clearTimeout(landed); };
+	}, [there, daylight, errand, shore, out]);
 	const walk = useAnimatedStyle(() => ({ transform: [{ translateX: x.value * scale }] }));
+	const fishing = there && daylight && !errand && !moving;
 	return <>
-		<Animated.View testID="shore-pike" style={[styles.actor, walk]}>
-			<Soldier x={0} west moving={moving} facing={dir} attack={alert || thrust} quiet={quiet} scale={scale} />
+		<Animated.View testID={side === "west" ? "shore-pike" : "east-pike"} style={[styles.actor, walk]}>
+			<Soldier x={0} west={side === "west"} moving={moving} facing={dir} attack={alert && !errand} quiet={quiet} scale={scale} />
+			{fishing && !quiet && <View testID="fishing-line" style={{ position: "absolute", left: 0, top: 0, transform: [{ scaleX: out }] }}><Spot name="spearline" x={3} floor={GROUND + 2.6} scale={scale} ms={620} tag={siegeTag({ siege: "bank" })} /></View>}
 		</Animated.View>
-		{caught && daylight && <CoinDrop {...drops} x={gate - 17}/>}
+		{fish && daylight && <Catch key={fish.id} x={shore + out * 2.6} to={shore - out * 1.5} {...drops} />}
+		{broken && !quiet && <Splinters key={broken.id} x={broken.x} scale={scale} />}
 	</>;
 }
 
-/** The east pikeman beats a path outside his gate by day. */
-export function EastPike({ scale, gate, post, daylight, alert, quiet }: { scale: number; gate: number; post: number; daylight: boolean; alert: boolean; quiet: boolean }) {
-	const x = useSharedValue(post);
-	const out = daylight && !alert;
-	const to = out ? gate + 9 : post;
-	const { moving, dir } = useWalk(x, { to, roam: out ? 5 : 0, speed: out ? 2 : FOLK_RUN, roamSpeed: 2, pause: 1500, quiet });
-	const walk = useAnimatedStyle(() => ({ transform: [{ translateX: x.value * scale }] }));
-	return <Animated.View testID="east-pike" style={[styles.actor, walk]}>
-		<Soldier x={0} west={false} moving={moving} facing={dir} attack={alert} quiet={quiet} scale={scale} />
-	</Animated.View>;
+/** A fish on the end of the line: out of the water in an arc, a few flaps on the grass, and a coin where it lay. */
+function Catch({ x, to, ...drops }: Omit<React.ComponentProps<typeof CoinDrop>, "x"> & { x: number; to: number }) {
+	const { scale, quiet } = drops;
+	const t = useSharedValue(quiet ? 1 : 0);
+	const [sold, setSold] = React.useState(false);
+	useEffect(() => {
+		if (!quiet) t.value = withTiming(1, { duration: LAND_MS, easing: Easing.linear });
+		const coin = setTimeout(() => setSold(true), quiet ? 0 : LAND_MS + 700);
+		return () => { clearTimeout(coin); cancelAnimation(t); };
+	}, [t, quiet]);
+	const leap = useAnimatedStyle(() => {
+		const u = t.value;
+		return { transform: [{ translateX: (x + (to - x) * u) * scale }, { translateY: (2 * (1 - u) - 22 * u * (1 - u)) * scale }, { rotate: Math.floor(u * 6) * 60 + "deg" }] };
+	});
+	return sold ? <CoinDrop {...drops} x={to} /> : <Animated.View testID="caught-fish" style={[styles.actor, { width: 0, height: 0 }, leap]}><Spot name="fish" x={0} floor={GROUND} scale={scale} ms={quiet ? 0 : 110} tag={siegeTag({ siege: "bank" })} /></Animated.View>;
 }
 
-export function BombTrain({ escorts, start, target, scale, quiet, sheet }: { escorts: number; start: number; target: number; scale: number; quiet: boolean; sheet: PeopleSheet }) {
+/** The two halves of his spear fly apart and lie there for a moment. */
+function Splinters({ x, scale }: { x: number; scale: number }) {
 	const t = useSharedValue(0);
-	const frame = useSharedValue(0);
-	
 	useEffect(() => {
-		const age = Math.max(0, Date.now() - start);
-		t.value = Math.min(1, age / 28000);
-		if (!quiet) {
-			t.value = withTiming(1, { duration: Math.max(0, 28000 - age), easing: Easing.linear });
-			frame.value = withRepeat(withTiming(sheet.frames - .51, { duration: 750, easing: Easing.linear }), -1, false);
+		t.value = withTiming(1, { duration: 2200, easing: Easing.linear });
+		return () => cancelAnimation(t);
+	}, [t]);
+	const half = (way: 1 | -1) => () => {
+		"worklet";
+		const u = Math.min(1, t.value * 4);
+		return { opacity: Math.min(1, (1 - t.value) * 4), transform: [{ translateX: (x + way * 2.6 * u) * scale }, { translateY: -(2 * (1 - u) + 9 * u * (1 - u)) * scale }, { rotate: way * u * 200 + "deg" }] };
+	};
+	const point = useAnimatedStyle(half(1)), butt = useAnimatedStyle(half(-1));
+	return <View testID="broken-spear" style={styles.actor}>
+		<Animated.View style={[styles.actor, { width: 0, height: 0 }, point]}><Spot name="spearbreak" frame={0} x={0} scale={scale} /></Animated.View>
+		<Animated.View style={[styles.actor, { width: 0, height: 0 }, butt]}><Spot name="spearbreak" frame={1} x={0} scale={scale} /></Animated.View>
+	</View>;
+}
+
+export type Convoy = { /** every few seconds, and whenever it stops or goes on: where it is */ stand?: (x: number, waiting: boolean) => void; /** it is at the cave, and the rider with it */ arrive?: () => void };
+/**
+ * The striped bomb on its cart: two builders push it along the road, the knights walk behind. They go only while the rider is close
+ * by; when he is far ahead or far behind they stop and wait. `at` is where it stood when the scene opened, `stand` tells how far it is.
+ */
+export function BombTrain({ escorts, at, target, heroX, scale, quiet, sheet, stand, arrive, near }: Convoy & {
+	escorts: number; at: number; target: number; heroX?: SharedValue<number>; scale: number; quiet: boolean; sheet: PeopleSheet; /** it is close to the cave */ near?: () => void;
+}) {
+	const x = useSharedValue(at);
+	const frame = useSharedValue(0);
+	const rolling = useSharedValue(false);
+	const since = useSharedValue(0);
+	const told = useSharedValue(0);
+	const [waits, setWaits] = React.useState(true);
+	const tell = React.useRef({ stand, arrive, near });
+	tell.current = { stand, arrive, near };
+	const report = React.useCallback((where: number, waiting: boolean) => { setWaits(waiting); tell.current.stand?.(where, waiting); }, []);
+	const close = React.useCallback(() => tell.current.near?.(), []);
+	const done = React.useCallback(() => tell.current.arrive?.(), []);
+	useFrameCallback(({ timeSincePreviousFrame }) => {
+		if (!heroX) return;
+		const ms = Math.min(100, timeSincePreviousFrame ?? 16);
+		const next = convoyStep(x.value, target, heroX.value, ms);
+		const going = next !== x.value;
+		x.value = next;
+		if (going) frame.value += ms / 95;
+		since.value += ms;
+		if (going !== rolling.value || since.value > 4000) {
+			rolling.value = going;
+			since.value = 0;
+			runOnJS(report)(next, !going && next < target);
 		}
-		return () => { cancelAnimation(t); cancelAnimation(frame); };
-	}, [start, quiet, frame, sheet.frames, t]);
-	const march = useAnimatedStyle(() => {
-		const d = Math.min(1, t.value * 28 / 22);
-		const x = CORE_X + 32 + (target - CORE_X - 32) * d;
-		return { transform: [{ translateX: (quiet ? target : x) * scale }] };
+		if (told.value < 1 && next > target - 40) { told.value = 1; runOnJS(close)(); }
+		if (told.value < 2 && next >= target && !convoyWaits(next, heroX.value)) { told.value = 2; runOnJS(done)(); }
 	});
-	const retreat = useAnimatedStyle(() => ({ transform: [{ translateX: -Math.max(0, 28 * t.value - 22) * 10 * scale }] }));
-	// each man turns on his own spot: mirroring the whole file would swap it to the far side of the cart
-	const turn = useAnimatedStyle(() => ({ transform: [{ scaleX: t.value > 22 / 28 ? -1 : 1 }] }));
-	// One wheel revolution per circumference travelled. Stop the axle at ignition.
-	const wheel = useAnimatedStyle(() => {
-		const distance = Math.min(1, t.value * 28 / 22) * (target - CORE_X - 32);
-		return {transform: [{rotate: distance / .7 + "rad"}]};
-	});
-	const suspension = useAnimatedStyle(() => ({
-		transform: [{translateY: quiet ? 0 : -scale * .14 * Math.abs(Math.sin(t.value * 210))}],
-	}));
-	return <Animated.View testID="camp-bomb-train" style={[styles.actor, march]}>
-		<Animated.View style={[styles.actor, retreat]}>
-			{[-10, -6].map(dx => <Animated.View key={dx} style={[styles.actor, { left: dx * scale, top: (GROUND - sheet.h / (sheet.ppc ?? 6)) * scale, width: sheet.w / (sheet.ppc ?? 6) * scale }, turn]}>
-				<SheetView sheet={sheet} scale={scale} frame={frame}/>
-			</Animated.View>)}
-			{Array.from({length: escorts}, (_, i) => <Animated.View key={i} style={[styles.actor, { left: (i ? -18 : -14) * scale, width: 0 }, turn]}>
-				<Guard scale={scale} x={0} knight walking quiet={quiet} attack={false} />
-			</Animated.View>)}
-		</Animated.View>
+	// where a scene without frames of its own stands still
+	useEffect(() => { if (at > x.value) x.value = at; }, [at, x]);
+	const legs = useAnimatedStyle(() => ({ transform: [{ translateX: x.value * scale }] }));
+	const step = useDerivedValue(() => rolling.value ? frame.value % (sheet.frames - .01) : 0);
+	// one turn of the wheel to its girth of road
+	const wheel = useAnimatedStyle(() => ({ transform: [{ rotate: (x.value - BOMB_FROM) / .8 + "rad" }] }));
+	const suspension = useAnimatedStyle(() => ({ transform: [{ translateY: quiet || !rolling.value ? 0 : -scale * .14 * Math.abs(Math.sin(x.value * 1.9)) }] }));
+	return <Animated.View testID="camp-bomb-train" style={[styles.actor, legs]}>
+		{[-8.6, -5.6].map(dx => <View key={dx} testID="bomb-pusher" style={[styles.actor, { left: dx * scale, top: (GROUND - sheet.h / (sheet.ppc ?? 6)) * scale, width: sheet.w / (sheet.ppc ?? 6) * scale }]}>
+			<SheetView sheet={sheet} scale={scale} frame={step} />
+		</View>)}
+		{Array.from({ length: escorts }, (_, i) => <View key={i} style={[styles.actor, { left: (i ? -16 : -12) * scale, width: 0 }]}>
+			<Guard scale={scale} x={0} knight walking={!waits} quiet={quiet} attack={false} />
+		</View>)}
 		<Animated.View style={[styles.actor, { top: (GROUND - 4) * scale }]}>
-			<Animated.View testID="bomb-cart" style={suspension}>
+			<Animated.View testID="bomb-cart" {...siegeTag({ siegeGlow: "yes" })} style={suspension}>
 				<FrontArt name="bomb" height={4 * scale}/>
 				<Animated.View style={[styles.actor, {top: 2.37 * scale, left: .08 * scale, width: 1.6 * scale, height: 1.6 * scale}, wheel]}>
 					<Svg width={1.6 * scale} height={1.6 * scale} viewBox="0 0 16 16">
@@ -132,7 +204,21 @@ export function BombTrain({ escorts, start, target, scale, quiet, sheet }: { esc
 				</Animated.View>
 			</Animated.View>
 		</Animated.View>
+		{waits && !quiet && <Waiting scale={scale} />}
 	</Animated.View>;
+}
+/** Three dots over the cart: the crew waits for its rider. */
+function Waiting({ scale }: { scale: number }) {
+	const t = useSharedValue(0);
+	useEffect(() => {
+		t.value = withRepeat(withTiming(3.99, { duration: 1800, easing: Easing.linear }), -1, false);
+		return () => cancelAnimation(t);
+	}, [t]);
+	return <View testID="convoy-waits" style={[styles.actor, { left: .5 * scale, top: (GROUND - 6.6) * scale }]}>{[0, 1, 2].map(i => <Dot key={i} i={i} t={t} scale={scale} />)}</View>;
+}
+function Dot({ i, t, scale }: { i: number; t: SharedValue<number>; scale: number }) {
+	const on = useAnimatedStyle(() => ({ opacity: Math.floor(t.value) > i ? 1 : 0 }));
+	return <Animated.View style={[{ position: "absolute", left: i * scale, width: scale / 2, height: scale / 2, backgroundColor: "#FFE9B0", borderWidth: scale / 12, borderColor: "#3A2130" }, on]} />;
 }
 
 /** The sword on the rack by the anvil: bought, and waiting for the squire who comes for it. */
@@ -158,6 +244,8 @@ export function squadPostX(front: Front, stations: Record<Station, number>, inde
 	return (west ? stations.westCoin : stations.eastCoin) + (west ? 1 : -1) * 17 * rank;
 }
 
+/** Called by the horn a squad crosses the whole island in so many seconds: before the raiders are at the wall. */
+const HORN_S = 11;
 /** How far behind the man with the shield archer `j` stands: close, one behind another. */
 const fileX = (j: number) => 3 + j * 1.9;
 
@@ -176,7 +264,7 @@ function Squad({ hunter, fresh, post, from, west, knight, gone, armour, archers,
 	const x = useSharedValue(from ?? post);
 	const [joined, setJoined] = React.useState(fresh && !quiet ? 0 : 4);
 	const patrol = day && !alert && forge === undefined && joined >= archers;
-	const { moving, dir: heading } = useWalk(x, { to: post, roam: patrol ? 5 : 0, speed: !day ? FOLK_RUN : horn ? 10 : 6, roamSpeed: 1.5, pause: 4000, quiet });
+	const { moving, dir: heading } = useWalk(x, { to: post, roam: patrol ? 5 : 0, speed: horn ? Math.max(FOLK_RUN, Math.abs(post - x.value) / HORN_S) : !day ? FOLK_RUN : 6, roamSpeed: 1.5, pause: 4000, quiet });
 	const errand = useSharedValue(0);
 	const away = forge === undefined ? 0 : forge - post;
 	const smith = useWalk(errand, { to: away, speed: forge === undefined ? 8 : Math.max(8, Math.abs(away) / SMITH_MS * 1250), quiet });

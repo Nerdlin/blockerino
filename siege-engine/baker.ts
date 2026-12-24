@@ -65,8 +65,8 @@ export class Baker {
 	 * a line, a rounding or an edge of its own. `dx`, `dy` move each frame of `fw` x `fh` art pixels; bottom layer first.
 	 * The picture is then asked for like any other, by the name returned. Facing is the sprite's mirroring, not another picture.
 	 */
-	stack(urls: readonly string[], dx: readonly number[], dy: readonly number[], fw: number, fh: number, frame: number): (Box & { url: string }) | undefined {
-		const url = stackKey(urls, dx, dy, frame);
+	stack(urls: readonly string[], dx: readonly number[], dy: readonly number[], fw: number, fh: number, frame: number, /** the frame of the layers above the first */ rest = frame, /** each layer's own frame, when one sheet is larger than the others */ wide?: readonly number[], high?: readonly number[]): (Box & { url: string }) | undefined {
+		const url = stackKey(urls, dx, dy, frame) + (rest === frame ? "" : "|" + rest);
 		const known = this.stacks.get(url);
 		if (known) {
 			this.stacks.delete(url);
@@ -79,7 +79,10 @@ export class Baker {
 		const canvas = canvasOf(box.w, box.h);
 		const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
 		ctx.imageSmoothingEnabled = false;
-		layers.forEach((s, i) => ctx.drawImage(s!.image, frame * fw, 0, fw, fh, dx[i] - box.x, dy[i] - box.y, fw, fh));
+		layers.forEach((s, i) => {
+			const w = wide?.[i] ?? fw, h = high?.[i] ?? fh;
+			ctx.drawImage(s!.image, (i ? rest : frame) * w, 0, w, h, dx[i] - box.x, dy[i] - box.y, w, h);
+		});
 		const soft = layers.some((s) => s!.soft);
 		if (!soft) {
 			const picture = ctx.getImageData(0, 0, box.w, box.h);

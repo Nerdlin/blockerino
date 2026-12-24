@@ -12,6 +12,7 @@ uniform float uShore;  // the column where the land meets the water: open sea to
 uniform vec4 uMirror;  // share of the rows out of place, how often a row changes, squash, darker at the bottom
 uniform vec4 uDash;    // share of the places taken, brightness, how often they change, pixels a second
 uniform vec4 uMix;     // lost at the bank, lost at the bottom, length of a dash at the bank, at the bottom
+uniform vec4 uTorch;   // the column of the rider's torch and how brightly it burns
 
 void main() {
 	vec2 p = pixel();
@@ -43,6 +44,17 @@ void main() {
 	float taken = step(1.0 - uDash.x * (k < 4.0 ? 1.5 : 0.85 + 0.4 * depth), luck);
 	float lit = max(max(mirror.r, mirror.g), mirror.b);
 	c = mix(c, max(uGlint, mirror * 1.15), inside * taken * uDash.y * (0.55 + 0.45 * lit) * (own > 0.6 ? 1.0 : 0.72));
+
+	// the torch lies on the water as a broken warm path: short dashes that sway and go out, wider and weaker further down
+	if (uTorch.y > 0.0) {
+		float beat2 = floor(uTime * 7.0 * (0.6 + 0.8 * hash(vec2(k, 8.0))) + hash(vec2(k, 9.0)) * 5.0);
+		float sway = floor((hash(vec2(k, beat2)) - 0.5) * (3.0 + 9.0 * depth) + 0.5);
+		float wide = 1.0 + floor(hash(vec2(beat2, k + 3.0)) * (3.0 + 7.0 * depth));
+		float away = abs(p.x - uTorch.x - sway);
+		float on_ = step(away, wide) * step(0.34, hash(vec2(k, beat2 + 17.0)));
+		c += vec3(1.0, 0.56, 0.18) * on_ * uTorch.y * 0.55 * (1.0 - 0.75 * depth) * (away < wide * 0.5 ? 1.0 : 0.6);
+		c += vec3(0.20, 0.09, 0.02) * uTorch.y * max(0.0, 1.0 - abs(p.x - uTorch.x) / 30.0) * (1.0 - depth);
+	}
 
 	// the bank throws a thin still shadow on the water under it
 	if (p.x >= uShore) c *= k < 1.0 ? 0.62 : k < 2.0 ? 0.84 : 1.0;

@@ -38,6 +38,27 @@ it.each(["camp-start.png", ...buildings])("%s stands on the ground", name => {
 	expect(share).toBeGreaterThan(0.7);
 });
 
+it.each([1, 2, 3, 4, 5, 6].map(n => `keep-${n}.png`))("%s stands on its whole foot", name => {
+	const { gap, share } = foot(path.join(CAMP, name));
+	expect(gap).toBe(0);
+	expect(share).toBeGreaterThan(0.95);
+});
+
+// The district houses were painted a little from above: their walls stopped short of the sacks in front of them, and the
+// fence showed under the house (scripts/ground-feet.py lays a plinth there). No column of a wall may end over the last row.
+const houses = ["mill-1", "mill-2", "mill-3", "forge-1", "forge-2", "forge-3", "range-1", "range-2", "range-3", "../kingdom/shed"];
+it.each(houses)("%s has no wall hanging over the ground", name => {
+	const { data, width, height } = PNG.sync.read(fs.readFileSync(path.join(CAMP, name + ".png")));
+	const hanging: number[] = [];
+	for (let x = 0; x < width; x++) {
+		let low = height - 1;
+		while (low >= 0 && data[(low * width + x) * 4 + 3] < 128) low--;
+		const wall = low >= 7 && Array.from({ length: 8 }, (_, i) => data[((low - i) * width + x) * 4 + 3]).every(a => a >= 128);
+		if (wall && low < height - 1 && height - 1 - low <= 7) hanging.push(x);
+	}
+	expect(hanging).toEqual([]);
+});
+
 const standing = fs.readdirSync(CAMP).filter(name => /^(keep|mill|forge|range)-[1-6]\.png$|^(sign|tent)-[a-z]+\.png$/.test(name));
 it.each(standing)("%s has no empty rows under it", name => {
 	expect(foot(path.join(CAMP, name)).gap).toBeLessThanOrEqual(2);

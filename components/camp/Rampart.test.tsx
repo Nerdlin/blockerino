@@ -12,6 +12,10 @@ it("has a picture for every stage on every level and look, the heap as wide as t
 			expect(to).toBeGreaterThan(from);
 			expect(hi).toBeGreaterThan(lo);
 		}
+		// while anybody is on it the deck is there: only a lost wall has no floor for the archers
+		const deck = [30, 39, 46, 55, 63, 71][level - 1], near = standing(level, 4);
+		expect(Math.max(...near.map(p => p[1])) - near[near.length - 1][0]).toBeGreaterThan(60);
+		expect(near[near.length - 1][3]).toBeGreaterThanOrEqual(deck);
 		expect(standing(level, 5)).toHaveLength(0);
 		const heap = rubble(level);
 		const reach = [50, 60, 68, 78, 86, 96][level - 1];

@@ -60,12 +60,13 @@ function between(x: number, a: number, b: number) {
 	return Math.max(Math.min(a, b), Math.min(Math.max(a, b), x));
 }
 
-/** The loot flies on the way the blow went, but never past the portal nor over a wall that stands. */
+/** The loot flies on the way the blow went, but never past the portal nor over a wall that stands: a rider behind it keeps his crown on his side. */
 export function landingFor(rider: number, raider: number, portal: number, gate: number, down: boolean) {
 	"worklet";
 	const inward = side(gate - portal);
 	const away = rider === raider ? inward : side(rider - raider);
 	const near = portal + inward * 2;
+	if ((rider - gate) * inward > 0 && !down) return between(rider + away * LAND_CELLS, gate + inward * 2, rider + inward * LAND_CELLS);
 	const far = down ? gate + inward * 30 : gate - inward;
 	return between(rider + away * LAND_CELLS, near, far);
 }
@@ -168,7 +169,16 @@ export function replayChase(chase: Chase, now: number): Chase {
 
 export const SEE_CELLS = 14;
 export const SEE_BREACH = 40;
-export const SEE_HUNTER = 22;
+/** the hunter of crowns smells his prey from afar, and no wall is in his way */
+export const SEE_HUNTER = 70;
+/** how far before a wall he takes off, and as far behind it he comes down */
+const VAULT = 5, VAULT_SPEED = 17;
+/** The leap over a wall `deck` cells high: how high he is over the ground at `x`. */
+export function vault(x: number, gate: number, deck: number) {
+	"worklet";
+	const u = (x - gate) / VAULT;
+	return Math.abs(u) >= 1 ? 0 : (deck + 1.5) * (1 - u * u * u * u);
+}
 export const WINDUP_MS = 350;
 const LUNGE_MS = 180;
 const LEAP_MS = 380;
@@ -188,13 +198,13 @@ export type Sight = {
 	gate: number; down: boolean; night: number; hunter: boolean;
 };
 
-/** Never through a wall that stands, never behind the portal, and the first two nights leave the village alone. */
+/** Never through a wall that stands (only the hunter of crowns leaps over it), never behind the portal, and the first two nights leave the village alone. */
 export function sees({ rider, raider, portal, gate, down, night, hunter }: Sight) {
 	"worklet";
 	const inward = side(gate - portal);
 	if ((rider - portal) * inward <= 0) return false;
-	if ((rider - gate) * inward >= 0 && (!down || night <= 2)) return false;
-	return Math.abs(rider - raider) <= (down ? SEE_BREACH : hunter ? SEE_HUNTER : SEE_CELLS);
+	if ((rider - gate) * inward >= 0 && ((!down && !hunter) || night <= 2)) return false;
+	return Math.abs(rider - raider) <= (hunter ? SEE_HUNTER : down ? SEE_BREACH : SEE_CELLS);
 }
 
 export type Hunt = {
@@ -211,6 +221,7 @@ export type HuntInput = {
 	/** he may be struck: not blinking, nothing of his on the ground */
 	ready: boolean;
 	hunter: boolean; /** he has fallen behind the others, who run for the next wall */ late?: number; home: number; lo: number; hi: number;
+	/** the wall he leaps over */ wall?: { x: number; deck: number };
 };
 
 /** One step of a raider going for the rider. `hit` is true on the step his lunge lands. */
@@ -233,6 +244,15 @@ export function huntStep(h: Hunt, dt: number, i: HuntInput): { hunt: Hunt; hit: 
 		next.mode = mode;
 		next.t = 0;
 	};
+	if (i.wall && Math.abs(next.x - i.wall.x) < VAULT && h.mode !== "idle" && h.mode !== "lunge") {
+		// over it first, whatever he was about to do: nobody hangs in the air
+		const goal = h.mode === "home" ? i.home : i.rider;
+		next.face = side(goal - i.wall.x);
+		next.x += next.face * VAULT_SPEED * dt / 1000;
+		next.lift = vault(next.x, i.wall.x, i.wall.deck);
+		if (h.mode === "wind") change("run");
+		return { hunt: next, hit };
+	}
 	if (h.mode === "idle") {
 		if (i.seen) change("run");
 	} else if (h.mode === "run") {

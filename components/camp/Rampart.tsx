@@ -45,12 +45,10 @@ const CRACKS: readonly (readonly (readonly [number, number])[])[][] = [
 function crackPath(level: number, stage: number) {
 	const [deck, x0, x1] = BODY[level - 1];
 	const size = stage === 1 ? 1.5 : 2;
-	// a ruin has nothing left above its middle
-	const squash = stage >= 4 ? .45 : 1;
 	let d = "";
 	for (const set of CRACKS.slice(0, Math.min(3, stage))) for (const line of set) for (let i = 1; i < line.length; i++) {
 		const [ax, ay] = line[i - 1], [bx, by] = line[i];
-		const from = [x0 + ax * (x1 - x0), ay * deck * squash], to = [x0 + bx * (x1 - x0), by * deck * squash];
+		const from = [x0 + ax * (x1 - x0), ay * deck], to = [x0 + bx * (x1 - x0), by * deck];
 		const steps = Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]));
 		for (let s = 0; s < steps; s++) {
 			const x = Math.round(from[0] + (to[0] - from[0]) * s / steps), y = Math.round(from[1] + (to[1] - from[1]) * s / steps);
@@ -64,18 +62,18 @@ const hole = (x: number, y: number, rx: number, ry: number) =>
 function holes(level: number, stage: number) {
 	const [deck, x0, x1] = BODY[level - 1];
 	const at = (u: number, v: number) => [x0 + u * (x1 - x0), TILE_H - v * deck] as const;
-	const spots: [number, number, number, number][] = stage === 3 ? [[.3, .6, 6, 5], [.72, .3, 5, 6]] : [[.25, .3, 7, 6], [.7, .24, 6, 7], [.5, .1, 8, 5]];
+	const spots: [number, number, number, number][] = stage === 3 ? [[.3, .6, 6, 5], [.72, .3, 5, 6]] : [[.3, .62, 7, 6], [.72, .34, 6, 7], [.42, .16, 9, 6], [.8, .74, 5, 4]];
 	return spots.map(([u, v, rx, ry]) => { const [x, y] = at(u, v); return { rim: hole(x, y, rx + 1.5, ry + 1.5), dark: hole(x, y, rx, ry) }; });
 }
 
 /** The parts of the tile still standing: left, right, bottom and top of each, in art pixels. */
 export function standing(level: number, stage: number): [number, number, number, number][] {
-	const [deck, , x1] = BODY[level - 1];
+	const [deck, x0] = BODY[level - 1];
 	if (stage >= 5) return [];
 	if (stage < 2) return [[0, TILE_W, 0, TILE_H]];
 	if (stage === 4) {
-		const cuts = [.9, .55, .76, .46, .66], wide = (x1 + 2) / cuts.length;
-		return [...cuts.map((cut, i) => [i * wide, (i + 1) * wide + .5, 0, deck * cut] as [number, number, number, number]), [x1 + 2, TILE_W, 0, deck * .5]];
+		// the last wall before the heap is still held: the struck corner is gone and so is all that stood on the deck, not the deck under the archers
+		return [[0, x0 + 5, 0, deck * .52], [x0 + 4.5, x0 + 10, 0, deck * .76], [x0 + 9.5, TILE_W, 0, deck + .5]];
 	}
 	// the band of the battlements (the roof slab, where there are none) with pieces knocked out of it
 	const [lo, hi] = level <= 2 ? [deck + 1, level === 1 ? 40 : 49] : level === 3 ? [deck - 6, deck + 1] : [deck + 1, deck + 11];

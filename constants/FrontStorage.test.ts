@@ -33,10 +33,12 @@ it("finishes elapsed jobs without duplicating rewards or discarding the thief", 
 	expect(restoreFront(encodeFront(next), 7000)).toEqual(next);
 	const chase = {x: 25, portal: 18, crown: true, start: 10};
 	expect(restoreFront(encodeFront({...army, chase}), 20000).chase).toEqual(chase);
-	const arrival = restoreFront(encodeFront({...army, bomb: 2}), 30000);
-	expect(arrival.detonated).toBeUndefined();
-	expect(arrival.tunnel?.phase).toBe("advance");
-	expect(restoreFront(encodeFront(arrival), 90000)).toEqual(arrival);
+	// the bomb stays where it was left on the road: it does not go into the cave without its rider
+	const waiting = restoreFront(encodeFront({...army, bomb: 2, convoy: 480}), 30000);
+	expect(waiting.detonated).toBeUndefined();
+	expect(waiting).toMatchObject({bomb: 2, convoy: 480});
+	expect(waiting.tunnel).toBeUndefined();
+	expect(restoreFront(encodeFront(waiting), 90000)).toEqual(waiting);
 });
 
 it("keeps a lost wall and the stack of barrels, and reads a save with the single barrel", () => {

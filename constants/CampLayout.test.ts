@@ -121,7 +121,7 @@ it("leaves nothing that stands on the ground in the sea, and nothing but water w
 		for (const { x, type } of plots) expect(x - (type === "farm" ? 11.4 : 8.6) / 2).toBeGreaterThan(land);
 		const { west, east } = frontier(6, 63);
 		for (const x of Object.values(posts(west, east))) expect(x).toBeGreaterThan(land);
-		for (const [name, x] of Object.entries(SITE)) if (name !== "pier") expect(x + (name === "beacon" || name === "bell" ? inset : 0)).toBeGreaterThan(land);
+		for (const [name, x] of Object.entries(SITE)) if (name !== "pier") expect(x + (name === "beacon" || name === "bell" || name === "keeper" ? inset : 0)).toBeGreaterThan(land);
 		// forty cells of open sea beyond her bow are within the camera's reach
 		expect(CAMERA_WEST).toBeLessThanOrEqual(SITE.pier - 12 - 40);
 		expect(RIDER_WEST).toBeGreaterThan(SITE.pier - 12);
