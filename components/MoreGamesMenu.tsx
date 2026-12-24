@@ -20,7 +20,7 @@ import { useSoundSettings } from "@/constants/Sound";
 import { buzz } from "@/constants/Haptic";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
-import SimplePopupView from "./SimplePopupView";
+import SimplePopupView, { getPopupScale } from "./SimplePopupView";
 import StylizedButton from "./StylizedButton";
 import { cssColors } from "@/constants/Color";
 import { MoreGameId, RatedMoreGameId } from "./moregames/types";
@@ -32,6 +32,7 @@ import { ExtraGameShop } from "./moregames/ExtraGameShop";
 import { TicTacToeGame } from "./moregames/TicTacToeGame";
 import { CheckersGame } from "./moregames/CheckersGame";
 import { BackgammonGame } from "./moregames/BackgammonGame";
+import { isWideBoard, wideBoardLayout } from "./moregames/backgammon/layout";
 import { SudokuGame } from "./moregames/SudokuGame";
 import { MahjongGame } from "./moregames/MahjongGame";
 import { BattleshipGame } from "./moregames/BattleshipGame";
@@ -70,7 +71,7 @@ export default function MoreGamesMenu() {
 		setProfileAuthIntent(intent);
 		appendAppState(MenuStateType.PROFILE);
 	};
-	const { width } = useWindowDimensions();
+	const { width, height } = useWindowDimensions();
 	const isMobile = width < 600;
 	const [activeGame, setActiveGame] = useState<MoreGameId | null>(null);
 	// a game was opened: the season pass measures its length from here (and from every finished game, for a rematch)
@@ -184,6 +185,8 @@ export default function MoreGamesMenu() {
 	const fullScreen = isMobile && activeGame !== null && activeGame !== "shop";
 	const [helpOpen, setHelpOpen] = useState(false);
 	useEffect(() => setHelpOpen(false), [activeGame]);
+	// backgammon on a wide window: a wider card, the board on the left and the controls beside it
+	const wideCard = activeGame === "backgammon" && isWideBoard(width, height) ? wideBoardLayout(width, height, getPopupScale(width, height)).cardWidth : null;
 
 	return (
 		<SimplePopupView
@@ -191,9 +194,10 @@ export default function MoreGamesMenu() {
 			style={[
 				{ justifyContent: "flex-start", backgroundColor: currentTheme.menuBackground, height: "80%" },
 				isMobile && { width: "94%", height: "92%", paddingHorizontal: 8 },
+				wideCard !== null && { width: wideCard, maxWidth: wideCard },
 				fullScreen && { width: "100%", height: "100%", maxWidth: "100%", maxHeight: "100%", borderRadius: 0, borderWidth: 0, paddingHorizontal: 4, paddingTop: insets.top, paddingBottom: insets.bottom },
 			]}
-			contentStyle={fullScreen ? { paddingTop: 10, paddingHorizontal: 6 } : undefined}
+			contentStyle={fullScreen ? { paddingTop: 10, paddingHorizontal: 6 } : wideCard !== null ? { paddingVertical: 8 } : undefined}
 		>
 			<View style={styles.moreHeaderRow}>
 				<StylizedButton text={t("common.back")} onClick={() => { if (!runClaimedBack(backStack)) handleBack(); }} backgroundColor={cssColors.spaceGray} style={styles.topBackButton} textStyle={styles.smallButtonText} />

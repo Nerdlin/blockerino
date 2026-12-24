@@ -14,7 +14,7 @@ import { applyMove, CheckersBoard, CheckersMove, CheckersState, gameResult, init
 import { BotPanel, useBotSettings } from "./BotPanel";
 import { HintButton } from "./HintButton";
 import { OnlineRole } from "./types";
-import { OnlineRoomControls, isDuelRole, normalizeStoredPlayerName, roleLabel, useMiniGameRoom } from "./shared";
+import { LocalDuoLine, OnlineRoomControls, isDuelRole, normalizeStoredPlayerName, roleLabel, useMiniGameRoom } from "./shared";
 import { styles } from "./styles";
 import { CHECKERS_SKINS, pixelTile, tone, type ExtraGameCosmetics } from "./cosmetics";
 import { useIncomingGameInvite } from "@/constants/GameInvite";
@@ -221,6 +221,7 @@ export function CheckersGame({ cosmetics, playerName, onRatingChange }: { cosmet
 	}, [room.role, room.send]);
 
 	const reset = () => {
+		setLobbyAsked(false);
 		const next = initialState();
 		setState(next);
 		setLastMove(null);
@@ -346,6 +347,10 @@ export function CheckersGame({ cosmetics, playerName, onRatingChange }: { cosmet
 						: (online || botActive) ? t(myTurn ? "checkers.yourTurn" : "checkers.theirTurn")
 							: t(state.turn === "w" ? "checkers.turnWhite" : "checkers.turnBlack"));
 
+	// Two people on one device: once they have started, the lobby gives its place to the board.
+	const [lobbyAsked, setLobbyAsked] = useState(false);
+	const localDuo = !vsBot && !room.role && (lastMove !== null) && !lobbyAsked;
+
 	if (room.role && !opponentReady) {
 		return (
 			<View style={[styles.onlineGame, { minHeight: 400, justifyContent: "center" }]}>
@@ -413,11 +418,12 @@ export function CheckersGame({ cosmetics, playerName, onRatingChange }: { cosmet
 				{/* the bot's pieces leave the board, so black has no move and white (the player) wins */}
 				{!room.role && botActive && !gameFinished && <AdminWinButton onWin={() => setState((current) => ({ ...current, turn: "b", board: current.board.map((cell) => (cell === "b" || cell === "B" ? null : cell)) }))} />}
 			</View>
-			{!room.role && (
+			{localDuo && <LocalDuoLine onLobby={() => setLobbyAsked(true)} />}
+			{!room.role && !localDuo && (
 				<BotPanel compact vsBot={vsBot} onVsBotChange={(next) => { setVsBot(next); reset(); }} difficulty={difficulty} onDifficultyChange={(next) => { setDifficulty(next); reset(); }} />
 			)}
 			<View style={{ alignItems: "center", width: "100%" }}>
-				<Collapsible visible={!vsBot || Boolean(room.role)}>
+				<Collapsible visible={Boolean(room.role) || (!vsBot && !localDuo)}>
 					<OnlineRoomControls inviteGame="checkers" inviteHostName={playerName}
 						roomCode={room.roomCode}
 						setRoomCode={room.setRoomCode}

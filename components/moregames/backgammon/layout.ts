@@ -50,6 +50,41 @@ export const isTopPoint = (viewRel: number) => viewRel >= 13;
 export const columnOf = (viewRel: number) => (viewRel >= 13 ? viewRel - 13 : 12 - viewRel);
 export const columnX = (m: BoardMetrics, column: number) => column * m.col + (column >= 6 ? m.bar : 0);
 
+/**
+ * The width the board is given, from the window. On a phone the screen's other parts take about 500 px, and the lobby
+ * of a game with a friend (Friend / Bot and create / code / join) about 110 more, which shrinks the board. Once the
+ * game with the friend is on, the lobby is gone and the board is as large as against the computer.
+ */
+export function backgammonBoardWidth(width: number, height: number, lobby: boolean): number {
+	const windowH = width < 600 ? height : height * 0.8;
+	// without the lobby a short phone still has room to 400: the dice and buttons stay on the screen
+	const maxBoardH = Math.max(200, windowH - (lobby ? (width < 600 ? 610 : 510) : 400));
+	const maxDiameter = (maxBoardH - 6) / 11.7;
+	const widthByHeight = Math.floor((maxDiameter + 3) * 12.5 + 6);
+	return Math.min(480, widthByHeight, Math.max(260, width - 28));
+}
+
+/** A desktop or a landscape tablet: the board stands on the left, everything else in a column on its right. */
+export const isWideBoard = (width: number, height: number) => width >= 1000 && height >= 560 && width >= height * 1.3;
+
+/** The column beside a wide board, and what the card adds to the two (gap, padding, border), in card units. */
+export const SIDE_WIDTH = 300;
+const WIDE_CHROME = 50;
+/** Header, rules link, both trays and the gaps: what stands above and under a wide board. */
+const WIDE_ABOVE_AND_UNDER = 150;
+
+/**
+ * The popup card and the board in it on a wide window, in card units: the popup scales the whole card up by `scale`.
+ * The card is 80% of the window high (760 at most); the board takes all of that height and the card grows sideways.
+ */
+export function wideBoardLayout(width: number, height: number, scale: number): { cardWidth: number; boardWidth: number } {
+	const cardHeight = Math.min(height * 0.8, 760);
+	const diameter = (cardHeight - WIDE_ABOVE_AND_UNDER - 6) / 11.7;
+	const widest = Math.floor((width * 0.96) / scale) - SIDE_WIDTH - WIDE_CHROME;
+	const boardWidth = Math.min(widest, Math.floor((diameter + 3) * 12.5 + 6));
+	return { cardWidth: boardWidth + SIDE_WIDTH + WIDE_CHROME, boardWidth };
+}
+
 export interface PointRect {
 	x: number;
 	y: number;

@@ -190,6 +190,10 @@ export const moregames: ScreenDictionary = {
 		// Room controls
 		"moregames.codePlaceholder": "CODE",
 		"moregames.noCode": "NO CODE",
+		"moregames.inRoom": "In a room",
+		"moregames.noLink": "No connection",
+		"moregames.localDuo": "Two players, one device",
+		"moregames.toRooms": "Online",
 		"moregames.createOrJoin": "Create or join a room",
 
 		// Game statuses / actions
@@ -483,6 +487,10 @@ export const moregames: ScreenDictionary = {
 		// Room controls
 		"moregames.codePlaceholder": "КОД",
 		"moregames.noCode": "НЕТ КОДА",
+		"moregames.inRoom": "В комнате",
+		"moregames.noLink": "Нет связи",
+		"moregames.localDuo": "Вдвоём на одном телефоне",
+		"moregames.toRooms": "По сети",
 		"moregames.createOrJoin": "Создай или войди в комнату",
 
 		// Game statuses / actions

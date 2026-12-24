@@ -1,7 +1,20 @@
 import { absIndex } from "../../../constants/backgammon/Rules";
-import { boardMetrics, columnOf, moverRelOf, pointAt, pointRect, slotPosition, stackStep, trayTarget, viewRelOf } from "./layout";
+import { SIDE_WIDTH, backgammonBoardWidth, isWideBoard, wideBoardLayout, boardMetrics, columnOf, moverRelOf, pointAt, pointRect, slotPosition, stackStep, trayTarget, viewRelOf } from "./layout";
 
 describe("backgammon board layout", () => {
+	it("gives the board the same size against the bot and in a started game with a friend", () => {
+		// [window, with the lobby under the board, without it]
+		const windows: [number, number, number, number][] = [
+			[360, 640, 250, 293],
+			[390, 844, 287, 362],
+			[412, 915, 362, 384],
+			[1440, 900, 261, 378],
+		];
+		for (const [width, height, lobby, playing] of windows) {
+			expect([backgammonBoardWidth(width, height, true), backgammonBoardWidth(width, height, false)]).toEqual([lobby, playing]);
+		}
+	});
+
 	const m = boardMetrics(340);
 
 	it("fits twelve points, the bar and the frame into the width", () => {
@@ -76,5 +89,28 @@ describe("backgammon board layout", () => {
 		expect(trayTarget(m, true, 0).y).toBeGreaterThan(m.innerH);
 		expect(trayTarget(m, false, 0).y).toBeLessThan(0);
 		expect(trayTarget(m, true, 14).x).toBeGreaterThan(trayTarget(m, true, 0).x);
+	});
+});
+
+describe("the wide board", () => {
+	it("is for desktop windows only", () => {
+		expect([isWideBoard(1440, 810), isWideBoard(1280, 720), isWideBoard(1920, 1080)]).toEqual([true, true, true]);
+		expect([isWideBoard(360, 640), isWideBoard(900, 500), isWideBoard(1024, 1366)]).toEqual([false, false, false]);
+	});
+
+	it.each([
+		// window, the popup scale there, the least board width on the screen
+		[1440, 810, 1.2, 620],
+		[1280, 720, 1.2, 560],
+		[1920, 1080, 1.36, 850],
+	])("at %ix%i is big and leaves the column beside it on the screen", (width, height, scale, least) => {
+		const { cardWidth, boardWidth } = wideBoardLayout(width, height, scale);
+		const m = boardMetrics(boardWidth);
+		const cardHeight = Math.min(height * 0.8, 760);
+		expect(m.outerW * scale).toBeGreaterThanOrEqual(least);
+		expect(cardWidth * scale).toBeLessThanOrEqual(width);
+		expect(cardWidth).toBeGreaterThan(m.outerW + SIDE_WIDTH);
+		// header, trays and gaps fit above and under the board
+		expect(m.outerH + 150).toBeLessThanOrEqual(cardHeight);
 	});
 });

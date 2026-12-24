@@ -16,12 +16,13 @@ import {
 import { BotPanel, useBotSettings } from "./BotPanel";
 import { HintButton } from "./HintButton";
 import { OnlineRole } from "./types";
-import { OnlineRoomControls, isDuelRole, normalizeStoredPlayerName, roleLabel, useMiniGameRoom } from "./shared";
+import { LocalDuoLine, OnlineRoomControls, isDuelRole, normalizeStoredPlayerName, roleLabel, useMiniGameRoom } from "./shared";
 import { styles } from "./styles";
 import { BACKGAMMON_SKINS, type ExtraGameCosmetics } from "./cosmetics";
 import { useIncomingGameInvite } from "@/constants/GameInvite";
 import { buzz, useGameSfx, useOutcomeSound } from "./feedback";
-import { boardMetrics, moverRelOf, pointAt, pointRect, slotPosition, trayTarget, viewRelOf } from "./backgammon/layout";
+import { getPopupScale, useUiScale } from "../SimplePopupView";
+import { SIDE_WIDTH, backgammonBoardWidth, boardMetrics, isWideBoard, wideBoardLayout, moverRelOf, pointAt, pointRect, slotPosition, trayTarget, viewRelOf } from "./backgammon/layout";
 import { FlatPoint, PixelPoint } from "./backgammon/PixelPoint";
 import { Dice } from "./backgammon/Dice";
 import { useStillMotion } from "@/components/PixelLoop";
@@ -54,18 +55,6 @@ export function BackgammonGame({ cosmetics, playerName, onRatingChange }: { cosm
 	const { t } = useLanguage();
 	const { width, height } = useWindowDimensions();
 	const { difficulty, setDifficulty, vsBot, setVsBot } = useBotSettings("backgammon");
-	// the board also shrinks to the height that is left after the status, trays, dice and buttons (the window of the
-	// game is 80% of the screen on a desktop), so the roll and undo buttons stay in view without scrolling
-	const m = useMemo(() => {
-		const windowH = width < 600 ? height : height * 0.8;
-		// header, status, trays, pips, dice row, mode switch and room panel take about this much on a phone
-		// playing a friend puts the room panel (create / code / join) under the board: it takes about 110 more
-		const maxBoardH = Math.max(200, windowH - (width < 600 ? 500 : 400) - (vsBot ? 0 : 110));
-		const maxDiameter = (maxBoardH - 6) / 11.7;
-		const widthByHeight = Math.floor((maxDiameter + 3) * 12.5 + 6);
-		return boardMetrics(Math.min(480, widthByHeight, Math.max(260, width - 28)));
-	}, [width, height, vsBot]);
-
 	const [state, setState] = useState<BackgammonState>(() => initialState());
 	// the moves already made in the turn being played, not yet handed over
 	const [played, setPlayed] = useState<BgMove[]>([]);
@@ -215,6 +204,7 @@ export function BackgammonGame({ cosmetics, playerName, onRatingChange }: { cosm
 
 	const reset = () => {
 		const next = initialState();
+		setLobbyAsked(false);
 		adopt(next);
 		setRemoteResult(null);
 		ratingSubmittedRef.current = null;
@@ -232,6 +222,17 @@ export function BackgammonGame({ cosmetics, playerName, onRatingChange }: { cosm
 	const mySide: Side = online ? sideOfRole(room.role) : "w";
 	// the board is drawn from the player's own seat; two people on one phone share white's view
 	const viewSide = mySide;
+	// the board also shrinks to the height that is left after the status, trays, dice and buttons (the window of the
+	// game is 80% of the screen on a desktop), so the roll and undo buttons stay in view without scrolling
+	// Two people on one device: once they have started, the lobby gives its place to the board.
+	const [lobbyAsked, setLobbyAsked] = useState(false);
+	const localDuo = !vsBot && !room.role && (state.turns > 0 || state.dice !== null) && !lobbyAsked;
+	const lobby = !vsBot && !room.role && !localDuo;
+	const wide = isWideBoard(width, height);
+	const boardWidth = wide ? wideBoardLayout(width, height, getPopupScale(width, height)).boardWidth : backgammonBoardWidth(width, height, lobby);
+	// the card is scaled up on a big screen: a touch comes in screen pixels, the board is measured in its own
+	const uiScale = useUiScale() || 1;
+	const m = useMemo(() => boardMetrics(boardWidth), [boardWidth]);
 	const connectionOk = !room.role || room.isConnected;
 	/** The turn belongs to a person at this device (not the computer, not the opponent online). */
 	const humanTurn = !gameFinished && connectionOk && (online ? state.turn === mySide && opponentReady : botActive ? state.turn === "w" : true);
@@ -328,7 +329,9 @@ export function BackgammonGame({ cosmetics, playerName, onRatingChange }: { cosm
 		return viewRel === null ? undefined : pickMove(from, toMoverRel(viewRel));
 	};
 
-	const touchDown = (x: number, y: number) => {
+	const touchDown = (screenX: number, screenY: number) => {
+		const x = screenX / uiScale;
+		const y = screenY / uiScale;
 		gesture.current = null;
 		if (!canAct) return;
 		const viewRel = pointAt(m, x, y);
@@ -340,7 +343,9 @@ export function BackgammonGame({ cosmetics, playerName, onRatingChange }: { cosm
 			sfx("chessSelect");
 		}
 	};
-	const touchMove = (dx: number, dy: number) => {
+	const touchMove = (screenDx: number, screenDy: number) => {
+		const dx = screenDx / uiScale;
+		const dy = screenDy / uiScale;
 		const g = gesture.current;
 		if (!g || g.candidate === null) return;
 		if (!g.dragging && Math.hypot(dx, dy) > 8) {
@@ -349,7 +354,9 @@ export function BackgammonGame({ cosmetics, playerName, onRatingChange }: { cosm
 		}
 		if (g.dragging) dragPosition.setValue({ x: g.x + dx, y: g.y + dy });
 	};
-	const touchUp = (dx: number, dy: number) => {
+	const touchUp = (screenDx: number, screenDy: number) => {
+		const dx = screenDx / uiScale;
+		const dy = screenDy / uiScale;
 		const g = gesture.current;
 		gesture.current = null;
 		setDragRel(null);
@@ -518,12 +525,15 @@ export function BackgammonGame({ cosmetics, playerName, onRatingChange }: { cosm
 		);
 	}
 
-	return (
-		<View style={styles.onlineGame}>
+	const statusBlock = (
+		<>
 			<Text style={[styles.gameStatus, { color: gameFinished ? currentTheme.accent : currentTheme.textPrimary }]}>{status}</Text>
 			{/* always takes its line, so the board does not jump when it shows */}
 			<Text style={[local.subLine, { color: result ? currentTheme.accent : noMoves ? "#F87171" : currentTheme.textSecondary }]} numberOfLines={2}>{subLine || " "}</Text>
-
+		</>
+	);
+	const boardBlock = (
+		<>
 			<Tray
 				testID="backgammon-tray-top"
 				side={topSide}
@@ -585,7 +595,10 @@ export function BackgammonGame({ cosmetics, playerName, onRatingChange }: { cosm
 				countLabel={t("backgammon.borneOff", { n: offOf(bottomSide) })}
 				onPress={bearOff}
 			/>
-
+		</>
+	);
+	const controlsBlock = (
+		<>
 			<Text style={[local.pips, { color: currentTheme.textSecondary }]} numberOfLines={1}>{pipsLine}</Text>
 
 			<View style={local.diceRow}>
@@ -609,11 +622,12 @@ export function BackgammonGame({ cosmetics, playerName, onRatingChange }: { cosm
 					<AdminWinButton onWin={() => { cancelReplay(); setPlayed([]); setState((current) => ({ ...current, dice: null, points: current.points.map((n) => (n > 0 ? 0 : n)), off: { ...current.off, w: 15 } })); }} />
 				)}
 			</View>
-			{!room.role && (
+			{localDuo && <LocalDuoLine onLobby={() => setLobbyAsked(true)} />}
+			{!room.role && !localDuo && (
 				<BotPanel compact vsBot={vsBot} onVsBotChange={(next) => { setVsBot(next); reset(); }} difficulty={difficulty} onDifficultyChange={(next) => { setDifficulty(next); reset(); }} />
 			)}
 			<View style={{ alignItems: "center", width: "100%" }}>
-				<Collapsible visible={!vsBot || Boolean(room.role)}>
+				<Collapsible visible={Boolean(room.role) || (!vsBot && !localDuo)}>
 					<OnlineRoomControls inviteGame="backgammon" inviteHostName={playerName}
 						roomCode={room.roomCode}
 						setRoomCode={room.setRoomCode}
@@ -626,11 +640,30 @@ export function BackgammonGame({ cosmetics, playerName, onRatingChange }: { cosm
 					/>
 				</Collapsible>
 			</View>
+		</>
+	);
+
+	if (wide) {
+		return (
+			<View style={[styles.onlineGame, local.wide]}>
+				<View style={local.wideBoard}>{boardBlock}</View>
+				<View style={local.side}>{statusBlock}{controlsBlock}</View>
+			</View>
+		);
+	}
+	return (
+		<View style={styles.onlineGame}>
+			{statusBlock}
+			{boardBlock}
+			{controlsBlock}
 		</View>
 	);
 }
 
 const local = StyleSheet.create({
+	wide: { flexDirection: "row", alignItems: "flex-start", justifyContent: "center", maxWidth: "100%", gap: 16, paddingVertical: 0 },
+	wideBoard: { alignItems: "center", gap: 6 },
+	side: { width: SIDE_WIDTH, alignItems: "center", gap: 10 },
 	board: { borderRadius: 4 },
 	touch: { position: "absolute", left: 0, top: 0, right: 0, bottom: 0, zIndex: 20 },
 	subLine: { fontFamily: "Silkscreen", fontSize: 10, textAlign: "center", marginTop: -6, minHeight: 14 },
