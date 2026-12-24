@@ -1,7 +1,15 @@
 import { MARCH_MS } from "@/constants/CampWorld";
 import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
+import { getAnimatedStyle } from "react-native-reanimated";
 import CampLife, { CampWorldLife } from "./CampLife";
+import { trainingMs, Walker } from "./camp/people";
+import { squadPostX } from "./camp/military";
+import { RESTING } from "./camp/parts";
+import { FOLK } from "@/constants/CampFolk";
+import { FARM_X } from "@/constants/CampWorld";
+import { archerCount } from "@/constants/CampLife";
+import { freshFront, posts, type Front } from "@/constants/CampFront";
 import CampScene, { useBoardWave } from "./CampScene";
 import SiegeCampStrip from "./game/SiegeCampStrip";
 import { emptyCamp } from "@/constants/Camp";
@@ -22,26 +30,6 @@ jest.setTimeout(20000);
 
 describe("people and monsters of the camp", () => {
 	const camp = { earned: 24, levels: { wall: 2, tower: 1, fire: 0, flag: 0 } };
-
-	it("only releases arrows at a living target on the attacked flank", async () => {
-    jest.useFakeTimers();
-    let tree!: TestRenderer.ReactTestRenderer;
-    const scene=(east:number)=><CampWorldLife camp={camp} scale={6} stage="attack" side="right" daylight={false}
-      heroX={{value:310} as any} gallop={{value:0} as any} rifts={{west:0,east}}/>;
-    try {
-      await act(async()=>{ tree=TestRenderer.create(scene(0)); });
-      const arrows=()=>tree.root.findAllByProps({testID:"siege-arrow"}).length;
-      expect(arrows()).toBe(0);
-      await act(async()=>tree.update(scene(3)));
-      expect(arrows()).toBeGreaterThan(0);
-      // Three first-night attackers fall at 1.4, 2.5 and 3.6 seconds on the defended flank.
-      await act(async()=>{jest.advanceTimersByTime(4000);});
-      expect(arrows()).toBe(0);
-    } finally {
-      await act(async()=>tree?.unmount());
-      jest.useRealTimers();
-    }
-  });
 
   it("fills the camp with villagers, guards and archers by how far it has come", async () => {
 		let tree!: TestRenderer.ReactTestRenderer;
@@ -275,4 +263,113 @@ describe("the camp above the board in Siege", () => {
 		expect(tree.root.findAll((node) => node.props?.accessibilityLabel === "Ride right").length).toBeGreaterThan(0);
 		await act(async () => tree.unmount());
 	});
+});
+
+describe("the people of the wide camp", () => {
+	const camp = { earned: 30, levels: { wall: 2, tower: 2, fire: 1, flag: 0 } };
+	const at = (v: number) => ({ value: v }) as never;
+	const world = (props: Partial<React.ComponentProps<typeof CampWorldLife>>) =>
+		<CampWorldLife camp={camp} scale={4} heroX={at(300)} gallop={at(0)} {...props} />;
+	const host = (tree: TestRenderer.ReactTestRenderer, id: string) => tree.root.findAll(n => n.props?.testID === id && typeof n.type === "string");
+	beforeEach(() => jest.useFakeTimers());
+	afterEach(() => jest.useRealTimers());
+
+	it("adds no second set of villagers to the wide camp", async () => {
+		let tree!: TestRenderer.ReactTestRenderer;
+		await act(async () => { tree = TestRenderer.create(<CampLife wide camp={camp} scale={4} />); });
+		// only the sky scenery and the archers of the tower are left
+		expect(actors(tree)).toBe(1 + archerCount(camp));
+		await act(async () => tree.unmount());
+	});
+
+	it("keeps the man of a stand on screen from day to night and back", async () => {
+		let tree!: TestRenderer.ReactTestRenderer;
+		await act(async () => { tree = TestRenderer.create(world({})); });
+		await act(async () => { jest.advanceTimersByTime(100); });
+		const first = host(tree, "camp-worker-hammer")[0];
+		for (const stage of ["walk", "away"] as const) {
+			await act(async () => tree.update(world({ stage, daylight: stage === "away" })));
+			await act(async () => { jest.advanceTimersByTime(3000); });
+			expect(host(tree, "camp-worker-hammer")[0]).toBe(first);
+		}
+		await act(async () => tree.unmount());
+	});
+
+	it("follows each recruit to his post, where he wears the clothes of his trade", async () => {
+		let tree!: TestRenderer.ReactTestRenderer;
+		// hired long enough ago for every one of them to have arrived
+		const time = Date.now() - 10 * Math.max(...[0, 1, 2].map(i => trainingMs(i)));
+		await act(async () => { tree = TestRenderer.create(world({ recruits: [time, time + 1, time + 2] })); });
+		await act(async () => { jest.advanceTimersByTime(100); });
+		// the archer is one of the wall's own now; the builder and the farmer are still themselves
+		expect(host(tree, "camp-recruit-0")).toHaveLength(0);
+		for (const [id, role] of [[1, "builder"], [2, "farmer"]] as const) {
+			const sheets = tree.root.findAll(n => n.props?.testID === "camp-recruit-" + id)[0].findAll(n => !!n.props?.sheet && !!n.props?.frame);
+			const worn = sheets.map(n => n.props.sheet);
+			expect(worn.some(sheet => sheet === FOLK.classic[role] || sheet === RESTING.get(FOLK.classic[role]))).toBe(true);
+		}
+		await act(async () => tree.unmount());
+	});
+
+	it("brings the wall archers down by day and puts them up for the night", async () => {
+		let tree!: TestRenderer.ReactTestRenderer;
+		await act(async () => { tree = TestRenderer.create(world({ daylight: true })); });
+		await act(async () => { jest.advanceTimersByTime(100); });
+		expect(host(tree, "camp-wall-perch")).toHaveLength(0);
+		await act(async () => tree.update(world({ stage: "walk", daylight: false })));
+		// a few steps to the foot of the wall
+		await act(async () => { jest.advanceTimersByTime(2000); });
+		expect(host(tree, "camp-wall-perch").length).toBeGreaterThan(0);
+		await act(async () => tree.unmount());
+	});
+
+	it("posts the squads behind one another, and the horn brings them all to one wall", () => {
+		const squads = [{ side: "west", knight: true, archers: 4, armour: 0 }, { side: "west", knight: true, archers: 4, armour: 0 }] as Front["squads"];
+		const front = { ...freshFront, squads } as Front;
+		const map = posts(260, 378);
+		expect(squadPostX(front, map, 0)).toBe(map.westCoin);
+		expect(squadPostX(front, map, 1)).toBe(map.westCoin + 17);
+		expect(squadPostX({ ...front, horn: "east" }, map, 1)).toBe(map.eastCoin - 17);
+	});
+});
+
+it("sends a new recruit off from the tent in his rags and keeps him on screen until he has changed", async () => {
+	jest.useFakeTimers();
+	let tree!: TestRenderer.ReactTestRenderer;
+	const has = () => tree.root.findAll(n => n.props?.testID === "camp-recruit-2" && typeof n.type === "string").length;
+	try {
+		await act(async () => { tree = TestRenderer.create(<CampWorldLife camp={{ earned: 30, levels: { wall: 0, tower: 0, fire: 0, flag: 0 } }} scale={4} heroX={{ value: 300 } as never} gallop={{ value: 0 } as never} recruits={[0, 0, Date.now()]} />); });
+		expect(has()).toBe(1);
+		await act(async () => { jest.advanceTimersByTime(trainingMs(2, FARM_X + 23.5) + 500); });
+		expect(has()).toBe(1);
+		const worn = tree.root.findAll(n => n.props?.testID === "camp-recruit-2")[0].findAll(n => !!n.props?.sheet).map(n => n.props.sheet);
+		expect(worn.some(sheet => sheet === FOLK.classic.farmer || sheet === RESTING.get(FOLK.classic.farmer))).toBe(true);
+		await act(async () => tree.unmount());
+	} finally {
+		jest.useRealTimers();
+	}
+}, 60000);
+
+it("turns a walker round at once: mirrored or not, never squashed in between", async () => {
+	jest.useFakeTimers();
+	const man = (to: number) => <Walker testID="turner" sheet={FOLK.classic.villager} scale={6} from={10} to={to} speed={8} />;
+	let tree!: TestRenderer.ReactTestRenderer;
+	await act(async () => { tree = TestRenderer.create(man(20)); });
+	const seen: number[] = [];
+	const sample = async (ms: number) => {
+		for (let t = 0; t < ms; t += 50) {
+			await act(async () => { jest.advanceTimersByTime(50); });
+			const node = tree.root.findAll(n => n.props?.testID === "turner" && typeof n.type === "string")[0];
+			const style = getAnimatedStyle(node as any) as { transform: { scaleX?: number }[] };
+			seen.push(style.transform.find(part => part.scaleX !== undefined)!.scaleX!);
+		}
+	};
+	await sample(600);
+	await act(async () => tree.update(man(0)));
+	await sample(600);
+	expect(seen.every(v => v === 1 || v === -1)).toBe(true);
+	expect(seen[0]).toBe(1);
+	expect(seen[seen.length - 1]).toBe(-1);
+	await act(async () => tree.unmount());
+	jest.useRealTimers();
 });

@@ -3,18 +3,18 @@ import { borders, type Flank, type WorldProp } from "./CampWorld";
 
 export const plots = [
 	{x:175, type:"farm"}, {x:148, type:"tower"}, {x:119, type:"wall"},
-	{x:418, type:"farm"}, {x:430, type:"tower"}, {x:455, type:"wall"},
+	{x:432, type:"farm"}, {x:443.5, type:"tower"}, {x:462, type:"wall"},
 ] as const;
 export type Clearing = {cleared: number; built: number; job?: {index:number; due:number}};
 export const emptyLand: Clearing = {cleared:0,built:0};
-// Include the fixed oaks and pines by the range, not just the forest atlas.
+/** A tree of the front row gives way to the tree on a plot, and further once the plot is cleared. */
 export function overlapsPlot(prop:WorldProp,cleared:number) {
  const tree=prop.motion==="wind" && prop.h>9;
- if(!tree && prop.woodlandIndex===undefined)return false;
+ if(!tree)return false;
  const center=prop.x+prop.w/2;
  return plots.some(({x,type},i)=>{
   const radius=type==="wall"?12:type==="farm"?8:5;
-  const clearance=tree && (cleared & (1<<i)) ? radius+Math.max(8,prop.w/2) : 7;
+  const clearance=(cleared & (1<<i)) ? radius+Math.max(8,prop.w/2) : 7;
   return Math.abs(x-center)<clearance;
  });
 }
@@ -22,10 +22,13 @@ export function plotAt(x:number) {
 	"worklet";
 	return plots.findIndex(p=>Math.abs(x-p.x)<3.5);
 }
-export function orderPlot(front:Front, i:number, now:number) {
+/** The one builder waits by the east gate. His walk to the plot, 77 ms a cell, comes before the work. */
+export const BUILDER_POST = 364;
+export const travelMs = (i:number, from=BUILDER_POST) => Math.round(Math.abs(plots[i].x-2-from)*77);
+export function orderPlot(front:Front, i:number, now:number, from?:number) {
 	const land=front.land ?? emptyLand;
 	if (!plots[i] || land.job || (land.built & (1<<i)) || front.bomb || front.sailing || front.assault) return front;
-	return {...front,land:{...land,job:{index:i,due:now+((land.cleared & (1<<i))?5200:3500)}}};
+	return {...front,land:{...land,job:{index:i,due:now+travelMs(i,from)+((land.cleared & (1<<i))?5200:3500)}}};
 }
 export function settlePlot(front:Front, now:number): Front {
 	const land=front.land;

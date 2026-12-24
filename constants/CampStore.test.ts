@@ -149,36 +149,40 @@ describe("a camp on the device (a guest)", () => {
 		expect(await loadCamp()).toEqual({ stones: 7, earned: 9, levels: { wall: 1, tower: 0, fire: 2, flag: 0 }, styles: { wall: "classic", tower: "classic", fire: "classic", flag: "classic" }, ownedStyles: [], hero: { legend: "silver", mount: "chestnut", cape: "red", body: "human", outfit: "king", weapon: "sword" }, ownedHero: [] });
 	});
 
-	it("pays a run's stones, one per night, and never asks the server", async () => {
-		expect(await earnRunStones(3)).toBe(3);
+	it("pays a run's stones, three per night, and never asks the server", async () => {
+		// the first run of the day has its bonus on top
+		expect(await earnRunStones(3)).toBe(15);
 		expect(await earnRunStones(0)).toBe(0);
-		expect(await earnRunStones(2)).toBe(2);
+		expect(await earnRunStones(2)).toBe(6);
 		const camp = await loadCamp();
-		expect(camp.stones).toBe(5);
-		expect(camp.earned).toBe(5);
+		expect(camp.stones).toBe(21);
+		expect(camp.earned).toBe(21);
 		expect(mockFetch).not.toHaveBeenCalled();
 		expect(mockAdd).not.toHaveBeenCalled();
 	});
 
 	it("builds with stones on the device, and refuses what they do not cover", async () => {
-		await earnRunStones(10);
+		await earnRunStones(1);
+		await earnRunStones(1);
 		const [first, second] = [await upgradeSavedBuilding("wall"), await upgradeSavedBuilding("wall")];
 		expect(first.ok).toBe(true);
 		expect(second.ok).toBe(false);
 		const camp = await loadCamp();
 		expect(camp.levels.wall).toBe(1);
-		expect(camp.stones).toBe(6);
+		expect(camp.stones).toBe(2);
 		expect(mockUpgrade).not.toHaveBeenCalled();
 	});
 
 	it("does not lose a payment made while an upgrade is being saved", async () => {
-		await earnRunStones(10);
+		await earnRunStones(1);
+		await earnRunStones(1);
 		const [upgrade, earned] = await Promise.all([upgradeSavedBuilding("wall"), earnRunStones(4)]);
 		expect(upgrade.ok).toBe(true);
-		expect(earned).toBe(4);
+		// 12 for the nights and 6 for the first real run of the day
+		expect(earned).toBe(18);
 		const camp = await loadCamp();
-		expect(camp.stones).toBe(10 - 4 + 4);
-		expect(camp.earned).toBe(14);
+		expect(camp.stones).toBe(6 - 4 + 18);
+		expect(camp.earned).toBe(24);
 	});
 
 	it("cannot buy stones: coins live in an account", async () => {
@@ -216,21 +220,21 @@ describe("a camp in an account", () => {
 	it("sends a run's stones and shows the camp the server answers with", async () => {
 		mockFetch.mockResolvedValue({ kind: "ok", server: serverCamp(3) });
 		mockAdd.mockResolvedValue({ kind: "ok", server: serverCamp(7) });
-		expect(await earnRunStones(4)).toBe(4);
-		expect(mockAdd).toHaveBeenCalledWith(4);
+		expect(await earnRunStones(4)).toBe(18);
+		expect(mockAdd).toHaveBeenCalledWith(18);
 		expect((await loadCamp()).stones).toBe(7);
 	});
 
 	it("keeps the stones of a run when the server cannot be reached, and sends them later", async () => {
 		mockFetch.mockResolvedValue({ kind: "error" });
-		expect(await earnRunStones(5)).toBe(5);
-		expect((await loadCamp()).stones).toBe(5);
+		expect(await earnRunStones(5)).toBe(21);
+		expect((await loadCamp()).stones).toBe(21);
 		expect(mockAdd).not.toHaveBeenCalled();
 		// back online: the waiting stones go out once
 		mockFetch.mockResolvedValue({ kind: "ok", server: serverCamp(2) });
 		mockAdd.mockResolvedValue({ kind: "ok", server: serverCamp(7) });
 		const view = await syncCamp();
-		expect(mockAdd).toHaveBeenCalledWith(5);
+		expect(mockAdd).toHaveBeenCalledWith(21);
 		expect(view.camp.stones).toBe(7);
 		await syncCamp();
 		expect(mockAdd).toHaveBeenCalledTimes(1);

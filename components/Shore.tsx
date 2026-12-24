@@ -2,13 +2,18 @@ import React from "react";
 import {Image,View,StyleSheet} from "react-native";
 import Animated,{useSharedValue,useAnimatedStyle,withTiming,withRepeat,cancelAnimation,Easing} from "react-native-reanimated";
 import {WORLD_W} from "@/constants/CampWorld";
+import {SHORE_SLOPE,SHORE_X,SITE,CAMERA_WEST} from "@/constants/CampLayout";
 import {useSiegeEngineOn} from "@/siege-engine/tag";
+import type {Season} from "@/siege-engine/scenery";
+import {LOAM} from "./camp/Wood";
 const abs={position:"absolute"} as const;
 const pixel={imageRendering:"pixelated"} as object;
 export function Disc({night,blood,scale}:{night:boolean;blood:boolean;scale:number}){
  return <Image source={blood?require("../assets/camp/disc-eclipse.png"):night?require("../assets/camp/disc-moon.png"):require("../assets/camp/disc-sun.png")} style={[pixel,{width:8*scale,height:8*scale}]}/>;
 }
-export function Shore({scale:s,pier,west,east,snow}:{scale:number;pier:number;west:number;east:number;snow:boolean}){
+/** Stones and foam where the island ends (scripts/shore-art.py), in cells. */
+const ROCKS={w:12,h:4};
+export function Shore({scale:s,pier,west,east,snow,season}:{scale:number;pier:number;west:number;east:number;snow:boolean;season:Season}){
  const engine=useSiegeEngineOn();
  const strip=(x:number,end:number,w:number,src:number,top=23.55)=>{
   if(end<=x)return null;
@@ -16,14 +21,26 @@ export function Shore({scale:s,pier,west,east,snow}:{scale:number;pier:number;we
    {Array.from({length:Math.ceil((end-x)/w)},(_,i)=><Image key={i} source={src} resizeMode="stretch" style={[pixel,{...abs,left:Math.floor(i*w*s),width:Math.ceil(w*s)+1,height:"100%"}]}/>)}
   </View>;
  };
- const turf=require("../assets/camp/loam.png");
+ const turf=LOAM[snow?"winter":season] as number;
+ const TURF_W=1024/6, TOP=23.5;
+ // the island ends west of the ship's berth; the pier carries the island's inset
+ const toe=pier+SHORE_X-SITE.pier, land=toe+SHORE_SLOPE;
+ // the same turf let down step by step into the water, grass and all
+ const steps=Array.from({length:SHORE_SLOPE},(_,i)=>({x:toe+i,top:TOP+2.9*(1-i/SHORE_SLOPE)}));
+ const snowOn=(x:number,w:number,top:number)=><View key={x} style={{...abs,left:x*s,top:(top+.15)*s,width:w*s+1,height:.36*s,backgroundColor:"#dce6f2"}}/>;
  return <>
-  {strip(0,pier-14,42,turf)}
-  {strip(pier+12,WORLD_W,42,turf)}
-  <View style={{...abs,left:(pier-14)*s,top:24*s,width:26*s,height:3*s,backgroundColor:engine?"#1d3042":"#42586a"}}/>
-  {strip(pier-15,pier+21,16,require("../assets/camp/jetty.png"),24)}
+  {/* the renderer draws the open sea itself; the plain scene gets two bands of it */}
+  {!engine&&<View testID="camp-sea" style={{...abs,left:(CAMERA_WEST+pier-SITE.pier)*s,width:(land-CAMERA_WEST-pier+SITE.pier)*s,top:25.4*s,height:1.6*s,backgroundColor:"#2e5672",borderTopWidth:1,borderTopColor:"#9fc4d8"}}/>}
+  {/* the bank rises in front of the jetty's last piles */}
+  {strip(pier-9,land+1,16,require("../assets/camp/jetty.png"),24)}
+  {steps.map(({x,top})=><View key={x} testID="camp-shore-step" style={{...abs,left:Math.floor(x*s),width:Math.ceil(s)+1,top:top*s,height:(27-top)*s,overflow:"hidden"}}>
+   <Image source={turf} resizeMode="stretch" style={[pixel,{...abs,left:-((x-toe)*5%30)*s,top:0,width:TURF_W*s,height:3.5*s}]}/>
+  </View>)}
+  {strip(land,WORLD_W,TURF_W,turf,TOP)}
+  <Image testID="camp-rocks" source={require("../assets/camp/shore-rocks.png")} resizeMode="stretch" style={[pixel,{...abs,left:(toe-4)*s,top:(27.3-ROCKS.h)*s,width:ROCKS.w*s,height:ROCKS.h*s}]}/>
   {strip(west,east,20,require("../assets/camp/bank.png"))}
-  {snow&&[0,pier+21].map(x=><View key={x} style={{...abs,left:x*s,top:23.7*s,width:(x?WORLD_W-x:pier-15)*s,height:.36*s,backgroundColor:"#dce6f2"}}/>)}
+  {/* the earth has its own snow; the stone bank of the village gets a line of it */}
+  {snow&&snowOn(west,east-west,23.55)}
  </>;
 }
 // Reflect the camera composite once. Each ripple samples only a 1–2px horizontal strip.

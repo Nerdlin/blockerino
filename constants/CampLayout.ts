@@ -1,0 +1,65 @@
+import { CORE_X, FARM_X, KEEP_X, TENT_X, VILLAGE_OFFSET } from "./CampWorld";
+
+// Where everything on the island stands: the middle of each thing, in cells of the world, from west to east. One list, so
+// that a new building cannot end up on top of an old one (CampLayout.test.ts measures every level of every building).
+export const SITE = {
+	// the ship lies out on open water, west of the island's end; the lighthouse stands on the shore behind her
+	pier: -26,
+	beacon: -1,
+	outerWestWall: 119,
+	forestChest: 138,
+	westTower: 148,
+	wildMount: 158,
+	westFarm: 175,
+	shrine: 199,
+	stable: FARM_X + 6,
+	mill: FARM_X + 23,
+	// inside the walls: the engine stands behind the west gate, the workshops between the keep and the east gate
+	treasury: CORE_X - .2,
+	keep: KEEP_X,
+	westShield: CORE_X + 8,
+	eastShield: CORE_X + 17,
+	forge: CORE_X + 29.9,
+	anvil: CORE_X + 38.8,
+	barrel: CORE_X + 42.6,
+	bomb: CORE_X + 46.2,
+	tower: CORE_X + 52.5,
+	banner: CORE_X + 59,
+	bakery: CORE_X + 63,
+	pikes: CORE_X + 66.3,
+	workshop: CORE_X + 72.7,
+	// past the east gate: the stands, the range, the caravan and the second ring
+	range: VILLAGE_OFFSET + 182.4,
+	caravan: VILLAGE_OFFSET + 194.8,
+	eastFarm: 432,
+	eastTower: 443.5,
+	hermit: 451.2,
+	outerEastWall: 462,
+	hearth: TENT_X - 5.2,
+	tent: TENT_X + 4.9,
+	gemChest: 526,
+} as const;
+/** Where a hermit who has moved into the village stands. */
+export const GUIDE_HOME = { watch: SITE.tower + 3, guard: SITE.tower + 3, baker: SITE.bakery - 2.6, groom: SITE.stable - 2.8 } as const;
+
+/** The west end of the island: the cell where the sloping shore meets the water. Open sea beyond; add the island's inset. */
+export const SHORE_X = -16;
+/** How far in from the water the grass reaches its full height. */
+export const SHORE_SLOPE = 6;
+/** As far west as the camera looks: more than forty cells of sea past the ship's bow (plus the inset). */
+export const CAMERA_WEST = SITE.pier - 54;
+/** As far west as the rider goes: along the jetty onto her deck (plus the inset). */
+export const RIDER_WEST = SITE.pier - 5;
+
+/** The crew boards, then she casts off; the whole crossing. */
+export const BOARD_MS = 2200;
+export const VOYAGE_MS = 5500;
+/** Enough to take all of her past the west bound of any view. */
+const VOYAGE_CELLS = 72;
+/** Where the rider stands, `age` ms after the order to sail. The ship moves by the same amount. */
+export function voyageX(age: number, inset = 0) {
+	"worklet";
+	const u = Math.max(0, Math.min(1, (age - BOARD_MS) / (VOYAGE_MS - BOARD_MS)));
+	// slowly at first, gathering way
+	return SITE.pier + 7 + inset - VOYAGE_CELLS * u * u;
+}

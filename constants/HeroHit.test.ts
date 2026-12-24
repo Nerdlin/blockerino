@@ -1,0 +1,198 @@
+import {
+	CROWN_GRAB_MS, COIN_GRAB_MS, LIE_MS, TAKE_AFTER, WINDUP_MS, canTake, carrying, chaseEnd, chaseLoses, freshHunt, grabAt, huntStep, killThief,
+	landingFor, lootAt, newChase, pauseChase, replayChase, resumeChase, sees, strikeThief, thiefAt, type Chase, type Hunt, type HuntInput,
+} from "./HeroHit";
+import { freshFront, resolveChase } from "./CampFront";
+
+// the rider stands at 100 outside the west wall (gate 200), struck from the portal side
+const hit = (crown: boolean, over: Partial<Chase> = {}): Chase => ({ start: 1000, x: 100, from: 98.4, land: 104.5, portal: 20, crown, ...over });
+const front = (chase: Chase) => ({ ...freshFront, chase });
+
+describe("the loot", () => {
+	it("is a coin while the purse has even one, the crown when it has none", () => {
+		const blow = { now: 5, rider: 100, from: 98, portal: 20, who: { by: 7, kind: "mask" as const, land: 104.5 } };
+		expect(newChase({ ...blow, coins: 1 })).toEqual({ start: 5, x: 100, from: 98, portal: 20, crown: false, by: 7, kind: "mask", land: 104.5 });
+		expect(newChase({ ...blow, coins: 0 }).crown).toBe(true);
+	});
+	it("flies from his head, bounces and lies where it lands", () => {
+		const c = hit(false);
+		expect(lootAt(c, 0)).toMatchObject({ x: 100, h: 4, held: false });
+		expect(lootAt(c, 200).h).toBeGreaterThan(2);
+		expect(lootAt(c, 450).h).toBe(0);
+		expect(lootAt(c, 560).h).toBeGreaterThan(0);
+		expect(lootAt(c, 800)).toMatchObject({ x: 104.5, h: 0 });
+	});
+	it("lands on the way of the blow, but not over a standing wall nor past the portal", () => {
+		expect(landingFor(100, 98, 20, 200, false)).toBe(104.5);
+		expect(landingFor(100, 102, 20, 200, false)).toBe(95.5);
+		expect(landingFor(198, 196, 20, 200, false)).toBe(199);
+		expect(landingFor(198, 196, 20, 200, true)).toBe(202.5);
+		expect(landingFor(23, 25, 20, 200, false)).toBe(22);
+		// the other flank, mirrored
+		expect(landingFor(442, 444, 620, 440, false)).toBe(441);
+	});
+	it("is retaken by riding over it, not before it has flown", () => {
+		const c = hit(false);
+		expect(canTake(c, TAKE_AFTER - 1, 104.5)).toBe(false);
+		expect(canTake(c, TAKE_AFTER + 100, 104.5)).toBe(true);
+		expect(canTake(c, TAKE_AFTER + 100, 101)).toBe(false);
+		expect(canTake(c, grabAt(c), thiefAt(c, grabAt(c)).x)).toBe(false);
+	});
+});
+
+describe("the thief", () => {
+	it("staggers back facing the rider, walks to the loot and runs with it, never backwards", () => {
+		const c = hit(false);
+		expect(thiefAt(c, 0)).toMatchObject({ x: 98.4, face: 1, phase: "stagger" });
+		let last = thiefAt(c, 600);
+		for (let ms = 650; ms < grabAt(c) + 2000; ms += 50) {
+			const p = thiefAt(c, ms);
+			if (p.x !== last.x) expect(Math.sign(p.x - last.x)).toBe(p.face);
+			last = p;
+		}
+		expect(last).toMatchObject({ face: -1, phase: "run" });
+	});
+	it("steals one coin once he reaches the portal", () => {
+		const c = hit(false);
+		expect(grabAt(c)).toBeGreaterThanOrEqual(COIN_GRAB_MS);
+		expect(carrying(c, grabAt(c))).toBe(true);
+		const end = chaseEnd(c);
+		expect(resolveChase(front(c), end - 1).chase).toBe(c);
+		const after = resolveChase(front(c), end);
+		expect(after.chase).toBeUndefined();
+		expect(after.defeated).toBeFalsy();
+	});
+	it("drops the coin when cut down on the way", () => {
+		const c = hit(false);
+		const ms = grabAt(c) + 500;
+		const x = thiefAt(c, ms).x;
+		expect(strikeThief(c, ms, x + 8)).toBe(c);
+		const dead = strikeThief(c, ms, x + 6);
+		expect(dead.slain).toEqual({ ms, x, dropped: true });
+		expect(lootAt(dead, ms + 400)).toMatchObject({ x, held: false });
+		expect(canTake(dead, ms + 100, x)).toBe(false);
+		expect(canTake(dead, ms + 400, x)).toBe(true);
+		expect(thiefAt(dead, ms + 2000).phase).toBe("dead");
+		expect(chaseEnd(dead)).toBe(c.start + ms + LIE_MS);
+		expect(killThief(dead, ms + 100)).toBe(dead);
+	});
+	it("leaves the loot where it lies when killed before the grab", () => {
+		const dead = killThief(hit(true), 900);
+		expect(dead.slain?.dropped).toBe(false);
+		expect(lootAt(dead, 1500).x).toBe(104.5);
+		expect(chaseLoses(dead)).toBe(false);
+		expect(resolveChase(front(dead), chaseEnd(dead)).defeated).toBeFalsy();
+	});
+});
+
+describe("the crown", () => {
+	it("leaves at least 2.4 s to take it back", () => {
+		const c = hit(true);
+		expect(grabAt(c)).toBeGreaterThanOrEqual(CROWN_GRAB_MS);
+		expect(grabAt(hit(true, { from: 100, land: 100 }))).toBe(CROWN_GRAB_MS);
+		expect(canTake(c, 1500, 104.5)).toBe(true);
+	});
+	it("is lost a beat after the grab, and no blade saves it then", () => {
+		const c = hit(true);
+		const ms = grabAt(c) + 100;
+		expect(strikeThief(c, ms, thiefAt(c, ms).x)).toBe(c);
+		expect(killThief(c, ms)).toBe(c);
+		expect(chaseLoses(c)).toBe(true);
+		expect(resolveChase(front(c), chaseEnd(c) - 1).defeated).toBeFalsy();
+		expect(resolveChase(front(c), chaseEnd(c)).defeated).toBe(true);
+	});
+});
+
+describe("a hidden tab", () => {
+	it("stops the chase and gives back the same moment", () => {
+		const c = pauseChase(hit(true), 2000);
+		expect(pauseChase(c, 9000)).toBe(c);
+		expect(resolveChase(front(c), 99999, 100).chase).toBe(c);
+		expect(canTake(c, 1500, 104.5)).toBe(false);
+		const back = resumeChase(c, 62000);
+		expect(back.start).toBe(61000);
+		expect(back.paused).toBeUndefined();
+		expect(resumeChase(back, 70000)).toBe(back);
+	});
+	it("starts a chase nobody was watching over", () => {
+		expect(replayChase(hit(true), 50000).start).toBe(50000);
+		const dead = killThief(hit(false), 900);
+		expect(50000 - replayChase(dead, 50000).start).toBe(900);
+	});
+});
+
+describe("the raider who sees the rider", () => {
+	const sight = { portal: 20, gate: 200, down: false, night: 5, hunter: false };
+	it("sees him only outside the standing wall, within reach", () => {
+		expect(sees({ ...sight, raider: 180, rider: 167 })).toBe(true);
+		expect(sees({ ...sight, raider: 180, rider: 165 })).toBe(false);
+		expect(sees({ ...sight, raider: 195, rider: 201 })).toBe(false);
+		expect(sees({ ...sight, raider: 30, rider: 19 })).toBe(false);
+		expect(sees({ ...sight, raider: 180, rider: 159, hunter: true })).toBe(true);
+	});
+	it("comes into the village through a fallen wall, though not on the first two nights", () => {
+		expect(sees({ ...sight, raider: 190, rider: 225, down: true })).toBe(true);
+		expect(sees({ ...sight, raider: 190, rider: 225, down: true, night: 2 })).toBe(false);
+		expect(sees({ ...sight, raider: 180, rider: 150, down: true, night: 1 })).toBe(true);
+	});
+
+	const base: HuntInput = { seen: true, rider: 100, ready: true, hunter: false, home: 190, lo: 20, hi: 199 };
+	const run = (h: Hunt, ms: number, i: HuntInput) => {
+		let hits = 0;
+		const modes: Hunt["mode"][] = [];
+		for (let t = 0; t < ms; t += 16) {
+			const step = huntStep(h, 16, i);
+			h = step.hunt;
+			hits += Number(step.hit);
+			if (modes[modes.length - 1] !== h.mode) modes.push(h.mode);
+		}
+		return { h, hits, modes };
+	};
+
+	it("runs up, winds up long enough to be read, lunges, hits once and steps back", () => {
+		const start = freshHunt(108);
+		let h = start, wound = 0, step = huntStep(h, 16, base);
+		while (!step.hit) {
+			h = step.hunt;
+			if (h.mode === "wind") wound += 16;
+			step = huntStep(h, 16, base);
+		}
+		expect(wound).toBeGreaterThanOrEqual(WINDUP_MS - 16);
+		expect(step.hunt.mode).toBe("back");
+		expect(step.hunt.face).toBe(-1);
+		// blinking: he closes in but does not raise a hand again
+		const after = run(step.hunt, 2500, { ...base, ready: false });
+		expect(after.hits).toBe(0);
+		expect(after.modes).not.toContain("wind");
+	});
+	it("misses a rider who rides on during the windup", () => {
+		const wound = run(freshHunt(102.4), 100, base).h;
+		expect(wound.mode).toBe("wind");
+		expect(run(wound, 800, { ...base, rider: 90 }).hits).toBe(0);
+	});
+	it("goes home facing home once the rider is out of sight", () => {
+		const out = run(freshHunt(190), 2000, base).h;
+		const home = run(out, 200, { ...base, seen: false });
+		expect(home.h.face).toBe(1);
+		expect(run(out, 8000, { ...base, seen: false }).h).toMatchObject({ mode: "idle", x: 190 });
+	});
+	it("never passes its wall", () => {
+		expect(run(freshHunt(190), 6000, { ...base, rider: 240 }).h.x).toBeLessThanOrEqual(199);
+	});
+	it("leaps when it is the crown hunter", () => {
+		let h = freshHunt(105.9), up = 0, hits = 0;
+		for (let t = 0; t < 900; t += 16) {
+			const step = huntStep(h, 16, { ...base, hunter: true });
+			h = step.hunt;
+			up = Math.max(up, h.lift);
+			hits += Number(step.hit);
+		}
+		expect(up).toBeGreaterThan(2);
+		expect(hits).toBe(1);
+	});
+	it("gives two raiders one blow between them when the second waits out the blinking", () => {
+		const first = huntStep({ mode: "lunge", t: 170, x: 101, face: -1, lift: 0, from: 102, to: 101 }, 16, base);
+		const second = huntStep({ mode: "lunge", t: 170, x: 99, face: 1, lift: 0, from: 98, to: 99 }, 16, { ...base, ready: false });
+		expect([first.hit, second.hit]).toEqual([true, false]);
+	});
+});

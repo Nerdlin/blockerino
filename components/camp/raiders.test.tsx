@@ -1,0 +1,63 @@
+import React from "react";
+import TestRenderer, { act } from "react-test-renderer";
+import { freshFront } from "@/constants/CampFront";
+import { heroSafe } from "./HeroLoot";
+import { Invaders } from "./Invaders";
+
+jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
+jest.setTimeout(20000);
+
+// reanimated sets up its frame callbacks at import, on the real clock: let that finish before the clock is faked
+// one fake clock for the whole file: a new one would leave the frame loop waiting on the old
+beforeAll(async () => { await new Promise(done => setTimeout(done, 100)); jest.useFakeTimers(); });
+afterAll(() => jest.useRealTimers());
+beforeEach(() => { heroSafe.value = 0; });
+
+const count = (tree: TestRenderer.ReactTestRenderer, testID: string) => tree.root.findAll(n => n.props?.testID === testID && typeof n.type === "string").length;
+const step = async (ms: number) => { await act(async () => { jest.advanceTimersByTime(ms); }); };
+
+// ---- the raider who has seen the rider ---------------------------------------------------------------------
+
+async function raid(rider: number, quiet = false) {
+	const contact = jest.fn();
+	const manual = { value: 1 } as any, heroX = { value: rider } as any, gallop = { value: 0 } as any;
+	const night = (front = freshFront) => <Invaders front={front} tier={0} leftWall={200} rightWall={330} westWear={0} eastWear={0} night={3} blood={false} burning={false} daylight={false}
+		stage="attack" side="left" hero={{ legend: "silver" } as any} heroX={heroX} manual={manual} gallop={gallop} scale={6} quiet={quiet} contact={contact} folk={() => ({}) as any} aim={() => {}} disarm={() => {}} bows={[]} alert={false} />;
+	let tree!: TestRenderer.ReactTestRenderer;
+	await act(async () => { tree = TestRenderer.create(night()); });
+	return { tree, contact, night };
+}
+
+it.each([false, true])("goes for the rider outside the wall, warns him, then strikes once (reduced motion %s)", async quiet => {
+	const { tree, contact } = await raid(196, quiet);
+	try {
+		let warned = 0;
+		for (let ms = 0; ms < 2600 && !contact.mock.calls.length; ms += 16) {
+			await step(16);
+			if (count(tree, "raider-warning")) warned += 16;
+		}
+		expect(warned).toBeGreaterThanOrEqual(300);
+		const [at, flank, who] = contact.mock.calls[0];
+		expect(flank).toBe("west");
+		expect(at).toBeGreaterThan(193);
+		expect(at).toBeLessThan(199.5);
+		expect(who.kind).toBeDefined();
+		expect(who.land).toBeLessThan(200);
+		// blinking: nobody strikes again
+		for (let ms = 0; ms < 2500; ms += 50) await step(50);
+		expect(contact).toHaveBeenCalledTimes(1);
+	} finally {
+		await act(async () => tree.unmount());
+	}
+});
+
+it("leaves a rider behind the wall alone", async () => {
+	const { tree, contact } = await raid(204);
+	try {
+		for (let ms = 0; ms < 3000; ms += 50) await step(50);
+		expect(contact).not.toHaveBeenCalled();
+		expect(count(tree, "raider-warning")).toBe(0);
+	} finally {
+		await act(async () => tree.unmount());
+	}
+});

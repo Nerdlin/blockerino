@@ -1,6 +1,8 @@
-import { FIRE_REACH, siegeProjectile, WALL_SCALE, WALL_DECK } from "./CampWorld";
+import { ENGINE_X, FIRE_REACH, KEEP_X, siegeProjectile, WALL_DECK } from "./CampWorld";
+import { SITE } from "./CampLayout";
+import { wallStretch } from "./SceneScale";
 import { finishSword, SMITH_MS, gateDamage, settleAtDawn, chasePosition, resolveChase, purchaseAt, stationAt, posts, canPayAt, advanceExpedition, expeditionAction, gems, ASSAULT_MS, orderAssault, resolveAssault, freshFront, damageFront } from "./CampFront";
-import { RIFT_HP, TENT_X, hitRift, coast, mountStats, arrowFlight, coinHeight, freshRide, rideStep, borders, RIFT_WEST, RIFT_EAST, RIFT_HEIGHT, MARCH_MS, SPAWN_GAP_MS, OPEN_MS, constructionSites, SCAFFOLD, hireRoute, canCollectDrop, STANDS, standAt, CAMERA_MARGIN, CORE_X, HERO_ROUTE, HERO_RUN, HERO_TROT, WORLD_PROPS, WORLD_W, cameraStops, keepFor } from "./CampWorld";
+import { RIFT_HP, TENT_X, hitRift, coast, leadTarget, HERO_TIRED, mountStats, arrowFlight, coinHeight, freshRide, rideStep, borders, RIFT_WEST, RIFT_EAST, RIFT_HEIGHT, MARCH_MS, SPAWN_GAP_MS, OPEN_MS, constructionSites, SCAFFOLD, hireRoute, canCollectDrop, STANDS, standAt, CAMERA_MARGIN, CORE_X, HERO_ROUTE, HERO_RUN, HERO_TROT, WORLD_PROPS, WORLD_W, cameraStops, keepFor } from "./CampWorld";
 
 describe("the wide camp", () => {
 	it("places the handover next to the rider and sends each worker into their district", () => {
@@ -82,27 +84,37 @@ describe("the wide camp", () => {
 		const [west, east] = constructionSites("wall", levels);
 		expect(west + SCAFFOLD.w).toBeLessThan(CORE_X);
 		expect(east).toBeGreaterThan(CORE_X + 64);
-		expect(constructionSites("fire", levels)[0] + SCAFFOLD.w / 2).toBeCloseTo(CORE_X + 2 + keepFor(levels).w / 2);
+		expect(constructionSites("fire", levels)[0] + SCAFFOLD.w / 2).toBeCloseTo(KEEP_X);
 		expect(constructionSites("tower", levels)[0]).toBeLessThan(constructionSites("flag", levels)[0]);
 	});
 });
 
 describe("manual riding", () => {
-	it("accelerates, tires, recovers at a trot and stops without sliding", () => {
+	it("walks, gathers into a gallop, tires to a slow walk and recovers, and stops with him", () => {
 		let ride = freshRide();
 		const advance = (frames: number, moving = true) => {
 			for (let i = 0; i < frames; i++) ride = rideStep(ride, moving, 0.02);
 		};
 		advance(1);
+		// the button answers in the first frame
+		expect(ride.speed).toBeGreaterThan(1.5);
+		advance(14);
+		expect(ride.speed).toBeCloseTo(2.6);
+		advance(20);
+		expect(ride.speed).toBeGreaterThan(2.6);
 		expect(ride.speed).toBeLessThan(HERO_TROT);
-		advance(25);
-		expect(ride.speed).toBe(HERO_TROT);
-		advance(40);
+		advance(45);
+		// 1.6 s of holding: a full gallop
 		expect(ride.speed).toBe(HERO_RUN);
-		advance(450);
+		advance(420);
 		expect(ride.tired).toBe(true);
-		expect(ride.speed).toBe(HERO_TROT);
-		advance(275);
+		advance(20);
+		expect(ride.speed).toBeGreaterThan(HERO_TIRED);
+		advance(60);
+		expect(ride.speed).toBeCloseTo(HERO_TIRED);
+		advance(300);
+		expect(ride.tired).toBe(false);
+		advance(60);
 		expect(ride.speed).toBe(HERO_RUN);
 		advance(1, false);
 		expect(ride.speed).toBe(0);
@@ -150,11 +162,27 @@ it("brakes before a turn and settles without overshooting", () => {
 	expect(coast(12, -5, 0.04)).toBeGreaterThan(0);
 	expect(coast(-1, 0, 0.04)).toBe(0);
 });
+it("skids a little out of a gallop and stops short from a trot", () => {
+	const stop = (from: number) => {
+		let v = from, t = 0;
+		while (v) { v = coast(v, 0, 1 / 60); t += 1 / 60; }
+		return t;
+	};
+	expect(stop(12)).toBeGreaterThanOrEqual(0.3);
+	expect(stop(12)).toBeLessThanOrEqual(0.36);
+	expect(stop(5)).toBeLessThan(0.12);
+});
+it("leads a walker but never past the ends of its walk", () => {
+	expect(leadTarget(100, 9.5, 650, 0, 200)).toBeCloseTo(106.175);
+	expect(leadTarget(100, -9.5, 650, 200, 0)).toBeCloseTo(93.825);
+	expect(leadTarget(100, 9.5, 650, 0, 102)).toBe(102);
+	expect(leadTarget(100, -9.5, 650, 200, 98)).toBe(98);
+});
 
 it("leaves room for the catapult behind every western wall without moving the other flank", () => {
 	for (let level = 0; level <= 6; level++) {
 		const { west, east } = borders(level, true);
-		expect(west + 13 + 42 / 4).toBeLessThan(CORE_X + 2);
+		expect(west + ENGINE_X + 10).toBeLessThan(SITE.treasury - 3);
 		expect(west).toBeGreaterThan(STANDS.scythe.x);
 		expect(east).toBe(borders(level).east);
 	}
@@ -238,15 +266,16 @@ it("caps garrisons by side, forges swords and sends a paid squad from its own fl
 	expect(canPayAt(front, "eastFlag", 6, 4)).toBe(false);
 });
 
-it("drops the crown before fleeing and loses only on reaching the portal", () => {
+it("leaves the crown on the ground first and loses only when it is grabbed", () => {
 	const chase = { start: 500, x: 100, portal: 20, crown: true };
 	const live = { ...freshFront, chase };
-	expect(chasePosition(chase, 1200)).toEqual({ x: 100, carrying: false, escaped: false });
-	expect(resolveChase(live, 2449, 40)).toBe(live);
-	expect(resolveChase(live, 2450, 90).chase).toBeUndefined();
-	expect(resolveChase(live, 9449)).toBe(live);
-	expect(resolveChase(live, 9450).defeated).toBe(true);
-	expect(resolveChase({ ...live, chase: { ...chase, crown: false } }, 9450).defeated).toBeFalsy();
+	expect(chasePosition(chase, 1700).carrying).toBe(false);
+	expect(resolveChase(live, 1700, 40)).toBe(live);
+	expect(resolveChase(live, 1700, 95).chase?.slain).toBeDefined();
+	expect(resolveChase(live, 3599)).toBe(live);
+	expect(resolveChase(live, 3600).defeated).toBe(true);
+	expect(resolveChase({ ...live, chase: { ...chase, crown: false } }, 20000)).toMatchObject({ chase: undefined });
+	expect(resolveChase({ ...live, chase: { ...chase, crown: false } }, 20000).defeated).toBeFalsy();
 });
 
 
@@ -291,7 +320,7 @@ it("clears the rampart and lands in the middle of the enemy lane, clear of the f
 		expect(STANDS.scythe.x + 3).toBeLessThan(wall.west - FIRE_REACH);
 		for (let step = 0; step <= 100; step++) {
 			const point = siegeProjectile(step / 100);
-			if (point.x >= 0 && point.x <= 9) expect(point.height - .75).toBeGreaterThan(WALL_DECK[level] * WALL_SCALE / 6);
+			if (point.x >= 0 && point.x <= 9) expect(point.height - .75).toBeGreaterThan(WALL_DECK[level] * wallStretch(level) / 6);
 		}
 	}
 	expect(siegeProjectile(1)).toEqual({ x: -FIRE_REACH / 2, height: .75 });

@@ -52,3 +52,18 @@ export function MarchArt({ name, height, distance }: {
 		<Animated.Image source={source} resizeMode="stretch" style={[{width: size * 8, height: size, imageRendering: "pixelated"} as object, track]}/>
 	</View>;
 }
+
+/** Somebody who keeps one place still breathes, and with `sway` shifts his weight: he leans, he never slides backwards. */
+export function Alive({ children, sway = false, ms = 2000 }: { children: React.ReactNode; sway?: boolean; ms?: number }) {
+	const t = useSharedValue(0);
+	React.useEffect(() => {
+		t.value = withRepeat(withTiming(1, { duration: ms * 3, easing: Easing.linear }), -1, false);
+		return () => cancelAnimation(t);
+	}, [t, ms]);
+	const style = useAnimatedStyle(() => {
+		// three breaths, and one lean to either side with long stops between
+		const lean = sway ? Math.max(-1, Math.min(1, 2.2 * Math.sin(t.value * Math.PI * 2))) : 0;
+		return { transform: [{ rotate: lean * 2 + "deg" }, { scaleY: 1 + .02 * Math.sin(t.value * Math.PI * 6) }] };
+	});
+	return <Animated.View style={[{ transformOrigin: "50% 100%" }, style]}>{children}</Animated.View>;
+}

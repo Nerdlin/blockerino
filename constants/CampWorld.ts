@@ -1,7 +1,9 @@
 import {SIZE} from "./SceneScale";
 import { siegeSeason } from "./Siege";
-import type { BuildingId } from "./Camp";
+import type { BuildingId, District } from "./Camp";
 import type { ImageSourcePropType } from "react-native";
+import { WOOD, plantSize } from "./Wildwood";
+import type { Plant } from "./ForestArt";
 
 /**
  * The wide camp, as in Kingdom Two Crowns: the old 64-cell scene is its middle, a wall closes each side, and outside the walls
@@ -13,12 +15,14 @@ export const RIFT_WIDTH = 12;
 export const RIFT_HEIGHT = 10.8;
 export const RIFT_WEST = 18;
 export const RIFT_EAST = WORLD_W - RIFT_WEST;
+/** daylight between the end of one night and the first march of the next */
+export const DAY_MS = 12000;
 export const MARCH_MS = 26000;
 // Keep the homestead clear of the west gate kill zone even with the deepest wall.
 export const FARM_X = VILLAGE_OFFSET - 17;
 export const FIRE_REACH = 17;
 export const IMPACT_MS = 722;
-export const ENGINE_X = 13;
+export const ENGINE_X = 11.5;
 export function siegeProjectile(progress: number) {
 	"worklet";
 	const t = Math.max(0, Math.min(1, progress));
@@ -27,7 +31,7 @@ export function siegeProjectile(progress: number) {
 		height: .75 + 6.75 * (1 - t) + 52 * t * (1 - t) };
 }
 
-export const TENT_X = VILLAGE_OFFSET + 254;
+export const TENT_X = VILLAGE_OFFSET + 268;
 export const RIFT_HP = 3;
 export type Flank = "west" | "east";
 export type RiftHealth = Record<Flank, number>;
@@ -49,21 +53,26 @@ export const CORE_X = VILLAGE_OFFSET + 64;
 /** The bank the things stand on. */
 export const GROUND_Y = 24;
 
-export type WorldProp = { woodlandIndex?: number; src: ImageSourcePropType; x: number; w: number; h: number; flip?: boolean; motion?: "wind" | "portal" | "field"; /** earned stones needed for it to appear */ from?: number; };
+export type WorldProp = { /** a plant of the seasons (constants/Wildwood.ts), drawn from their sheets instead of `src` */ plant?: Plant; src: ImageSourcePropType; x: number; w: number; h: number; flip?: boolean; motion?: "wind" | "portal" | "field"; /** earned stones needed for it to appear */ from?: number; /** the district that takes its place */ until?: District; };
 
 // art pixels per cell
 const P = 6;
 const K = (n: string): ImageSourcePropType =>
-	({ portal: require("../assets/camp/forest-rift.png"), farm: require("../assets/camp/field.png"), oak: require("../assets/kingdom/oak.png"), pine: require("../assets/kingdom/pine.png"), bush: require("../assets/kingdom/bush.png"), bow: require("../assets/kingdom/stand-bow.png"), hammer: require("../assets/kingdom/stand-hammer.png"), scythe: require("../assets/kingdom/stand-scythe.png"), flag: require("../assets/kingdom/flag1.png"), shed: require("../assets/kingdom/shed.png"), target: require("../assets/kingdom/target.png"), scaffold: require("../assets/kingdom/scaffold.png"), hall: require("../assets/kingdom/hall1.png"), hall2: require("../assets/kingdom/hall2.png"), hall3: require("../assets/kingdom/hall3.png") } as Record<string, ImageSourcePropType>)[n];
+	({ portal: require("../assets/camp/forest-rift.png"), farm: require("../assets/camp/field.png"), bow: require("../assets/kingdom/stand-bow.png"), hammer: require("../assets/kingdom/stand-hammer.png"), scythe: require("../assets/kingdom/stand-scythe.png"), flag: require("../assets/kingdom/flag1.png"), shed: require("../assets/kingdom/shed.png"), target: require("../assets/kingdom/target.png"), scaffold: require("../assets/kingdom/scaffold.png"), hall: require("../assets/kingdom/hall1.png"), hall2: require("../assets/kingdom/hall2.png"), hall3: require("../assets/kingdom/hall3.png") } as Record<string, ImageSourcePropType>)[n];
 
 /** Back to front. `w` and `h` are in cells. */
+// Height in cells and proportions of the picture (width / height in its own pixels): the width always follows from them.
+export const KEEPS = [[10, 74 / 56], [9.8, 124 / 69], [14, 111 / 88], [17, 107 / 121], [18, 118 / 109], [26, 120 / 188]] as const;
+/** The middle of the keep. */
+export const KEEP_X = CORE_X + 12.5;
 /** The keep at the middle of the camp: a hut, a house or a castle with a lit gate, by how much has been built. Size in cells. */
 export function keepFor(levels: Record<string, number>): { src: ImageSourcePropType; w: number; h: number } {
 	const built = Object.values(levels).reduce((a, b) => a + b, 0);
 	if (!built) return { src: K("hall"), w: 13, h: 9 };
 	const stage = Math.min(5, Math.floor((built - 1) / 4));
 	const halls = [require("../assets/camp/keep-1.png"), require("../assets/camp/keep-2.png"), require("../assets/camp/keep-3.png"), require("../assets/camp/keep-4.png"), require("../assets/camp/keep-5.png"), require("../assets/camp/keep-6.png")];
-	return { src: halls[stage], w: [14, 17, 18, 18, 20, 21][stage], h: stage<2?SIZE.house(stage+1):SIZE.castle(stage) };
+	const [h, aspect] = KEEPS[stage];
+	return { src: halls[stage], w: h * aspect, h };
 }
 /** Where the walls stand, in cells relative to CORE_X: the left one ends 2 cells before the old scene, the right one starts 66 cells in. */
 export const TOWER_SCALE = 0.72;
@@ -80,49 +89,34 @@ export const RIGHT_WALL_BOX = 66;
 /** The first palisade wraps the centre. Expanding both fronts never moves a portal. */
 export function borders(level: number, engine = false) {
 	const inset = [0, 1, 2, 3, 4, 5, 6].includes(level) ? 6 - level : 0;
-	const west = level === 0 ? CORE_X + 1 : CORE_X + LEFT_WALL_BOX + 1 + inset * 3;
-	const east = level === 0 ? CORE_X + 32 : CORE_X + RIGHT_WALL_BOX + 24 - inset * 1.5;
-	// Reserve space behind the west gate for the loaded engine and its crew.
-	return { west: engine ? Math.min(west, CORE_X - 23) : west, east };
+	// The yard behind either wall is as wide from the first palisade on: the engine, the treasury and the workshops need it.
+	const west = level === 0 ? CORE_X + 1 : CORE_X + LEFT_WALL_BOX - 2 + inset * .6;
+	const east = level === 0 ? CORE_X + 32 : CORE_X + RIGHT_WALL_BOX + 24 - inset * .5;
+	return { west: engine ? Math.min(west, CORE_X + LEFT_WALL_BOX - 2) : west, east };
 }
 
-function forestRoad(east: number): WorldProp[] {
-	// The camp and both approaches have separate clearings. Leave the rift mouth unobstructed.
-	const offsets = east
-		? [30, 41, 55, 63, 77, 89, 104, 117, 131, 178, 188, 222, 232]
-		: [29, 38, 52, 62, 78, 88, 101, 113, 126, 142, 153, 169, 181, 195, 204];
-	return offsets.flatMap((x, i) => {
-		const h = 15 + (i * 13 + east * 7) % 9;
-		const w = h * (i % 3 === 1 ? .58 : .86);
-		const left = east ? WORLD_W - x - w : x;
-		return [
-			{ woodlandIndex: i + east * 3, src: K(i % 3 === 1 ? "pine" : "oak"), x: left, w, h, flip: !!east, motion: "wind" as const },
-			{ woodlandIndex: i + east * 3, src: K("bush"), x: left + w * .27, w: 5.3, h: 3.7, flip: i % 2 === 1 },
-		];
-	});
-}
+const wood = (plant: Plant, x: number, flip?: boolean): WorldProp => {
+	const { w, h } = plantSize(plant);
+	return { plant, src: 0, x: x - w / 2, w, h, flip, motion: "wind" };
+};
 
 export const WORLD_PROPS: readonly WorldProp[] = [
 	{ src: K("portal"), motion: "portal", x: RIFT_WEST - RIFT_WIDTH / 2, w: RIFT_WIDTH, h: RIFT_HEIGHT },
 	{ src: K("portal"), motion: "portal", x: RIFT_EAST - RIFT_WIDTH / 2, w: RIFT_WIDTH, h: RIFT_HEIGHT, flip: true },
-	...forestRoad(0), ...forestRoad(1),
+	...WOOD.map(({ plant, x, flip }) => wood(plant, x, flip)),
 	// the left side
-	{ src: K("oak"), motion: "wind", x: FARM_X + 12, w: 96 / P, h: 112 / P },
-	{ src: K("pine"), motion: "wind", x: FARM_X + 11, w: 64 / P, h: 112 / P },
-	{ src: K("pine"), motion: "wind", x: FARM_X + 27, w: 64 / P, h: 112 / P },
-	{ src: K("shed"), x: FARM_X + 15+8-0.75*SIZE.house(2), w: 96/64*SIZE.house(2), h: SIZE.house(2), from: 15 },
+	// the farmhouse grows into the mill, and the target into the range (see CampLayout.ts)
+	{ src: K("shed"), until: "mill", x: FARM_X + 15+8-0.75*SIZE.house(2), w: 96/64*SIZE.house(2), h: SIZE.house(2), from: 15 },
 	{ src: K("farm"), motion: "field", x: FARM_X + 12, w: 19, h: 40 / P, from: 15 },
-	{ src: K("scythe"), x: FARM_X + 32+2.6666666666666665-0.4*SIZE.stand, w: 32/40*SIZE.stand, h: SIZE.stand },
-	{ src: K("flag"), motion: "wind", x: FARM_X + 29+2.6666666666666665-0.25*SIZE.banner(3), w: 32/64*SIZE.banner(3), h: SIZE.banner(3) },
+	{ src: K("scythe"), x: FARM_X + 32.95-0.4*SIZE.stand, w: 32/40*SIZE.stand, h: SIZE.stand },
+	{ src: K("flag"), motion: "wind", x: FARM_X + 9.7-0.25*SIZE.banner(3), w: 32/64*SIZE.banner(3), h: SIZE.banner(3) },
 	{ src: K("flag"), motion: "wind", x: VILLAGE_OFFSET + 157+2.6666666666666665-0.25*SIZE.banner(3), w: 32/64*SIZE.banner(3), h: SIZE.banner(3) },
-	{ src: K("bush"), motion: "wind", x: FARM_X + 9, w: 32 / P, h: 24 / P },
+	wood("bush-berry", FARM_X + 39.7),
 		// the right side, past the second wall (which stands at CORE_X + 65)
-	{ src: K("oak"), motion: "wind", x: VILLAGE_OFFSET + 194, w: 96 / P, h: 112 / P },
-	{ src: K("pine"), motion: "wind", x: VILLAGE_OFFSET + 198, w: 64 / P, h: 112 / P },
 	{ src: K("hammer"), x: VILLAGE_OFFSET + 162+2.6666666666666665-0.4*SIZE.stand, w: 32/40*SIZE.stand, h: SIZE.stand },
 	{ src: K("bow"), x: VILLAGE_OFFSET + 170+2.6666666666666665-0.4*SIZE.stand, w: 32/40*SIZE.stand, h: SIZE.stand },
-	{ src: K("bush"), motion: "wind", x: VILLAGE_OFFSET + 166, w: 32 / P, h: 24 / P },
-	{ src: K("target"), x: VILLAGE_OFFSET + 176+4-0.42857142857142855*SIZE.target, w: 48/56*SIZE.target, h: SIZE.target },
+	wood("bush-box", VILLAGE_OFFSET + 168.7, true),
+	{ src: K("target"), until: "range", x: VILLAGE_OFFSET + 176+4-0.42857142857142855*SIZE.target, w: 48/56*SIZE.target, h: SIZE.target },
 ];
 
 export const SCAFFOLD = { src: K("scaffold"), w: 80 / P, h: 112 / P };
@@ -135,19 +129,11 @@ export function constructionSites(id: BuildingId, levels: Record<BuildingId, num
 			const { west, east } = borders(levels.wall);
 			return [west + 6 - mid, east - 6 - mid];
 		}
-		case "fire": return [CORE_X + 2 + keepFor(levels).w / 2 - mid];
+		case "fire": return [KEEP_X - mid];
 		case "tower": return [CORE_X + 52.5 - mid];
 		case "flag": return [CORE_X + 59 - mid];
 	}
 }
-
-/** A back row of dim trees along the whole bank, so the camp stands in a forest. Deterministic. */
-export const FOREST: readonly { src: ImageSourcePropType; x: number; w: number; h: number; dim: number }[] = Array.from({ length: Math.ceil(WORLD_W / 5.3) + 1 }, (_, i) => {
-	const r = Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1;
-	const pine = i % 3 !== 1;
-	const k = 0.7 + r * 0.35;
-	return { src: pine ? K("pine") : K("oak"), x: i * 5.3 - 4 + r * 2, w: ((pine ? 64 : 96) / P) * k, h: (112 / P) * k, dim: 0.35 + r * 0.25 };
-});
 
 /**
  * The monarch's round, in cells: from the keep out to the fields, back through the camp to the stands beyond the far wall, and home.
@@ -164,7 +150,7 @@ export const HERO_ROUTE: readonly { x: number; wait: number }[] = [
 	{ x: CORE_X + 36, wait: 900 },
 ];
 export const STANDS = {
-	scythe: { x: FARM_X + 34.7, building: "fire", role: "farmer" },
+	scythe: { x: FARM_X + 32.95, building: "fire", role: "farmer" },
 	hammer: { x: VILLAGE_OFFSET + 164.7, building: "wall", role: "builder" },
 	bow: { x: VILLAGE_OFFSET + 172.7, building: "tower", role: "archer" },
 } as const;
@@ -204,6 +190,11 @@ export function arrowFlight(dx: number, dy: number, progress: number) {
 	};
 }
 
+/** Where to loose at a walker so that the arrow meets it: `speed` in cells a second, signed; never past the ends of its walk. */
+export function leadTarget(x: number, speed: number, flightMs: number, from: number, to: number) {
+	return Math.max(Math.min(from, to), Math.min(Math.max(from, to), x + speed * flightMs / 1000));
+}
+
 export function canCollectDrop(manual: number, rider: number, coin: number, elapsed: number) {
 	"worklet";
 	return manual === 1 && elapsed >= 450 && elapsed < 4200 && Math.abs(rider - coin) <= 3.5;
@@ -222,6 +213,11 @@ export const HERO_RUN = 12;
 export const HERO_TROT = 5;
 /** Seconds of holding before the trot becomes a gallop. */
 export const HERO_GALLOP_AFTER = 0.7;
+/** Seconds of a walk before he breaks into a trot. */
+export const HERO_WALK_FOR = 0.45;
+/** The push of the first step: a button answers at once, and the weight shows in what follows. */
+export const HERO_FIRST_STEP = 1.8;
+export const HERO_TIRED = 3.4;
 
 export type RideState = { held: number; stamina: number; tired: boolean; speed: number };
 export const freshRide = (): RideState => ({ held: 0, stamina: 1, tired: false, speed: 0 });
@@ -241,7 +237,9 @@ export function mountStats(id: string) {
 
 export function coast(velocity: number, target: number, dt: number) {
 	"worklet";
-	const step = Math.max(0, Math.min(dt, 0.064)) * 52;
+	// out of a gallop he skids a little further; at a walk or a trot he stops short
+	const braking = Math.abs(target) < Math.abs(velocity) && Math.abs(velocity) > 7;
+	const step = Math.max(0, Math.min(dt, 0.064)) * (braking ? 26 : 52);
 	return velocity + Math.min(step, Math.max(-step, target - velocity));
 }
 
@@ -252,9 +250,11 @@ export function rideStep(prev: RideState, riding: boolean, seconds: number, spri
 	const running = sprint && !prev.tired && held >= HERO_GALLOP_AFTER;
 	const stamina = Math.min(1, Math.max(0, prev.stamina + dt * (!riding ? 1 / stats.rest : running ? -1 / stats.sprint : 0.4 / stats.rest)));
 	const tired = stamina === 0 || (prev.tired && stamina < 0.5);
-	const target = sprint && held >= HERO_GALLOP_AFTER && !tired ? stats.speed : held < 0.22 ? 2.6 : HERO_TROT;
-	const delta = (target > prev.speed ? 20 : 28) * dt;
-	const speed = riding ? prev.speed + Math.max(-delta, Math.min(delta, target - prev.speed)) : 0;
+	const target = sprint && held >= HERO_GALLOP_AFTER && !tired ? stats.speed : held < HERO_WALK_FOR ? 2.6 : tired ? HERO_TIRED : HERO_TROT;
+	const from = Math.max(prev.speed, Math.min(HERO_FIRST_STEP, target));
+	// a heavy horse gathers speed step by step; a winded one lets it run out slowly
+	const delta = (target > from ? (from < HERO_TROT ? 9 : 10) : tired ? 8 : 28) * dt;
+	const speed = riding ? from + Math.max(-delta, Math.min(delta, target - from)) : 0;
 	return { held, stamina, tired, speed };
 }
 

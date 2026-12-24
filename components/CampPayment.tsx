@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Platform, Pressable, Text, View } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
+import { inPhoneShell } from "@/siege-engine/phone/shell";
 
 // Only animate a small pool, even when the final upgrade costs a hundred coins.
 const POOL = 6;
@@ -44,15 +45,26 @@ type Props = {
 	flag?: boolean;
 	label: string; price: number; animate: boolean; width: number; destination: number;
 	pay: () => void; sound?: (cue: "coinOut") => void; affordable: boolean;
+	/** coins out of the purse so far, for the stall and the purse; 0 takes them back, `paid` marks the 0 after a sale */
+	onCount?: (delivered: number, paid?: boolean) => void;
+	/** pressed without the money for it */ onDenied?: () => void;
+	/** the wide camp flies the coins in the world (camp/StallCoins), not over the screen */ wide?: boolean;
 };
 
 /** The preview is reversible. Only a completed hold calls the existing atomic purchase. */
-export default function CampPayment({ flag, label, price, animate, width, destination, pay, affordable, sound }: Props) {
+export default function CampPayment({ flag, label, price, animate, width, destination, pay, affordable, sound, onCount, onDenied, wide }: Props) {
 	const elapsed = useSharedValue(0);
 	const duration = paymentMs(price);
 	const [count, setCount] = useState<number | null>(null);
-	const current = useRef({ pay, sound });
-	current.current = { pay, sound };
+	const current = useRef({ pay, sound, onCount, onDenied });
+	current.current = { pay, sound, onCount, onDenied };
+	const told = useRef(0);
+	const report = useCallback((delivered: number) => {
+		if (delivered === told.current) return;
+		told.current = delivered;
+		current.current.onCount?.(delivered);
+	}, []);
+	const takeBack = useCallback(() => { if (told.current > 0) report(0); }, [report]);
 	const active = useRef("");
 	const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 	const clear = useCallback(() => {
@@ -63,11 +75,14 @@ export default function CampPayment({ flag, label, price, animate, width, destin
 		if (!active.current || (source && source !== active.current)) return;
 		clear();
 		setCount(null);
+		takeBack();
 		elapsed.value = animate ? withTiming(0, { duration: 240, easing: Easing.linear }) : 0;
-	}, [animate, clear, elapsed]);
+	}, [animate, clear, elapsed, takeBack]);
 	const start = useCallback((source: string) => {
-		if (!affordable || active.current) return;
+		if (!affordable) { current.current.onDenied?.(); return; }
+		if (active.current) return;
 		active.current = source;
+		told.current = -1;
 		const started = Date.now();
 		if (animate && affordable) {
 			elapsed.value = 0;
@@ -79,15 +94,18 @@ export default function CampPayment({ flag, label, price, animate, width, destin
 			if (ms >= duration) {
 				setCount(null);
 				elapsed.value = 0;
+				report(price);
 				current.current.pay();
+				told.current = 0;
+				current.current.onCount?.(0, true);
 				return;
 			}
 			const delivered = ms < FLIGHT ? 0 : 1 + Math.floor((ms - FLIGHT) * (price - 1) / (duration - FLIGHT));
-			if (affordable) setCount(delivered);
+			if (affordable) { setCount(delivered); report(delivered); }
 			timer.current = setTimeout(tick, Math.min(80, duration - ms));
 		};
 		tick();
-	}, [animate, affordable, duration, elapsed, price]);
+	}, [animate, affordable, duration, elapsed, price, report]);
 	useEffect(() => {
 		const reset = () => cancel();
 		const subscription = AppState.addEventListener("change", state => { if (state !== "active") reset(); });
@@ -106,6 +124,7 @@ export default function CampPayment({ flag, label, price, animate, width, destin
 		}
 		return () => {
 			clear();
+			takeBack();
 			subscription.remove();
 			if (web) {
 				window.removeEventListener("keydown", down, true);
@@ -113,17 +132,17 @@ export default function CampPayment({ flag, label, price, animate, width, destin
 				window.removeEventListener("blur", reset);
 			}
 		};
-	}, [cancel, clear, start, flag]);
+	}, [cancel, clear, start, flag, takeBack]);
 	const fill = useAnimatedStyle(() => ({ width: `${Math.min(1, elapsed.value / duration) * 100}%` }));
 	return (
 		<>
-			{animate && affordable && <View style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0 }} pointerEvents="none">
+			{animate && affordable && !wide && <View style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0 }} pointerEvents="none">
 				{Array.from({ length: Math.min(POOL, price) }, (_, index) => <Coin key={index} {...{ index, price, duration, elapsed, width, destination }} />)}
 			</View>}
 			<Pressable testID="camp-hire" accessibilityRole="button" accessibilityLabel={label}
 				onPressIn={() => start("touch")} onPressOut={() => cancel("touch")}
 				style={({ pressed }) => ({ position: "absolute", bottom: 5, alignSelf: "center", maxWidth: "66%", minHeight: 42, justifyContent: "center", borderRadius: 8, borderWidth: 1, borderColor: affordable ? "#FFD469" : "#EF9079", paddingHorizontal: 8, overflow: "hidden", backgroundColor: pressed || count !== null ? "#67401F" : "#221928" })}>
-				<Text style={{ color: "#FFDC79", fontSize: 12, textAlign: "center" }}>{count === null ? "⏳ " + label + (Platform.OS === "web" ? flag ? " [S/F]" : " [S]" : "") : `🪙 ${count} / ${price}`}</Text>
+				<Text style={{ color: "#FFDC79", fontSize: 12, textAlign: "center" }}>{count === null ? "⏳ " + label + (Platform.OS === "web" && !inPhoneShell() ? flag ? " [S/F]" : " [S]" : "") : `🪙 ${count} / ${price}`}</Text>
 				{animate && <Animated.View testID="camp-hold-progress" style={[{ position: "absolute", bottom: 0, left: 0, height: 4, backgroundColor: "#FFD469" }, fill]} />}
 			</Pressable>
 		</>

@@ -1,61 +1,138 @@
 import React, { useEffect, useRef } from "react";
-import { View, Text } from "react-native";
-import Animated, { type SharedValue, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
-import Svg, { Path, Rect } from "react-native-svg";
+import { Image, StyleSheet, Text, View } from "react-native";
+import Animated, { Easing, cancelAnimation, type SharedValue, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from "react-native-reanimated";
 import { useReducedFx } from "./SkinFx";
 
-function FlyingCoin({ index, size, count, direction, flight }: {
-	index: number; size: number; count: SharedValue<number>; direction: SharedValue<number>; flight: SharedValue<number>;
-}) {
-	const coin = useAnimatedStyle(() => {
-		const phase = Math.min(1, Math.max(0, (flight.value - index * 0.15) / (1 - (count.value - 1) * 0.15)));
-		const t = direction.value === 1 ? 1 - phase : phase;
-		return {
-			opacity: index < count.value && phase > 0 && phase < 1 ? 1 : 0,
-			transform: [{ translateX: -size * (1.65 + index * 0.16) * t }, { translateY: size * (t * 1.37 - Math.sin(t * Math.PI) * 0.36) }],
-		};
-	});
-	return (
-		<Animated.View style={[{ position: "absolute", right: size * 0.4, top: size * 0.41, width: size / 4, height: size / 4, borderRadius: 8, backgroundColor: "#FFCF34", borderWidth: 1, borderColor: "#FFFFAA" }, coin]} />
-	);
-}
+// The pouch is drawn by scripts/purse-art.py on a sheet of 40x46 art pixels: the far rim, the coins, and the leather in front of them.
+const ART_W = 40, ART_H = 46, COIN = 11;
+const SHADOW = require("../assets/camp/purse-shadow.png");
+const BACK = require("../assets/camp/purse-back.png");
+const FRONT = [require("../assets/camp/purse-front-0.png"), require("../assets/camp/purse-front-1.png"), require("../assets/camp/purse-front-2.png")];
+const COINS = require("../assets/camp/purse-coin.png"); // four turns of a coin side by side
 
-/** An open leather purse. Each visible coin is a unit until the top row fills. */
-export default function SiegePurse({ coins, size = 36 }: { coins: number; size?: number }) {
-	const reduced = useReducedFx();
-	const previous = useRef(coins);
-	const flight = useSharedValue(1);
-	const count = useSharedValue(1);
-	const direction = useSharedValue(1);
-	useEffect(() => {
-		if (previous.current !== coins && !reduced) {
-			count.value = Math.min(3, Math.abs(coins - previous.current));
-			direction.value = coins > previous.current ? 1 : -1;
-			flight.value = 0;
-			flight.value = withTiming(1, { duration: 520 });
-		} else flight.value = 1;
-		previous.current = coins;
-	}, [coins, reduced, direction, count, flight]);
-	const style = useAnimatedStyle(() => ({ transform: [{ scale: 1 + Math.sin(flight.value * Math.PI) * direction.value * 0.1 }] }));
+/** Where each coin of the heap lies, in the order they come: the first ones low in the mouth, the last on top. */
+const HEAP: readonly (readonly [number, number])[] = [[14, 9], [8, 8], [20, 8], [11, 5], [17, 5], [6, 4], [22, 4], [14, 2], [9, 1], [18, 0]];
+const STEPS = [1, 2, 3, 4, 5, 6, 10, 20, 40, 80];
+
+/** Coins to be seen in the mouth: one for one while they can be counted, then slower and slower. */
+export const heapOf = (coins: number) => STEPS.filter((n) => coins >= n).length;
+/** How far the leather is stretched: slack, half full, full. */
+export const fullness = (coins: number) => (coins < 4 ? 0 : coins < 20 ? 1 : 2);
+
+/** One turn of the coin out of its strip. */
+function Face({ px, turn }: { px: number; turn?: SharedValue<number> }) {
+	const spin = useAnimatedStyle(() => ({ transform: [{ translateX: -(Math.floor((turn?.value ?? 0) * 11.99) % 4) * COIN * px }] }));
 	return (
-		<View pointerEvents="none" testID="siege-purse" style={{ flexDirection: "row-reverse", alignItems: "center", borderRadius: 9, backgroundColor: "rgba(25,14,29,0.68)" }}>
-			<Animated.View style={style}>
-				<Svg width={size} height={size} viewBox="0 0 32 32">
-					<Path fill="#331D2D" d="M6 2H26V6H23V10H26V13H29V18H31V26H28V29H24V31H8V29H4V26H1V17H3V13H6V10H9V6H6Z" />
-					<Path fill="#AD5834" d="M8 4H24V6H21V11H24V15H27V19H29V25H26V28H7V26H4V17H6V14H9V11H11V6H8Z" />
-					<Path fill="#69303A" d="M9 5H23V7H9ZM6 17H9V14H23V17H26V24H23V27H9V24H6Z" />
-					<Path fill="#F2AD55" d="M7 3H25V5H7ZM8 9H24V11H8ZM5 16H7V23H5ZM9 26H22V28H9Z" />
-					{Array.from({ length: Math.min(9, coins) }, (_, i) => {
-						const x = 8 + i % 3 * 5 + (Math.floor(i / 3) % 2), y = 22 - Math.floor(i / 3) * 4 - (i % 3 === 1 ? 1 : 0);
-						return <React.Fragment key={i}>
-							<Rect x={x} y={y} width={5} height={4} rx={1} fill={i % 2 ? "#ED9423" : "#FFBD29"} />
-							<Rect x={x} y={y} width={3} height={1} fill="#FFF2A4" />
-						</React.Fragment>;
-					})}
-				</Svg>
-			</Animated.View>
-			{!reduced && [0, 1, 2].map(index => <FlyingCoin key={index} index={index} size={size} count={count} direction={direction} flight={flight} />)}
-			<Text style={{ fontFamily: "SilkscreenBold", color: "#FFE089", fontSize: 14, marginHorizontal: 4 }}>{coins}</Text>
+		<View style={{ width: COIN * px, height: COIN * px, overflow: "hidden" }}>
+			<Animated.Image source={COINS} resizeMode="stretch" style={[{ width: 4 * COIN * px, height: COIN * px }, spin]} />
 		</View>
 	);
 }
+
+/** A coin of the heap: it drops in from above and settles with a small bounce. */
+function Lying({ index, px, still }: { index: number; px: number; still: boolean }) {
+	const drop = useSharedValue(still ? 1 : 0);
+	useEffect(() => {
+		if (still) { drop.value = 1; return; }
+		drop.value = withDelay(260 + (index % 3) * 60, withTiming(1, { duration: 300, easing: Easing.bounce }));
+		return () => cancelAnimation(drop);
+	}, [drop, index, still]);
+	const [x, y] = HEAP[index];
+	const style = useAnimatedStyle(() => ({ opacity: drop.value > 0 ? 1 : 0, transform: [{ translateY: (drop.value - 1) * 8 * px }] }));
+	return <Animated.View testID="purse-coin" style={[styles.at, { left: x * px, top: y * px, zIndex: y }, style]}><Face px={px} /></Animated.View>;
+}
+
+/** A coin on its way: picked up it rises in an arc and drops into the mouth, spent it leaps out and falls away. */
+function Flying({ index, px, count, direction, flight }: {
+	index: number; px: number; count: SharedValue<number>; direction: SharedValue<number>; flight: SharedValue<number>;
+}) {
+	const phase = useSharedValue(0);
+	const style = useAnimatedStyle(() => {
+		const t = Math.min(1, Math.max(0, (flight.value - index * 0.14) / (1 - (count.value - 1) * 0.14)));
+		phase.value = t;
+		const out = direction.value === 1 ? 1 - t : t; // 0 in the mouth, 1 far away
+		return {
+			opacity: index < count.value && t > 0 && t < 1 ? Math.min(1, (1 - out) * 4) : 0,
+			transform: [{ translateX: -px * (34 + index * 5) * out }, { translateY: px * (30 * out * out - Math.sin(out * Math.PI) * (20 + index * 3)) }],
+		};
+	});
+	return <Animated.View style={[styles.at, { left: 14 * px, top: 5 * px }, style]}><Face px={px} turn={phase} /></Animated.View>;
+}
+
+/** The leather pouch with the player's coins, afloat over the scene; the number stands beside it. */
+export default function SiegePurse({ coins, size = 36, denied = 0 }: { coins: number; /** its width */ size?: number; /** goes up with every press that could not be paid */ denied?: number }) {
+	const reduced = useReducedFx();
+	const px = size / ART_W;
+	const previous = useRef(coins);
+	const settled = useRef(false);
+	const flight = useSharedValue(1);
+	const count = useSharedValue(1);
+	const direction = useSharedValue(1);
+	const hop = useSharedValue(0);
+	useEffect(() => {
+		if (previous.current !== coins && !reduced) {
+			const gain = coins > previous.current;
+			count.value = Math.min(3, Math.abs(coins - previous.current));
+			direction.value = gain ? 1 : -1;
+			flight.value = 0;
+			flight.value = withTiming(1, { duration: gain ? 560 : 640, easing: Easing.linear });
+			// it jumps as the coin lands in it, and gives a start as one leaves
+			hop.value = 0;
+			hop.value = withDelay(gain ? 380 : 0, withSequence(withTiming(1, { duration: 90, easing: Easing.out(Easing.quad) }), withTiming(-0.35, { duration: 120 }), withTiming(0, { duration: 140 })));
+		} else flight.value = 1;
+		previous.current = coins;
+		settled.current = true;
+	}, [coins, reduced, direction, count, flight, hop]);
+	const shake = useSharedValue(0);
+	const refused = useRef(denied);
+	useEffect(() => {
+		if (refused.current !== denied && !reduced) {
+			shake.value = withSequence(withTiming(-3, { duration: 40 }), withTiming(3, { duration: 60 }), withTiming(-3, { duration: 60 }), withTiming(0, { duration: 40 }));
+		}
+		refused.current = denied;
+	}, [denied, reduced, shake]);
+	// now and then the light catches the top coin
+	const heap = heapOf(coins);
+	const gleam = useSharedValue(0);
+	const shines = heap > 0 && !reduced;
+	useEffect(() => {
+		if (!shines) { gleam.value = 0; return; }
+		gleam.value = withRepeat(withDelay(3600, withSequence(withTiming(1, { duration: 160 }), withTiming(0, { duration: 260 }))), -1, false);
+		return () => cancelAnimation(gleam);
+	}, [gleam, shines]);
+	const glint = useAnimatedStyle(() => ({ opacity: gleam.value, transform: [{ scale: 0.4 + gleam.value * 0.6 }] }));
+	// it hangs from its cord: stretched on the way up, squat as it comes down
+	const style = useAnimatedStyle(() => ({ transform: [{ translateX: shake.value }, { translateY: -hop.value * 5 * px }, { scaleX: 1 - hop.value * 0.05 }, { scaleY: 1 + hop.value * 0.07 }] }));
+	const whole = { width: ART_W * px, height: ART_H * px };
+	const [gx, gy] = HEAP[Math.max(0, heap - 1)];
+	const digits = Math.max(12, Math.round(size * 0.36));
+	return (
+		<View pointerEvents="none" testID="siege-purse" style={styles.row}>
+			<View>
+				<Text style={[styles.number, styles.under, { fontSize: digits }]} accessible={false} aria-hidden>{coins}</Text>
+				<Text testID="purse-number" style={[styles.number, { fontSize: digits }]}>{coins}</Text>
+			</View>
+			<View style={whole}>
+				<Image source={SHADOW} resizeMode="stretch" style={[styles.at, whole]} />
+				<Animated.View style={[whole, { transformOrigin: "50% 100%" }, style]}>
+					<Image source={BACK} resizeMode="stretch" style={[styles.at, whole]} />
+					{Array.from({ length: heap }, (_, i) => <Lying key={i} index={i} px={px} still={reduced || !settled.current} />)}
+					<Image testID="purse-leather" source={FRONT[fullness(coins)]} resizeMode="stretch" style={[styles.at, whole, { zIndex: 20 }]} />
+					{shines && <Animated.View style={[styles.at, { left: (gx + 1) * px, top: (gy + 1) * px, width: 6 * px, height: 6 * px, zIndex: 21 }, glint]}>
+						<View style={[styles.ray, { left: 2.5 * px, top: 0, width: px, height: 6 * px }]} />
+						<View style={[styles.ray, { left: 0, top: 2.5 * px, width: 6 * px, height: px }]} />
+					</Animated.View>}
+				</Animated.View>
+				{!reduced && [0, 1, 2].map((index) => <Flying key={index} index={index} px={px} count={count} direction={direction} flight={flight} />)}
+			</View>
+		</View>
+	);
+}
+
+const styles = StyleSheet.create({
+	row: { flexDirection: "row", alignItems: "center", gap: 3 },
+	at: { position: "absolute", left: 0, top: 0 },
+	ray: { position: "absolute", backgroundColor: "#FFFFFF" },
+	number: { fontFamily: "SilkscreenBold", color: "#FFE089", textShadowColor: "#1B0F1C", textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 4 },
+	under: { position: "absolute", left: 1.5, top: 1.5, color: "#2A1420" },
+});

@@ -1,4 +1,6 @@
 import { atom } from "jotai";
+import { carrying, chaseEnd, chaseLoses, strikeThief, thiefAt, type Chase } from "./HeroHit";
+import { SITE } from "./CampLayout";
 import { WORLD_W, CORE_X, RIFT_EAST, RIFT_WEST, RIFT_HP, hitRift, type Flank, type RiftHealth } from "./CampWorld";
 
 // Measure against the same viewport as clientX on web, including after a resize.
@@ -86,16 +88,16 @@ export function gems(front: Front) {
 	return -(front.credited??0) - (front.vault ?? 0) + Number(!!((front.chests ?? 0) & 2)) + (front.bankedGems ?? 0) + Number(!!front.recruits?.length) + Number(!front.hp.west) + Number(!front.hp.east)
 		- (front.blessings?.length??Number(!!front.blessed)) - (front.guides?.length??Number(!!front.hermit)) - Number(!!front.passenger && !!front.guides);
 }
-export const HERMIT_X = 441;
-export const SHRINE_X = 199;
-export const PIER_X = 52;
+export const HERMIT_X = SITE.hermit;
+export const SHRINE_X = SITE.shrine;
+export const PIER_X = SITE.pier;
 export type Landmark = "treasure" | "crystal" | "vault" | "sage" | "tower" | "shrine" | "boat" | "heart";
 export function landmark(x: number, inset = 0): Landmark | null {
 	"worklet";
-	if (Math.abs(x - 138) < 6) return "treasure";
-	if (Math.abs(x - 526) < 6) return "crystal";
+	if (Math.abs(x - SITE.forestChest) < 6) return "treasure";
+	if (Math.abs(x - SITE.gemChest) < 6) return "crystal";
 	if (Math.abs(x - CORE_X - 18) < 3) return "vault";
-	if (Math.abs(x - HERMIT_X) < 8) return "sage";
+	if (Math.abs(x - HERMIT_X) < 4) return "sage";
 	if (Math.abs(x - SHRINE_X) < 8) return "shrine";
 	if (Math.abs(x - PIER_X - inset) < 10) return "boat";
 	if (Math.abs(x - RIFT_EAST + inset) <= 9) return "heart";
@@ -134,7 +136,7 @@ export function advanceExpedition(front: Front, action: ReturnType<typeof expedi
 
 export const ISLANDS = [
 	{ inset: 0, extra: 0, mount: "chestnut", shrine: "harvest", sage: "watch" },
-	{ inset: 48, extra: 1, mount: "wolf", shrine: "speed", sage: "guard" },
+	{ inset: 40, extra: 1, mount: "wolf", shrine: "speed", sage: "guard" },
 	{ inset: 24, extra: 2, mount: "fire", shrine: "shield", sage: "baker" },
  { inset: 12, extra: 3, mount: "unicorn", shrine: "charge", sage: "groom" },
  { inset: 36, extra: 4, mount: "bone", shrine: "speed", sage: "watch" },
@@ -172,8 +174,9 @@ export function portalX(front: Front, side: Flank) {
 }
 export type Station = "engine" | "deposit" | "caravan" | "pikes" | "mounted" | "westShield" | "eastShield" | "westFlag" | "eastFlag" | "forge" | "barrel" | "bomb" | "westCoin" | "eastCoin";
 export function posts(west: number, east: number): Record<Station, number> {
-	return { engine: CORE_X + 71, deposit: CORE_X + 4, caravan: CORE_X + 117, pikes: CORE_X + 64, mounted: 158, westShield: CORE_X + 8, eastShield: CORE_X + 17, westFlag: west + 3, eastFlag: east - 3,
-		forge: CORE_X + 37, barrel: CORE_X + 44, bomb: CORE_X + 32, westCoin: west + 10, eastCoin: east - 10 };
+	const { workshop, treasury, caravan, pikes, wildMount, westShield, eastShield, anvil, barrel, bomb } = SITE;
+	return { engine: workshop, deposit: treasury, caravan, pikes, mounted: wildMount, westShield, eastShield, westFlag: west + 3, eastFlag: east - 3,
+		forge: anvil, barrel, bomb, westCoin: west + 10, eastCoin: east - 10 };
 }
 export function stationAt(x: number, locations: Record<Station, number>): Station | null {
 	"worklet";
@@ -243,22 +246,20 @@ export function raiders(night: number, blood: boolean, extra: number): Attacker[
 }
 
 
-export type Chase = { start: number; x: number; portal: number; crown: boolean };
+export type { Chase } from "./HeroHit";
+/** The thief as of now: where he is and whether he has the loot. */
 export function chasePosition(chase: Chase, now: number) {
-	"worklet";
 	const ms = Math.max(0, now - chase.start);
-	const dx = chase.portal - chase.x;
-	const run = Math.max(0, ms - 950) / 1000 * 10;
-	const distance = Math.min(Math.abs(dx), run);
-	return { x: chase.x + Math.sign(dx) * distance, escaped: ms >= 950 && distance >= Math.abs(dx), carrying: ms >= 950 };
+	return { x: thiefAt(chase, ms).x, carrying: carrying(chase, ms), escaped: !chase.slain && now >= chaseEnd(chase) };
 }
+/** Ends a chase that has run its time; with `strikeAt` the rider swings there and may cut the thief down first. */
 export function resolveChase(front: Front, now: number, strikeAt?: number): Front {
 	const { chase } = front;
-	if (!chase) return front;
-	const position = chasePosition(chase, now);
-	if (position.escaped) return chase.crown ? { ...freshFront, defeated: true } : { ...front, chase: undefined };
-	if (strikeAt !== undefined && Math.abs(position.x - strikeAt) <= 7) return { ...front, chase: undefined };
-	return front;
+	if (!chase || chase.paused !== undefined) return front;
+	if (now >= chaseEnd(chase)) return chaseLoses(chase) ? { ...freshFront, defeated: true } : { ...front, chase: undefined };
+	if (strikeAt === undefined) return front;
+	const next = strikeThief(chase, now - chase.start, strikeAt);
+	return next === chase ? front : { ...front, chase: next };
 }
 
 export function settleAtDawn(front: Front): Front {

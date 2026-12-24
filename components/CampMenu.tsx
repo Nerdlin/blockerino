@@ -8,6 +8,7 @@ import { STANDS, type Stand } from "@/constants/CampWorld";
 import CampFullscreen from "./CampFullscreen";
 import CampHeroShop from "./CampHeroShop";
 import CampFolkLooks from "./CampFolkLooks";
+import { fitFontSize } from "@/constants/FitName";
 import { type HeroSlot, heroCost, heroKey } from "@/constants/CampHero";
 import { useTheme } from "@/constants/Theme";
 import { useLanguage } from "@/constants/Localization";
@@ -19,7 +20,9 @@ import { DISTRICTS, DISTRICT_COST, villagePower, CAVE_HP, caveOpen, BUILDING_IDS
 import { loseCamp, viewAtom, useCamp } from "@/constants/CampStore";
 import { forfeitShopCoins, shopStateAtom, loadShopState, useShopState } from "@/constants/Shop";
 import UiIcon from "./UiIcon";
-import { CAMP_GRID_W } from "@/constants/CampArt";
+import { CAMP_GRID_H, CAMP_GRID_W } from "@/constants/CampArt";
+import { usePhoneCamp } from "@/siege-engine/phone/PhoneCamp";
+import { useSiegeEngine } from "@/siege-engine/SiegeStage";
 import SegmentedControl from "./SegmentedControl";
 
 const COLORS: Record<BuildingId, string> = { wall: "#B8793B", tower: "#7C8CF8", fire: "#FF8A3D", flag: "#4ADE80" };
@@ -30,7 +33,7 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 	const { currentTheme } = useTheme();
 	const { playSfx } = useSoundSettings();
 	const front = useAtomValue(frontAtom);
-	const { hire, villageAction, camp, meta, collect, upgrade, buy, buyLook, wearLook, buyHeroItem, wearHeroItem } = useCamp();
+	const { pot, hire, villageAction, camp, meta, collect, upgrade, buy, buyLook, wearLook, buyHeroItem, wearHeroItem } = useCamp();
 	const setShop = useSetAtom(shopStateAtom);
 	const setCamp = useSetAtom(viewAtom);
 	const { commit: commitShopState } = useShopState();
@@ -45,8 +48,19 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 	// three looks of a building side by side, sized by the room the grid really has
 	const [gridWidth, setGridWidth] = useState(0);
 	const lookWidth = Math.floor(((gridWidth || Math.min(width - 48, 420)) - 44) / 3);
-	// a whole multiple of the grid, so every pixel of the scene is the same whole number of screen pixels
-	const sceneWidth = Math.max(CAMP_GRID_W, Math.floor(Math.min(width - 48, 420) / CAMP_GRID_W) * CAMP_GRID_W);
+	// On a phone the scene takes the whole card, edge to edge, and is taller: it is the game, not a picture of it. The
+	// renderer finds whole pixels for any width by itself; the plain scene needs a whole multiple of the grid.
+	const phone = width < 600;
+	const engine = useSiegeEngine(true), page = usePhoneCamp(true);
+	const room = Math.min(phone ? Math.floor(width * 0.97) - 24 : width - 48, 420);
+	const sceneWidth = phone && (engine || page) ? room : Math.max(CAMP_GRID_W, Math.floor(room / CAMP_GRID_W) * CAMP_GRID_W);
+	const sceneRows = phone ? CAMP_GRID_H + 6 : CAMP_GRID_H;
+
+	React.useEffect(() => {
+		if (!note) return;
+		const gone = setTimeout(() => setNote(null), 4000);
+		return () => clearTimeout(gone);
+	}, [note]);
 
 	if (!camp) return <View style={styles.wrapper} testID="camp-loading" />;
 
@@ -102,11 +116,12 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 		},
 		recruitLabel: t("camp.hire.recruit"),
 		coins: camp.stones,
+		pot: pot ?? undefined,
 		districts: camp.districts,
 		cavern: caveOpen(camp) && !camp.caveUntil,
 		sound: playSfx,
-		pickup: () => {
-			void collect();
+		pickup: (own?: boolean) => {
+			void collect(!!own);
 			void playSfx("coinIn");
 		},
 		price: (stand: Stand) => nextCost(camp, STANDS[stand].building),
@@ -178,10 +193,12 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 		}
 	};
 
+	// what went wrong is said over the page, wherever it is scrolled to, and goes away by itself
 	return (
+		<View style={styles.page}>
 		<ScrollView style={styles.wrapper} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
 			<View style={styles.scene}>
-				<CampScene levels={camp.levels} earned={camp.earned} styles={camp.styles} width={sceneWidth} hero={camp.hero} wide lively={expanded ? false : undefined} shop={shop} />
+				<CampScene levels={camp.levels} earned={camp.earned} styles={camp.styles} width={sceneWidth} rows={sceneRows} hero={camp.hero} wide lively={expanded ? false : undefined} shop={shop} />
 				<CampFullscreen shop={shop} onVisibility={setExpanded} levels={camp.levels} earned={camp.earned} styles={camp.styles} hero={camp.hero} />
 			</View>
 			<View style={{ width: "100%" }}>
@@ -340,7 +357,7 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 											<View style={styles.lookPreview}>
 												<BuildingThumb id={id} level={previewLevel} style={style} size={Math.max(48, lookWidth - 16)} />
 											</View>
-											<Text style={[styles.lookName, { color: currentTheme.textPrimary }]} numberOfLines={2}>{t(`camp.style.${style}`)}</Text>
+											<Text style={[styles.lookName, { color: currentTheme.textPrimary, fontSize: fitFontSize(t(`camp.style.${style}`), lookWidth - 12, 10) }]} numberOfLines={1}>{t(`camp.style.${style}`)}</Text>
 											<View style={[styles.lookChip, { backgroundColor: worn ? COLORS[id] : owned ? "rgba(255,255,255,0.12)" : "#B8860B" }]}>
 												<Text style={[styles.lookState, { color: worn ? "#0B0B14" : "#FFFFFF" }]} numberOfLines={1}>{stateText}</Text>
 											</View>
@@ -354,14 +371,17 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 				</View>
 			)}
 			{tab === "hero" && <CampHeroShop camp={camp} width={Math.min(width - 48, 420)} onChoose={(slot, item) => void chooseHero(slot, item)} />}
-			{note && <Text style={[styles.note, { color: "#FF8A8A" }]}>{note}</Text>}
 			{footer}
 			{onPlaySiege && <StylizedButton text={t("camp.play")} onClick={onPlaySiege} backgroundColor="#7C8CF8" style={styles.play} textStyle={styles.buyText} />}
 		</ScrollView>
+		{note && <View pointerEvents="none" style={styles.toast} testID="camp-note"><Text style={styles.note}>{note}</Text></View>}
+		</View>
 	);
 }
 
 const styles = StyleSheet.create({
+	page: { width: "100%", flex: 1 },
+	toast: { position: "absolute", left: 12, right: 12, bottom: 12, alignItems: "center", borderRadius: 10, borderWidth: 1, borderColor: "#FF8A8A", backgroundColor: "#2A1420F2", paddingVertical: 9, paddingHorizontal: 12 },
 	wrapper: { width: "100%", flexGrow: 1 },
 	content: { alignItems: "center", paddingBottom: 24, gap: 10 },
 	hint: { fontFamily: "Silkscreen", fontSize: 10, textAlign: "center", paddingHorizontal: 12 },
@@ -381,7 +401,7 @@ const styles = StyleSheet.create({
 	max: { fontFamily: "SilkscreenBold", fontSize: 12, width: 78, textAlign: "center" },
 	buy: { width: 86, minWidth: 86, height: 40, minHeight: 40, margin: 0, paddingHorizontal: 4 },
 	buyText: { fontSize: 11 },
-	note: { fontFamily: "Silkscreen", fontSize: 11, textAlign: "center" },
+	note: { fontFamily: "Silkscreen", fontSize: 11, textAlign: "center", color: "#FFB3A8" },
 	looksGrid: { width: "100%", gap: 8 },
 	looksBonus: { fontFamily: "Silkscreen", fontSize: 10, textAlign: "center" },
 	lookRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "center" },

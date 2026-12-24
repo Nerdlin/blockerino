@@ -15,7 +15,7 @@ export default function HeroPreview({ wear, pixel, crop }: { wear: HeroWear; pix
 	const { w, h } = layers[0];
  const ppc=riderPpc(names[0])*.9;
 	const f = (pixel * 6) / ppc; // screen pixels to a pixel of the sheet
-	const cx = ((crop?.x ?? 0) * ppc) / 6, cy = ((crop?.y ?? 0) * ppc) / 6;
+	const cx = ((crop?.x ?? 0) * ppc) / 6, cy = ((crop?.y ?? 0) * ppc) / 6 + (crop ? saddleOffset(names[0]) : 0); // the window follows the rider down on a low mount
 	return (
 		<View testID="hero-preview" style={{ width: (crop ? crop.w * pixel : w * f), height: (crop ? crop.h * pixel : h * f), overflow: "hidden" }}>
 			{layers.map((layer, i) => (

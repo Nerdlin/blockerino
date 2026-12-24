@@ -1,0 +1,139 @@
+jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
+import { BOARD_MS, CAMERA_WEST, GUIDE_HOME, RIDER_WEST, SHORE_SLOPE, SHORE_X, SITE, VOYAGE_MS, voyageX } from "./CampLayout";
+import { districtWidth } from "@/components/camp/Districts";
+import { DISTRICTS } from "./Camp";
+import { DISTRICT_X } from "./DistrictArt";
+import { borders, ENGINE_X, keepFor, KEEPS, KEEP_X, SCAFFOLD, constructionSites, STANDS, TENT_X, WORLD_PROPS } from "./CampWorld";
+import { frontier, plots } from "./Frontier";
+import { ISLANDS, posts, stationAt } from "./CampFront";
+import { SIZE, wallStretch } from "./SceneScale";
+
+type Foot = { name: string; from: number; to: number };
+const around = (name: string, x: number, w: number): Foot => ({ name, from: x - w / 2, to: x + w / 2 });
+// the last painted column of each wall in the atlas, six pixels to a cell
+const wallWidth = (level: number) => (level ? [50, 60, 68, 78, 86, 96][level - 1] / 6 * wallStretch(level) : 0);
+const prop = (name: string, x: number) => {
+	const p = WORLD_PROPS.filter((q) => q.motion !== "wind" || q.h < 7.5).sort((a, b) => Math.abs(a.x + a.w / 2 - x) - Math.abs(b.x + b.w / 2 - x))[0];
+	return { name, from: p.x, to: p.x + p.w };
+};
+
+/** Everything that stands on the ground of an island with this much built. People, bushes and trees may stand in front or behind. */
+function footprints({ wall, built, district, engine, ring }: { wall: number; built: number; district: number; engine: boolean; ring: number }): Foot[] {
+	const { west, east } = frontier(wall, engine, ring);
+	const thick = wallWidth(wall);
+	const things: Foot[] = [
+		around("keep", KEEP_X, keepFor({ any: built }).w),
+		around("tower", SITE.tower, 8.6), around("banner", SITE.banner, 4.4),
+		around("treasury", SITE.treasury, 6.4),
+		around("anvil", SITE.anvil, 3.3), around("barrel", SITE.barrel, 2), around("bomb", SITE.bomb, 3.3),
+		around("bakery", SITE.bakery, 2.6), around("pikes", SITE.pikes - .4, 3.1),
+		...(engine ? [{ name: "engine", from: west + ENGINE_X, to: west + ENGINE_X + 9.9 }] : [around("workshop", SITE.workshop, 9.9)]),
+		around("stable", SITE.stable, 2.6), around("shrine", SITE.shrine, 5),
+		around("scythe", STANDS.scythe.x - .1, 3.2), around("hammer", STANDS.hammer.x, 3.2), around("bow", STANDS.bow.x, 3.2),
+		around("caravan", SITE.caravan, 10.6), around("wild mount", SITE.wildMount, 5), around("chest", SITE.forestChest, 3.2),
+		around("fire of the vagrants", SITE.hearth, 9.8), { name: "tent", from: TENT_X, to: TENT_X + 9.8 }, around("gem chest", SITE.gemChest, 3.2),
+		prop("west flag", SITE.stable + 3.7), prop("east flag", 383.7),
+		...(district ? DISTRICTS.map((id) => around(id, DISTRICT_X[id], districtWidth(id, district)))
+			: [prop("farmhouse", SITE.mill), prop("target", 404)]),
+		...plots.flatMap(({ x, type }, i) => (!(ring & (1 << i)) || type === "wall" ? [] : [around("plot " + i, x, type === "farm" ? 11.4 : 8.6)])),
+	];
+	if (wall) things.push({ name: "west wall", from: west, to: west + thick }, { name: "east wall", from: east - thick, to: east });
+	return things.sort((a, b) => a.from - b.from);
+}
+
+const overlaps = (things: Foot[], slack: number) => things.slice(1).flatMap((t, i) => {
+	const before = things[i];
+	return before.to - t.from > slack ? [`${before.name} covers ${(before.to - t.from).toFixed(1)} of ${t.name}`] : [];
+});
+
+it("never puts one structure on top of another, whatever has been built", () => {
+	const found = new Set<string>();
+	for (let wall = 0; wall <= 6; wall++) for (const built of [0, 1, 5, 9, 13, 17, 24]) for (let district = 0; district <= 3; district++)
+		for (const engine of wall >= 3 ? [false, true] : [false]) for (const ring of [0, 63])
+			// a village without a wall has nothing but its keep and its stands yet
+			overlaps(footprints({ wall, built, district, engine, ring }).filter((t) => wall || !["workshop", "treasury", "barrel", "bomb", "anvil", "pikes", "caravan"].includes(t.name)), .35).forEach((o) => found.add(o));
+	expect([...found]).toEqual([]);
+});
+
+it("keeps the shape of every keep: as wide as its own picture says", () => {
+	const { PNG } = require("pngjs");
+	const read = (n: number) => PNG.sync.read(require("fs").readFileSync(`assets/camp/keep-${n}.png`));
+	KEEPS.forEach(([h, aspect], i) => {
+		const art = read(i + 1), keep = keepFor({ any: i * 4 + 1 });
+		expect(aspect).toBeCloseTo(art.width / art.height, 3);
+		expect(keep.w / keep.h).toBeCloseTo(art.width / art.height, 2);
+		expect(keep.h).toBe(h);
+	});
+	// a castle of the last stage towers over everything else, and still leaves sky above it
+	expect(keepFor({ any: 24 }).h).toBeGreaterThan(SIZE.tower(6) * 2);
+	expect(keepFor({ any: 24 }).h).toBeLessThan(28);
+});
+
+it("raises the walls level by level without squeezing their bricks", () => {
+	const heights = [1, 2, 3, 4, 5, 6].map((l) => SIZE.wall(l));
+	expect(heights[5]).toBeGreaterThan(SIZE.rider * 2);
+	expect(heights[0]).toBeGreaterThan(SIZE.rider);
+	for (let l = 2; l <= 6; l++) expect(wallWidth(l)).toBeGreaterThan(wallWidth(1));
+	for (let level = 1; level <= 6; level++) {
+		const { west, east } = borders(level);
+		const [left, right] = constructionSites("wall", { wall: level, tower: 0, fire: 0, flag: 0 });
+		expect(left + SCAFFOLD.w).toBeGreaterThan(west);
+		expect(right).toBeLessThan(east);
+	}
+});
+
+it("lets the rider reach every station of the yard on its own", () => {
+	const map = posts(260, 378);
+	for (const slot of ["deposit", "westShield", "eastShield", "forge", "barrel", "bomb", "pikes", "engine", "caravan"] as const) expect(stationAt(map[slot], map)).toBe(slot);
+	const places = [map.forge, map.barrel, map.bomb].sort((a, b) => a - b);
+	for (let i = 1; i < places.length; i++) expect(places[i] - places[i - 1]).toBeGreaterThan(3);
+});
+
+it("leaves the pier, the lighthouse and the second ring apart on every island", () => {
+	for (const { inset } of ISLANDS) {
+		expect(SITE.beacon + inset + 3.2).toBeLessThan(SITE.outerWestWall - 4);
+		// from the west: open sea, the ship, the shore, the lighthouse, the portal
+		expect(SITE.pier + inset + 12).toBeLessThanOrEqual(SHORE_X + inset + 2);
+		expect(SHORE_X + SHORE_SLOPE).toBeLessThan(SITE.beacon - 3.2);
+		expect(SITE.beacon + 3.2).toBeLessThan(18 - 6);
+		// the eastern portal never reaches the crystal chest
+		expect(622 - inset - 6).toBeGreaterThan(SITE.gemChest + 3);
+	}
+	for (const x of Object.values(GUIDE_HOME)) expect(x).toBeGreaterThan(0);
+});
+
+it("leaves nothing that stands on the ground in the sea, and nothing but water west of the ship", () => {
+	for (const { inset } of ISLANDS) {
+		const land = SHORE_X + inset + SHORE_SLOPE;
+		// (the portal and the lighthouse move in with the island's end)
+		for (const p of WORLD_PROPS) expect(p.x + p.w / 2 + (p.motion === "portal" && !p.flip ? inset : 0)).toBeGreaterThan(land);
+		for (const { x, type } of plots) expect(x - (type === "farm" ? 11.4 : 8.6) / 2).toBeGreaterThan(land);
+		const { west, east } = frontier(6, true, 63);
+		for (const x of Object.values(posts(west, east))) expect(x).toBeGreaterThan(land);
+		for (const [name, x] of Object.entries(SITE)) if (name !== "pier") expect(x + (name === "beacon" ? inset : 0)).toBeGreaterThan(land);
+		// forty cells of open sea beyond her bow are within the camera's reach
+		expect(CAMERA_WEST).toBeLessThanOrEqual(SITE.pier - 12 - 40);
+		expect(RIDER_WEST).toBeGreaterThan(SITE.pier - 12);
+	}
+});
+
+it("sails from the deck westward, out of every view", () => {
+	for (const { inset } of ISLANDS) {
+		const deck = voyageX(0, inset);
+		expect(deck).toBeGreaterThan(SITE.pier + inset - 12);
+		expect(deck).toBeLessThan(SITE.pier + inset + 12);
+		expect(voyageX(BOARD_MS, inset)).toBe(deck);
+		let before = deck, step = 0;
+		for (let age = BOARD_MS + 100; age <= VOYAGE_MS; age += 100) {
+			const x = voyageX(age, inset), way = before - x;
+			expect(way).toBeGreaterThan(step);
+			before = x; step = way;
+		}
+		// the camera stops at its west bound whatever the width of the view: by the end her stern is past that edge
+		const stern = SITE.pier + inset + 12 + voyageX(VOYAGE_MS, inset) - deck;
+		for (let view = 54; view <= 80; view++) {
+			const left = Math.max(CAMERA_WEST + inset, voyageX(VOYAGE_MS, inset) - view / 2);
+			expect(stern).toBeLessThan(left);
+		}
+	}
+});
