@@ -1,5 +1,6 @@
 # Builds the camp's wall, tower, flag and fire sprites (assets/camp/<building>-<look>-<level>.png, levels 1..6) from the Kingdom art
 # (assets/kingdom/wallN, towerN, flagN, fireN), recoloured for each look. Level 0 (the blueprint) is left as it was; the flame of the fire is its own animated sheet (CampFlames).
+# Afterwards run ground-feet.py (every foot on the ground) and camp-start.py (level 0, the first two hearths).
 import os
 import numpy as np
 from PIL import Image

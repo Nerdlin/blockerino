@@ -31,11 +31,13 @@ test("one hold in the page is one purchase in the app", async () => {
 	await expect(page.buy("hammer")).resolves.toBe(true);
 	await expect(page.hire!()).resolves.toBe(true);
 	await expect(page.expedition!.finish()).resolves.toBe(true);
+	// the price the player saw goes along with the order
+	await page.buy("hammer", 3);
+	expect(app.buy).toHaveBeenLastCalledWith("hammer", 3);
 	await page.defeat!();
 	page.sound!("coinOut");
 	page.pickup!();
-	expect(app.buy).toHaveBeenCalledTimes(1);
-	expect(app.buy).toHaveBeenCalledWith("hammer");
+	expect((app.buy as jest.Mock).mock.calls).toEqual([["hammer", undefined], ["hammer", 3]]);
 	expect(app.hire).toHaveBeenCalledTimes(1);
 	expect(app.expedition!.finish).toHaveBeenCalledTimes(1);
 	expect(app.defeat).toHaveBeenCalledTimes(1);

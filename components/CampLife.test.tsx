@@ -210,9 +210,11 @@ describe("the camp above the board in Siege", () => {
 			await act(async () => { jest.advanceTimersByTime(DAY_MS + MARCH_MS); });
 			expect(count("camp-invader-west")).toBeGreaterThan(0);
 			expect(count("camp-invader-east")).toBeGreaterThan(0);
-			expect(count("camp-strike")).toBeGreaterThan(0);
+			// a raid is on, but nobody stands near the rider in the middle of the camp: nothing to strike, no button
+			await act(async () => { jest.advanceTimersByTime(300); });
+			expect(count("camp-strike")).toBe(0);
 			expect(count("camp-rain")).toBe(0);
-			await act(async () => { jest.advanceTimersByTime(1550); });
+			await act(async () => { jest.advanceTimersByTime(1250); });
 			expect(count("camp-drop")).toBeGreaterThan(0);
 			await act(async () => tree.update(<CampScene {...props} raids={false} surge={1} activity={{ charge: 0, shot: 5, proceeds: 7 }} crew={{ farmers: 1, builders: 1 }} />));
 			expect(count("siege-boulder")).toBe(0);

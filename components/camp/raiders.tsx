@@ -1,4 +1,5 @@
 import { siegeTag } from "@/siege-engine/tag";
+import { FoesContext } from "@/constants/CampFoes";
 import { blessing, portalX, type Attacker, type Front } from "@/constants/CampFront";
 import { SAFE_MS, WINDUP_MS, freshHunt, huntStep, landingFor, sees, type Attack, type Hunt } from "@/constants/HeroHit";
 import { Bang, HeroLoot, heroSafe } from "./HeroLoot";
@@ -275,6 +276,15 @@ export function Greed({ bow, fireMount,galloping,disarm, aim, combat, contact, k
 			setFallen(true);
 		}
 	}, [strike, fallen, heroX, stage, x, fade, hp, hits]);
+	// the button of the sword is on the screen only while a blow would land (constants/CampFoes.ts)
+	const foes = React.useContext(FoesContext);
+	const foeKey = React.useId();
+	const alive = !!heroX && !fallen && (stage === "walk" || stage === "attack");
+	useEffect(() => {
+		if (!foes || !alive) return;
+		foes.set(foeKey, () => (fade.value < .5 ? null : x.value + MONSTER_SIZE / 2));
+		return () => { foes.delete(foeKey); };
+	}, [foes, foeKey, alive, fade, x]);
 	const struck = useRef(0);
 	useEffect(() => {
 		// every blow that does not finish it knocks it back for a moment; in the style only, the walk goes on

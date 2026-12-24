@@ -5,7 +5,7 @@ import { queueCrownLoss, settleCrownLoss } from "./CrownLoss";
 import { supabase } from "./Supabase";
 import { getAccountSession } from "./AccountSession";
 import { siegeEventAt } from "./SiegeEvent";
-import { buildDistrict, type District, breakHeart, settleCave, type BuildingId, type CampState, type StyleId, buyHero, buyStyle, wearHero, earnStones, emptyCamp, normalizeCamp, stonesForRun, potOn, type ScenePot, FIRST_RUN_BONUS, SCENE_POT_MAX, SCENE_POT_PER_NIGHT, upgradeBuilding, wearStyle, type UpgradeResult } from "./Camp";
+import { DISTRICT_COST, nextCost, buildDistrict, type District, breakHeart, settleCave, type BuildingId, type CampState, type StyleId, buyHero, buyStyle, wearHero, earnStones, emptyCamp, normalizeCamp, stonesForRun, potOn, type ScenePot, FIRST_RUN_BONUS, SCENE_POT_MAX, SCENE_POT_PER_NIGHT, upgradeBuilding, wearStyle, type UpgradeResult } from "./Camp";
 import type { HeroSlot } from "./CampHero";
 import { buildDistrictOnServer, breakHeartOnServer, addServerStones, buyHeroOnServer, wearHeroOnServer, buyServerStones, buyStyleOnServer, fetchServerCamp, importServerCamp, upgradeOnServer, wearStyleOnServer, type ServerCamp } from "./CampApi";
 
@@ -190,10 +190,12 @@ async function syncNow(): Promise<CampView> {
 	return viewOf(server);
 }
 
-export function saveVillageAction(district?: District) {
+/** `shown`: the price on the button of a district, as in upgradeSavedBuilding. */
+export function saveVillageAction(district?: District, shown?: number): Promise<CampView | null> {
 	const run = district ? <T>(task: () => Promise<T>) => once("district:" + district, task) : serialize;
 	return run(async () => {
 		const { camp, meta } = await syncNow();
+		if (district && shown !== undefined && DISTRICT_COST[camp.districts?.[district] ?? 0] !== shown) return { camp, meta };
 		const next = district ? buildDistrict(camp, district) : breakHeart(camp, Date.now());
 		if (camp === next || meta.resetPending) return null;
 		if (meta.signedIn) {
@@ -323,17 +325,25 @@ export function earnRunStones(nights: number): Promise<number> {
 	});
 }
 
-export type CampUpgrade = UpgradeResult | { ok: false; camp: CampState; reason: "offline" };
+export type CampUpgrade = UpgradeResult | { ok: false; camp: CampState; reason: "offline" | "changed" };
 
-export function upgradeSavedBuilding(id: BuildingId): Promise<CampUpgrade & { meta?: CampMeta }> {
+/**
+ * `shown` is the price the player agreed to. The card of the menu and the stand of the scene sell the same level: when one of
+ * them has just sold it, an order the other still had on its way is for a level that is already there, and buys nothing.
+ */
+export function upgradeSavedBuilding(id: BuildingId, shown?: number): Promise<CampUpgrade & { meta?: CampMeta }> {
+	const changed = (camp: CampState) => shown !== undefined && nextCost(camp, id) !== shown;
 	return once("upgrade:" + id, async () => {
 		if (!(await isSignedIn())) {
-			const result = upgradeBuilding(await loadCamp(), id);
+			const local = await loadCamp();
+			if (changed(local)) return { ok: false, camp: local, reason: "changed" } as const;
+			const result = upgradeBuilding(local, id);
 			if (result.ok) await saveCamp(result.camp);
 			return result;
 		}
 		const view = await syncNow();
 		if (view.meta.resetPending) return { ok: false, reason: "offline", camp: view.camp } as const;
+		if (changed(view.camp)) return { ok: false, camp: view.camp, meta: view.meta, reason: "changed" } as const;
 		const called = await upgradeOnServer(id);
 		if (called.kind === "ok") {
 			await saveCamp(called.server.camp);
@@ -509,8 +519,8 @@ export function useCamp() {
 		}, Math.min(604800000, Math.max(1000, until - Date.now())));
 		return () => clearTimeout(timer);
 	}, [until, setView]);
-	const villageAction = useCallback(async (district?: District) => {
-		const result = await saveVillageAction(district);
+	const villageAction = useCallback(async (district?: District, shown?: number) => {
+		const result = await saveVillageAction(district, shown);
 		if (result) setView(result);
 		return !!result;
 	}, [setView]);
@@ -525,8 +535,8 @@ export function useCamp() {
 		setPot(await loadScenePot());
 	}, [setView, setPot]);
 	const upgrade = useCallback(
-		async (id: BuildingId) => {
-			const result = await upgradeSavedBuilding(id);
+		async (id: BuildingId, shown?: number) => {
+			const result = await upgradeSavedBuilding(id, shown);
 			setView((current) => ({ camp: result.camp, meta: result.meta ?? current?.meta ?? DEFAULT_META }));
 			return result;
 		},

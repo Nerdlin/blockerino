@@ -819,8 +819,34 @@ def fire_body():
 	save(strip(frames), "cave-fire-body")
 
 
+def card():
+	"""The picture on the card of the hub: two incubators with their cores, and the Overmind in front of them."""
+	W, H, foot = 160, 132, 122
+	out = Image.new("RGBA", (W, H), (6, 3, 13, 255))
+
+	def frame(name, w, i=0):
+		im = Image.open(os.path.join(ROOT, name + ".png")).convert("RGBA")
+		im = im.resize((im.width // 2, im.height // 2), Image.NEAREST)
+		return im.crop((i * w, 0, i * w + w, im.height))
+
+	def over(im, x, y):
+		layer = blank(W, H)
+		layer.paste(im, (x, y))
+		out.alpha_composite(layer)
+
+	over(frame("cave-back-far", 640), -100, H - 200)
+	over(frame("cave-back-mid", 720), -330, H - 200)
+	for x in (-38, 70):
+		over(frame("cave-incubator", 128), x, foot - 114)
+		over(frame("cave-core", 30, 1), x + 49, foot - 77)
+	over(frame("cave-ledge", 384), -100, foot - 6)
+	over(frame("cave-dome", 180), -10, foot - 70)
+	over(frame("cave-node", 46, 1), W // 2 - 23, foot - 66)
+	out.save(os.path.join(ROOT, "cave-card.png"))
+
+
 if __name__ == "__main__":
-	for make in (far_plate, mid_plate, near_plate, ledge, incubators, cores, curtain, domes, sea, portal, stones, fire_wall, fire_body):
+	for make in (far_plate, mid_plate, near_plate, ledge, incubators, cores, curtain, domes, sea, portal, stones, fire_wall, fire_body, card):
 		make()
 	for name in sorted(os.listdir(ROOT)):
 		if name.startswith("cave-"):

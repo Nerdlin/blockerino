@@ -47,7 +47,8 @@ export function buildShop(data: ShopData, call: ShopCall): Shop {
 		expedition: expedition && { ...expedition, finish: () => yes("finish") },
 		price: (stand) => prices[stand] ?? null,
 		label: (stand) => labels[stand] ?? null,
-		buy: (stand) => yes("buy", stand),
+		// the price goes along: the app refuses an order for a level it has already sold
+		buy: (stand, price) => yes("buy", price === undefined ? stand : stand + ":" + price),
 		hire: has.hire ? () => yes("hire") : undefined,
 		defeat: has.defeat ? async () => void (await call("defeat")) : undefined,
 		// `own` is his coin won back from a thief: it must not come out of the island's pot
@@ -61,7 +62,10 @@ export async function runShopCall(shop: Shop | undefined, method: ShopMethod, ar
 	if (!shop) return false;
 	try {
 		switch (method) {
-			case "buy": return arg && Object.prototype.hasOwnProperty.call(STANDS, arg) ? await shop.buy(arg as Stand) : false;
+			case "buy": {
+				const [stand, price] = (arg ?? "").split(":");
+				return Object.prototype.hasOwnProperty.call(STANDS, stand) ? await shop.buy(stand as Stand, price ? Number(price) : undefined) : false;
+			}
 			case "hire": return (await shop.hire?.()) ?? false;
 			case "finish": return (await shop.expedition?.finish()) ?? false;
 			case "defeat": await shop.defeat?.(); return true;
