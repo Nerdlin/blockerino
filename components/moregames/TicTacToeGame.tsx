@@ -13,7 +13,7 @@ import { chooseTicTacToeMove } from "@/constants/bots/TicTacToeBot";
 import { BotPanel, useBotSettings } from "./BotPanel";
 import { HintButton } from "./HintButton";
 import { OnlineRole, TicMark } from "./types";
-import { OnlineRoomControls, isDuelRole, normalizeStoredPlayerName, roleLabel, useMiniGameRoom } from "./shared";
+import { LocalDuoLine, OnlineRoomControls, isDuelRole, normalizeStoredPlayerName, roleLabel, useMiniGameRoom } from "./shared";
 import { styles } from "./styles";
 import { useIncomingGameInvite } from "@/constants/GameInvite";
 import { buzz, useGameSfx, useOutcomeSound } from "./feedback";
@@ -169,6 +169,7 @@ export function TicTacToeGame({ playerName, onRatingChange }: { playerName: stri
 	);
 
 	const reset = () => {
+		setLobbyAsked(false);
 		const nextBoard = Array(9).fill(null);
 		setBoard(nextBoard);
 		setTurn("X");
@@ -219,6 +220,10 @@ export function TicTacToeGame({ playerName, onRatingChange }: { playerName: stri
 		}).then(() => onRatingChange());
 	}, [board, isDraw, onRatingChange, opponentName, playerName, remoteResult, room.isConnected, room.role, room.roomCode, winner]);
 
+	// Two people on one device: once they have started, the lobby gives its place to the board.
+	const [lobbyAsked, setLobbyAsked] = useState(false);
+	const localDuo = !vsBot && !room.role && (board.some(Boolean)) && !lobbyAsked;
+
 	if (room.role && !opponentReady) {
 		return (
 			<View style={[styles.onlineGame, { minHeight: 400, justifyContent: 'center' }]}>
@@ -256,13 +261,14 @@ export function TicTacToeGame({ playerName, onRatingChange }: { playerName: stri
 				{!room.role && botActive && <HintButton disabled={gameFinished || turn !== "X"} onHint={showHint} />}
 				{!room.role && botActive && !gameFinished && <AdminWinButton onWin={() => setBoard((current) => ["X", "X", "X", ...current.slice(3)])} />}
 			</View>
-			{!room.role && (
+			{localDuo && <LocalDuoLine onLobby={() => setLobbyAsked(true)} />}
+			{!room.role && !localDuo && (
 				<>
 					<BotPanel compact vsBot={vsBot} onVsBotChange={(next) => { setVsBot(next); reset(); }} difficulty={difficulty} onDifficultyChange={(next) => { setDifficulty(next); reset(); }} />
 				</>
 			)}
 			<View style={{ alignItems: "center", width: "100%" }}>
-				<Collapsible visible={!vsBot || Boolean(room.role)}>
+				<Collapsible visible={Boolean(room.role) || (!vsBot && !localDuo)}>
 <OnlineRoomControls inviteGame="tictactoe" inviteHostName={playerName}
 					roomCode={room.roomCode}
 					setRoomCode={room.setRoomCode}
