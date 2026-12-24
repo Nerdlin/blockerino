@@ -3,7 +3,10 @@ import {Image,View,Text,Pressable,Platform} from "react-native";
 import {useSharedValue} from "react-native-reanimated";
 import {useAtom} from "jotai";
 import {frontAtom,freshFront} from "@/constants/CampFront";
-import {FUSE,NESTS,HEART,raidStep,type Brood} from "@/constants/CaveRaid";
+import {FUSE,HALL,FUSE_SPOT,SHOT_FLIGHT,raidStep,settleRaid,lineOf,nestsOf,heartOf,incubatorOpen,SEA,type Brood} from "@/constants/CaveRaid";
+import {CaveHall,PlainHall,PlainWater,PlainFire,FallingStones,cavePlates} from "./camp/CaveArt";
+import {emitFx} from "@/siege-engine/fx";
+import {inPhoneShell} from "@/siege-engine/phone/shell";
 import {heroSheets,type HeroWear} from "@/constants/CampHero";
 import {useLanguage} from "@/constants/Localization";
 import {FOLK} from "@/constants/CampFolk";
@@ -16,6 +19,8 @@ import {siegeTag,useSiegeEngineOn} from "@/siege-engine/tag";
 import {WORLD_W} from "@/constants/CampWorld";
 
 const abs={position:"absolute"} as const;
+/** No keys to name: a phone, the page inside the app, or a browser worked with a finger. */
+const onGlass=()=>Platform.OS!=="web"||inPhoneShell()||!!window.matchMedia?.("(pointer: coarse)").matches;
 const pixel=Platform.OS==="web"?{imageRendering:"pixelated"} as any:{};
 function Torch({x,s,time,quiet}:{x:number;s:number;time:number;quiet:boolean}){
  const frame=quiet?0:Math.floor(time*10)%8;
@@ -38,7 +43,9 @@ function Defender({e,time,line,scale,quiet}:{e:Brood;time:number;line:number;sca
    frame.value=quiet?0:e.death!==undefined?Math.min(11,Math.floor((time-e.death)*14)):Math.floor(time*11)%8;
  },[time,frame,quiet,e.death]);
  const size=64/21*scale;
- return <View style={{...abs,left:e.x*scale-size/2,top:24*scale-size,width:size,height:size,transform:[{scaleX:-1}]}}>
+ // a blow knocks it half a step back for a moment
+ const flinch=!quiet&&e.hitAt!==undefined&&time-e.hitAt<.12?.5:0;
+ return <View testID="cave-enemy" style={{...abs,left:(e.x+flinch)*scale-size/2,top:24*scale-size,width:size,height:size,transform:[{scaleX:-1}]}}>
   {e.kind==="brute"?<AbyssCreature kind="brute" scale={scale} frame={frame} attack={stage==="attack"} dying={!e.hp}/>:
    <SheetView full sheet={GREED[stage]} scale={scale} frame={frame}/>}
   {e.kind==="mask"&&<IvoryMask stage={stage} frame={frame} unit={scale/21}/>}
@@ -46,22 +53,24 @@ function Defender({e,time,line,scale,quiet}:{e:Brood;time:number;line:number;sca
 }
 
 type Props={zoom?:number;scale:number;width:number;rows:number;quiet:boolean;hero:HeroWear;earned:number;
- finish:()=>Promise<boolean>; defeat?:()=>Promise<void>; sound?:(id:"caveBlast"|"bowLoose")=>void};
+ finish:()=>Promise<boolean>; defeat?:()=>Promise<void>; sound?:(id:"caveBlast"|"bowLoose"|"woodHit")=>void};
 export default function CaveTunnel(props:Props){
  const {scale:s,width,rows,quiet,hero,earned,zoom=0}=props;
  const {t}=useLanguage();
  const [front,setFront]=useAtom(frontAtom);
  const [chosen]=useFolkLook();
  const folk=FOLK[folkLookFor(chosen,earned)];
- const [r,render]=useState(front.tunnel!);
+ // a raid that has not moved yet takes the halls of this island
+ const [r,render]=useState(()=>settleRaid(front.tunnel!,front.island??1));
  const current=useRef(r);
  const latest=useRef(props);
  latest.current=props;
  const input=useRef({left:false,hold:false});
+ const [plates]=useState(cavePlates);
  const teams=front.squads??[];
  const archers=teams.reduce((n,a)=>n+a.archers,0);
  const knights=teams.filter(a=>a.knight).length;
- const x=useSharedValue(r.x), gallop=useSharedValue(0), step=useSharedValue(0);
+ const x=useSharedValue(r.x), gallop=useSharedValue(0), step=useSharedValue(0), mounted=useSharedValue(r.ride), wave=useSharedValue(r.blast);
  useEffect(()=>{
   const keys=new Set<string>();
   const release=()=>{keys.clear();input.current={hold:false,left:false};};
@@ -76,7 +85,7 @@ export default function CaveTunnel(props:Props){
    window.addEventListener("keyup",key);
    window.addEventListener("blur",release);
   }
-  let last=Date.now(),saved=last,ending=0;
+  let last=Date.now(),saved=last,ending=0,shook=0,oozed=0;
   const save=()=>{
    const tunnel=current.current;
    setFront(f=>f.tunnel?{...f,tunnel}:f);
@@ -93,10 +102,36 @@ export default function CaveTunnel(props:Props){
     next=raidStep(next,part,input.current,hero.mount,archers,knights);
     dt-=part;
    }
-   if(prev.cooldown<next.cooldown)latest.current.sound?.("bowLoose");
+   // a twang for every volley; knights alone sound like blades on wood
+   if(next.shot&&next.shot.at!==prev.shot?.at)latest.current.sound?.("bowLoose");
+   else if(!archers&&knights&&["fight","hold","fuse"].includes(next.phase)&&prev.cooldown<next.cooldown&&next.enemies.length)latest.current.sound?.("woodHit");
+   // a core opens with a wet swell
+   if(!incubatorOpen(prev)&&incubatorOpen(next)>0)emitFx({t:"caveOpen",x:nestsOf(next)[next.nest]});
+   // the sea mouth is heard for as long as the party is near it
+   if(["advance","fight","hold","fuse"].includes(next.phase)&&next.x>heartOf(next)-24&&now-oozed>=700){
+    oozed=now;
+    emitFx({t:"ooze",x:heartOf(next)+SEA});
+   }
+   // an incubator gives way and comes down
+   if(next.broke!==undefined&&prev.broke===undefined){
+    emitFx({t:"caveBreak",x:nestsOf(next)[next.nest]});
+    latest.current.sound?.("woodHit");
+    if(!quiet)emitFx({t:"shake",px:2});
+   }
+   // the nearer the fire, the harder the ground shakes and the louder it roars
+   if(next.phase==="escape"){
+    if(now-shook>=500){
+     shook=now;
+     const gap=next.blast-next.x;
+     if(!quiet)emitFx({t:"shake",px:Math.max(1,Math.min(3,4-gap/15))});
+     emitFx({t:"rumble",level:.1+.2*Math.max(0,Math.min(1,1-gap/40))});
+    }
+   }else if(prev.phase==="escape")emitFx({t:"rumble",level:0});
    if(next.phase!==prev.phase&&(next.phase==="escape"||next.phase==="escaped"))latest.current.sound?.("caveBlast");
    current.current=next;
    x.value=next.x;
+   wave.value=next.blast;
+   mounted.value=next.ride;
    gallop.value=Number(next.ride.speed>7);
    step.value=quiet?0:Math.floor(next.x*2)%8;
    render(next);
@@ -116,6 +151,7 @@ export default function CaveTunnel(props:Props){
   },40);
   return ()=>{
    clearInterval(timer);
+   emitFx({t:"rumble",level:0});
    save();
    if(Platform.OS==="web"){
     window.removeEventListener("keydown",key);
@@ -123,67 +159,62 @@ export default function CaveTunnel(props:Props){
     window.removeEventListener("blur",release);
    }
   };
- },[archers,knights,hero.mount,quiet,setFront,x,gallop,step]);
+ },[archers,knights,hero.mount,quiet,setFront,x,gallop,step,mounted,wave]);
  const escape=r.phase==="escape";
  const combat=r.phase==="fight";
  const fuse=r.phase==="fuse";
+ const holding=r.phase==="hold"||fuse;
  const ended=r.phase==="caught"||r.phase==="escaped";
  const cells=width/s;
- const camera=r.x-Math.min(cells*.45,Math.max(cells-20,cells*.32));
- const tile=Math.max(rows*.71*384/155,46);
- const cart=r.x-9+Math.max(0,r.x-(HEART-17));
- const target=r.enemies.find(e=>e.hp)?.x??NESTS[r.nest];
- const pulse=quiet?1:1+.035*Math.sin(r.time*6);
- const label=escape?t("camp.raid.escape"):fuse?t("camp.raid.fuse"):combat?t("camp.raid.fight"):t("camp.raid.advance");
+ const nests=nestsOf(r), heart=heartOf(r);
+ // at the Overmind the camera looks further ahead, to where they come from
+ const back=holding?cells*.22:Math.min(cells*.45,Math.max(cells-20,cells*.32));
+ const camera=r.x-back;
+ // the way the cart has rolled out in front of him in the last hall, 0..1
+ const rolled=Math.max(0,Math.min(1,(r.x-(heart-HALL))/(HALL-FUSE_SPOT)));
+ const cart=r.x-9+13*rolled;
+ const line=lineOf(r);
+ const living=r.enemies.find(e=>e.hp);
+ const target=living?.x??(combat&&r.hp?nests[r.nest]:undefined);
+ const touch=onGlass();
+ const label=escape?t(touch?"camp.raid.escape.touch":"camp.raid.escape"):fuse?t(touch?"camp.raid.fuse.touch":"camp.raid.fuse")
+  :r.phase==="hold"?t("camp.raid.hold"):combat?t("camp.raid.fight"):t("camp.raid.advance");
  const ground=Math.round(rows*.71);
  const world=<>
   <View style={{...abs,top:Math.round(((zoom?ground:rows*.71)-24)*s)+(escape&&!quiet?Math.round(2*Math.sin(r.time*38)):0),left:zoom?0:-Math.round(camera*s)}}>
-   {Array.from({length:Math.ceil(cells/tile)+2},(_,i)=>Math.floor(camera/tile)+i).map(i=>
-    <Image key={i} source={require("../scripts/art/siege/tunnel.png")} resizeMode="stretch" {...siegeTag({siege:"back"})} style={[abs,pixel,{left:Math.floor(i*tile*s),top:(24-155/384*tile)*s,width:Math.ceil(tile*s)+1,height:tile*s*216/384,transform:[{scaleX:i%2?-1:1}]}]}/>)}
-   {NESTS.map((n,i)=>i>=r.nest&&Math.abs(n-r.x)<cells+10&&<View key={n} {...siegeTag({siegeLight:"rift"})} style={{...abs,left:(n-7)*s,top:(24-14*.79)*s,opacity:i===r.nest&&!r.hp?0:1}}>
-    <Image source={require("../scripts/art/siege/nest.png")} style={[pixel,{width:14*s,height:14*s,transformOrigin:"50% 84%",transform:[{scaleY:pulse}]}]}/>
-    {combat&&r.nest===i&&<View style={{...abs,left:4*s,width:s*6*r.hp/(5+i),height:3,backgroundColor:"#ff558d"}}/>}
-   </View>)}
-   <Image {...siegeTag({siegeLight:"rift"})} source={require("../assets/camp/cave-heart.png")} style={[abs,pixel,{left:(HEART-8)*s,top:8*s,width:16*s,height:16*s,transformOrigin:"50% 100%",transform:[{scaleY:pulse}]}]}/>
+   <CaveHall r={r} camera={camera} cells={cells} scale={s} quiet={quiet}/>
    {!escape&&!ended&&<View style={{...abs,left:0,top:0}} {...siegeTag({siege:"units"})}>
     <View style={{...abs,left:(cart-2.5)*s,top:19*s}}><FrontArt name="bomb" height={5*s}/></View>
     {[0,2].map(i=><View key={i} style={{...abs,left:(cart-6-i)*s,top:(24-62/12)*s}}><SheetView sheet={folk.builder} frame={step} scale={s}/></View>)}
     {Array.from({length:Math.min(4,archers)},(_,i)=><React.Fragment key={i}>
-     <Perch left={r.x-5-i*2.5-(i>0?12:0)} row={24} scale={s} delay={i*110} alert={combat&&!quiet} sheet={folk.archer}/>
-     {combat&&target&& !quiet&&<Arrow fromX={r.x-3.5-i*2.5-(i>0?12:0)} target={target} row={22} scale={s} delay={i*110} dir={1}/>}
+     <Perch left={r.x-5-i*2.5-(i>0?12:0)} row={24} scale={s} delay={i*110} alert={(combat||holding)&&!quiet} sheet={folk.archer}/>
+     {target!==undefined&&!quiet&&r.shot&&r.time-r.shot.at<SHOT_FLIGHT&&r.spawned%Math.min(4,archers)===i&&
+      // one arrow a volley; its release is already heard from `sound`
+      <Arrow key={r.shot.at} once flight={SHOT_FLIGHT*1000} heard="hit" fromX={r.x-3.5-i*2.5-(i>0?12:0)} target={target} row={22} scale={s} delay={0} dir={1}/>}
     </React.Fragment>)}
-    {teams.map((team,i)=><Guard key={i} x={r.x+4.8-i*2+(cart-r.x+9)*.32} knight={team.knight} scale={s} walking={!combat&&!fuse} attack={combat&&target<=r.x+7} quiet={quiet}/>)}
-    {r.enemies.map((e,i)=><Defender key={r.spawned-r.enemies.length+i} e={e} time={r.time} scale={s} quiet={quiet} line={r.x+6}/>)}
+    {teams.map((team,i)=><Guard key={i} x={r.x+4.8*(1+rolled)-i*2} knight={team.knight} scale={s} walking={!combat&&!fuse} attack={!!living&&living.x<=line+.1} quiet={quiet}/>)}
+    {r.enemies.map((e,i)=><Defender key={e.id??i} e={e} time={r.time} scale={s} quiet={quiet} line={line}/>)}
    </View>}
    <Rider sprite={heroSheets(hero)} scale={s} quiet={quiet} x={x} gallop={gallop} fighting={false}/>
    <Torch x={r.x+(escape?-1:1)} s={s} time={r.time} quiet={quiet}/>
-   {escape&&<>
-    <View {...siegeTag({siege:"front"})} style={{...abs,top:(24-rows*.72)*s,left:(r.blast+rows*.17)*s,height:rows*.72*s,width,backgroundColor:"#fc8d2e"}}/>
-    {[0,1,2,3,4].map(i=>{
-     const size=rows*(.43+(quiet?0:.026*Math.sin(r.time*10+i)))*s;
-     return <Image key={i} {...siegeTag({siege:"front",siegeLight:"blast"})} source={require("../scripts/art/siege/blast.png")} style={[pixel,abs,{
-      left:(r.blast-2+Math.cos(i*4)*1.6)*s,top:(24-i*rows*.15)*s-size*.73,width:size,height:size,
-      transform:[{scaleY:i%2?-1:1}]}]}/>;
-    })}
-   </>}
+   {/* the renderer has its own wall of fire (siege-engine/shaders/blast.ts); this is the plain picture without WebGL */}
+   {(escape||r.phase==="caught")&&!zoom&&<PlainFire front={r.blast} scale={s} width={width} ground={ground} frame={quiet?0:Math.floor(r.time*9)}/>}
+   {escape&&!quiet&&<FallingStones r={r} camera={camera} cells={cells} vault={24-ground} scale={s}/>}
   </View>
-  {escape&&!quiet&&Array.from({length:16},(_,i)=><Image key={i} {...siegeTag({siege:"front"})} source={require("../assets/camp/vault-chip.png")} style={[abs,pixel,{
-   left:(zoom?camera*s:0)+width*(i*.618%1),top:((r.time*(.65+i*.035)+i*.37)%1)*rows*s*.71,
-   width:s*(.45+i%3*.16),height:s*(.35+i%3*.125),transform:[{scaleX:i%2?-1:1}]
-  }]}/>)}
  </>;
  return <View testID="cave-tunnel" style={{width,height:rows*s,backgroundColor:"#080418",overflow:"hidden"}}>
+  {!zoom&&<><PlainHall camera={camera} ground={rows*.71} scale={s} width={width}/><PlainWater top={rows*.71+2.5} rows={rows} scale={s} width={width} time={quiet?0:r.time}/></>}
   {zoom?<SiegeStage width={width} height={rows*s} zoom={zoom} scale={s} world={{
-   ground,water:null,width:cells*6,height:rows*6,day:{stage:"walk",blood:false,dark:true,cave:true},season:"winter",weather:"clear",
-   bounds:[-200,WORLD_W+200],village:[0,WORLD_W],pier:-999,hero:x,offset:cells/2-Math.min(cells*.45,Math.max(cells-20,cells*.32)),still:quiet,running:true,
+   ground,water:ground+2.5,cave:{plates},width:cells*6,height:rows*6,day:{stage:"walk",blood:false,dark:true,cave:true},season:"winter",weather:"clear",
+   bounds:[-200,WORLD_W+200],village:[0,WORLD_W],pier:-999,hero:x,offset:cells/2-back,still:quiet,running:true,sound:true,ride:mounted,wave:escape||r.phase==="caught"?wave:undefined,
   }}>{world}</SiegeStage>:world}
   {ended?<View style={{...abs,inset:0,backgroundColor:r.phase==="caught"?"#651122cc":quiet?"#fc872850":"#ffdfa8"}}/>:
    <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={!escape&&!fuse}
     onPressIn={()=>{input.current[escape?"left":"hold"]=true;}}
     onPressOut={()=>{input.current={left:false,hold:false};}}
     style={{...abs,bottom:5,alignSelf:"center",minHeight:44,justifyContent:"center",paddingHorizontal:16,borderRadius:8,borderWidth:1,borderColor:escape?"#ff7050":"#ce9e67",backgroundColor:"#120e22ee"}}>
-    <Text style={{color:"#ffe1a5",fontWeight:"bold"}}>{label}{combat?"  "+(r.nest+1)+"/3":escape?"  "+Math.ceil(r.x):""}</Text>
-    {fuse&&<View style={{height:3,width:Math.min(100,r.time/FUSE*100)+"%" as any,backgroundColor:"#ffaa45"}}/>}
+    <Text style={{color:"#ffe1a5",fontWeight:"bold"}}>{label}{combat&&nests.length>1?"  "+(r.nest+1)+"/"+nests.length:escape?"  "+Math.ceil(r.x):""}</Text>
+    {fuse&&<View style={{height:3,width:Math.min(100,(r.lit??0)/FUSE*100)+"%" as any,backgroundColor:"#ffaa45"}}/>}
    </Pressable>}
  </View>;
 }
