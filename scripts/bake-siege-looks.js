@@ -1,10 +1,10 @@
-// Run last after the base camp, people, folk and rampart generators.
+// Run last after the base camp, people, folk and rampart generators; then python scripts/trim-bleed.py.
 const fs = require("node:fs");
 const { PNG } = require("pngjs");
 const read = file => PNG.sync.read(fs.readFileSync(file + ".png"));
-const save = (file, img) => (!process.argv.includes("--rider-only") || /^people-hero_(body|outfit|weapon)_/.test(file)) && fs.writeFileSync("assets/camp/" + file + ".png", PNG.sync.write(img));
+const save = (file, img) => fs.writeFileSync("assets/camp/" + file + ".png", PNG.sync.write(img));
 const blank = (width, height = width) => new PNG({ width, height });
-const [riders, parts, folk, fort, cave] = ["riders","parts","folk","fort","cave"].map(k => read("scripts/art/siege/" + k));
+const [folk, fort, cave] = ["folk","fort","cave"].map(k => read("scripts/art/siege/" + k));
 function cut(src, l, t, r, b) {
 	const opaque = (x,y) => src.data[(x+y*src.width)*4+3] > 90;
 	let x0=r, x1=l, y0=b, y1=t;
@@ -48,39 +48,11 @@ function animate(name,src,size,frames,cx,base,w,h,legs,run=false) {
 			const step=angle+Math.PI*(x<.5?0:1);
 			return [joint*Math.sin(step)*(run?7:3),-bounce*(1-joint)-joint*Math.max(0,Math.cos(step))*(run?5:3)];
 		});
-		// Bridge the grip and sleeve, with the same vertical phase as the saddle.
-		if(name.startsWith("people-hero_weapon_")) {
-			// A bent gauntlet with a leather grip. The handle passes through the fist.
-      const ink=[0x191425ff,0x42405dff,0xa1adc1ff,0x754229ff,0xd8954cff];
-      ["000........","02100..000.","01221003440",".0111223430","..00111330.","....00000.."].forEach((line,y)=>{
-        [...line].forEach((p,x)=>{
-          if(p!==".") cell.data.writeUInt32BE(ink[+p],4*(39+x+size*(31+y-bounce)));
-        });
-      });
-		}
 		PNG.bitblt(cell,sheet,0,0,size,size,size*f,0);
 	}
 	save(name,sheet);
 }
-["fire","frost","toxic","void","sun"].forEach((id,i)=>{
-	const x=i%3*128,y=Math.floor(i/3)*128, src=cut(riders,x,y,x+128,y+128);
-	const k=Math.min(70/src.width,71/src.height);
-	for(const run of [false,true]) animate("people-hero_legend_"+id+(run?"_run":""),src,76,run?10:8,38,76,k*src.width,k*src.height,true,run);
-});
-const mounts=[[0,0,96,87],[97,0,194,87],[195,0,292,87],[0,87,99,121],[293,0,384,87],[253,87,384,121]];
-const slots=["chestnut bone unicorn wolf fire crocodile","human skeleton orc robot demon","king knight ranger wizard pirate ninja","sword spear bow hammer staff flame"];
-slots.forEach((row,j)=>row.split(" ").forEach((id,i)=>{
-	const ys=[0,121,190,279,384];
-	const src=j===0?cut(parts,...mounts[i]):cut(parts,i*64,ys[j],i*64+64,ys[j+1]);
-	const [cx,base,w,h]=[
-		[40,80,74,i===5?33:i===3?41:52],
-		[36,27,i===2||i===4?16:12,14],
-		[35,53,21,29],
-		[47,40,[7,6,12,13,9,10][i],i===1?34:26]
-	][j];
-	animate("people-hero_"+["mount","body","outfit","weapon"][j]+"_"+id,src,80,8,cx,base,w,h,j===0);
-}));
-if(process.argv.includes("--rider-only")) process.exit(0);
+// the hero is not made here: scripts/hero-parts.py and scripts/bake-hero-legends.py
 const bounds=[0,77,154,231,308,384];
 ["forest","ember","frost","royal","bone"].forEach((look,j)=>{
 	["poor","villager","farmer","builder","archer"].forEach((id,i)=>{
