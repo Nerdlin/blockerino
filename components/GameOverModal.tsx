@@ -27,6 +27,7 @@ import { useLanguage } from "@/constants/Localization";
 import { track } from "@/constants/Analytics";
 import { noteFinishedGame } from "@/constants/RatePrompt";
 import { reportWinterGame } from "@/constants/WinterEvent";
+import { markGameFinished } from "@/constants/FirstRun";
 import { getHighScores } from "@/constants/Storage";
 import ShareCard, { SHARE_CARD_WIDTH } from "./ShareCard";
 import { buildShareText, shareScoreCard } from "@/constants/ShareScore";
@@ -72,6 +73,7 @@ export default function GameOverModal({ score, gameMode, reason, nights, newReco
 
     useEffect(() => {
         void reportWinterGame();
+        void markGameFinished();
         const timer = setTimeout(() => void noteFinishedGame((key) => t(key)), 1800);
         return () => clearTimeout(timer);
         // eslint-disable-next-line react-hooks/exhaustive-deps

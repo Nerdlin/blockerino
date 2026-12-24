@@ -2,9 +2,10 @@ import React, { useEffect } from "react";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import Head from "expo-router/head";
-import { useFonts } from "expo-font";
+import { loadAsync } from "expo-font";
 import AnimatedBackground from "@/components/AnimatedBackground";
 import { useLanguage } from "@/constants/Localization";
+import type { LegalText } from "@/constants/LegalRu";
 
 export const LegalHeading = ({ children }: { children: React.ReactNode }) => <Text style={styles.heading}>{children}</Text>;
 export const LegalParagraph = ({ children }: { children: React.ReactNode }) => <Text style={styles.paragraph}>{children}</Text>;
@@ -18,15 +19,21 @@ export const LegalMono = ({ children }: { children: React.ReactNode }) => <Text 
 
 // Shared frame for text pages (licenses, terms, privacy), dressed like the game menus: dark card, pixel font for
 // titles, a plain readable font for the long text.
-export default function LegalPage({ title, children }: { title: string; children: React.ReactNode }) {
+export default function LegalPage({ title: english, russian, children }: { title: string; /** the page in Russian, for a player whose game is in Russian */ russian?: LegalText; children: React.ReactNode }) {
 	const router = useRouter();
 	const { width } = useWindowDimensions();
-	// Opened straight from a link the game has not loaded its fonts yet, so the pixel font is requested here as well.
-	useFonts({ Silkscreen: require("../assets/fonts/Silkscreen-Regular.ttf") });
 	const compact = width < 600;
 	// the same for a page opened straight from a link: the player's saved language
-	const { t, loadLanguage } = useLanguage();
-	useEffect(() => { void loadLanguage(); }, [loadLanguage]);
+	const { t, language, loadLanguage } = useLanguage();
+	useEffect(() => {
+		// Opened straight from a link the game has not loaded its fonts yet, so the pixel font is requested here as well:
+		// the one with Cyrillic letters for Russian, under the same name (see app/index.tsx).
+		void loadLanguage()
+			.then((stored) => loadAsync({ Silkscreen: stored === "ru" ? require("../assets/fonts/PixelifySans-Ru.ttf") : require("../assets/fonts/Silkscreen-Regular.ttf") }))
+			.catch(() => {}); // the text is readable in the system font
+	}, [loadLanguage]);
+	const translated = language === "ru" ? russian : undefined;
+	const title = translated?.title ?? english;
 
 	return (
 		<View style={styles.container}>
@@ -47,7 +54,10 @@ export default function LegalPage({ title, children }: { title: string; children
 							<View key={color} style={[styles.block, { backgroundColor: color }]} />
 						))}
 					</View>
-					{children}
+					{translated ? translated.lines.map(([kind, text], i) => {
+						const Line = kind === "h" ? LegalHeading : kind === "b" ? LegalBullet : LegalParagraph;
+						return <Line key={i}>{text}</Line>;
+					}) : children}
 				</View>
 			</ScrollView>
 		</View>
