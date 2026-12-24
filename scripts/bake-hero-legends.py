@@ -1,25 +1,51 @@
-# The legends of the camp hero (hero_legend_<name> in constants/CampPeople.ts) from the monarch on his horse (assets/kingdom/monarch-walk.png),
-# recoloured: silver is the art as drawn, the others take a palette. Frames stay a strip of eight.
-import os, re
+# The legends of the camp hero (hero_legend_<name> in constants/CampPeople.ts): the painted riders of scripts/art/siege/riders.png,
+# walking in eight frames and galloping in ten. The silver knight is not made here: he is assets/kingdom/monarch-walk.png.
+# Run: python scripts/bake-hero-legends.py [preview.png]
+import os, sys
 from PIL import Image
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from hero_rig import cut, place, walk, hop, strip, despeck
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.join(HERE, "..")
-src = open(os.path.join(HERE, "bake-camp-buildings.py"), encoding="utf-8").read().split("for building in SIZES:")[0]
-ns = {"__file__": os.path.join(HERE, "bake-camp-buildings.py")}
-exec(compile(src, "buildings", "exec"), ns)
-tint = ns["tint"]
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+SIZE = 76
+riders = Image.open(os.path.join(ROOT, "scripts", "art", "siege", "riders.png")).convert("RGBA")
 
-LEGENDS = {"silver": None, "fire": (14, 1.3, 1.05, 0.35), "frost": (200, 1.0, 1.15, 0.35), "toxic": (100, 1.25, 0.95, 0.32), "void": (275, 1.1, 0.8, 0.3), "sun": (48, 1.35, 1.2, 0.36)}
-src_img = Image.open(os.path.join(ROOT, "assets", "kingdom", "monarch-walk.png")).convert("RGBA")
-run_img = Image.open(os.path.join(ROOT, "assets", "kingdom", "monarch-run.png")).convert("RGBA")  # ten frames of the gallop
-for name, params in LEGENDS.items():
-    for img0, suffix in ((src_img, ""), (run_img, "_run")):
-        img = img0 if params is None else tint(img0, *params)
-        img.save(os.path.join(ROOT, "assets", "camp", f"people-hero_legend_{name}{suffix}.png"))
-# the sheets are now 76 px frames at 11 px to a scene cell
-p = os.path.join(ROOT, "constants", "CampPeople.ts")
-text = open(p, encoding="utf-8").read()
-text = re.sub(r'(hero_legend_\w+: \{ src: require\("[^"]+"\), frames: 8, )w: 92, h: 92, ppc: 12', r"\1w: 76, h: 76, ppc: 11", text)
-open(p, "w", encoding="utf-8").write(text)
-print("legends", len(LEGENDS), src_img.size)
+def still(i):
+	x, y = i % 3 * 128, i // 3 * 128
+	s = cut(riders, x, y, x + 128, y + 128)
+	k = min(70 / s.width, 71 / s.height)
+	return place(s, SIZE, 38, 76, k * s.width, k * s.height)
+
+# (x0, x1, hip, foot, is_front) of the far hind, far fore, near hind and near fore leg
+LEGS = {
+	"fire": ((25, 38, 58, 73, False), (51, 60, 58, 74, True), (12, 25, 58, 75, False), (41, 51, 58, 75, True)),
+	"frost": ((21, 30, 57, 73, False), (46, 54, 56, 75, True), (9, 21, 57, 75, False), (38, 46, 56, 75, True)),
+	"void": ((27, 40, 58, 75, False), (53, 62, 58, 75, True), (15, 27, 58, 75, False), (43, 53, 58, 75, True)),
+	"sun": ((27, 40, 61, 74, False), (53, 64, 61, 75, True), (16, 27, 61, 75, False), (43, 53, 61, 75, True)),
+}
+# the order the feet leave the ground: a four-beat walk, and a gallop that throws the pairs
+WALK = (0.5, 0.75, 0.0, 0.25)
+RUN = (0.45, 0.9, 0.55, 0.0)
+
+def sheets(name, i):
+	art = still(i)
+	for run, n, suffix in ((False, 8, ""), (True, 10, "_run")):
+		if name == "toxic":
+			frames = [hop(art, k, n, 4 if run else 2, 50) for k in range(n)]
+		else:
+			legs = [(x0, x1, hip, foot, p, front) for (x0, x1, hip, foot, front), p in zip(LEGS[name], RUN if run else WALK)]
+			frames = [walk(art, legs, k, n, 5 if run else 2.6, 5 if run else 3, 2) for k in range(n)]
+		yield suffix, strip([despeck(f) for f in frames])
+
+if __name__ == "__main__":
+	preview = []
+	for i, name in enumerate(("fire", "frost", "toxic", "void", "sun")):
+		for suffix, img in sheets(name, i):
+			img.save(os.path.join(ROOT, "assets", "camp", f"people-hero_legend_{name}{suffix}.png"))
+			preview.append(img)
+	if len(sys.argv) > 1:
+		out = Image.new("RGBA", (SIZE * 10, SIZE * len(preview)), (58, 70, 98, 255))
+		for i, img in enumerate(preview):
+			out.alpha_composite(img, (0, i * SIZE))
+		out.resize((out.width * 3, out.height * 3), 0).save(sys.argv[1])
+	print("legends baked")

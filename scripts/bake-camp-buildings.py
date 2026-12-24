@@ -50,6 +50,8 @@ for building in SIZES:
     for level in range(1, 7):
         base = Image.open(os.path.join(SRC, f"{'lwall' if building == 'wall' else building}{level}.png")).convert("RGBA")
         for look, params in LOOKS.items():
+            if building == "tower" and look == "classic":
+                continue  # drawn by bake-tower-classic.py
             art = base if params is None else tint(base, *params)
             place(building, art).save(os.path.join(OUT, f"{building}-{look}-{level}.png"))
 print("done")
