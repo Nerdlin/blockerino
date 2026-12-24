@@ -338,6 +338,20 @@ export function watchRoom(room: string, onNew: () => void): () => void {
 	}
 }
 
+/** One channel for the given rooms: "something new arrived in one of them". */
+export function watchRooms(rooms: string[], onNew: () => void): () => void {
+	if (rooms.length === 0) return () => {};
+	try {
+		const channel = supabase
+			.channel(`chat-inbox:${Math.random().toString(36).slice(2, 8)}`)
+			.on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_messages", filter: `room_id=in.(${rooms.join(",")})` }, () => onNew())
+			.subscribe();
+		return () => { void supabase.removeChannel(channel); };
+	} catch {
+		return () => {};
+	}
+}
+
 /** Another screen asks the messenger to open on a room (a friend's private chat) or tab. */
 export interface ChatOpenRequest { room?: string; tab?: "global" | "guild" | "chats" }
 export const chatOpenRequestAtom = atom<ChatOpenRequest | null>(null);

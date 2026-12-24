@@ -15,7 +15,8 @@ import { buzz } from "@/constants/Haptic";
 import AchievementIcon from "@/components/AchievementIcon";
 import AchievementRarityLine from "@/components/AchievementRarityLine";
 import { ACHIEVEMENT_DEFINITIONS, subscribeToAchievementUnlocks } from "@/constants/Achievements";
-import { useAtomValue } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
+import { bannerShownAtom } from "@/constants/ChatInbox";
 import { dailyRewardOpenAtom } from "@/constants/DailyReward";
 import { useLanguage } from "@/constants/Localization";
 import { useSoundSettings } from "@/constants/Sound";
@@ -156,6 +157,10 @@ export default function AchievementToastHost() {
 			setQueue((previous) => previous.slice(1));
 		}
 	}, [current, queue, rewardOpen]);
+
+	// other notices at the top of the screen wait while the banner is there
+	const setShown = useSetAtom(bannerShownAtom);
+	useEffect(() => setShown(current !== null), [current, setShown]);
 
 	if (current === null) return null;
 
