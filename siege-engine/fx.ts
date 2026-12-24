@@ -11,11 +11,15 @@ export type SiegeFx =
 	| { t: "arrowHit"; x: number }
 	/** `vel` 1 at the first bounce, less at the next ones */ | { t: "coinBounce"; x: number; vel: number }
 	| { t: "coinPick"; x: number }
+	/** a coin settles in the purse, the n-th of a handful */ | { t: "purse"; n: number }
 	/** a paid coin lands in slot `n` of the price, `row` cells from the top */ | { t: "coinSlot"; x: number; row: number; n: number }
 	| { t: "wallBlow"; x: number; breach: boolean }
 	/** virtual pixels */ | { t: "shake"; px: number }
 	/** 0 is silence, 0.3 the loudest */ | { t: "rumble"; level: number }
 	| { t: "hammer"; x: number; kind: "build" | "chop" }
+	/** somebody takes up a tool, a shield or a sword */ | { t: "spark"; x: number }
+	/** a building grows by a step, `w` cells wide */ | { t: "raise"; x: number; w: number }
+	/** a tree `h` cells high goes over, eastward with `way` 1 */ | { t: "treeFall"; x: number; h: number; way: 1 | -1 }
 	| { t: "chest"; x: number; row: number }
 	| { t: "nightFalls"; night: number; blood: boolean }
 	/** the cave: a core opens, an incubator comes down, the sea mouth bubbles */ | { t: "caveOpen" | "caveBreak" | "ooze"; x: number };

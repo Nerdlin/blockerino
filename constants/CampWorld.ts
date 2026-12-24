@@ -116,7 +116,6 @@ export const WORLD_PROPS: readonly WorldProp[] = [
 	{ src: K("farm"), motion: "field", x: FARM_X + 12, w: 19, h: 40 / P, from: 15 },
 	{ src: K("scythe"), x: FARM_X + 32.95-0.4*SIZE.stand, w: 32/40*SIZE.stand, h: SIZE.stand },
 	{ src: K("flag"), motion: "wind", x: FARM_X + 9.7-0.25*SIZE.banner(3), w: 32/64*SIZE.banner(3), h: SIZE.banner(3) },
-	{ src: K("flag"), motion: "wind", x: VILLAGE_OFFSET + 157+2.6666666666666665-0.25*SIZE.banner(3), w: 32/64*SIZE.banner(3), h: SIZE.banner(3) },
 	wood("bush-berry", FARM_X + 39.7),
 		// the right side, past the second wall (which stands at CORE_X + 65)
 	{ src: K("hammer"), x: VILLAGE_OFFSET + 162+2.6666666666666665-0.4*SIZE.stand, w: 32/40*SIZE.stand, h: SIZE.stand },

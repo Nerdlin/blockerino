@@ -5,6 +5,7 @@ import { ghostSpot, LESSON_X, type Lesson } from "@/constants/Mentor";
 import { emitFx } from "@/siege-engine/fx";
 import { siegeTag } from "@/siege-engine/tag";
 import { GROUND } from "./parts";
+import { CoinArt } from "./drops";
 import { Sprite, SpriteLoop } from "./Sprite";
 
 /** Cells from the grass to the hem of his robe, and his height. */
@@ -67,11 +68,57 @@ export function Ghost({ step, heroX, scale, quiet, gone }: { step: Lesson | "bye
 }
 const ARROW = [[4, 10], [4, 10], [4, 10], [4, 10], [0, 14], [1, 13], [2, 12], [3, 11], [4, 10], [5, 9], [6, 8]] as const;
 
-/** What he says, on the glass and not in the world: it is to be read on a phone too. */
-export function GhostWords({ text, big }: { text: string; big: boolean }) {
-	return <View testID="ghost-words" pointerEvents="none" style={{ position: "absolute", top: big ? 58 : 38, ...(big ? { alignSelf: "center" as const, maxWidth: 520 } : { left: 8, right: 118 }), flexDirection: "row", alignItems: "center", gap: 8,
-		backgroundColor: "#141B34E8", borderColor: "#8FC3FF", borderWidth: 1, borderRadius: 8, paddingHorizontal: big ? 12 : 8, paddingVertical: big ? 6 : 3 }}>
-		<Sprite name="ghost" k={big ? 1 : .55} />
-		<Text style={{ color: "#DCEBFF", flexShrink: 1, fontSize: big ? 15 : 10.5, lineHeight: big ? 20 : 13 }}>{text}</Text>
-	</View>;
+/** One word of his: it rides the wave a little after the one before it, and lights up as the wave goes by. */
+function Word({ text, order, size, clock }: { text: string; order: number; size: number; clock: SharedValue<number> }) {
+	const wave = useAnimatedStyle(() => {
+		const phase = clock.value * Math.PI * 2 - order * .7;
+		// whole steps: the letters are pixels, and move by pixels
+		return { opacity: .86 + .14 * Math.max(0, Math.sin(phase)), transform: [{ translateY: Math.round(Math.sin(phase) * size * .09) }] };
+	});
+	return <Animated.View style={wave}>
+		<Text style={{ fontFamily: "Silkscreen", color: "#F4F8FF", fontSize: size, lineHeight: Math.round(size * 1.35), textShadowColor: "#0C1428", textShadowOffset: { width: 0, height: Math.max(1, Math.round(size / 11)) }, textShadowRadius: 4 }}>{text}</Text>
+	</Animated.View>;
+}
+
+/**
+ * What he says stands in the sky itself, over the place he means: thin letters that sway and glimmer, and under them a small
+ * sign: a coin where something is to be paid, an arrow where there is a way to go. No box, and nothing behind it is hidden.
+ */
+export function GhostWords({ text, big, step, heroX, width, scale, top, quiet }: {
+	text: string; big: boolean; step: Lesson | "bye"; heroX: SharedValue<number>; width: number; scale: number; /** from the top of the scene, pixels */ top: number; quiet: boolean;
+}) {
+	const target = step === "bye" ? undefined : LESSON_X[step];
+	const clock = useSharedValue(.25);
+	useEffect(() => {
+		if (!quiet) clock.value = withRepeat(withTiming(1.25, { duration: 3400, easing: Easing.linear }), -1, false);
+		return () => cancelAnimation(clock);
+	}, [clock, quiet]);
+	const wayTo = () => target === undefined || Math.abs(target - heroX.value) < 14 ? 0 : Math.sign(target - heroX.value);
+	const [way, setWay] = useState(wayTo);
+	useEffect(() => {
+		setWay(wayTo());
+		const look = setInterval(() => setWay(wayTo()), 300);
+		return () => clearInterval(look);
+	}, [target]);
+	// over the target when it is in view, leaning toward it when it is not
+	const room = Math.max(0, width * (big ? .24 : .1));
+	const over = useAnimatedStyle(() => ({ transform: [{ translateX: target === undefined ? 0 : Math.round(Math.max(-room, Math.min(room, (target - heroX.value) * scale))) }] }));
+	const seen = useSharedValue(quiet ? 1 : 0);
+	useEffect(() => {
+		if (quiet) { seen.value = 1; return; }
+		seen.value = 0;
+		seen.value = withTiming(1, { duration: 900 });
+	}, [text, quiet, seen]);
+	const fade = useAnimatedStyle(() => ({ opacity: seen.value }));
+	const size = big ? 20 : 12, dot = big ? 3 : 2;
+	return <Animated.View testID="ghost-words" pointerEvents="none" accessible accessibilityLabel={text} style={[{ position: "absolute", top, alignSelf: "center", maxWidth: big ? 560 : width * .62, alignItems: "center" }, over]}>
+		<Animated.View style={[{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", columnGap: size * .5 }, fade]}>
+			{text.split(" ").map((word, i) => <Word key={i + word} text={word} order={i} size={size} clock={clock} />)}
+		</Animated.View>
+		{target !== undefined && <View testID={way ? "ghost-way" : "ghost-coin"} style={{ marginTop: dot * 2, height: 7 * dot, transform: [{ scaleX: way || 1 }] }}>
+			{way ? <View style={{ width: 7 * dot, height: 7 * dot }}>
+				{[1, 2, 3, 4, 3, 2, 1].map((w, row) => <View key={row} style={{ position: "absolute", left: (w - 1) * dot, top: row * dot, width: 2 * dot, height: dot, backgroundColor: "#F4F8FF", opacity: .9 }} />)}
+			</View> : <CoinArt size={7 * dot} />}
+		</View>}
+	</Animated.View>;
 }

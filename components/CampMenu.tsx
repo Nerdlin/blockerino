@@ -124,10 +124,10 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 			victory: camp.caveUntil ? t("camp.cleared") + " · " + t("camp.cave.buff", { date: new Date(camp.caveUntil).toLocaleDateString() }) : undefined,
 			ready: !camp.caveUntil && camp.caveHits === CAVE_HP && caveOpen(camp),
 			finish: () => villageAction(),
-			labels: { withdraw: t("camp.collectTrade"), treasure: t("camp.chest"), crystal: t("camp.chest"), vault: t("camp.vault"), sage: t("camp.sage"), tower: t("camp.watch"), shrine: t("camp.shrine"), heart: t("camp.cave.strike"), purse: t("camp.chest"), stocks: t("camp.ship"), ship: t("camp.ship"), bell: t("camp.bell"), boat: t("camp.sail"), mine: t("camp.mine"), sail: t("camp.sail") },
+			labels: { mount: t("camp.mountLocal"), withdraw: t("camp.collectTrade"), treasure: t("camp.chest"), crystal: t("camp.chest"), vault: t("camp.vault"), sage: t("camp.sage"), tower: t("camp.watch"), shrine: t("camp.shrine"), heart: t("camp.cave.strike"), purse: t("camp.chest"), stocks: t("camp.ship"), ship: t("camp.ship"), bell: t("camp.bell"), boat: t("camp.sail"), mine: t("camp.mine"), sail: t("camp.sail") },
 		},
 		stationLabels: {
-			engine: t("camp.engine"), pikes: t("camp.pikes"), mounted: t("camp.mountLocal"), deposit: t("camp.deposit"), caravan: t("camp.caravan"),
+			engine: t("camp.engine"), pikes: t("camp.pikes"), deposit: t("camp.deposit"), caravan: t("camp.caravan"),
 			westShield: t("camp.shield"), eastShield: t("camp.shield"),
 			westCoin: t("camp.armour"), eastCoin: t("camp.armour"),
 			westFlag: t("camp.assault"), eastFlag: t("camp.assault"),

@@ -21,7 +21,7 @@ const step = async (ms: number) => { await act(async () => { jest.advanceTimersB
 async function raid(rider: number, quiet = false) {
 	const contact = jest.fn();
 	const manual = { value: 1 } as any, heroX = { value: rider } as any, gallop = { value: 0 } as any;
-	const night = (front = freshFront) => <Invaders front={front} tier={0} leftWall={200} rightWall={330} westWear={0} eastWear={0} night={3} blood={false} burning={false} daylight={false}
+	const night = (front = freshFront) => <Invaders season="summer" front={front} tier={0} leftWall={200} rightWall={330} westWear={0} eastWear={0} night={3} blood={false} burning={false} daylight={false}
 		stage="attack" side="left" hero={{ legend: "silver" } as any} heroX={heroX} manual={manual} gallop={gallop} scale={6} quiet={quiet} contact={contact} folk={() => ({}) as any} aim={() => {}} disarm={() => {}} bows={[]} alert={false} />;
 	let tree!: TestRenderer.ReactTestRenderer;
 	await act(async () => { tree = TestRenderer.create(night()); });

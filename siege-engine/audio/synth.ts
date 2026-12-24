@@ -175,6 +175,14 @@ export function coinSlot(k: Kit, t: number, n: number) {
 	tone(k, { t, peak: 0.04, attack: 0.001, dur: 0.09, freq: 3136 * up });
 }
 
+/** A coin among the others in the purse: a short double chink, muffled by the leather. */
+export function purse(k: Kit, t: number, n: number) {
+	const up = 1 + 0.03 * Math.min(n, 6) + (k.random() - 0.5) * 0.04;
+	tone(k, { t, peak: 0.05, attack: 0.001, dur: 0.06, freq: 1760 * up });
+	tone(k, { t: t + 0.055, peak: 0.035, attack: 0.001, dur: 0.05, freq: 2349 * up });
+	hiss(k, { t, peak: 0.02, attack: 0.001, dur: 0.02, filters: [["bandpass", 1400]] });
+}
+
 /** Only a glint: the app's own coin cue already says it was picked up. */
 export function coinPick(k: Kit, t: number) {
 	tone(k, { t, peak: 0.03, dur: 0.05, freq: 3136, to: 4186 });
@@ -202,6 +210,25 @@ export function hammer(k: Kit, t: number, kind: "build" | "chop") {
 	hiss(k, { t, peak: 0.16, dur: 0.02, filters: [["bandpass", 1700 * r, 2]] });
 	tone(k, { t, peak: 0.14, dur: 0.07, freq: 320 * r, to: 200 * r, type: "triangle" });
 	tone(k, { t, peak: 0.04, dur: 0.12, freq: 2450 * r });
+}
+
+/** A tool is taken up: three light notes, one over the other. */
+export function sparkle(k: Kit, t: number) {
+	for (const [i, freq] of [1568, 1976, 2637].entries()) tone(k, { t: t + i * 0.05, peak: 0.05, attack: 0.002, dur: 0.16, freq });
+}
+
+/** Timber is set down: a dull knock and the dust. */
+export function raise(k: Kit, t: number) {
+	tone(k, { t, peak: 0.16, dur: 0.16, freq: 140, to: 70, type: "triangle" });
+	hiss(k, { t, peak: 0.12, attack: 0.01, dur: 0.3, filters: [["lowpass", 900]] });
+}
+
+/** The trunk cracks, the crown rushes down and the ground takes it. */
+export function treeFall(k: Kit, t: number) {
+	for (const at of [0, 0.09, 0.2]) hiss(k, { t: t + at, peak: 0.12, attack: 0.001, dur: 0.03, filters: [["bandpass", 1500, 2]] });
+	hiss(k, { t: t + 0.12, peak: 0.1, attack: 0.3, dur: 0.5, filters: [["bandpass", 2600]] });
+	tone(k, { t: t + 0.62, peak: 0.22, dur: 0.3, freq: 95, to: 42 });
+	hiss(k, { t: t + 0.62, peak: 0.16, dur: 0.35, filters: [["lowpass", 700]] });
 }
 
 /** The lid creaks open, then the coins ring out, each lower than the last. */

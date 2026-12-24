@@ -11,13 +11,10 @@ uniform vec3 uAmbient;
 uniform vec4 uLamps[${N}];   // x, y, radius, power
 uniform vec4 uColors[${N}];  // rgb, glow in the air
 uniform float uCount, uRelief, uSteps, uGround, uShadow, uTime, uCamera;
-uniform vec4 uWood;   // the two thickets on the screen: from, to, from, to
-uniform vec4 uDusk;   // darkness of the sky and of the road there, mist, over how much the wood closes
+uniform vec4 uDusk;   // darkness of the sky and of the road there, mist
 uniform vec3 uShaft;  // light that falls through the roof
-float thicket(float x) {
-	float f = uDusk.w;
-	return max(smoothstep(uWood.x - f, uWood.x, x) * (1.0 - smoothstep(uWood.y, uWood.y + f, x)), smoothstep(uWood.z - f, uWood.z, x) * (1.0 - smoothstep(uWood.w, uWood.w + f, x)));
-}
+uniform sampler2D uColumns; // for every column of the screen: how deep in the wood it is
+float thicket(float x) { return texture(uColumns, vec2((x + 0.5) / SIZE.x, 0.25)).r; }
 
 float body(vec2 p) { vec4 c = at(uWorld, p); return dot(c.rgb, vec3(0.34, 0.5, 0.16)) + c.a * 0.35; }
 void main() {

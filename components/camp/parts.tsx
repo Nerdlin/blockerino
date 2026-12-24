@@ -11,6 +11,10 @@ export const GROUND = 24;
 
 const BOW_SHOT: PeopleSheet = { ...FOLK.classic.archer, src: require("../../assets/kingdom/archer-attack.png") };
 
+/** The archer of a squad: a helmet, mail and the colours of the banner instead of the hunter's hood. */
+export const SQUAD_ARCHER: PeopleSheet = { ...FOLK.classic.archer, src: require("../../assets/camp/squad-archer.png") };
+const SQUAD_SHOT: PeopleSheet = { ...SQUAD_ARCHER, src: require("../../assets/camp/squad-archer-attack.png") };
+
 export const HAMMER_SWING: PeopleSheet = { ...FOLK.classic.builder, src: require("../../assets/kingdom/builder-attack.png") };
 
 export const HARVEST: PeopleSheet = { ...FOLK.classic.farmer, src: require("../../assets/kingdom/farmer-idle.png") };
@@ -21,12 +25,13 @@ export const RESTING = new Map<PeopleSheet, PeopleSheet>([
 	[FOLK.classic.poor, { ...FOLK.classic.poor, src: require("../../assets/kingdom/vagrant-idle.png") }],
 	[FOLK.classic.villager, { ...FOLK.classic.villager, src: require("../../assets/kingdom/peasant-idle.png") }],
 	[FOLK.classic.farmer, HARVEST],
+	[SQUAD_ARCHER, { ...SQUAD_ARCHER, src: require("../../assets/camp/squad-archer-idle.png") }],
 ]);
 
 const classicPoseHeight=new Map<PeopleSheet,number>();
-for(const [walk,idle] of RESTING) classicPoseHeight.set(idle,folkHeight(walk)!);
+for(const [walk,idle] of RESTING) classicPoseHeight.set(idle,folkHeight(walk)??folkHeight(FOLK.classic.archer)!);
 classicPoseHeight.set(HAMMER_SWING,folkHeight(FOLK.classic.builder)!);
-classicPoseHeight.set(BOW_SHOT,folkHeight(FOLK.classic.archer)!);
+for(const sheet of [BOW_SHOT,SQUAD_ARCHER,SQUAD_SHOT]) classicPoseHeight.set(sheet,folkHeight(FOLK.classic.archer)!);
 
 export function seeded(i: number, salt: number): number {
 	const v = Math.sin(i * 12.9898 + salt * 78.233) * 43758.5453;
@@ -129,7 +134,7 @@ export function Mover({ sprite, scale, from, to, speed, delay, stride = STRIDE_C
 const PERCH_SIZE = 1;
 
 export function Perch({ left, row, scale, delay, alert, faceLeft = false, sheet = PEOPLE.archer }: { faceLeft?: boolean; left: number; row: number; scale: number; delay: number; alert: boolean; sheet?: PeopleSheet }) {
-	if (sheet === FOLK.classic.archer) sheet = alert ? BOW_SHOT : RESTING.get(sheet)!;
+	if (sheet === FOLK.classic.archer || sheet === SQUAD_ARCHER) sheet = alert ? (sheet === SQUAD_ARCHER ? SQUAD_SHOT : BOW_SHOT) : RESTING.get(sheet)!;
 	const breathe = useSharedValue(0);
 	const frame = useSharedValue(0);
 	useEffect(() => {
@@ -148,8 +153,9 @@ export function Perch({ left, row, scale, delay, alert, faceLeft = false, sheet 
 	);
 }
 
-export function Guard({ x, scale, walking = false, west = false, knight = false, attack, quiet }: {
-	x: number; scale: number; walking?: boolean; west?: boolean; knight?: boolean; attack: boolean; quiet: boolean;
+/** A man at his post. A `squire` has a light shield and a short spear, a `knight` full armour; without either he is a pikeman. */
+export function Guard({ x, scale, walking = false, west = false, knight = false, squire = false, attack, quiet }: {
+	x: number; scale: number; walking?: boolean; west?: boolean; knight?: boolean; squire?: boolean; attack: boolean; quiet: boolean;
 }) {
 	const t = useSharedValue(0);
 	useEffect(() => {
@@ -158,9 +164,9 @@ export function Guard({ x, scale, walking = false, west = false, knight = false,
 	}, [attack, quiet, t]);
 	const thrust = useAnimatedStyle(() => ({ transform: [{ translateX: t.value * scale * .72 }, { rotate: (t.value * 13) + "deg" }] }));
  const h = SIZE.foot;
-	return <View testID={knight ? "camp-knight" : "camp-pike"} style={[styles.actor, { top: (GROUND - h) * scale, left: (x - 2) * scale, transform: [{ scaleX: west ? -1 : 1 }] }]}>
+	return <View testID={knight ? "camp-knight" : squire ? "camp-squire" : "camp-pike"} style={[styles.actor, { top: (GROUND - h) * scale, left: (x - 2) * scale, transform: [{ scaleX: west ? -1 : 1 }] }]}>
 		<Animated.View style={[{ transformOrigin: "50% 100%" }, thrust]}>
-			{!quiet && (knight ? walking : attack) ? <MarchArt name={knight ? "knight" : "spear"} height={scale * h} /> : <FrontArt name={knight ? "knight" : "spear"} height={scale * h} />}
+			{squire && !knight ? <MarchArt name="squire" height={scale * h} still={quiet || !(walking || attack)} /> : !quiet && (knight ? walking : attack) ? <MarchArt name={knight ? "knight" : "spear"} height={scale * h} /> : <FrontArt name={knight ? "knight" : "spear"} height={scale * h} />}
 		</Animated.View>
 	</View>;
 }

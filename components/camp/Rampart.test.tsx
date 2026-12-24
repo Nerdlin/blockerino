@@ -8,11 +8,11 @@ const count = (tree: TestRenderer.ReactTestRenderer, testID: string) => tree.roo
 it("has a picture for every stage on every level and look, the heap as wide as the wall", () => {
 	expect([0, .2, .5, .7, .9, 1].map(wallStage)).toEqual([0, 1, 2, 3, 4, 5]);
 	for (let level = 1; level <= 6; level++) {
-		for (let stage = 0; stage < 5; stage++) for (const [from, to, lo, hi] of standing(level, stage, false)) {
+		for (let stage = 0; stage < 5; stage++) for (const [from, to, lo, hi] of standing(level, stage)) {
 			expect(to).toBeGreaterThan(from);
 			expect(hi).toBeGreaterThan(lo);
 		}
-		expect(standing(level, 5, false)).toHaveLength(0);
+		expect(standing(level, 5)).toHaveLength(0);
 		const heap = rubble(level);
 		const reach = [50, 60, 68, 78, 86, 96][level - 1];
 		expect(Math.min(...heap.map(b => b.x))).toBeGreaterThanOrEqual(0);
@@ -65,25 +65,6 @@ it("cracks, loses chips and falls, telling the world of each blow", async () => 
 		expect(heard).toEqual([]);
 	} finally {
 		stop();
-		await act(async () => tree.unmount());
-		jest.useRealTimers();
-	}
-});
-
-it("stands half built in its scaffold and puffs with each hammer blow near it", async () => {
-	jest.useFakeTimers();
-	let tree!: TestRenderer.ReactTestRenderer;
-	try {
-		await act(async () => { tree = TestRenderer.create(<Rampart level={3} look="classic" scale={6} left={100} building animate />); });
-		expect(count(tree, "rampart-scaffold")).toBe(3);
-		expect(count(tree, "rampart-dust")).toBe(0);
-		await act(async () => { emitFx({ t: "hammer", x: 400, kind: "build" }); });
-		expect(count(tree, "rampart-dust")).toBe(0);
-		await act(async () => { emitFx({ t: "hammer", x: 108, kind: "build" }); });
-		expect(count(tree, "rampart-dust")).toBeGreaterThan(0);
-		await act(async () => { jest.advanceTimersByTime(500); });
-		expect(count(tree, "rampart-dust")).toBe(0);
-	} finally {
 		await act(async () => tree.unmount());
 		jest.useRealTimers();
 	}

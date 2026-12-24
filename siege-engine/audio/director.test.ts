@@ -218,7 +218,7 @@ test("no more than four of a kind, three hammers, 24 in all", () => {
 		emitFx({ t: "hammer", x: 0, kind: "build" });
 	}
 	expect(audio.stats.voices).toBeLessThanOrEqual(4 + 3);
-	const kinds: SiegeFx[] = [{ t: "coinBounce", x: 0, vel: 1 }, { t: "coinSlot", x: 0, row: 0, n: 1 }, { t: "coinPick", x: 0 }, { t: "arrowLoose", x: 0, toX: 5, flightMs: 600 }, { t: "arrowHit", x: 0 }, { t: "wallBlow", x: 0, breach: true }, { t: "chest", x: 0, row: 0 }, { t: "shake", px: 3 }, { t: "nightFalls", night: 1, blood: false }];
+	const kinds: SiegeFx[] = [{ t: "coinBounce", x: 0, vel: 1 }, { t: "coinSlot", x: 0, row: 0, n: 1 }, { t: "coinPick", x: 0 }, { t: "arrowLoose", x: 0, toX: 5, flightMs: 600 }, { t: "purse", n: 1 }, { t: "spark", x: 0 }, { t: "raise", x: 0, w: 4 }, { t: "treeFall", x: 0, h: 12, way: 1 }, { t: "arrowHit", x: 0 }, { t: "wallBlow", x: 0, breach: true }, { t: "chest", x: 0, row: 0 }, { t: "shake", px: 3 }, { t: "nightFalls", night: 1, blood: false }];
 	for (let i = 0; i < 8; i++) {
 		ctx().currentTime += 0.001;
 		kinds.forEach(emitFx);
@@ -333,7 +333,8 @@ test("a hoof in the cave is sent to the echo", () => {
 const RECIPES: Record<string, (k: synth.Kit, t: number) => void> = {
 	...Object.fromEntries((["grass", "stone", "wood", "snow", "cave"] as const).map((surface) => [`hoof on ${surface}`, (k: synth.Kit, t: number) => synth.hoof(k, t, { surface, gait: "trot", gain: 0.24, wet: true })])),
 	twang: synth.twang, whistle: (k, t) => synth.whistle(k, t, 0.65), thud: synth.thud,
-	coinBounce: (k, t) => synth.coinBounce(k, t, 0.3), coinSlot: (k, t) => synth.coinSlot(k, t, 20), coinPick: synth.coinPick,
+	coinBounce: (k, t) => synth.coinBounce(k, t, 0.3), coinSlot: (k, t) => synth.coinSlot(k, t, 20), coinPick: synth.coinPick, purse: (k, t) => synth.purse(k, t, 3),
+	sparkle: synth.sparkle, raise: synth.raise, treeFall: synth.treeFall,
 	wallBlow: (k, t) => synth.wallBlow(k, t, false), breach: (k, t) => synth.wallBlow(k, t, true), thump: (k, t) => synth.thump(k, t, 9),
 	hammer: (k, t) => synth.hammer(k, t, "build"), chop: (k, t) => synth.hammer(k, t, "chop"), chest: synth.chest,
 	horn: synth.horn, bloodAlarm: synth.bloodAlarm, cricket: synth.cricket, owl: synth.owl, drip: synth.drip,

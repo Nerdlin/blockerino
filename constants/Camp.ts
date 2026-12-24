@@ -22,8 +22,8 @@ export const BUILDING_COSTS: Record<BuildingId, readonly number[]> = {
 	flag: [3, 8, 16, 30, 50, 75],
 };
 
-/** What a new campaign starts with, the first one and any after a lost crown. */
-export const STARTER_COINS = 10;
+/** What a new campaign starts with, the first one and any after a lost crown; a few more lie on the glade (camp/drops.tsx). */
+export const STARTER_COINS = 8;
 
 export interface CampState {
 	districts?: Districts;

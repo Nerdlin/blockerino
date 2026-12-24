@@ -4,19 +4,25 @@ import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, wi
 import { coinHeight } from "@/constants/CampWorld";
 import { emitFx } from "@/siege-engine/fx";
 import { siegeTag } from "@/siege-engine/tag";
+import { CoinArt } from "./drops";
 import { GROUND } from "./parts";
+import { SpotArt } from "./Spot";
 
-const ROW = 18, HAND = 17, FLY = 190, FALL = 450, BACK = 250, APART = 40;
-const coin = { position: "absolute", left: 0, top: 0, backgroundColor: "#F5B82E", borderColor: "#FFF0A8", borderWidth: 1 } as const;
+const ROW = 14.6, HAND = 17, FLY = 190, FALL = 450, BACK = 250, APART = 40;
+const coin = { position: "absolute", left: 0, top: 0 } as const;
+/** a coin in the price and the thin ring that waits for it, cells */
+const COIN = 7 / 6, RING = 9 / 6;
 
 /** how many of the slots the coins paid so far fill */
 export const slotsFilled = (count: number, price: number) => Math.floor(count * Math.min(price, 10) / Math.max(1, price) + 1e-9);
-const slotX = (target: number, slots: number, i: number) => target + (i - (slots - 1) / 2) * .9;
+const slotX = (target: number, slots: number, i: number) => target + (i - (slots - 1) / 2) * 1.75;
+/** the rings hang in a shallow arc: the middle ones higher */
+const slotRow = (slots: number, i: number) => ROW + .11 * (i - (slots - 1) / 2) ** 2;
 
 type Common = { scale: number; heroX: SharedValue<number>; quiet: boolean };
 
 /** One place above the stall: empty, until a coin leaves his hand and lands in it. */
-function Slot({ x, n, full, scale, heroX, quiet }: Common & { x: number; n: number; full: boolean }) {
+function Slot({ x, row, n, full, scale, heroX, quiet }: Common & { x: number; row: number; n: number; full: boolean }) {
 	const p = useSharedValue(0);
 	const from = useSharedValue(x);
 	useEffect(() => {
@@ -24,24 +30,24 @@ function Slot({ x, n, full, scale, heroX, quiet }: Common & { x: number; n: numb
 		from.value = heroX.value;
 		p.value = quiet ? 1 : 0;
 		if (!quiet) p.value = withTiming(1, { duration: FLY, easing: Easing.linear });
-		const land = setTimeout(() => emitFx({ t: "coinSlot", x, row: ROW, n }), quiet ? 0 : FLY);
+		const land = setTimeout(() => emitFx({ t: "coinSlot", x, row, n }), quiet ? 0 : FLY);
 		return () => { clearTimeout(land); cancelAnimation(p); };
 	}, [full, quiet]);
 	const flight = useAnimatedStyle(() => {
 		const u = p.value;
 		return {
 			opacity: full ? 1 : 0,
-			transform: [{ translateX: (from.value + (x - from.value) * u - .35) * scale }, { translateY: (HAND + (ROW - HAND) * u - 3 * 4 * u * (1 - u) - .35) * scale }],
+			transform: [{ translateX: (from.value + (x - from.value) * u - COIN / 2) * scale }, { translateY: (HAND + (row - HAND) * u - 3 * 4 * u * (1 - u) - COIN / 2) * scale }],
 		};
 	});
 	return <>
-		<View testID="stall-slot" style={{ position: "absolute", left: (x - .4) * scale, top: (ROW - .4) * scale, width: .8 * scale, height: .8 * scale, backgroundColor: "#221928", borderColor: "#B98F45", borderWidth: 1 }} />
-		<Animated.View testID={full ? "stall-coin" : undefined} style={[coin, { width: .7 * scale, height: .7 * scale }, flight]} />
+		<View testID="stall-slot" style={{ position: "absolute", left: (x - RING / 2) * scale, top: (row - RING / 2) * scale }}><SpotArt name="ring" k={scale / 6} /></View>
+		<Animated.View testID={full ? "stall-coin" : undefined} style={[coin, flight]}><CoinArt size={COIN * scale} /></Animated.View>
 	</>;
 }
 
 /** A coin that was not spent after all: it drops to the ground and hops back to the rider. */
-function Spilled({ x, order, scale, heroX }: Omit<Common, "quiet"> & { x: number; order: number }) {
+function Spilled({ x, from, order, scale, heroX }: Omit<Common, "quiet"> & { x: number; /** the row of its ring */ from: number; order: number }) {
 	const ms = useSharedValue(0);
 	useEffect(() => {
 		ms.value = withDelay(order * APART, withTiming(FALL + BACK, { duration: FALL + BACK, easing: Easing.linear }));
@@ -49,18 +55,18 @@ function Spilled({ x, order, scale, heroX }: Omit<Common, "quiet"> & { x: number
 		return () => { clearTimeout(knock); cancelAnimation(ms); };
 	}, [ms, order, x]);
 	const style = useAnimatedStyle(() => {
-		const t = ms.value, floor = GROUND - .35;
+		const t = ms.value, floor = GROUND - COIN / 2;
 		let at = x, row = floor;
-		if (t < FALL / 2) row = ROW + (floor - ROW) * (t / (FALL / 2)) * (t / (FALL / 2));
+		if (t < FALL / 2) row = from + (floor - from) * (t / (FALL / 2)) * (t / (FALL / 2));
 		else if (t < FALL) row = floor - coinHeight(t + FALL / 2);
 		else {
 			const u = Math.min(1, (t - FALL) / BACK);
 			at = x + (heroX.value - x) * u;
 			row = floor + (HAND - floor) * u * u;
 		}
-		return { opacity: t < FALL + BACK ? 1 : 0, transform: [{ translateX: (at - .35) * scale }, { translateY: (row - .35) * scale }] };
+		return { opacity: t < FALL + BACK ? 1 : 0, transform: [{ translateX: (at - COIN / 2) * scale }, { translateY: (row - COIN / 2) * scale }] };
 	});
-	return <Animated.View testID="stall-spill" style={[coin, { width: .7 * scale, height: .7 * scale }, style]} />;
+	return <Animated.View testID="stall-spill" style={[coin, style]}><CoinArt size={COIN * scale} /></Animated.View>;
 }
 
 /**
@@ -99,10 +105,10 @@ export function StallCoins({ target, price, count, paid = false, scale, heroX, q
 	if (!showing && after?.kind !== "spilled") return null;
 	return (
 		<View testID="stall-coins" pointerEvents="none" style={{ position: "absolute", left: 0, top: 0 }} {...siegeTag({ siege: "units" })}>
-			{showing && Array.from({ length: slots }, (_, i) => <Slot key={i} x={slotX(at, slots, i)} n={i} full={i < filled} scale={scale} heroX={heroX} quiet={quiet} />)}
+			{showing && Array.from({ length: slots }, (_, i) => <Slot key={i} x={slotX(at, slots, i)} row={slotRow(slots, i)} n={i} full={i < filled} scale={scale} heroX={heroX} quiet={quiet} />)}
 			{after?.kind === "spilled" && Array.from({ length: after.n }, (_, i) =>
 				// right to left, from the slots that were full
-				<Spilled key={after.key * 100 + i} x={slotX(at, slots, after.from - 1 - i)} order={i} scale={scale} heroX={heroX} />)}
+				<Spilled key={after.key * 100 + i} x={slotX(at, slots, after.from - 1 - i)} from={slotRow(slots, after.from - 1 - i)} order={i} scale={scale} heroX={heroX} />)}
 		</View>
 	);
 }

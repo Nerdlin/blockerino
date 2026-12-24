@@ -35,8 +35,8 @@ export function restoreFront(raw: string | null, now: number): Front {
 		if (!integer(front.hp.west, RIFT_HP) || !integer(front.hp.east, RIFT_HP) || !front.fallen) return freshFront;
 		if (!integer(front.days ?? 0) || !integer(front.island ?? 1) || front.island === 0 ||
 			!integer(front.proceeds ?? 0) || !integer(front.vault ?? 0) || !integer(front.chests ?? 0, 7) || !integer(front.ship ?? 0, SHIP_COINS) ||
-			!integer(front.tech ?? 0, 2) || !integer(front.hailed ?? 0, 2) || !integer(front.course ?? 1, 5) ||
-			!integer(front.bankedGems ?? 0)) return freshFront;
+			!integer(front.tech ?? 0, 2) || !integer(front.gathered ?? 0, 63) || !integer(front.hailed ?? 0, 2) || !integer(front.course ?? 1, 5) ||
+			!integer(front.bankedGems ?? 0) || !integer(front.tamed ?? 0, 5)) return freshFront;
 		for (const t of [front.shipAt, front.launch, front.bell, front.landed, front.sailing, front.bomb, front.fallen.west, front.fallen.east, front.chase?.start]) {
 			if (t !== undefined && !integer(t)) return freshFront;
 		}
@@ -56,6 +56,9 @@ export function restoreFront(raw: string | null, now: number): Front {
 		if (!Array.isArray(hires) || hires.length > 3 || hires.some(t => !integer(t))) return freshFront;
 		if (!Array.isArray(teams) || teams.length > 4 || teams.some(s =>
 			(s.side !== "west" && s.side !== "east") || !integer(s.archers, 4) || !integer(s.armour, 6))) return freshFront;
+		const strays = front.strays ?? [];
+		if (!Array.isArray(strays) || strays.length > 6 || new Set(strays.map(s => s.key)).size !== strays.length ||
+			strays.some(s => !/^(west|east|crew|field|farm[0-5])$/.test(s.key) || !["bow", "hammer", "scythe"].includes(s.tool) || !location(s.x))) return freshFront;
 		if (front.forging && (!integer(front.forging.start) || !integer(front.forging.index, teams.length - 1))) return freshFront;
 		if (front.assault) {
 			const order = front.assault;

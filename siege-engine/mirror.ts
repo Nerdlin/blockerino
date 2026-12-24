@@ -13,7 +13,7 @@ type Node = {
 	x: number; y: number; w: number; h: number;
 	m: M; alpha: number; clip: boolean;
 	fill: ReturnType<typeof parseColor>; edge: ReturnType<typeof parseColor>; edgeWidth: number;
-	url?: string; tag?: string; light?: LightKind; wind?: string;
+	url?: string; tag?: string; light?: LightKind; wind?: string; glow?: boolean;
 	/** its own for as long as it lives, so its flame wavers the same wherever the camera is */ seed: number;
 };
 export type Item = { layer: number; texture: Texture | null; x: number; y: number; w: number; h: number; flip: boolean; tilt: M | null; tint: number; alpha: number };
@@ -26,10 +26,14 @@ export type Shot = {
 	/** where the rider and what he carries stand on the screen, whole pixels */ heroScreen: number;
 	hero: HeroMotion | null; /** where the rules have the rider, cells */ ruleX: number; forestShift: number;
 	/** the whole canvas in virtual pixels */ width: number; height: number;
+	/** the golden light: where on the screen, how strong (0 and up in whole steps), only on what is tagged for it */
+	glow?: { at: number[]; step: number; mark: boolean } | null;
 };
-type Ctx = { layer: number; alpha: number; clips: { m: M; box: Box }[]; wind?: string; seed: number; light?: { kind: LightKind; done: boolean }; hero?: "hero-walk" | "hero-run" | "hero-idle"; forest: boolean; shade: number };
+type Ctx = { layer: number; alpha: number; clips: { m: M; box: Box }[]; wind?: string; seed: number; light?: { kind: LightKind; done: boolean }; hero?: "hero-walk" | "hero-run" | "hero-idle"; forest: boolean; shade: number; glow?: boolean };
 
 const UNITS = LAYERS.indexOf("units");
+/** the rows the buildings, the trees by the road and the stands are in */
+const STANDING = ["back", "build", "fire"].map((id) => LAYERS.indexOf(id as (typeof LAYERS)[number]));
 const snap = (v: number) => (Math.abs(v - Math.round(v)) < 0.05 ? Math.round(v) : v);
 const WHITE: [number, number, number] = [1, 1, 1];
 
@@ -65,7 +69,7 @@ export class Mirror {
 				else this.restyled.add(el);
 			}
 		});
-		this.observer.observe(host, { subtree: true, childList: true, attributes: true, attributeFilter: ["style", "class", "src", "d", "fill", "data-siege", "data-siege-light", "data-siege-wind"] });
+		this.observer.observe(host, { subtree: true, childList: true, attributes: true, attributeFilter: ["style", "class", "src", "d", "fill", "data-siege", "data-siege-light", "data-siege-wind", "data-siege-glow"] });
 	}
 
 	private make(el: Element): Node {
@@ -134,6 +138,7 @@ export class Mirror {
 		node.tag = el.dataset.siege;
 		node.light = el.dataset.siegeLight as LightKind | undefined;
 		node.wind = el.dataset.siegeWind;
+		node.glow = el.dataset.siegeGlow === "yes";
 	}
 
 	private flush() {
@@ -177,8 +182,9 @@ export class Mirror {
 		if (node.tag === "skip" || node.alpha <= 0.004 && !node.tag?.startsWith("hero-")) return;
 		let ctx = from;
 		let m = mul(parent, node.m);
-		if (node.tag || node.light || node.wind) {
+		if (node.tag || node.light || node.wind || node.glow) {
 			ctx = { ...ctx };
+			if (node.glow) ctx.glow = true;
 			const layer = LAYERS.indexOf(node.tag as (typeof LAYERS)[number]);
 			if (layer >= 0) ctx.layer = layer;
 			if (node.tag === "forest") { ctx.forest = true; m = mul([1, 0, 0, 1, shot.forestShift, 0], m); }
@@ -283,6 +289,16 @@ export class Mirror {
 		return left;
 	}
 
+	/** Does the golden light fall on a picture of this place on the screen? */
+	private golden(x: number, w: number, ctx: Ctx, shot: Shot): boolean {
+		const g = shot.glow;
+		if (!g || !g.step || ctx.forest || ctx.hero) return false;
+		if (g.mark ? !ctx.glow : !ctx.glow && !STANDING.includes(ctx.layer)) return false;
+		if (w > SIEGE_CONFIG.glow.widest * SIEGE_CONFIG.view.cell) return false;
+		const slack = ctx.glow ? 12 : 3;
+		return g.at.some((at) => at >= x - slack && at <= x + w + slack);
+	}
+
 	private rect(m: M, box: Box, color: number, alpha: number, ctx: Ctx, shot: Shot) {
 		const part = this.visible(m, box, ctx.clips);
 		if (!part) return;
@@ -299,7 +315,7 @@ export class Mirror {
 	private picture(node: Node, matrix: M, alpha: number, ctx: Ctx, shot: Shot, strip = true) {
 		let m = matrix;
 		const shade = Math.round(255 * Math.min(1, 0.42 + 0.7 * ctx.shade));
-		const tint = ctx.forest ? (shade << 16) | (shade << 8) | shade : 0xffffff;
+		let tint = ctx.forest ? (shade << 16) | (shade << 8) | shade : 0xffffff;
 		const url = node.url!;
 		const source = this.baker.source(url);
 		if (!source) return;
@@ -317,14 +333,22 @@ export class Mirror {
 		const crop: Crop = { x: snap(part.x * sx), y: snap(part.y * sy), w: snap(part.w * sx), h: snap(part.h * sy) };
 		const N = SIEGE_CONFIG.moonlit, living = !!ctx.hero || ctx.layer === UNITS;
 		const base = ctx.hero ? SIEGE_CONFIG.hero.lift : 1;
-		const lift = living ? base + (N.lift - base) * shot.night : base;
+		let lift = living ? base + (N.lift - base) * shot.night : base;
+		const G = SIEGE_CONFIG.glow, gold = shot.glow ? shot.glow.step / G.steps : 0;
+		const warm = (color: number) => {
+			lift *= 1 + G.lift * gold;
+			const part = (shift: number) => Math.round(255 + (((G.tint >> shift) & 255) - 255) * gold) << shift;
+			return color === 0xffffff ? part(16) | part(8) | part(0) : color;
+		};
 		const rich = richAt(SIEGE_CONFIG.air.rich[LAYERS[ctx.layer]], shot.warm);
 		if (!upright(m)) {
 			const kx = Math.hypot(m[0], m[1]), ky = Math.hypot(m[2], m[3]);
 			const w = Math.max(1, Math.round(part.w * kx)), h = Math.max(1, Math.round(part.h * ky));
 			const middle = [m[0] * (part.x + part.w / 2) + m[2] * (part.y + part.h / 2) + m[4], m[1] * (part.x + part.w / 2) + m[3] * (part.y + part.h / 2) + m[5]];
 			if (middle[0] < -90 || middle[0] > shot.width + 90) return;
-			const texture = this.baker.get(url, crop, w, h, 0, false, ctx.layer === UNITS ? lift : 1, 0, rich);
+			const lit = this.golden(middle[0] - w / 2, w, ctx, shot);
+			if (lit) tint = warm(tint);
+			const texture = this.baker.get(url, crop, w, h, 0, false, lit || ctx.layer === UNITS ? lift : 1, 0, rich);
 			if (texture) this.items.push({ layer: ctx.layer, texture, x: 0, y: 0, w, h, flip: false, tilt: mul(m, [part.w / w, 0, 0, part.h / h, part.x, part.y]), tint, alpha });
 			this.lamp(ctx, node, url, middle[0], middle[1], Math.max(w, h));
 			return;
@@ -342,8 +366,10 @@ export class Mirror {
 			else wind = Math.max(-SWAY, Math.min(SWAY, Math.round((ctx.wind === "bush" ? W.bushPixels : W.treePixels) * shot.gust * windAt(shot.time, x + shot.camera, ctx.seed))));
 		}
 		if (r.x <= shot.width + 4 && r.x + r.w >= -4) {
-			const rim = living && h >= N.minHeight ? N.rimAmount * shot.night : 0;
-			const texture = this.baker.get(url, crop, w, h, wind, field, lift, rim, rich, shot.blood ? N.bloodRim : N.rim);
+			const lit = this.golden(x, w, ctx, shot);
+			if (lit) tint = warm(tint);
+			const rim = lit ? G.rimAmount * gold : living && h >= N.minHeight ? N.rimAmount * shot.night : 0;
+			const texture = this.baker.get(url, crop, w, h, wind, field, lift, rim, rich, lit ? G.rim : shot.blood ? N.bloodRim : N.rim);
 			const pad = texture ? (texture.width - w) / 2 : 0;
 			if (texture) this.items.push({ layer: ctx.layer, texture, x: x - pad, y, w: texture.width, h, flip: m[0] < 0, tilt: null, tint, alpha });
 		}
@@ -362,7 +388,7 @@ export class Mirror {
 	private lamp(ctx: Ctx, node: Node, url: string, x: number, y: number, size: number) {
 		if (!ctx.light || ctx.light.done) return;
 		ctx.light.done = true;
-		const color = ctx.light.kind === "cave" || ctx.light.kind === "beacon" ? [1, 0.78, 0.46] as [number, number, number] : this.baker.color(url) ?? WHITE;
+		const color = ctx.light.kind === "cave" || ctx.light.kind === "beacon" || ctx.light.kind === "door" ? [1, 0.78, 0.46] as [number, number, number] : this.baker.color(url) ?? WHITE;
 		this.lamps.push({ x, y, kind: ctx.light.kind, color, seed: node.seed, size });
 	}
 

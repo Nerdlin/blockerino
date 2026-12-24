@@ -9,6 +9,7 @@ import { type HeroWear } from "@/constants/CampHero";
 import { type PeopleSheet } from "@/constants/CampPeople";
 import { FIRE_REACH, MONSTER_SIZE, OPEN_MS, RIFT_EAST, RIFT_WEST, SPAWN_GAP_MS, coinHeight, type RiftHealth } from "@/constants/CampWorld";
 import { emitFx } from "@/siege-engine/fx";
+import type { Season } from "@/siege-engine/scenery";
 import { siegeTag } from "@/siege-engine/tag";
 import { CoinArt } from "./drops";
 import { BombTrain, EastPike, FishingGuard, MilitaryPosts, Sortie } from "./military";
@@ -17,6 +18,7 @@ import { Blast, BurnPatch, CaveGuard, CounterWave, Greed, HeroLoot, type Contact
 
 export type Bow = { x: number; row: number; side: "west" | "east"; delay: number; /** how far he shoots, when that is less than the archers on the wall */ reach?: number };
 type Props = {
+	season: Season;
 	front: Front; tier: number; stations?: Record<Station, number>; assault?: Assault;
 	/** the walls that stand between the raid and the village, and what is left of them */
 	leftWall: number; rightWall: number; westDown?: boolean; eastDown?: boolean; westWear: number; eastWear: number;
@@ -82,7 +84,7 @@ function LostCoin({ x, back, scale, done }: { x: number; back: number; scale: nu
 }
 
 /** The night itself: raiders of both flanks, the men and the arrows that meet them, the sortie, the bomb and the thief. */
-export function Invaders({ front, tier, stations, assault, leftWall, rightWall, westDown, eastDown, westWear, eastWear, rifts, fallen, night, blood, burning, daylight, stage, side, hero, heroX, gallop, strike, manual, pickup, scale, quiet, folk, contact, clashHit, aim, disarm, bows, alert }: Props) {
+export function Invaders({ season, front, tier, stations, assault, leftWall, rightWall, westDown, eastDown, westWear, eastWear, rifts, fallen, night, blood, burning, daylight, stage, side, hero, heroX, gallop, strike, manual, pickup, scale, quiet, folk, contact, clashHit, aim, disarm, bows, alert }: Props) {
 	const drops = { quiet, manual, pickup, heroX, scale };
 	const pikemen = front.pikes || specialist(front,"guard");
 	const swift = blessing(front,"speed");
@@ -112,12 +114,12 @@ export function Invaders({ front, tier, stations, assault, leftWall, rightWall, 
 		{burning && !quiet && <Blast x={leftWall - FIRE_REACH / 2} scale={scale} />}
 		{front.bomb && <CaveGuard key={front.bomb} start={front.bomb} heart={portalX(front, "east")} {...drops} strike={strike} contact={contact}/>}
 		{front.bomb && <BombTrain escorts={Math.min(2, front.squads?.filter(team => team.knight).length ?? 0)} start={front.bomb} target={portalX(front, "east") - 4} scale={scale} quiet={quiet} sheet={folk("builder")} />}
-		{stations && <MilitaryPosts {...{ front, stations, scale, tier, quiet, alert }} sheet={folk("archer")} />}
+		{stations && <MilitaryPosts {...{ front, stations, scale, tier, quiet, alert, season }} sheet={folk("archer")} villager={folk("villager")} />}
 		{pikemen && <>
 			<FishingGuard {...drops} gate={leftWall} daylight={daylight} alert={alert} />
 			<EastPike scale={scale} gate={rightWall} daylight={daylight} alert={alert} quiet={quiet} />
 		</>}
-		{assault && <Sortie scale={scale} order={assault} quiet={quiet} sheet={folk("archer")} />}
+		{assault && <Sortie scale={scale} order={assault} quiet={quiet} />}
 		{assault?.squad && <ShieldCoins key={assault.start} order={assault} scale={scale} quiet={quiet} />}
 		{rifts?.west === 0 && <CounterWave portal={portalX(front,"west")} since={fallen?.west} west end={leftWall} {...{ quiet, manual, pickup, strike, heroX, scale }} />}
 		{rifts?.east === 0 && <CounterWave portal={portalX(front,"east")} since={fallen?.east} west={false} end={rightWall} {...{ quiet, manual, pickup, strike, heroX, scale }} />}

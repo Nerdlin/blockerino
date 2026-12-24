@@ -28,21 +28,23 @@ export function FrontArt({ name, height, flip = false }: { name: PropName; heigh
 }
 
 const strips = {
+	squire: [require("../assets/camp/front-squire.png"), 56, 44, 710],
 	knight: [require("../assets/camp/front-knight.png"), 56, 47, 780],
 	spear: [require("../assets/camp/front-spear.png"), 56, 44, 710],
 	stag: [require("../assets/camp/front-stag.png"), 54, 46, 580],
 } as const;
 
-export function MarchArt({ name, height, distance }: {
-	name: keyof typeof strips; height: number; distance?: SharedValue<number>;
+export function MarchArt({ name, height, distance, still = false }: {
+	name: keyof typeof strips; height: number; /** the first frame: he stands */ still?: boolean; distance?: SharedValue<number>;
 }) {
 	const [source, pixels, visible, duration] = strips[name];
 	const size = pixels / visible * height;
 	const phase = useSharedValue(0);
 	React.useEffect(() => {
-		if (!distance) phase.value = withRepeat(withTiming(7.999, {duration, easing: Easing.linear}), -1, false);
+		if (still) phase.value = 0;
+		else if (!distance) phase.value = withRepeat(withTiming(7.999, {duration, easing: Easing.linear}), -1, false);
 		return () => cancelAnimation(phase);
-	}, [phase, distance, duration]);
+	}, [phase, distance, duration, still]);
 	const track = useAnimatedStyle(() => {
 		const i = Math.floor(distance ? Math.abs(distance.value - 171) * 2 % 8 : phase.value);
 		const offset = name === "knight" && i > 0 ? 1 : 0;

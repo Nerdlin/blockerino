@@ -59,21 +59,47 @@ function carve(random: () => number) {
 			for (let dx = -half; dx <= half; dx++) put(at + dx, up + y);
 		}
 	};
-	return { mask, put, column, between, land, away, spread, tallest, ellipse, snag, fir };
+	/** the hills lie low here, so what stands behind them is seen over the camp */
+	const valley = (x: number) => 1 - 0.62 * Math.max(0, 1 - (away(x, 842) / 120) ** 2) ** 1.4 - 0.4 * Math.max(0, 1 - (away(x, 300) / 90) ** 2) ** 1.4;
+	/** a blunt lintel the weather has left on two uneven legs; the opening is squarer at the top than a bridge made by hand */
+	const arch = (at: number, wide: number, high: number, facet: (x: number) => number) => {
+		const inner = wide * 0.6, open = high - 34;
+		for (let dx = -wide; dx <= wide; dx++) {
+			const crown = high - Math.floor(((Math.abs(dx) / wide) ** 4 * 26 + facet(at + dx) * 0.5) / 5) * 5 - (dx > 6 ? 5 : 0);
+			const hole = Math.abs(dx - 4) < inner ? open * (1 - (Math.abs(dx - 4) / inner) ** 4 * 0.4) + facet(at - dx) * 0.4 - 4 : 0;
+			for (let up = 0; up < ROW; up++) if (up < crown) put(at + dx, up, up >= 16 && up < hole ? 0 : 1);
+			for (let up = crown; up < high + 8; up++) put(at + dx, up, 0);
+		}
+	};
+	/** a crag: sheer on one side (`way`), falling away in broken steps on the other */
+	const cliff = (at: number, half: number, high: number, facet: (x: number) => number, way = 1) => {
+		for (let dx = -Math.ceil(half * 0.6); dx <= half * 2.6; dx++) {
+			const down = dx < 0 ? (-dx / (half * 0.6)) ** 1.6 * 0.85 : (dx / (half * 2.6)) ** 0.8;
+			// a step every so often, and a chip out of the crown
+			const height = high * (1 - down) - facet(at + dx) * 0.8 - (dx > half * 0.35 && dx < half * 0.7 ? 5 : 0);
+			column(at + dx * way, Math.floor(height / 3) * 3 + (dx % 3 ? 0 : 1));
+		}
+	};
+	return { mask, put, column, between, land, away, spread, tallest, ellipse, snag, fir, valley, arch, cliff };
 }
 type Carver = ReturnType<typeof carve>;
 
 // the five lands: the far mountains, then the nearer hills
 const SHAPES: ((c: Carver, random: () => number) => void)[][] = [
-	[ // green shore: broad round hills, and lower ones with the crowns of a wood along them
+	[ // green shore: old grey cliffs and an arch over broad hills, and lower ones with the crowns of a wood along them
 		(c, random) => {
-			const domes = c.spread(8).map((x) => ({ x, h: c.between(48, 92), r: c.between(80, 150) })), rough = ridge(random, [[31, 5], [90, 2]]);
+			const domes = c.spread(8).map((x) => ({ x, h: c.between(40, 74), r: c.between(80, 150) })), rough = ridge(random, [[31, 5], [90, 2]]);
 			const top = c.tallest(domes, (d, x) => d.h * (1 - Math.min(1, c.away(x, d.x) / d.r) ** 2) ** 1.3);
-			c.land((x) => 12 + top(x) + rough(x));
+			// round the arches the land is low
+			c.land((x) => 12 + Math.min(top(x), 22 + Math.max(0, Math.min(c.away(x, 436), c.away(x, 930)) - 56) * 0.9) + rough(x));
+			const facet = ridge(random, [[140, 9], [61, 7]]);
+			for (const [at, half, high, way] of [[150, 24, 94, 1], [262, 30, 84, -1], [318, 18, 108, 1], [566, 26, 102, -1], [590, 18, 80, 1], [700, 30, 88, 1], [806, 20, 110, -1], [836, 16, 78, 1]] as const) c.cliff(at, half, high, facet, way);
+			c.arch(436, 42, 106, facet);
+			c.arch(930, 34, 88, facet);
 		},
 		(c, random) => {
 			const domes = c.spread(13).map((x) => ({ x, h: c.between(22, 46), r: c.between(45, 80) }));
-			const top = c.tallest(domes, (d, x) => d.h * (1 - Math.min(1, c.away(x, d.x) / d.r) ** 2));
+			const crest = c.tallest(domes, (d, x) => d.h * (1 - Math.min(1, c.away(x, d.x) / d.r) ** 2)), top = (x: number) => crest(x) * c.valley(x);
 			c.land((x) => 12 + top(x));
 			for (let x = 0; x < W; x += 3 + Math.floor(random() * 4)) { const r = Math.floor(c.between(2, 5)); c.ellipse(x, 10 + top(x), r, r, 1); }
 		},
@@ -88,20 +114,12 @@ const SHAPES: ((c: Carver, random: () => number) => void)[][] = [
 			// benches: flat shelves with a short steep face between them
 			const facet = ridge(random, [[140, 9], [61, 7]]);
 			c.land((x) => { const h = top(x), bench = Math.floor(h / 13); return 12 + bench * 13 + Math.min(1, (h / 13 - bench) * 2.6) * 13 + rough(x) * 0.6; });
-			// a blunt lintel on two uneven legs; the opening is squarer at the top than a bridge made by hand
-			for (const [at, wide, high] of [[262, 40, 100], [748, 32, 84]] as const) {
-				const inner = wide * 0.6, open = high - 34;
-				for (let dx = -wide; dx <= wide; dx++) {
-					const crown = high - Math.floor(((Math.abs(dx) / wide) ** 4 * 26 + facet(at + dx) * 0.5) / 5) * 5 - (dx > 6 ? 5 : 0);
-					const hole = Math.abs(dx - 4) < inner ? open * (1 - (Math.abs(dx - 4) / inner) ** 4 * 0.4) + facet(at - dx) * 0.4 - 4 : 0;
-					for (let up = 0; up < ROW; up++) if (up < crown) c.put(at + dx, up, up >= 16 && up < hole ? 0 : 1);
-					for (let up = crown; up < high + 8; up++) c.put(at + dx, up, 0);
-				}
-			}
+			c.arch(262, 40, 100, facet);
+			c.arch(748, 32, 84, facet);
 		},
 		(c, random) => {
 			const mesas = c.spread(9).map((x) => ({ x, h: c.between(18, 46), flat: c.between(18, 46), slope: c.between(0.9, 1.8) }));
-			const top = c.tallest(mesas, (m, x) => Math.min(m.h, m.h - (c.away(x, m.x) - m.flat) * m.slope));
+			const crest = c.tallest(mesas, (m, x) => Math.min(m.h, m.h - (c.away(x, m.x) - m.flat) * m.slope)), top = (x: number) => crest(x) * c.valley(x);
 			c.land((x) => 12 + Math.floor(top(x) / 7) * 7);
 			// boulders lying on the benches
 			for (const x of c.spread(34)) { const r = Math.floor(c.between(2, 7)); c.ellipse(x, 11 + Math.floor(top(x) / 7) * 7, r + Math.floor(random() * 3), r, 1); }
@@ -117,7 +135,7 @@ const SHAPES: ((c: Carver, random: () => number) => void)[][] = [
 			c.land((x) => 10 + top(x) + rough(x));
 		},
 		(c, random) => {
-			const swell = ridge(random, [[9, 30], [27, 8]]);
+			const roll = ridge(random, [[9, 30], [27, 8]]), swell = (x: number) => roll(x) * c.valley(x);
 			c.land((x) => 8 + swell(x));
 			for (let x = 0; x < W; x += 4 + Math.floor(random() * 6)) c.fir(x, 7 + swell(x), Math.floor(c.between(9, random() < 0.15 ? 30 : 19)));
 		},
@@ -135,7 +153,7 @@ const SHAPES: ((c: Carver, random: () => number) => void)[][] = [
 			}
 		},
 		(c, random) => {
-			const teeth = ridge(random, [[19, 20], [67, 10], [181, 5]]);
+			const jag = ridge(random, [[19, 20], [67, 10], [181, 5]]), teeth = (x: number) => jag(x) * c.valley(x);
 			c.land((x) => 8 + teeth(x));
 			for (let x = 3; x < W; x += 9 + Math.floor(random() * 16)) c.snag(x, 6 + teeth(x), Math.floor(c.between(11, 27)));
 		},
@@ -164,7 +182,7 @@ const SHAPES: ((c: Carver, random: () => number) => void)[][] = [
 			for (let x = 156; x < 210; x += 1) c.put(x, 64);
 		},
 		(c, random) => {
-			const rough = ridge(random, [[17, 18], [71, 6]]);
+			const heap = ridge(random, [[17, 18], [71, 6]]), rough = (x: number) => heap(x) * c.valley(x);
 			c.land((x) => 10 + rough(x));
 			// broken walls with their teeth
 			for (const x of c.spread(7)) {

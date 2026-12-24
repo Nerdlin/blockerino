@@ -2,7 +2,14 @@ import { SIZE } from "@/constants/SceneScale";
 import { companions } from "../SiegeMachine";
 import { useSetAtom } from "jotai";
 import { frontAtom, type Front } from "@/constants/CampFront";
-import { plots } from "@/constants/Frontier";
+import { plots, treeOf } from "@/constants/Frontier";
+import { kinOf, plantSize, trunkShift, PLOT_TREES } from "@/constants/Wildwood";
+import { SITE } from "@/constants/CampLayout";
+import type { Plant } from "@/constants/ForestArt";
+import type { Season } from "@/siege-engine/scenery";
+import { siegeTag } from "@/siege-engine/tag";
+import { Growing } from "./Wood";
+import { Spot, SpotArt, spotSize } from "./Spot";
 import { CoastArt } from "../Coast";
 import React, { useEffect } from "react";
 import { StyleSheet, View } from "react-native";
@@ -16,7 +23,7 @@ import { emitFx } from "@/siege-engine/fx";
 import { GROUND, HAMMER_SWING, HARVEST, PIXELATED, RESTING, STRIDE_CELLS, SheetView, Perch, seeded, styles } from "./parts";
 import { Arrow } from "./arrow";
 import { type GreedStage, BurnPatch } from "./raiders";
-import { type Drops, CoinDrop } from "./drops";
+import { type Drops, CoinArt, CoinDrop } from "./drops";
 
 /** One successful purchase, one handover. Both sprites share a ground anchor. */
 export function Recruit({ poor, worker, scale, id, rider, start: vagrant }: { poor: PeopleSheet; worker: PeopleSheet; scale: number; id: Stand; rider: number; /** where the vagrant of this stand is standing now */ start?: () => number }) {
@@ -27,8 +34,10 @@ export function Recruit({ poor, worker, scale, id, rider, start: vagrant }: { po
 	const frame = useSharedValue(0);
 	useEffect(() => {
 		elapsed.value = withTiming(HIRE_MS, { duration: HIRE_MS, easing: Easing.linear });
-		return () => cancelAnimation(elapsed);
-	}, [elapsed]);
+		// the tool is in his hands: a puff of golden sparks, and he is somebody else
+		const change = setTimeout(() => emitFx({ t: "spark", x: exchange }), HIRE_CHANGE_MS);
+		return () => { clearTimeout(change); cancelAnimation(elapsed); };
+	}, [elapsed, exchange]);
 	const body = useAnimatedStyle(() => {
 		const time = elapsed.value;
 		const hired = time >= HIRE_CHANGE_MS;
@@ -72,16 +81,10 @@ function StandPay({ stand, scale, from }: { stand: number; scale: number; from: 
 		const lift = Math.max(0, (t.value - 1050) / (HIRE_CHANGE_MS - 1050));
 		const height = 0.85 + (1 - flight) * 3.8 + 3 * Math.sin(flight * Math.PI) + lift * 2;
 		return { opacity: t.value < HIRE_CHANGE_MS ? 1 : 0,
-			transform: [{ translateX: (from + (stand - from) * flight - 0.4) * scale }, { translateY: -height * scale }] };
+			transform: [{ translateX: (from + (stand - from) * flight - .58) * scale }, { translateY: -height * scale }] };
 	});
 	return (
-		<Animated.View style={[styles.actor, { top: GROUND * scale, width: 0.8 * scale, height: 0.8 * scale }, style]}>
-			<Svg width={0.8 * scale} height={0.8 * scale} viewBox="0 0 4 4">
-				<Rect x={0} y={1} width={4} height={2} fill="#F5B82E" />
-				<Rect x={1} y={0} width={2} height={4} fill="#F5B82E" />
-				<Rect x={1} y={1} width={1} height={1} fill="#FFF0A8" />
-			</Svg>
-		</Animated.View>
+		<Animated.View style={[styles.actor, { top: GROUND * scale }, style]}><CoinArt size={7 / 6 * scale} /></Animated.View>
 	);
 }
 
@@ -293,6 +296,7 @@ export function Recruitee({ time, index, post, home, start, night, poor, role, s
 			.map(ms => setTimeout(() => setPhase(phaseAt(Date.now() - time)), ms + 5));
 		return () => timers.forEach(clearTimeout);
 	}, [time, go, total]);
+	useEffect(() => { if (phase === "change" && !quiet) emitFx({ t: "spark", x: stand }); }, [phase, quiet, stand]);
 	const settled = phase === "done";
 	const to = phase === "go" || phase === "change" ? stand : settled && night ? home : post;
 	const farmer = index === 2;
@@ -369,24 +373,45 @@ export function ForestDeer({ start = 171, loose, onMarked, ...drops }: Omit<Reac
 
 const GROVE = TENT_X - 52;
 
-/** A pine that has just been cut on a marked plot: it goes over and leaves its coin. */
-export function FelledTree({ x, over, ...drops }: Drops & { x: number; over: () => void }) {
+/** how long a cut tree lies on the grass before it fades, and the whole of it */
+const LIES_MS = 3000, FALL_MS = 760;
+
+/** A tree going over on its stump, `way` 1 to the east. It comes down with a small bounce and lies there for a while. */
+function Toppling({ plant, x, way, season, scale, quiet, testID }: { plant: Plant; x: number; way: 1 | -1; season: Season; scale: number; quiet: boolean; testID: string }) {
+	const { h } = plantSize(plant);
+	const age = useSharedValue(quiet ? FALL_MS : 0);
+	useEffect(() => {
+		const end = FALL_MS + LIES_MS + 500;
+		emitFx({ t: "treeFall", x, h, way });
+		if (quiet) return;
+		age.value = withTiming(end, { duration: end, easing: Easing.linear });
+		return () => cancelAnimation(age);
+	}, [age, quiet, x, h, way]);
+	const style = useAnimatedStyle(() => {
+		const u = Math.min(1, age.value / FALL_MS), after = age.value - FALL_MS;
+		const bounce = after > 0 && after < 260 ? 5 * Math.sin(after / 260 * Math.PI) : 0;
+		return { opacity: Math.max(0, Math.min(1, 1 - (after - LIES_MS) / 500)), transform: [{ rotate: way * (87 * u * u * u - bounce) + "deg" }] };
+	});
+	return <Animated.View testID={testID} {...siegeTag({ siege: "back" })} style={[styles.actor, { left: x * scale, top: (GROUND - h) * scale, width: 1, height: h * scale, transformOrigin: "50% 100%" }, style]}>
+		<Growing plant={plant} season={season} x={trunkShift(plant)} floor={h} scale={scale} />
+	</Animated.View>;
+}
+
+/** The tree of plot `index` has just been cut: it goes over, away from the camp, and leaves its coin. */
+export function FelledTree({ index, island, season, over, ...drops }: Drops & { index: number; island: number; season: Season; over: () => void }) {
 	const { scale, quiet } = drops;
-	const fall = useSharedValue(0);
+	const x = treeOf(index), way = index < 3 ? -1 : 1;
 	const [down, setDown] = React.useState(false);
 	const done = React.useRef(over);
 	done.current = over;
 	useEffect(() => {
-		fall.value = quiet ? 1 : withTiming(1, { duration: 680, easing: Easing.in(Easing.quad) });
-		const coin = setTimeout(() => setDown(true), quiet ? 0 : 680);
+		const coin = setTimeout(() => setDown(true), quiet ? 0 : FALL_MS);
 		const gone = setTimeout(() => done.current(), 5200);
-		return () => { cancelAnimation(fall); clearTimeout(coin); clearTimeout(gone); };
-	}, [fall, quiet]);
-	const timber = useAnimatedStyle(() => ({ opacity: Math.min(1, (1 - fall.value) * 5), transform: [{ rotate: (fall.value * 89) + "deg" }] }));
+		return () => { clearTimeout(coin); clearTimeout(gone); };
+	}, [quiet]);
 	return <>
-		{!down && <Animated.Image testID="camp-felled" source={require("../../assets/kingdom/pine.png")} resizeMode="stretch"
-			style={[styles.actor, { left: (x - 3.5) * scale, top: (GROUND - 12) * scale, width: 7 * scale, height: 12 * scale, transformOrigin: "50% 100%" }, timber]} />}
-		{down && <CoinDrop {...drops} x={x} />}
+		<Toppling testID="camp-felled" plant={kinOf(PLOT_TREES[index], island)} {...{ x, way, season, scale, quiet }} />
+		{down && <CoinDrop {...drops} x={x + way * 3} />}
 	</>;
 }
 
@@ -410,6 +435,14 @@ export function Neglect({ x, w, h, scale, amount, torn = false }: { x: number; w
 	</View>;
 }
 
+/** A worker whose tool was struck out of his hands: a plain villager, who runs for another one. */
+export type Loss={x:number;tool:Stand;since:number};
+const FLEE_MS=90; // to a cell
+/** Where he is by now. */
+export function refugeeX({x,tool,since}:Loss,now:number){
+ const end=STANDS[tool].x;
+ return x+(end-x)*Math.min(1,Math.max(0,now-since)/Math.max(1,Math.abs(end-x)*FLEE_MS));
+}
 /** What is knocked out of a resident's hands flies in a short arc and lies there. */
 export function Refugee({x,tool,sheet,quiet,scale,returned}:{x:number;tool:Stand;sheet:PeopleSheet;quiet:boolean;scale:number;returned:()=>void}){
  const end=STANDS[tool].x;
@@ -419,12 +452,13 @@ export function Refugee({x,tool,sheet,quiet,scale,returned}:{x:number;tool:Stand
  const callback=React.useRef(returned);
  callback.current=returned;
  useEffect(()=>{
-  const duration=Math.abs(end-x)*90;
+  const duration=Math.abs(end-x)*FLEE_MS;
   pos.value=quiet?end:withTiming(end,{duration,easing:Easing.linear});
   drop.value=quiet?1:withTiming(1,{duration:450,easing:Easing.linear});
   if(!quiet)frame.value=withRepeat(withTiming(sheet.frames-.51,{duration:460,easing:Easing.linear}),-1,false);
+  const spark=setTimeout(()=>emitFx({t:"spark",x:end}),duration+500);
   const timer=setTimeout(()=>callback.current(),duration+1100);
-  return ()=>{clearTimeout(timer);cancelAnimation(pos);cancelAnimation(frame);cancelAnimation(drop);};
+  return ()=>{clearTimeout(timer);clearTimeout(spark);cancelAnimation(pos);cancelAnimation(frame);cancelAnimation(drop);};
  },[x,end,sheet.frames,pos,frame,drop,quiet]);
  const run=useAnimatedStyle(()=>({left:(pos.value-2.5)*scale,transform:[{scaleX:end<x?-1:1}]}));
  const fall=useAnimatedStyle(()=>({top:(21+2*drop.value-2.5*Math.sin(drop.value*Math.PI))*scale,transform:[{translateX:(end<x?-1.5:1.5)*drop.value*scale},{rotate:(drop.value*90)+"deg"}]}));
@@ -443,12 +477,12 @@ export function Refugee({x,tool,sheet,quiet,scale,returned}:{x:number;tool:Stand
 const CREW_SPEED = 1000 / 77;
 
 type WorkProps = Omit<React.ComponentProps<typeof CoinDrop>, "x"> & {
-	sheet: PeopleSheet; sites: number[]; stage: GreedStage; side: "left" | "right"; gate: number; west: number; westOnly: boolean;
+	sheet: PeopleSheet; island: number; season: Season; sites: number[]; stage: GreedStage; side: "left" | "right"; gate: number; west: number; westOnly: boolean;
 	westWear: number; eastWear: number; repairWall?: (side: "west" | "east") => void; marked?: { index: number; tree: boolean };
 };
 
 /** A single foreman: paid work first, then the wall the night is coming for, then the grove, then a stroll by the gate. */
-export function WorkCrew({ x, logging, sites, stage, side, gate, west, westOnly, westWear, eastWear, repairWall, marked, sheet, ...drops }: WorkProps & {x:SharedValue<number>;logging:boolean}) {
+export function WorkCrew({ x, island, season, logging, sites, stage, side, gate, west, westOnly, westWear, eastWear, repairWall, marked, sheet, ...drops }: WorkProps & {x:SharedValue<number>;logging:boolean}) {
 	const { scale, quiet } = drops;
 	const [cut, setCut] = React.useState(false);
 	const [at, setAt] = React.useState<number>();
@@ -462,7 +496,7 @@ export function WorkCrew({ x, logging, sites, stage, side, gate, west, westOnly,
 	const job = repair ? "repair" : marked ? "plot" : wall ? "march" : sites.length ? "build" : logging && !cut ? "fell" : "shelter";
 	const gatePost = westOnly ? west + 10 : gate - 6;
 	const target = job === "repair" || job === "march" ? (wall === "west" ? west + 10 : gate - 6)
-		: job === "plot" ? plots[marked!.index].x - 2 : job === "build" ? sites[0] + 3 : job === "fell" ? GROVE - 3 : gatePost;
+		: job === "plot" ? (marked!.tree ? treeOf(marked!.index) : plots[marked!.index].x) - 2 : job === "build" ? sites[0] + 3 : job === "fell" ? GROVE - 3 : gatePost;
 	// where he has got to; forgotten as soon as he is wanted elsewhere, so he can never start work from afar
 	const there = at === target;
 	if (at !== undefined && !there) setAt(undefined);
@@ -479,16 +513,14 @@ export function WorkCrew({ x, logging, sites, stage, side, gate, west, westOnly,
 		const chop = setTimeout(() => setCut(true), 2250);
 		return () => clearTimeout(chop);
 	}, [job, there]);
-	const fall = useSharedValue(0);
-	useEffect(() => {
-		fall.value = !cut ? 0 : quiet ? 1 : withTiming(1, { duration: 680, easing: Easing.in(Easing.quad) });
-		return () => cancelAnimation(fall);
-	}, [cut, quiet, fall]);
-	const timber = useAnimatedStyle(() => ({ opacity: Math.min(1, (1 - fall.value) * 5), transform: [{ rotate: (fall.value * 89) + "deg" }] }));
+	const grove = kinOf("fir-lean", island);
 	const working = there && !quiet && (job === "repair" || job === "plot" || job === "build" || job === "fell");
 	return <>
-		{logging && <Animated.Image testID="camp-timber" source={require("../../assets/kingdom/pine.png")} resizeMode="stretch"
-			style={[styles.actor, { left: (GROVE - 3) * scale, top: (GROUND - 12) * scale, width: 7 * scale, height: 12 * scale, transformOrigin: "50% 100%" }, timber]} />}
+		{logging && cut && <Spot name="stump" season={season} x={GROVE} scale={scale} tag={siegeTag({ siege: "back" })} />}
+		{logging && (cut ? <Toppling testID="camp-timber" plant={grove} x={GROVE} way={1} {...{ season, scale, quiet }} />
+			: <View testID="camp-timber" {...siegeTag({ siege: "back", siegeWind: "tree" })} style={[styles.actor, { left: GROVE * scale, top: (GROUND - plantSize(grove).h) * scale, width: 1, height: plantSize(grove).h * scale }]}>
+				<Growing plant={grove} season={season} x={trunkShift(grove)} floor={plantSize(grove).h} scale={scale} />
+			</View>)}
 		{cut && logging && <CoinDrop {...drops} x={GROVE} />}
 		{working ?
 			<View testID={"camp-work-" + job} style={StyleSheet.absoluteFill}><Knocker sheet={sheet} scale={scale} x={target - 2} phase={0} kind={job === "fell" || (job === "plot" && marked!.tree) ? "chop" : "build"} /></View> :
@@ -497,7 +529,25 @@ export function WorkCrew({ x, logging, sites, stage, side, gate, west, westOnly,
 	</>;
 }
 
-export function Meadow({x,since,scale}:{x:number;since:number;scale:number}){
+/** Whoever comes to help the foreman: from the keep to the far side of the work, and home when it is done. */
+export function Mate({ sheet, scale, at, quiet }: { sheet: PeopleSheet; scale: number; at: number; quiet: boolean }) {
+	const [there, setThere] = React.useState(quiet);
+	const from = Math.abs(at - SITE.keep) < 60 ? SITE.keep : at < SITE.keep ? at + 44 : at - 44;
+	return there && !quiet ? <View testID="camp-mate" style={StyleSheet.absoluteFill}><Knocker sheet={sheet} scale={scale} x={at - 2} phase={.45} /></View>
+		: <Walker testID="camp-mate" sheet={sheet} scale={scale} quiet={quiet} from={from} to={at} speed={CREW_SPEED} onArrive={() => setThere(true)} />;
+}
+
+/** The grass comes back on a cleared plot: two tall tufts the hares like. */
+/** A hare at home: he comes out of his tuft, hops about, sits and looks round. */
+function Nibbler({x:home,scale}:{x:number;scale:number}){
+ const x=useSharedValue(home);
+ const {moving,dir}=useWalk(x,{to:home,roam:3.4,speed:5,roamSpeed:5,pause:2600+seeded(home,5)*2400});
+ const {w,h}=spotSize("hare");
+ const body=useAnimatedStyle(()=>({transform:[{translateX:(x.value-w/2)*scale},{translateY:-Math.abs(Math.sin(x.value*2.4))*.45*scale}]}));
+ return <Animated.View testID="meadow-hare" style={[styles.actor,{top:(GROUND-h)*scale},body]}><SpotArt name="hare" k={scale/6} ms={moving?80:0} flip={dir<0}/></Animated.View>;
+}
+/** The tall grass of a clearing, and the hare that lives in it. */
+export function Meadow({x,since,scale,season,hare=false,dens=[-5.6,5.6]}:{x:number;since:number;scale:number;season:Season;/** he is out */hare?:boolean;/** where the tufts are, cells from `x` */dens?:readonly number[]}){
  const [growth,grow]=React.useState(()=>Math.min(4,Math.floor((Date.now()-since)/1800)));
  useEffect(()=>{
   if(growth>=4)return;
@@ -505,9 +555,8 @@ export function Meadow({x,since,scale}:{x:number;since:number;scale:number}){
   return ()=>clearTimeout(timer);
  },[growth]);
  return <>
-  {Array.from({length:growth},(_,i)=><View key={i} style={[styles.actor,{left:(x+i*2-3)*scale,top:(24-.25*growth)*scale}]}>
-   {[0,1,2,3,4].map(j=><View key={j} style={[styles.actor,{left:j*.21*scale,top:j%2*.25*scale,width:.17*scale,height:(growth-j%2)*.25*scale,backgroundColor:j%2?"#8fb157":"#527948"}]}/>)}
-  </View>)}
+  {hare&&growth>=4&&<Nibbler x={x+dens[0]+(dens[0]<0?2.5:-2.5)} scale={scale}/>}
+  {dens.map((dx,i)=>growth>i*2+1&&<Spot key={dx} testID="camp-tuft" name="tuft" frame={i} season={season} x={x+dx} scale={scale} tag={siegeTag({siege:"back",siegeWind:"bush"})}/>)}
  </>;
 }
 
@@ -619,6 +668,12 @@ export function Hunt({ patch, ready, onDone, ...drops }: Omit<React.ComponentPro
 	const hare = patch;
 	const hunter = hare+11;
 	const hop = useSharedValue(0);
+	const [sits, sit] = React.useState(quiet);
+	useEffect(() => {
+		const timer = setTimeout(() => sit(true), 4100);
+		return () => clearTimeout(timer);
+	}, []);
+	const { w, h } = spotSize("hare");
 	const done = React.useRef(onDone);
 	done.current = onDone;
 	const [born] = React.useState(() => Date.now());
@@ -633,23 +688,15 @@ export function Hunt({ patch, ready, onDone, ...drops }: Omit<React.ComponentPro
 		const timers = [setTimeout(() => setPhase("aim"), wait), setTimeout(() => setPhase("hit"), wait + 1700), setTimeout(() => done.current(), wait + 6300)];
 		return () => timers.forEach(clearTimeout);
 	}, [ready, born]);
+	// out of the tuft east of the place and into the open
 	const jump = useAnimatedStyle(() => ({
-		transform: [{ translateX: quiet ? 0 : (1 - hop.value) * 6 * scale }, { translateY: -Math.abs(Math.sin(hop.value * Math.PI * 6)) * scale * .75 }],
+		transform: [{ translateX: quiet ? 0 : (1 - hop.value) * 5 * scale }, { translateY: -Math.abs(Math.sin(hop.value * Math.PI * 6)) * scale * .75 }],
 	}));
 	return <>
 		{phase === "aim" && !quiet && <Arrow fromX={hunter} target={hare - 1} targetRow={GROUND - .6} row={GROUND - 2.3} dir={-1} delay={1050} scale={scale} />}
 		{phase === "hit" ? <CoinDrop {...drops} x={hare} /> :
-			<Animated.View testID="camp-hare" style={[styles.actor, { left: (hare - 1.2) * scale, top: (GROUND - 2.1) * scale }, jump]}>
-				<Svg width={2.4 * scale} height={2.1 * scale} viewBox="0 0 16 14">
-					<Rect x={2} y={6} width={12} height={8} rx={3} fill="#51372c" />
-					<Rect x={4} y={1} width={2} height={7} fill="#f8deb6" />
-					<Rect x={7} y={0} width={2} height={6} fill="#b78a67" />
-					<Rect x={1} y={5} width={7} height={6} fill="#f8deb6" />
-					<Rect x={3} y={6} width={2} height={2} fill="#201827" />
-					<Rect x={6} y={7} width={7} height={6} fill="#bf966f" />
-					<Rect x={13} y={7} width={3} height={3} fill="#fff7df" />
-					<Rect x={3} y={12} width={8} height={2} fill="#fff2cd" />
-				</Svg>
+			<Animated.View testID="camp-hare" style={[styles.actor, { left: (hare - w / 2) * scale, top: (GROUND - h) * scale }, jump]}>
+				<SpotArt name="hare" k={scale / 6} ms={sits ? 0 : 80} frame={phase === "aim" ? 4 : 0} flip />
 			</Animated.View>}
 	</>;
 }
