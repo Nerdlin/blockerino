@@ -2,28 +2,20 @@ import { useEffect } from "react";
 import { StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from "react-native-reanimated";
 import type { CalendarDay, ChestSize } from "@/constants/DailyReward";
+import PixelAnim from "./PixelAnim";
+import PixelLoop from "./PixelLoop";
+import { chestBig, chestSmall } from "@/constants/PixelAnims";
 
 const GOLD = "#FFD700";
 
-/** A pixel chest drawn from boxes: wooden body, a lid, a gold band and lock. The big one is golden. */
+// the same chest as the moving one, standing still: shut, or with the lid up and the light inside
+const CHEST_STILLS = {
+	small: { shut: [chestSmall.frames[0]], open: [chestSmall.frames[7]] },
+	big: { shut: [chestBig.frames[0]], open: [chestBig.frames[7]] },
+};
+
 export function PixelChest({ size, kind = "small", open = false }: { size: number; kind?: ChestSize; open?: boolean }) {
-	const big = kind === "big";
-	const wood = big ? "#B8860B" : "#8B5A2B";
-	const woodDark = big ? "#7A5A00" : "#5C3A1A";
-	const band = big ? "#FFF3B0" : GOLD;
-	const u = size / 12;
-	return (
-		<View style={{ width: size, height: size }}>
-			{/* lid */}
-			<View style={{ position: "absolute", left: u, top: open ? 0 : 2 * u, width: 10 * u, height: 4 * u, backgroundColor: wood, borderWidth: Math.max(1, u * 0.6), borderColor: woodDark, transform: open ? [{ rotate: "-14deg" }, { translateY: -u }] : [] }} />
-			{/* body */}
-			<View style={{ position: "absolute", left: u, top: 6 * u, width: 10 * u, height: 5 * u, backgroundColor: wood, borderWidth: Math.max(1, u * 0.6), borderColor: woodDark }} />
-			{/* band and lock */}
-			<View style={{ position: "absolute", left: 5.25 * u, top: open ? 1 * u : 3 * u, width: 1.5 * u, height: open ? 9.5 * u : 7.5 * u, backgroundColor: band }} />
-			<View style={{ position: "absolute", left: 4.75 * u, top: 6.25 * u, width: 2.5 * u, height: 2.5 * u, backgroundColor: band, borderWidth: Math.max(1, u * 0.4), borderColor: woodDark }} />
-			{open && <View style={{ position: "absolute", left: 2 * u, top: 5.2 * u, width: 8 * u, height: 1.2 * u, backgroundColor: "#FFF6C8", opacity: 0.9 }} />}
-		</View>
-	);
+	return <PixelLoop frames={CHEST_STILLS[kind][open ? "open" : "shut"]} size={size} timing={3600000} />;
 }
 
 function TodayGlow({ children }: { children: React.ReactNode }) {
@@ -85,7 +77,8 @@ export default function DailyCalendar({ calendar, collected, today, weekdays }: 
 								]}
 							>
 								<Text style={[styles.dayLabel, { fontSize: cell >= 42 ? 15 : 13 }, done && styles.dimText]} numberOfLines={1}>{dateOfStreakDay(entry.day, today).getDate()}</Text>
-								{entry.chest ? <PixelChest size={Math.round(cell * 0.4)} kind={entry.chest} open={done} /> : null}
+								{/* today's chest is the one ready to be taken: it alone moves */}
+								{entry.chest && isToday ? <PixelAnim name={big ? "chestBig" : "chestSmall"} size={Math.round(cell * 0.5)} /> : entry.chest ? <PixelChest size={Math.round(cell * 0.4)} kind={entry.chest} open={done} /> : null}
 							</View>
 						);
 						return <View key={entry.day}>{isToday ? <TodayGlow>{content}</TodayGlow> : content}</View>;

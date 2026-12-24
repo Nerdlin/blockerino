@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import StylizedButton from "./StylizedButton";
 import UiIcon from "./UiIcon";
+import PixelAnim from "./PixelAnim";
 import { useLanguage } from "@/constants/Localization";
 import { useSoundSettings } from "@/constants/Sound";
 import { buzz } from "@/constants/Haptic";
@@ -65,7 +66,8 @@ export default function WinterEventCard() {
 	return (
 		<>
 			<Pressable onPress={() => { void playSfx("menuClick"); setOpen(true); }} style={[styles.banner, ready && styles.bannerReady]} accessibilityRole="button">
-				<Text style={styles.bannerText} numberOfLines={1}>❄ {t("winter.banner", { days, stars })}</Text>
+				<PixelAnim name="snowflake" size={16} />
+				<Text style={[styles.bannerText, { marginLeft: 6, flexShrink: 1 }]} numberOfLines={1}>{t("winter.banner", { days, stars })}</Text>
 				{ready && <View style={styles.dot} />}
 			</Pressable>
 			<Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>

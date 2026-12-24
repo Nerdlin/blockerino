@@ -12,6 +12,7 @@ import { loadShopState, useShopState, getShopItem } from "@/constants/Shop";
 import { shopItemText } from "@/constants/i18n/shopItems";
 import { RARITY_COLORS, type ChestPrize } from "@/constants/DailyReward";
 import { PixelChest } from "./DailyCalendar";
+import PixelAnim from "./PixelAnim";
 import CosmeticPreview from "./CosmeticPreview";
 import ChapterPicture from "./ChapterPicture";
 import StylizedButton from "./StylizedButton";
@@ -100,6 +101,13 @@ export default function LevelMap() {
 	};
 
 	const stars = progress.stars;
+	// only the first chest waiting to be opened sways, the rest stand still
+	const firstReady = CHAPTERS.flatMap(({ chapter }) => {
+		const summary = chapterStars(stars, chapter);
+		return ([["complete", summary.won], ["perfect", summary.perfect]] as const)
+			.filter(([kind, count]) => count >= LEVELS_PER_CHAPTER && !progress.chests.includes(`${chapter}:${kind}`))
+			.map(([kind]) => `${chapter}:${kind}`);
+	})[0];
 	return (
 		<View style={styles.wrap} testID="level-map">
 			<Text style={[styles.total, { color: "#FACC15" }]}>★ {totalStars(stars)} / {LEVELS.length * 3}</Text>
@@ -117,7 +125,7 @@ export default function LevelMap() {
 							onPress={() => void openChest(chapter, kind)}
 							style={[styles.chestBtn, ready && !opened && { borderColor: "#FFD700", backgroundColor: "rgba(255,215,0,0.15)" }, !ready && { opacity: 0.4 }]}
 						>
-							<PixelChest size={30} kind={size} open={opened} />
+							{firstReady === `${chapter}:${kind}` ? <PixelAnim name={size === "big" ? "chestBig" : "chestSmall"} size={32} /> : <PixelChest size={30} kind={size} open={opened} />}
 							<Text style={styles.chestLabel}>{opened ? "✓" : kind === "complete" ? `${summary.won}/10` : `${summary.perfect}/10★`}</Text>
 						</Pressable>
 					);
@@ -221,8 +229,8 @@ const styles = StyleSheet.create({
 	},
 	chestLegend: {
 		fontFamily: "Silkscreen",
-		fontSize: 8,
-		textAlign: "right",
+		fontSize: 9,
+		textAlign: "center",
 		marginBottom: 6,
 	},
 	chestLabel: {

@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import StylizedButton from "./StylizedButton";
 import ChestRoulette from "./ChestRoulette";
+import PixelAnim from "./PixelAnim";
 import { ChestOdds, ChestPrizeCard, LuckyHourNote, useLuckyHour } from "./ChestParts";
 import { PixelChest } from "./DailyCalendar";
 import UiIcon from "./UiIcon";
@@ -66,6 +67,9 @@ export default function ChestShop() {
 
 	const canRepeat = opening ? (opening.via === "key" ? keys > 0 : state.balance >= CHEST_PRICES[opening.via]) : false;
 
+	// one thing moves at a time: the key while there is one, else the best chest the coins can buy
+	const readyChest: ChestSize | null = keys > 0 ? null : state.balance >= CHEST_PRICES.big ? "big" : state.balance >= CHEST_PRICES.small ? "small" : null;
+
 	if (opening) {
 		return (
 			<View style={styles.opening}>
@@ -89,7 +93,7 @@ export default function ChestShop() {
 			<LuckyHourNote />
 			<Animated.View entering={FadeInDown.duration(350)} style={[styles.keysCard, keys > 0 && styles.keysCardReady]}>
 				<View style={styles.keysHead}>
-					<UiIcon name="key" size={30} />
+					{keys > 0 ? <PixelAnim name="key" size={32} /> : <UiIcon name="key" size={30} />}
 					<View style={styles.cardText}>
 						<Text style={[styles.cardTitle, { color: currentTheme.textPrimary }]}>{t("chest.keys", { count: keys })}</Text>
 						<Text style={[styles.cardNote, { color: currentTheme.textSecondary }]}>{t("chest.keysNote")}</Text>
@@ -123,7 +127,11 @@ export default function ChestShop() {
 			{SIZES.map((size, index) => (
 				<Animated.View key={size} entering={FadeInDown.delay(80 + index * 90).duration(350)} style={[styles.card, size === "big" && styles.cardBig]}>
 					<View style={styles.cardHead}>
-						<PixelChest size={size === "big" ? 64 : 54} kind={size} />
+						{size === readyChest ? (
+							<PixelAnim name={size === "big" ? "chestBig" : "chestSmall"} size={size === "big" ? 64 : 54} />
+						) : (
+							<PixelChest size={size === "big" ? 64 : 54} kind={size} />
+						)}
 						<View style={styles.cardText}>
 							<Text style={[styles.cardTitle, { color: currentTheme.textPrimary }]}>{t(`chest.${size}`)}</Text>
 							<Text style={[styles.cardNote, { color: currentTheme.textSecondary }]}>{t(`chest.${size}Note`)}</Text>

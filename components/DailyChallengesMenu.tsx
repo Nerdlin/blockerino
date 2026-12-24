@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import PixelAnim from "./PixelAnim";
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { buzz } from "@/constants/Haptic";
 import SimplePopupView from "./SimplePopupView";
@@ -207,7 +208,7 @@ export default function DailyChallengesMenu() {
                                 </View>
                             ) : (
                                 <Pressable onPress={() => void claimDailyReward(bestScore)} disabled={claiming} style={[styles.rewardButton, claiming && { opacity: 0.6 }]}>
-                                    <UiIcon name="coin" size={14} />
+                                    <PixelAnim name="coin" size={16} />
                                     <Text style={styles.rewardButtonText}>{claiming ? t("ch.checking") : t("ch.rewardClaim", { coins: DAILY_THREE_STAR_COINS })}</Text>
                                 </Pressable>
                             )}
