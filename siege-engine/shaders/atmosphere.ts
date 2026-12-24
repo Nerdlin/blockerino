@@ -7,12 +7,9 @@ uniform vec3 uHaze, uTint;
 uniform vec4 uFog;       // at the ground, over the water, height at the ground, height over the water
 uniform vec4 uFogMove;   // speed, size, steps, amount for this time of day
 uniform float uTime, uCamera, uGround, uLine, uVignette, uBottom, uWidth;
-uniform vec4 uWood;      // the two thickets on the screen: from, to, from, to
-uniform vec4 uDusk;      // darkness of the sky and of the road there, mist, over how much the wood closes
-float thicket(float x) {
-	float f = uDusk.w;
-	return max(smoothstep(uWood.x - f, uWood.x, x) * (1.0 - smoothstep(uWood.y, uWood.y + f, x)), smoothstep(uWood.z - f, uWood.z, x) * (1.0 - smoothstep(uWood.w, uWood.w + f, x)));
-}
+uniform vec4 uDusk;      // darkness of the sky and of the road there, mist
+uniform sampler2D uColumns; // for every column of the screen: how deep in the wood it is
+float thicket(float x) { return texture(uColumns, vec2((x + 0.5) / SIZE.x, 0.25)).r; }
 
 void main() {
 	vec2 p = pixel();

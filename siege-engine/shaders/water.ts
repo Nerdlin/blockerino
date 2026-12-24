@@ -1,42 +1,50 @@
 import { HEAD } from "./common";
 
-/** Everything above the waterline again, upside down, row by row shifted by the waves. */
+/**
+ * Still water: the picture above the line once more, upside down, every row in its place. Now and then a row slips aside by one
+ * pixel, never more, and short bright dashes one pixel high come up, slide a little and go out.
+ */
 export const WATER = HEAD + `
 uniform sampler2D uScene;
 uniform vec3 uDeep, uGlint;
 uniform float uTime, uLine, uBottom, uCamera;
 uniform float uShore;  // the column where the land meets the water: open sea to the left of it
-uniform vec4 uWave;    // amplitude at the bank, growth, frequency of rows, speed
-uniform vec4 uWave2;   // second frequency, second speed, squash, foam
-uniform vec4 uMix;     // lost at the bank, lost at the bottom, brightness of glints, density of glints
+uniform vec4 uMirror;  // share of the rows out of place, how often a row changes, squash, darker at the bottom
+uniform vec4 uDash;    // share of the places taken, brightness, how often they change, pixels a second
+uniform vec4 uMix;     // lost at the bank, lost at the bottom, length of a dash at the bank, at the bottom
 
 void main() {
 	vec2 p = pixel();
 	if (p.y < uLine) { finalColor = vec4(at(uScene, p).rgb, 1.0); return; }
 	float k = p.y - uLine;
 	float depth = clamp(k / max(1.0, uBottom - uLine), 0.0, 1.0);
-	float x = p.x + uCamera;
-	// far rows are close together, near rows are wide apart
-	float row = k / (1.0 + depth * 1.6);
-	float wave = sin(row * uWave.z - uTime * uWave.w + x * 0.011) + 0.5 * sin(row * uWave2.x + uTime * uWave2.y - x * 0.023);
-	float shift = floor((uWave.x + uWave.y * depth) * wave + 0.5);
-	float up = floor(k * uWave2.z + 0.6 * sin(uTime * 1.1 + row * 0.9) + 1.0);
-	vec2 q = vec2(clamp(p.x + shift, 0.0, SIZE.x - 1.0), max(0.0, uLine - up));
+
+	// each row waits for its own moment, so the slips never run down the picture as a wave
+	float beat = floor(uTime * uMirror.y * (0.6 + 0.8 * hash(vec2(k, 1.0))) + hash(vec2(k, 2.0)) * 9.0);
+	float shift = step(1.0 - uMirror.x * (0.7 + 0.6 * depth), hash(vec2(k, beat))) * sign(hash(vec2(beat, k + 31.0)) - 0.5);
+	vec2 q = vec2(clamp(p.x + shift, 0.0, SIZE.x - 1.0), max(0.0, uLine - floor(k * uMirror.z) - 1.0));
 	vec3 mirror = at(uScene, q).rgb;
-	float lost = mix(uMix.x, uMix.y, depth);
-	vec3 c = mix(mirror, uDeep, stepped(lost, 12.0, p));
-	c *= 1.0 - 0.28 * depth;
+	vec3 c = mix(mirror, uDeep, stepped(mix(uMix.x, uMix.y, depth), 12.0, p));
+	c *= 1.0 - uMirror.w * depth;
 
-	// glints: short dashes that light up where the picture above is bright
-	float len = 5.0 + floor(depth * 9.0);
-	float r = floor(k * 0.5);
-	vec2 cell = vec2(floor((x + shift * 2.0 + hash(vec2(r, 3.0)) * 40.0) / len), r);
-	float seed = hash(cell);
+	// the ripples: every row is cut into places, and a few of them hold a dash for a while
+	float room = floor(mix(9.0, 25.0, depth));
+	float along = p.x + uCamera + floor(hash(vec2(k, 3.0)) * 60.0) + floor(uTime * uDash.w * (hash(vec2(k, 4.0)) * 2.0 - 1.0));
+	float place = floor(along / room), in_ = along - place * room;
+	float own = hash(vec2(place, k * 1.7 + 5.0));
+	float clock = uTime * uDash.z * (0.6 + 0.8 * own) + own * 10.0;
+	float life = fract(clock), luck = hash(vec2(place + floor(clock) * 7.0, k + 11.0));
+	float len = floor(mix(uMix.z, uMix.w, depth) * (0.55 + 0.9 * hash(vec2(k, place + floor(clock) * 3.0))) + 0.5);
+	float from = floor(own * max(1.0, room - len));
+	// it comes up from its middle and shrinks back into it
+	float open = min(1.0, min(life, 1.0 - life) * 7.0);
+	float half_ = max(0.5, len * 0.5 * floor(open * 3.0 + 0.99) / 3.0);
+	float inside = step(abs(in_ - from - len * 0.5 + 0.5), half_ - 0.01);
+	float taken = step(1.0 - uDash.x * (k < 4.0 ? 1.5 : 0.85 + 0.4 * depth), luck);
 	float lit = max(max(mirror.r, mirror.g), mirror.b);
-	float flash = step(1.0 - uMix.w, seed) * max(0.0, sin(uTime * (0.8 + seed * 1.7) + seed * 60.0)) * step(0.5, fract(k * 0.5));
-	c += mix(uGlint, mirror, 0.6) * flash * uMix.z * (0.35 + lit * 1.5);
+	c = mix(c, max(uGlint, mirror * 1.15), inside * taken * uDash.y * (0.55 + 0.45 * lit) * (own > 0.6 ? 1.0 : 0.72));
 
-	// a broken bright line where the water touches the bank
-	if (k < 2.0 && p.x >= uShore) c += uGlint * uWave2.w * step(0.45, noise(vec2(x * 0.14 + sin(uTime * 0.7), uTime * 0.5 + k)));
+	// the bank throws a thin still shadow on the water under it
+	if (p.x >= uShore) c *= k < 1.0 ? 0.62 : k < 2.0 ? 0.84 : 1.0;
 	finalColor = vec4(c, 1.0);
 }`;

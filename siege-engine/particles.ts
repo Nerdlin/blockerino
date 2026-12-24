@@ -175,7 +175,41 @@ export class Particles {
 			this.gold.push({ x, y, vx: (r() - 0.5) * 36, vy: -10 - r() * 18, age: 0, life: 0.35, w: 1, h: 1, color: r() < 0.3 ? 0xfff0a0 : 0xffc83a, alpha: 1 });
 	}
 
+	/** Chips fly from under the axe, splinters and a spark from under the hammer. */
+	chips(x: number, y: number, count: number, kind: "build" | "chop") {
+		const r = this.random, colors = kind === "chop" ? [0xe2bd84, 0xc4935a, 0x8a5c36] : [0xd9b078, 0x9a6b40];
+		for (let n = 0; n < count && this.dust.length < 90; n++)
+			this.dust.push({ x, y, vx: (r() - 0.5) * 44, vy: -14 - r() * 16, age: 0, life: 0.7 + r() * 0.4, w: r() < 0.4 ? 2 : 1, h: 1, color: colors[Math.floor(r() * colors.length)], alpha: 1 });
+		if (kind === "build") this.burst(x, y, 1);
+	}
+	/** A short cloud of gold round somebody who takes up his tool. */
+	sparkle(x: number, ground: number) {
+		const r = this.random;
+		for (let n = 0; n < 18; n++) {
+			const turn = (n / 18) * Math.PI * 2, far = 5 + r() * 5;
+			this.gold.push({ x: x + Math.cos(turn) * far, y: ground - 10 + Math.sin(turn) * far * 1.1, vx: Math.cos(turn) * 9, vy: Math.sin(turn) * 9 - 24, age: 0, life: 0.55 + r() * 0.35, w: n % 3 ? 1 : 2, h: n % 3 ? 1 : 2, color: n % 4 ? 0xffc83a : 0xfff6c0, alpha: 1 });
+		}
+	}
+	/** Dust along the foot of what is being built. */
+	cloud(x: number, ground: number, width: number) {
+		const r = this.random;
+		for (let n = 0; n < 14; n++) {
+			const size = 2 + Math.floor(r() * 3), at = (r() - 0.5) * width;
+			this.puffs.push({ x: x + at, y: ground - 1 - r() * 5, vx: Math.sign(at) * (4 + r() * 9), vy: -3 - r() * 7, age: 0, life: 0.6 + r() * 0.5, w: size, h: size, color: r() < 0.5 ? 0xd9c7a2 : 0xb9a47e, alpha: 0.8 });
+		}
+	}
+	/** A tree goes over: its leaves come off along the whole crown and drift down to the grass. */
+	foliage(x: number, ground: number, high: number, way: 1 | -1, season: Season) {
+		const r = this.random, colors = season === "winter" ? [0xf2f7ff, 0xc9d8ea] : season === "autumn" ? [0xd9822b, 0xb9502a, 0xe0b040] : [0x7fae4a, 0x5d8c3e, 0xa8c65a];
+		for (let n = 0; n < 46; n++) {
+			// from the ground up the crown lies further and further to the side it falls
+			const up = 0.35 + 0.65 * r();
+			this.dust.push({ x: x + way * up * high * (0.35 + 0.6 * r()) + (r() - 0.5) * 10, y: ground - up * high * (0.15 + 0.6 * r()), vx: way * (4 + r() * 18) + (r() - 0.5) * 16, vy: -16 + r() * 14, age: -r() * 0.35, life: 1.3 + r() * 1.1, w: r() < 0.5 ? 2 : 1, h: 1, color: colors[Math.floor(r() * colors.length)], alpha: 0 });
+		}
+		this.cloud(x + way * high * 0.5, ground, high * 0.8);
+	}
+
 	get air(): Air {
-		return { dust: [...this.dust, ...this.leaves, ...this.puffs], glow: [...this.sparks, ...this.floats, ...this.gold], front: this.drops };
+		return { dust: [...this.dust.filter((d) => d.age >= 0), ...this.leaves, ...this.puffs], glow: [...this.sparks, ...this.floats, ...this.gold], front: this.drops };
 	}
 }

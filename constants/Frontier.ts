@@ -5,6 +5,10 @@ export const plots = [
 	{x:175, type:"farm"}, {x:148, type:"tower"}, {x:119, type:"wall"},
 	{x:432, type:"farm"}, {x:443.5, type:"tower"}, {x:462, type:"wall"},
 ] as const;
+/** Where the tree of a plot grows: on the far side of the place itself, so it falls clear of it and leaves its stump beside it. */
+export const treeOf = (index: number) => plots[index].x + (index < 3 ? -4 : 4);
+/** the axe and the hammer: how long a plot takes once the builder is there */
+export const CUT_MS = 3500, BUILD_MS = 5200;
 export type Clearing = {cleared: number; built: number; job?: {index:number; due:number}};
 export const emptyLand: Clearing = {cleared:0,built:0};
 /** A tree of the front row gives way to the tree on a plot, and further once the plot is cleared. */
@@ -28,7 +32,7 @@ export const travelMs = (i:number, from=BUILDER_POST) => Math.round(Math.abs(plo
 export function orderPlot(front:Front, i:number, now:number, from?:number) {
 	const land=front.land ?? emptyLand;
 	if (!plots[i] || land.job || (land.built & (1<<i)) || front.bomb || front.sailing || front.assault) return front;
-	return {...front,land:{...land,job:{index:i,due:now+travelMs(i,from)+((land.cleared & (1<<i))?5200:3500)}}};
+	return {...front,land:{...land,job:{index:i,due:now+travelMs(i,from)+((land.cleared & (1<<i))?BUILD_MS:CUT_MS)}}};
 }
 export function settlePlot(front:Front, now:number): Front {
 	const land=front.land;
@@ -59,6 +63,22 @@ export function clash(front: Front, side:Flank, x:number, kind:Attacker, now:num
 	if(dx < -17 || dx > (team.archers?18:4)) return;
 	if(dx>4) return {weapon:"arrow",damage:1} as const;
 	return {weapon:"blade",damage:team.knight?3:1} as const;
+}
+/** The trees that hide the camp of the vagrants: once the last of the three eastern plots is cut, the camp is gone for good. */
+const HIDING = 0b111000;
+export const campGone = (land?: Clearing) => ((land?.cleared ?? 0) & HIDING) === HIDING;
+/** Would cutting this plot drive them away? */
+export const lastTrees = (land: Clearing, index: number) => !campGone(land) && !(land.cleared & (1 << index)) && campGone({ ...land, cleared: land.cleared | (1 << index) });
+/** Beyond the outer wall, where the vagrants had their fire, stands a house: whoever looks for work comes there. */
+export const houseStands = (land?: Clearing) => campGone(land) && !!(land!.built & 32);
+const short = (front: Front) => front.squads?.findIndex(s => s !== front.assault?.squad && s.archers < 4) ?? -1;
+/** Is there a place for one more man from the house: a trade left without hands, or a squad short of archers. */
+export const houseHires = (front: Front) => houseStands(front.land) && (!!front.strays?.length || short(front) >= 0);
+export function houseHire(front: Front): Front {
+	if (!houseHires(front)) return front;
+	if (front.strays?.length) return { ...front, strays: front.strays.slice(1) };
+	const index = short(front);
+	return { ...front, squads: front.squads!.map((s, i) => i === index ? { ...s, archers: s.archers + 1 } : s) };
 }
 export function takeBlow(front:Front, side:Flank, now:number):Front {
 	const order=front.assault;

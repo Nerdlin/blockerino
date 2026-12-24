@@ -1,6 +1,7 @@
 # The purse of the Siege, drawn from scratch: a round leather pouch tied with a cord, its mouth open around the coins.
-# Layers, back to front: purse-shadow, purse-back (the far rim and the dark inside), the coins (components/SiegePurse.tsx
-# lays them out), purse-front-0..2 (slack, half full, full). Everything is saved four times larger, so that a phone that
+# Layers, back to front: purse-shadow, purse-back-0..2 (the far rim and the dusk inside), the coins and the gems
+# (components/SiegePurse.tsx lays them out), purse-front-0..2 (slack, half full, full). The leather is worn thin: through the
+# belly the money inside is seen, only its edge, its folds and the glint on its shoulder are solid. Everything is saved four times larger, so that a phone that
 # smooths pictures still shows square pixels.   python scripts/purse-art.py
 import math
 from PIL import Image, ImageFilter
@@ -36,8 +37,23 @@ def lip(x, rx):   # the near lip hangs lower in the middle, with soft scallops
     u = (x - CX) / rx
     return RIM + 2.2 * math.sqrt(max(0, 1 - u * u)) - 1.6 + .8 * math.cos(u * 11)
 
-def back(rx=12.2):
+SHAPE = ((11.6, 32.6), (13.4, 32), (15.2, 31.4))   # half the width of the belly and the row where it is widest
+def belly(y, fill):
+    rx, cy = SHAPE[fill]
+    if y < cy: return 6.6 + (rx - 6.6) * math.sin(min(1, (y - NECK) / (cy - NECK)) * math.pi / 2) ** .85
+    return rx * math.sqrt(max(0, 1 - ((y - cy) / (43.6 - cy)) ** 2.3))
+
+def back(fill, rx=12.2):
     im = Image.new("RGBA", (W, H)); p = im.load()
+    # the far wall of the belly, dark and seen through, warmer toward the bottom where the gold shines on it
+    for y in range(NECK, H):
+        if y > 44: continue
+        for x in range(W):
+            half = belly(y, fill)
+            if abs(x - CX) > half: continue
+            k = (y - NECK) / 24
+            c = hexc("#2a1218" if k < .35 else "#3a1a1c" if k < .7 else "#4a2420")
+            p[x, y] = c[:3] + (205,)
     for y in range(H):
         for x in range(W):
             u = (x - CX) / rx
@@ -48,7 +64,6 @@ def back(rx=12.2):
                 if d < 1.2: p[x, y] = LEATHER[6 if u < .1 else 5]
                 elif d < 2.3: p[x, y] = LEATHER[4 if u < .2 else 3]
                 else: p[x, y] = hexc("#1c0d18")
-    outline(im, LEATHER[0])
     return im
 
 def front(fill):
@@ -85,15 +100,18 @@ def front(fill):
             v += .22 * g * math.cos(u * 10.5) - .1 * g
             # the light the ground throws back along the lower right edge
             if u > .55 and ny > .1 and abs(dx) > half - 2: v += .16
-            p[x, y] = tone(LEATHER, v, x, y)
+            c = tone(LEATHER, v, x, y)
+            # thin in the middle, solid toward the edge, the cord and the bottom
+            rim = half - abs(dx)
+            solid = rim < 2.2 or y < NECK + 3 or y > 42.6
+            if not solid:
+                fold = g > .25 and math.cos(u * 10.5) > .55
+                a = 150 if rim < 3.4 or fold else 96 if (x + y) % 2 or rim < 5 else 72
+                c = c[:3] + (a,)
+            p[x, y] = c
     # one broad glint on the shoulder of the belly
     for x, y, c in ((-7, -3, 7), (-6, -4, 7), (-5, -4, 6), (-8, -2, 6), (-8, -1, 6), (-7, -2, 7)):
         q = (int(CX + x * rx / 14), int(cy + y));  p[q] = LEATHER[c]
-    # a seam with stitches on the right side
-    for i in range(6):
-        y = int(cy - 5 + i * 2.4); u = .5 + .06 * math.sin(i * .7)
-        x = int(CX + u * rx)
-        if p[x, y][3]: p[x, y] = LEATHER[2]; p[x - 1, y] = LEATHER[6]
     outline(im, LEATHER[0])
     # the cord goes round the neck twice, is tied in front and hangs down with two beads
     for x in range(int(CX - 7), int(CX + 8)):
@@ -138,6 +156,30 @@ def coin():
         else: p[f * 11 + 5, 3] = G[5]
     return strip
 
+def small():
+    # the coin inside, 7 px with its outline, four turns
+    G = [hexc(c) for c in ("#5a2a12", "#c9771c", "#f0a526", "#ffcf45", "#fff0a0")]
+    face = ["..000..", ".04330.", "0433320", "0333210", "0332210", ".02210.", "..000.."]
+    lean = [".000...", ".0430..", "04320..", "03320..", "03210..", ".0210..", ".000..."]
+    edge = ["..00...", ".0430..", ".0320..", ".0320..", ".0320..", ".0210..", "..00..."]
+    strip = Image.new("RGBA", (28, 7)); p = strip.load()
+    for f, rows in enumerate((face, lean, edge, lean)):
+        for y, row in enumerate(rows):
+            for x, c in enumerate(row):
+                if c != ".": p[f * 7 + x, y] = G[int(c)]
+    return strip
+
+def gem():
+    # a cut stone, 7x6, in the two colours of the island's gems
+    rows = [".00000.", "0342110", "0432110", ".03210.", "..020..", "...0..."]
+    ramps = (("#10303f", "#1f7f9c", "#3fc3d8", "#8ff0f2", "#ffffff"), ("#2b1440", "#6a35a0", "#a05bdc", "#d9a2ff", "#ffffff"))
+    strip = Image.new("RGBA", (14, 6)); p = strip.load()
+    for f, ramp in enumerate(ramps):
+        for y, row in enumerate(rows):
+            for x, c in enumerate(row):
+                if c != ".": p[f * 7 + x, y] = hexc(ramp[int(c)])
+    return strip
+
 def shadow():
     im = Image.new("RGBA", (W * K, H * K)); s = Image.new("L", (W * K, H * K)); p = s.load()
     for y in range(H * K):
@@ -148,7 +190,7 @@ def shadow():
     im.putalpha(s); im.paste((12, 7, 20), (0, 0, W * K, H * K)); im.putalpha(s)
     return im
 
-save(back(), "purse-back")
-for n in range(3): save(front(n), "purse-front-%d" % n)
+for n in range(3): save(back(n), "purse-back-%d" % n); save(front(n), "purse-front-%d" % n)
+save(small(), "purse-small"); save(gem(), "purse-gem")
 save(coin(), "purse-coin")
 shadow().save(OUT + "purse-shadow.png", optimize=True)

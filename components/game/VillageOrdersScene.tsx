@@ -86,7 +86,7 @@ function Engine({ incendiary, scale, west, charge, hit, quiet }: {
 	const rolling = usePose(quiet || hit ? 0 : 1800, 0);
 	const cranking = usePose(hit && !quiet ? 800 : 0, hit);
 	return (
-		<Animated.View testID="siege-engine" style={[{ position: "absolute", top: (ground - 7) * scale, left: (west + ENGINE_X) * scale }, push]}>
+		<Animated.View testID="siege-engine" {...siegeTag({ siegeGlow: "yes" })} style={[{ position: "absolute", top: (ground - 7) * scale, left: (west + ENGINE_X) * scale }, push]}>
  <Animated.View style={[{position:"absolute",top:(7-SIZE.rider)*scale,transformOrigin:"20% 100%"},arm]}>
  <SiegeMachine scale={scale}/>
  <Animated.View style={[{position:"absolute",top:-.55*scale,right:.1*scale,width:.8*scale,height:.8*scale,backgroundColor:"#64617b",borderColor:ink,borderWidth:1},loaded]}/>
@@ -128,7 +128,7 @@ function Caravan({ scale, route, quiet, hub }: { hub?: boolean; scale: number; r
 	}, [destination, quiet, x]);
 	const position = useAnimatedStyle(() => ({ transform: [{ translateX: x.value * scale }] }));
 	return (
-		<Animated.View testID="siege-caravan" style={[{ position: "absolute", top: (ground - 7) * scale, left: CORE_X * scale }, position]}>
+		<Animated.View testID="siege-caravan" {...siegeTag({ siegeGlow: "yes" })} style={[{ position: "absolute", top: (ground - 7) * scale, left: CORE_X * scale }, position]}>
 			<IslandArt id={1} x={3.5} h={5.3} floor={7} scale={scale}/>
 			<View testID="caravan-driver" style={{position:"absolute",left:8.6*scale,top:0}}>
 				<Hand role="villager" pose={going ? "walk" : "rest"} scale={scale} floor={7} flip={going ? going.back : route === 3} />
@@ -147,7 +147,7 @@ export default function VillageOrdersScene({ hub, activity, scale, west, quiet }
 		<>
 			{activity.charge !== undefined && <Engine incendiary={activity.incendiary} scale={scale} west={west} charge={activity.charge} quiet={quiet} hit={activity.shot ?? 0} />}
 			{route !== undefined && <Caravan hub={hub} scale={scale} route={route} quiet={quiet} />}
-			{(!!activity.deposit || proceeds >= 4) && <View testID="siege-treasury" style={{ position: "absolute", top: (ground - SIZE.foot) * scale, left: (SITE.treasury - 3.2) * scale }}>
+			{(!!activity.deposit || proceeds >= 4) && <View testID="siege-treasury" {...siegeTag({ siegeGlow: "yes" })} style={{ position: "absolute", top: (ground - SIZE.foot) * scale, left: (SITE.treasury - 3.2) * scale }}>
 				<Alive sway={!quiet} ms={2600}><FrontArt name="banker" height={SIZE.foot * scale}/></Alive>
 				<View style={{position: "absolute", bottom: 0, left: 3.4 * scale}}><FrontArt name="chest" height={1.6 * scale}/></View>
 				

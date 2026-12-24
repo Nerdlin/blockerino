@@ -1,0 +1,48 @@
+import type { Front, Landmark, Station } from "./CampFront";
+import { canPayAt, expeditionAction, islandOf, portalX } from "./CampFront";
+import { DOG_X, SITE } from "./CampLayout";
+import { HEARTH_X, STANDS, type Stand } from "./CampWorld";
+import { campGone, emptyLand, houseHires, houseStands, plots, treeOf } from "./Frontier";
+
+/**
+ * A thing that has something to offer: it takes on a golden light while the rider is `reach` cells from `x`. `lit` is where the
+ * thing itself stands, when that is not `x`; `mark` lights only what is tagged for it (a shield on the keep, not the keep).
+ */
+export type Glow = { x: number; reach: number; lit?: readonly number[]; mark?: boolean };
+
+const MARKED: readonly Station[] = ["westShield", "eastShield", "westCoin", "eastCoin", "westFlag", "eastFlag", "forge", "barrel", "bomb", "pikes", "engine", "deposit", "caravan"];
+const SPOTS: Partial<Record<Landmark, number>> = { mount: SITE.wildMount, treasure: SITE.forestChest, crystal: SITE.gemChest, purse: SITE.firstChest, sage: SITE.hermit, shrine: SITE.shrine, tower: SITE.tower, stocks: SITE.stocks, mine: SITE.mine };
+
+/** Everything that can be bought, built, felled or taken now. */
+export function glowTargets({ front, stands, stations, tier, flag, tower, wall, ready }: {
+	front: Front; /** the stands that have something for sale */ stands: readonly Stand[]; stations: Record<Station, number>;
+	tier: number; flag: number; tower: number; wall: number; /** the reward of the account can be fetched */ ready: boolean;
+}): Glow[] {
+	if (front.sailing || front.tunnel || front.defeated) return [];
+	const list: Glow[] = [], inset = islandOf(front).inset;
+	for (const id of stands) list.push({ x: STANDS[id].x, reach: 6 });
+	if (stands.includes("scythe") && !flag && !tower && !wall) list.push({ x: HEARTH_X, reach: 7 });
+	const land = front.land ?? emptyLand;
+	if (wall && !land.job && !front.assault && !front.bomb) plots.forEach(({ x }, i) => {
+		if (land.built & (1 << i)) return;
+		list.push(land.cleared & (1 << i) ? { x, reach: 6 } : { x, reach: 6, lit: [treeOf(i)] });
+	});
+	for (const slot of MARKED) if (canPayAt(front, slot, tier, flag)) list.push({ x: stations[slot], reach: 5, mark: true });
+	for (const [spot, x] of Object.entries(SPOTS) as [Landmark, number][]) if (expeditionAction(front, spot, tower, ready)) list.push({ x, reach: 7, mark: spot !== "tower" });
+	if (expeditionAction(front, "bell", tower, ready)) list.push({ x: SITE.bell + inset, reach: 6, mark: true });
+	if (houseStands(land)) { if ((front.recruits?.length ?? 0) < 3 || houseHires(front)) list.push({ x: SITE.tent, reach: 12 }); }
+	else if ((front.recruits?.length ?? 0) < 3 && !campGone(land)) list.push({ x: SITE.hearth, reach: 10, lit: [SITE.hearth, SITE.tent] });
+	if (!front.dog) list.push({ x: DOG_X, reach: 6, mark: true });
+	if ((front.beacon ?? 0) < 3) list.push({ x: SITE.beacon + inset, reach: 6 });
+	(["west", "east"] as const).forEach((side, i) => { if (!front.hp[side] && !((front.gates ?? 0) & (1 << i))) list.push({ x: portalX(front, side), reach: 8 }); });
+	return list;
+}
+/** The one the rider means: the nearest within reach. */
+export function glowAt(list: readonly Glow[], x: number): Glow | undefined {
+	let best: Glow | undefined, near = Infinity;
+	for (const glow of list) {
+		const away = Math.abs(glow.x - x);
+		if (away <= glow.reach && away < near) { best = glow; near = away; }
+	}
+	return best;
+}

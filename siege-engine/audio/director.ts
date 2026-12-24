@@ -33,9 +33,9 @@ function page(): AudioHost {
 const MAX_VOICES = 24;
 const PER_ID = 4;
 /** fewer of these at once */
-const CAPS: Partial<Record<SiegeFx["t"], number>> = { hammer: 3, chest: 2, nightFalls: 1, caveOpen: 1, caveBreak: 2, ooze: 2 };
+const CAPS: Partial<Record<SiegeFx["t"], number>> = { hammer: 3, treeFall: 2, raise: 2, chest: 2, nightFalls: 1, caveOpen: 1, caveBreak: 2, ooze: 2 };
 /** seconds that must pass before the same kind sounds again */
-const GAPS: Partial<Record<SiegeFx["t"], number>> = { coinBounce: 0.04, coinSlot: 0.04, coinPick: 0.04, arrowLoose: 0.09, arrowHit: 0.09, hammer: 0.06, wallBlow: 0.08, shake: 0.12, chest: 0.3, caveOpen: 0.5, caveBreak: 0.3, ooze: 0.5 };
+const GAPS: Partial<Record<SiegeFx["t"], number>> = { coinBounce: 0.04, coinSlot: 0.04, coinPick: 0.04, purse: 0.05, arrowLoose: 0.09, arrowHit: 0.09, hammer: 0.06, spark: 0.1, raise: 0.2, treeFall: 0.3, wallBlow: 0.08, shake: 0.12, chest: 0.3, caveOpen: 0.5, caveBreak: 0.3, ooze: 0.5 };
 const UNLOCK = ["pointerdown", "keydown", "touchend"];
 const AMBIENCE_BUS = 0.5;
 /** how far ahead the sparks, drops and crickets are laid out; the scene reports ten times a second */
@@ -301,11 +301,15 @@ export function createDirector(host?: AudioHost) {
 				break;
 			}
 			case "coinPick": play(e.t, place(e.x), synth.coinPick); break;
+			case "purse": play(e.t, { level: 1, pan: 0.5 }, (k, t) => synth.purse(k, t, e.n)); break;
 			case "coinSlot": play(e.t, place(e.x), (k, t) => synth.coinSlot(k, t, e.n)); break;
 			case "wallBlow": play(e.t, place(e.x), (k, t) => synth.wallBlow(k, t, e.breach)); break;
 			case "shake": if (e.px > 0) play(e.t, { level: 1, pan: 0 }, (k, t) => synth.thump(k, t, e.px)); break;
 			case "rumble": setRumble(); break;
 			case "hammer": play(e.t, place(e.x), (k, t) => synth.hammer(k, t, e.kind)); break;
+			case "spark": play(e.t, place(e.x), synth.sparkle); break;
+			case "raise": play(e.t, place(e.x), synth.raise); break;
+			case "treeFall": play(e.t, place(e.x), synth.treeFall); break;
 			case "chest": play(e.t, place(e.x), synth.chest); break;
 			case "caveOpen": play(e.t, place(e.x), synth.caveOpen); break;
 			case "caveBreak": {

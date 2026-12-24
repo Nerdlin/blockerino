@@ -18,7 +18,7 @@ test("the first coins are seen one for one, and the heap never shrinks as more c
 		expect(heapOf(n)).toBeGreaterThanOrEqual(last);
 		last = heapOf(n);
 	}
-	expect(last).toBe(10);
+	expect(last).toBe(19);
 	expect([0, 3, 4, 19, 20, 900].map(fullness)).toEqual([0, 0, 1, 1, 2, 2]);
 });
 
@@ -28,9 +28,20 @@ test("the pouch fills and empties with the coins and always tells their number",
 	act(() => tree.update(<SiegePurse coins={3} />));
 	expect(count(tree, "purse-coin")).toBe(3);
 	act(() => tree.update(<SiegePurse coins={498} />));
-	expect(count(tree, "purse-coin")).toBe(10);
+	expect(count(tree, "purse-coin")).toBe(19);
 	expect(tree.root.findAll((node) => (node.type as unknown) === "Text" && node.props.testID === "purse-number")[0].children.join("")).toBe("498");
 	act(() => tree.update(<SiegePurse coins={1} denied={1} />));
 	expect(count(tree, "purse-coin")).toBe(1);
+	act(() => tree.unmount());
+});
+
+test("a coin past the count still falls into the pouch, and up to four gems lie at the bottom", () => {
+	const tree = draw(498);
+	expect(count(tree, "purse-passing")).toBe(0);
+	act(() => tree.update(<SiegePurse coins={499} gems={2} />));
+	expect(count(tree, "purse-passing")).toBe(1);
+	expect(count(tree, "purse-gem")).toBe(2);
+	act(() => tree.update(<SiegePurse coins={499} gems={9} />));
+	expect(count(tree, "purse-gem")).toBe(4);
 	act(() => tree.unmount());
 });

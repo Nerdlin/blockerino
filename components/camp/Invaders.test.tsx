@@ -81,7 +81,7 @@ it("drops a coin from a squad's shield with each blow", async () => {
 it("bursts once where the fire barrel lands", async () => {
 	let tree!: TestRenderer.ReactTestRenderer;
 	const still = { value: 0 } as any;
-	const night = (burning: boolean) => <Invaders front={freshFront} tier={0} leftWall={200} rightWall={330} westWear={0} eastWear={0} night={1} blood={false} burning={burning} daylight={false}
+	const night = (burning: boolean) => <Invaders season="summer" front={freshFront} tier={0} leftWall={200} rightWall={330} westWear={0} eastWear={0} night={1} blood={false} burning={burning} daylight={false}
 		stage="away" side="left" heroX={still} gallop={still} scale={6} quiet={false} folk={() => ({}) as any} aim={() => {}} disarm={() => {}} bows={[]} alert={false} />;
 	await act(async () => { tree = TestRenderer.create(night(false)); });
 	try {

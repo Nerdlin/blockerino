@@ -73,6 +73,10 @@ const KIN: Record<number, Kin> = {
 		"sapling-oak": "sapling-fir",
 	},
 };
+/** Where the trunk is, in pixels from the middle of the picture, for the trees that lean: the axe, the mark and the fall go by the trunk. */
+const TRUNK: Partial<Record<Plant, number>> = { leaning: -13, birch: -3, "birch-b": 2.5, "maple-slim": -3, "pine-old-b": 5, "oak-gnarled": 2, "oak-gnarled-b": -3, "snag-b": 4, "fir-lean": -4, "fir-tall-b": 1, "sapling-birch": -2 };
+/** how far to move a tree so that its trunk stands on its place, cells */
+export const trunkShift = (plant: Plant) => -(TRUNK[plant] ?? 0) / 6;
 /** The tree that grows on island `island` (1..5) where `plant` grows on the first. */
 export const kinOf = (plant: Plant, island: number): Plant => KIN[island]?.[plant] ?? plant;
 
@@ -97,6 +101,32 @@ const within = (x: number, [from, to]: readonly [number, number]) => ease((x - f
 /** How deep in the wood this place is: 0 in the open, 1 under a closed roof of boughs. */
 export function thicket(x: number, inset = 0) {
 	return Math.max(within(x, [DEEP.west[0] + inset, DEEP.west[1]]), within(x, [DEEP.east[0], DEEP.east[1]]));
+}
+
+/** An opening in the wood behind the road, through which the far land is seen: its middle, half its width, how open it is (0..1). */
+export type Glade = { x: number; half: number; open: number };
+/** A piece of closed wood: from, to, how dark it is under it, over how many cells it closes. */
+export type Stand = { from: number; to: number; dark: number; fade: number };
+// the camp of the first day, the statue, the fields, the road past the east gate, and a gap or two in the deep wood
+const OPENINGS: readonly (readonly [x: number, half: number, open: number])[] = [
+	[66, 6, 0.85], [203, 9, 1], [240, 8, 1], [312, 21, 1], [362, 9, 1], [402, 10, 1], [513, 7, 0.9], [555, 8, 0.9],
+];
+/** Half the glade the axe makes on each plot, and half the wood that stands there before: farm, tower, wall and again. */
+const CUT = [13, 10, 11, 13, 10, 11];
+/** The glades of an island, the same eight in every one but a little elsewhere, then the six plots, open once cleared. */
+export function gladesOf(island: number, cleared: number, plotsAt: readonly { x: number }[]): Glade[] {
+	const random = seeded(311 + island * 97);
+	return [
+		...OPENINGS.map(([x, half, open]) => island === 1 || x === 312 ? { x, half, open } : { x: x + (random() - 0.5) * 9, half: half * (0.8 + random() * 0.45), open }),
+		...plotsAt.map(({ x }, i) => ({ x, half: CUT[i], open: cleared & (1 << i) ? 1 : 0 })),
+	];
+}
+/** The closed wood: the two thickets, and a dark stand of its own round the tree of every plot nobody has cleared. */
+export function standsOf(inset: number, cleared: number, plotsAt: readonly { x: number }[]): Stand[] {
+	return [
+		{ from: DEEP.west[0] + inset, to: DEEP.west[1], dark: 1, fade: DEEP.fade }, { from: DEEP.east[0], to: DEEP.east[1], dark: 1, fade: DEEP.fade },
+		...plotsAt.map(({ x }, i) => ({ from: x - CUT[i] * 0.75, to: x + CUT[i] * 0.75, dark: cleared & (1 << i) ? 0 : 0.8, fade: 8 })),
+	];
 }
 
 export const seeded = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;

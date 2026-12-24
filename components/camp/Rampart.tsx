@@ -6,7 +6,7 @@ import { STYLE_IDS, type StyleId } from "@/constants/Camp";
 import { campFlame } from "@/constants/CampFlames";
 import { WALL_DECK } from "@/constants/CampWorld";
 import { wallStretch } from "@/constants/SceneScale";
-import { emitFx, onFx } from "@/siege-engine/fx";
+import { emitFx } from "@/siege-engine/fx";
 import { siegeTag } from "@/siege-engine/tag";
 import { Flame } from "./Flame";
 import { GROUND, PIXELATED, seeded } from "./parts";
@@ -69,9 +69,8 @@ function holes(level: number, stage: number) {
 }
 
 /** The parts of the tile still standing: left, right, bottom and top of each, in art pixels. */
-export function standing(level: number, stage: number, building: boolean): [number, number, number, number][] {
+export function standing(level: number, stage: number): [number, number, number, number][] {
 	const [deck, , x1] = BODY[level - 1];
-	if (building) return [[0, TILE_W, 0, Math.ceil(deck / 2)]];
 	if (stage >= 5) return [];
 	if (stage < 2) return [[0, TILE_W, 0, TILE_H]];
 	if (stage === 4) {
@@ -146,16 +145,15 @@ function Chip({ t, i, x, out, scale, color }: { t: { value: number }; i: number;
 /**
  * Six finishes in the atlas, with the platform height shared by defenders and torches. The box is 16x18 cells scaled by one
  * factor about the outer foot, so the face the raiders hit and the ground line stay put; the east wall is the west one mirrored.
- * `damage` 0..1 is shown in stages down to a heap; `building` is the half that stands again inside its scaffold.
+ * `damage` 0..1 is shown in stages down to a heap.
  */
-export function Rampart({ damage = 0, level, look, scale, left, right = false, animate = false, building = false, heard = animate }: {
-	damage?: number; level: number; look: StyleId; scale: number; left: number; right?: boolean; animate?: boolean; building?: boolean;
+export function Rampart({ damage = 0, level, look, scale, left, right = false, animate = false, heard = animate }: {
+	damage?: number; level: number; look: StyleId; scale: number; left: number; right?: boolean; animate?: boolean;
 	/** its blows are sounded even where nothing may move (reduced motion) */ heard?: boolean;
 }) {
 	const tremor = useSharedValue(0);
 	const before = useRef(damage);
 	const [blow, setBlow] = useState({ n: 0, fell: 0 });
-	const [puff, setPuff] = useState(0);
 	const edge = right ? left + 16 : left;
 	useEffect(() => {
 		const was = before.current;
@@ -171,10 +169,6 @@ export function Rampart({ damage = 0, level, look, scale, left, right = false, a
 		tremor.value = withSequence(withTiming(.5 * d, { duration: 45 }), withTiming(-.3 * d, { duration: 60 }), withTiming(.15 * d, { duration: 55 }), withTiming(0, { duration: 80 }));
 	}, [damage, level]);
 	useEffect(() => () => cancelAnimation(tremor), [tremor]);
-	useEffect(() => {
-		if (!building || !animate) return;
-		return onFx(e => { if (e.t === "hammer" && e.kind === "build" && e.x > left - 6 && e.x < left + 22) setPuff(n => n + 1); });
-	}, [building, animate, left]);
 
 	const k = wallStretch(level);
 	const a = k * scale / 6;
@@ -194,13 +188,13 @@ export function Rampart({ damage = 0, level, look, scale, left, right = false, a
 	return (
 		<View style={{ position: "absolute", left: 0, top: 0 }} {...siegeTag({ siege: "build" })}>
 			<Animated.View testID="rampart" style={[{ position: "absolute", top: GROUND * scale - h + 2, width: w, height: h - 2, overflow: "hidden", transform: [{ scaleX: right ? -1 : 1 }] }, impact]}>
-				{standing(level, stage, building).map(([from, to, lo, hi], i) => {
+				{standing(level, stage).map(([from, to, lo, hi], i) => {
 					const win = box(from, lo, to - from, hi - lo);
 					return <View key={i} testID="rampart-wall" style={[win, { overflow: "hidden" }]}>
 						<Image source={require("../../assets/camp/ramparts.png")} resizeMode="stretch" style={[at(-(level - 1) * w - from * a, -row * h - 2 - win.top, 6 * w, 6 * h), PIXELATED]} />
 					</View>;
 				})}
-				{!building && stage > 0 && stage < 5 && <View testID="rampart-impact" style={at(0, -2, w, h)}>
+				{stage > 0 && stage < 5 && <View testID="rampart-impact" style={at(0, -2, w, h)}>
 					<Svg width={w} height={h} viewBox={`0 0 ${TILE_W} ${TILE_H}`}>
 						<Path fill={DARK} d={crackPath(level, stage)} />
 						{stage >= 3 && holes(level, stage).map((spot, i) => <React.Fragment key={i}>
@@ -209,21 +203,16 @@ export function Rampart({ damage = 0, level, look, scale, left, right = false, a
 						</React.Fragment>)}
 					</Svg>
 				</View>}
-				{!building && stage >= 3 && stage < 5 && <>
+				{stage >= 3 && stage < 5 && <>
 					{[[x0 - 2, 22, 17], ...(stage === 4 ? [[x1 - 5, 26, -24]] : [])].map(([x, long, turn], i) =>
 						<View key={"board" + i} testID="rampart-board" style={[box(x, 0, 3.5, long), { backgroundColor: PALETTE.classic[0][1], borderColor: EDGE, borderWidth: Math.max(1, a * .8), transform: [{ rotate: `${turn}deg` }] }]} />)}
 					{rubble(level).filter((b, i) => b.y === 0 && i < (stage === 4 ? 4 : 2)).map((b, i) => block({ ...b, w: b.w * .7, h: b.h * .8 }, "foot" + i))}
 				</>}
-				{!building && stage === 5 && rubble(level).map((b, i) => block(b, i, i ? "rampart-rubble" : "rampart-impact"))}
-				{building && <>
-					{[x0 - 3, (x0 + x1) / 2, x1 + 3].map((x, i) => <View key={"pole" + i} testID="rampart-scaffold" style={[box(x, 0, 3, deck * .8), { backgroundColor: PALETTE.classic[0][0] }]} />)}
-					{[.3, .62].map((v, i) => <View key={"plank" + i} style={[box(x0 - 5, deck * v, x1 - x0 + 14, 3), { backgroundColor: PALETTE.classic[0][1], borderColor: EDGE, borderWidth: Math.max(1, a * .6) }]} />)}
-				</>}
-				{!building && stage < 4 && torch && level >= 4 && <Flame torch animate={animate} scale={scale * k} sheet={{ ...torch, x: (35 + (level - 1) * 5 + 2) / 6 - 1.4, y: 18 - (WALL_DECK[level] + 17) / 6 - 3.1, w: 2.8, h: 3.6 }} />}
+				{stage === 5 && rubble(level).map((b, i) => block(b, i, i ? "rampart-rubble" : "rampart-impact"))}
+				{stage < 4 && torch && level >= 4 && <Flame torch animate={animate} scale={scale * k} sheet={{ ...torch, x: (35 + (level - 1) * 5 + 2) / 6 - 1.4, y: 18 - (WALL_DECK[level] + 17) / 6 - 3.1, w: 2.8, h: 3.6 }} />}
 			</Animated.View>
 			{animate && blow.n > 0 && <Chips key={"chips" + blow.n} x={edge} out={right ? 1 : -1} scale={scale} colors={colors} />}
 			{animate && blow.fell > 0 && stage === 5 && <Dust key={"fall" + blow.fell} x={edge + (right ? -1 : 1) * REACH[level - 1] * k / 12} y={GROUND - 1} wide={REACH[level - 1] * k / 6} scale={scale} color={colors[2]} ms={800} />}
-			{animate && building && puff > 0 && <Dust key={"puff" + puff} x={edge + (right ? -1 : 1) * (x0 + x1) * k / 12} y={GROUND - deck * k / 12} wide={2} scale={scale} color={colors[2]} ms={420} />}
 		</View>
 	);
 }

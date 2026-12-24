@@ -1,11 +1,12 @@
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
-import { BOARD_MS, CAMERA_WEST, GUIDE_HOME, RIDER_WEST, SHORE_SLOPE, SHORE_X, SITE, VOYAGE_MS, voyageX } from "./CampLayout";
+import { BOARD_MS, CAMERA_WEST, DOG_X, GUIDE_HOME, RIDER_WEST, SHORE_SLOPE, SHORE_X, SITE, VOYAGE_MS, voyageX } from "./CampLayout";
 import { districtWidth } from "@/components/camp/Districts";
 import { DISTRICTS } from "./Camp";
 import { DISTRICT_X } from "./DistrictArt";
 import { borders, ENGINE_X, keepFor, KEEPS, KEEP_X, SCAFFOLD, constructionSites, STANDS, TENT_X, WORLD_PROPS } from "./CampWorld";
 import { frontier, plots } from "./Frontier";
 import { ISLANDS, posts, stationAt } from "./CampFront";
+import { SPOTS } from "./SpotArt";
 import { SIZE, wallStretch } from "./SceneScale";
 
 type Foot = { name: string; from: number; to: number };
@@ -31,11 +32,13 @@ function footprints({ wall, built, district, engine, ring }: { wall: number; bui
 		around("stable", SITE.stable, 2.6), around("shrine", SITE.shrine, 5),
 		around("scythe", STANDS.scythe.x - .1, 3.2), around("hammer", STANDS.hammer.x, 3.2), around("bow", STANDS.bow.x, 3.2),
 		around("caravan", SITE.caravan, 10.6), around("wild mount", SITE.wildMount, 5), around("chest", SITE.forestChest, 3.2),
-		around("fire of the vagrants", SITE.hearth, 9.8), { name: "tent", from: TENT_X, to: TENT_X + 9.8 }, around("gem chest", SITE.gemChest, 3.2),
+		around("fire of the vagrants", SITE.hearth, 9.8), { name: "tent", from: TENT_X, to: TENT_X + 9.8 },
+		// at the border, outside the walls
+		{ name: "west post", from: west - 1.5 - (SPOTS.post[2] - 9) / 6, to: west }, { name: "east post", from: east, to: east + 1.5 + (SPOTS.post[2] - 9) / 6 }, around("gem chest", SITE.gemChest, 3.2),
 		around("first chest", SITE.firstChest, 3.2), around("ship", SITE.stocks, 25), around("mine", SITE.mine, 14),
-		prop("west flag", SITE.stable + 3.7), prop("east flag", 383.7),
+		prop("west flag", SITE.stable + 3.7),
 		...(district ? DISTRICTS.map((id) => around(id, DISTRICT_X[id], districtWidth(id, district)))
-			: [prop("farmhouse", SITE.mill), prop("target", 404)]),
+			: [prop("farmhouse", SITE.mill), prop("target", 404), around("smithy", SITE.forge, SPOTS.smithy[2] / 6)]),
 		...plots.flatMap(({ x, type }, i) => (!(ring & (1 << i)) || type === "wall" ? [] : [around("plot " + i, x, type === "farm" ? 11.4 : 8.6)])),
 	];
 	if (wall) things.push({ name: "west wall", from: west, to: west + thick }, { name: "east wall", from: east - thick, to: east });
@@ -52,7 +55,7 @@ it("never puts one structure on top of another, whatever has been built", () => 
 	for (let wall = 0; wall <= 6; wall++) for (const built of [0, 1, 5, 9, 13, 17, 24]) for (let district = 0; district <= 3; district++)
 		for (const engine of wall >= 3 ? [false, true] : [false]) for (const ring of [0, 63])
 			// a village without a wall has nothing but its keep and its stands yet
-			overlaps(footprints({ wall, built, district, engine, ring }).filter((t) => wall || !["workshop", "treasury", "barrel", "bomb", "anvil", "pikes", "caravan"].includes(t.name)), .35).forEach((o) => found.add(o));
+			overlaps(footprints({ wall, built, district, engine, ring }).filter((t) => wall || !["workshop", "treasury", "barrel", "bomb", "anvil", "pikes", "caravan", "west post", "east post"].includes(t.name)), .35).forEach((o) => found.add(o));
 	expect([...found]).toEqual([]);
 });
 
@@ -142,4 +145,10 @@ it("sails from the deck westward, out of every view", () => {
 			expect(stern).toBeLessThan(left);
 		}
 	}
+});
+
+it("puts the house for hire where the tent stood, clear of its neighbours", () => {
+	const half = SPOTS.house[2] / 12;
+	expect(SITE.tent - half).toBeGreaterThan(SITE.outerEastWall + 16);
+	expect(SITE.tent + half).toBeLessThan(DOG_X);
 });

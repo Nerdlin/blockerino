@@ -13,7 +13,7 @@ export function Disc({night,blood,scale}:{night:boolean;blood:boolean;scale:numb
 }
 /** Stones and foam where the island ends (scripts/shore-art.py), in cells. */
 const ROCKS={w:12,h:4};
-export function Shore({scale:s,pier,west,east,snow,season}:{scale:number;pier:number;west:number;east:number;snow:boolean;season:Season}){
+export function Shore({scale:s,pier,west,east,paved=true,snow,season}:{/** the quay of dressed stone: a camp of wood and canvas stands on the bare earth */ paved?:boolean;scale:number;pier:number;west:number;east:number;snow:boolean;season:Season}){
  const engine=useSiegeEngineOn();
  const strip=(x:number,end:number,w:number,src:number,top=23.55)=>{
   if(end<=x)return null;
@@ -38,9 +38,9 @@ export function Shore({scale:s,pier,west,east,snow,season}:{scale:number;pier:nu
   </View>)}
   {strip(land,WORLD_W,TURF_W,turf,TOP)}
   <Image testID="camp-rocks" source={require("../assets/camp/shore-rocks.png")} resizeMode="stretch" style={[pixel,{...abs,left:(toe-4)*s,top:(27.3-ROCKS.h)*s,width:ROCKS.w*s,height:ROCKS.h*s}]}/>
-  {strip(west,east,20,require("../assets/camp/bank.png"))}
+  {paved&&strip(west,east,20,require("../assets/camp/bank.png"))}
   {/* the earth has its own snow; the stone bank of the village gets a line of it */}
-  {snow&&snowOn(west,east-west,23.55)}
+  {paved&&snow&&snowOn(west,east-west,23.55)}
  </>;
 }
 // Reflect the camera composite once. Each ripple samples only a 1–2px horizontal strip.

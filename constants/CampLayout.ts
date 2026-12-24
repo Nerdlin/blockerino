@@ -8,7 +8,7 @@ export const SITE = {
 	bell: -8,
 	beacon: -1,
 	// where the ship is built, in the wood between the western portal and the outer wall
-	stocks: 98,
+	stocks: 94.8,
 	outerWestWall: 119,
 	forestChest: 138,
 	westTower: 148,
@@ -39,13 +39,17 @@ export const SITE = {
 	hermit: 451.2,
 	outerEastWall: 462,
 	// the first coins of a campaign, on the road to the vagrants (first island only)
-	firstChest: 473.5,
+	firstChest: 476,
 	hearth: TENT_X - 5.2,
 	tent: TENT_X + 4.9,
 	gemChest: 526,
 	mine: 548,
 } as const;
+/** Where the first coins of a campaign lie on the glade around the tent. */
+export const STREWN = [304.5, 318, 321.4, 324.8, 328.2, 331.6] as const;
 /** Where a hermit who has moved into the village stands. */
+/** the log the dog is caught under */
+export const DOG_X = 506;
 export const GUIDE_HOME = { watch: SITE.tower + 3, guard: SITE.tower + 3, baker: SITE.bakery - 2.6, groom: SITE.stable - 2.8 } as const;
 
 /** The west end of the island: the cell where the sloping shore meets the water. Open sea beyond; add the island's inset. */

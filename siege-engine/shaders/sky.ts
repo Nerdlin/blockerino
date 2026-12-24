@@ -17,6 +17,8 @@ uniform vec4 uAir;       // haze on mountains, hills, far forest, middle forest
 uniform vec4 uLift;      // mountains up, hills up, far forest down, middle forest down
 uniform vec4 uGrove;     // colour of the far forests and how much of it
 uniform float uShade;    // their brightness
+uniform sampler2D uColumns; // for every column of the screen: above, how open the far and the middle forest are; below, the closed wood
+uniform vec4 uWall;      // its colour, and how far it has drifted
 
 vec4 strip(sampler2D t, float x, float y, float base, float row) {
 	// two rows of 128 pixels in a 1024x256 picture, standing on "base"
@@ -28,8 +30,28 @@ vec4 strip(sampler2D t, float x, float y, float base, float row) {
 vec4 wood(float u, vec2 p, float base, float row, float edge) {
 	float f = clamp((p.x - edge) / uShore.z, 0.0, 1.0);
 	if (f <= 0.0) return vec4(0.0);
+	// before a glade the trees get lower and lower too, and let the far land through
+	vec4 open = texture(uColumns, vec2((p.x + 0.5) / SIZE.x, 0.25));
+	f *= 1.0 - (row > 0.5 ? open.b : open.g);
 	f = clamp(f + (noise(vec2(u * 0.075, row * 9.0)) - 0.5) * 2.6 * f * (1.0 - f), 0.0, 1.0);
 	return strip(uForest, u, p.y - floor((1.0 - f) * 100.0), base, row);
+}
+/** The wall of leaves behind the trunks of a living wood: ragged at the sides and at the top, bare trunks in its dark foot. */
+vec4 wall(vec2 p, float deep) {
+	vec2 u = vec2(p.x + uWall.a, p.y);
+	// bunches of leaves: light from above on each, a dark seam under it
+	vec2 cell = u / vec2(11.0, 8.0);
+	float bunch = noise(cell), under = noise(cell + vec2(0.0, 0.55)), leaf = hash(floor(u / vec2(2.0, 1.0)));
+	float lump = bunch * 0.62 + noise(u / vec2(4.5, 3.5) + 31.0) * 0.38;
+	// low over a stand at the edge of the wood, up to the roof of the deep one
+	float crown = mix(92.0, 26.0, smoothstep(0.62, 1.0, deep)) + 44.0 * noise(vec2(u.x / 29.0, 3.0)) - 22.0 + 15.0 * noise(vec2(u.x / 7.0, 7.0)) + 5.0 * hash(vec2(floor(u.x / 2.0), 5.0));
+	if (deep + (lump - 0.5) * 1.1 + (leaf - 0.5) * 0.16 < 0.42 || p.y < crown + max(0.0, 0.6 - deep) * 150.0 - lump * 16.0) return vec4(0.0);
+	float foot = smoothstep(uHorizon - 70.0, uHorizon - 30.0, p.y + lump * 26.0);
+	float tone = floor(clamp(0.42 + (under - bunch) * 1.7 + (leaf - 0.5) * 0.34, 0.0, 1.0) * 4.0) / 4.0;
+	// trunks: some columns a shade lighter where the leaves end
+	float trunk = step(0.74, hash(vec2(floor(u.x / 5.0), 2.0))) * step(1.0, mod(u.x, 5.0)) * step(mod(u.x, 5.0), 3.0);
+	vec3 c = uWall.rgb * mix(0.58 + 0.78 * tone, 0.5 + 0.34 * trunk, foot);
+	return vec4(c, 1.0);
 }
 // the forest takes the colour of the island and keeps its own light and shade
 vec3 grove(vec3 c) {
@@ -102,5 +124,10 @@ void main() {
 	c = mix(c, uHaze * 1.08, stepped(mist, 7.0, p) * 0.55 * (1.0 - 0.65 * sea));
 	m = wood(p.x + uScroll.w + 470.0, p, uHorizon + 16.0 + uLift.w, 1.0, uShore.y);
 	c = mix(c, mix(grove(m.rgb) * dim, uHaze, uAir.w), m.a);
+	float deep = texture(uColumns, vec2((p.x + 0.5) / SIZE.x, 0.75)).r;
+	if (deep > 0.05 && p.x > uShore.y) {
+		m = wall(p, deep);
+		c = mix(c, mix(m.rgb * dim, uHaze, 0.12 + 0.26 * smoothstep(uHorizon - 46.0, uHorizon, p.y)), m.a);
+	}
 	finalColor = vec4(c, 1.0);
 }`;

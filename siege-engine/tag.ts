@@ -10,6 +10,8 @@ export type Tag = {
 	siegeLight?: LightKind;
 	/** bends in the wind: a tree, a bush, a banner or a field of wheat */
 	siegeWind?: "tree" | "bush" | "field";
+	/** takes on the golden light when the rider can pay for it: needed for people and small things, a building is found by its place */
+	siegeGlow?: "yes";
 };
 export const siegeTag = (tag: Tag): object => (Platform.OS === "web" ? { dataSet: tag } : {});
 

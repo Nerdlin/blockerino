@@ -3,7 +3,6 @@ import { Image, View } from "react-native";
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { guides, islandOf, launchShip, LAUNCH_MS, mineOf, passenger, settleLaunch, shipBusy, shipReady, shipStage, SHIP_WORK_MS, type Front, type Guide } from "@/constants/CampFront";
 import { CREW_MS, launchX, SITE } from "@/constants/CampLayout";
-import { SCAFFOLD } from "@/constants/CampWorld";
 import { type PeopleSheet } from "@/constants/CampPeople";
 import { SIZE } from "@/constants/SceneScale";
 import { emitFx } from "@/siege-engine/fx";
@@ -12,6 +11,7 @@ import { CoastArt, guideIds } from "../Coast";
 import { FrontArt, MarchArt } from "../FrontArt";
 import { Knocker, useWalk, Walker } from "./people";
 import { GROUND, PIXELATED, SheetView } from "./parts";
+import { Scaffold } from "./Raise";
 import { Sprite, SpriteLoop } from "./Sprite";
 
 type Change = (next: (front: Front) => Front) => void;
@@ -58,13 +58,11 @@ export function Shipyard({ front, stage, busy, scale, quiet, builder }: { front:
 	if (front.boat) return null;
 	const men = front.launch ? [] : busy ? [SITE.stocks - 8, SITE.stocks + 6] : [];
 	return <>
-		<Animated.View testID={"stocks-" + stage} pointerEvents="none" {...siegeTag({ siege: "back" })} style={[{ position: "absolute", left: 0, top: (GROUND - 15) * scale, transformOrigin: "50% 100%" }, way]}>
+		<Animated.View testID={"stocks-" + stage} pointerEvents="none" {...siegeTag({ siege: "back", siegeGlow: "yes" })} style={[{ position: "absolute", left: 0, top: (GROUND - 15) * scale, transformOrigin: "50% 100%" }, way]}>
 			<Sprite name="ship" frame={stage} k={scale / 6} />
 		</Animated.View>
 		{front.launch && !quiet ? <Pushers way={roll} inset={inset} scale={scale} sheet={builder} /> : null}
-		{busy && <View {...siegeTag({ siege: "build" })} style={{ position: "absolute", left: (SITE.stocks - 11) * scale, top: 13 * scale }}>
-			<Image source={SCAFFOLD.src} resizeMode="stretch" style={[{ width: 22 * scale, height: 11 * scale, opacity: .9 }, PIXELATED]} />
-		</View>}
+		{busy && <Scaffold x={SITE.stocks} w={24} h={12} scale={scale} />}
 		{!quiet && men.map((x, i) => <Knocker key={i} sheet={builder} scale={scale} x={x} phase={i * .4} />)}
 	</>;
 }
@@ -101,7 +99,7 @@ export function Bell({ front, scale, quiet }: { front: Front; scale: number; qui
 		return () => clearTimeout(still);
 	}, [front.bell, quiet]);
 	const k = scale / 7.5;
-	return <View testID="ship-bell" pointerEvents="none" {...siegeTag({ siege: "back" })} style={{ position: "absolute", left: x * scale - 13 * k, top: GROUND * scale - 46 * k }}>
+	return <View testID="ship-bell" pointerEvents="none" {...siegeTag({ siege: "back", siegeGlow: "yes" })} style={{ position: "absolute", left: x * scale - 13 * k, top: GROUND * scale - 46 * k }}>
 		{ringing ? <SpriteLoop name="bell" from={1} count={4} ms={130} k={k} /> : <Sprite name="bell" k={k} />}
 	</View>;
 }
@@ -112,7 +110,7 @@ export function MineSite({ front, scale, quiet, builder }: { front: Front; scale
 	if (!mine) return null;
 	const first = mine.tech === 1 ? 0 : 3, open = (front.mine ?? 0) >= mine.coins, k = scale / 6;
 	return <>
-		<View testID={"mine-" + (open ? "open" : "shut")} pointerEvents="none" {...siegeTag({ siege: "back", ...(open ? { siegeLight: "window" as const } : {}) })} style={{ position: "absolute", left: SITE.mine * scale - 42 * k, top: GROUND * scale - 64 * k }}>
+		<View testID={"mine-" + (open ? "open" : "shut")} pointerEvents="none" {...siegeTag({ siege: "back", siegeGlow: "yes", ...(open ? { siegeLight: "window" as const } : {}) })} style={{ position: "absolute", left: SITE.mine * scale - 42 * k, top: GROUND * scale - 64 * k }}>
 			{open && !quiet ? <SpriteLoop name="mine" from={first + 1} count={2} ms={620} k={k} /> : <Sprite name="mine" frame={first + Number(open)} k={k} />}
 		</View>
 		{!quiet && (open || !!front.mine) && <Knocker sheet={builder} scale={scale} x={SITE.mine - 9} phase={.2} silent={open} />}

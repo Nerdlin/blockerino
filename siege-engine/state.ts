@@ -1,6 +1,8 @@
 import type { SharedValue } from "react-native-reanimated";
 import type { DawnMoment } from "@/constants/DawnCounter";
 import type { DayInput } from "./sim";
+import type { Glade, Stand } from "@/constants/Wildwood";
+import type { Glow } from "@/constants/Glow";
 import type { Season } from "./scenery";
 import type { RideState } from "@/constants/CampWorld";
 
@@ -16,12 +18,16 @@ export type SiegeWorld = {
 	island?: number;
 	/** ends of the land the camera may show */
 	bounds: readonly [number, number];
-	/** paved part of the bank, and the pier: no grass there */
-	village: readonly [number, number]; pier: number;
+	/** the inside of the camp, a stone quay once it is `paved` (grass grows on the bare earth), and the pier */
+	village: readonly [number, number]; paved?: boolean; pier: number;
 	/** the cell where the island ends in the west and the open sea begins; no sea without it */
 	shore?: number;
-	/** the two thickets, from-to-from-to: a closed roof of boughs, dusk under it and light falling through */
-	woods?: readonly [number, number, number, number];
+	/** the closed wood: a roof of boughs, a dark wall behind the trunks, dusk under it and light falling through */
+	stands?: readonly Stand[];
+	/** where the wood behind the road opens on the far land. Both lists keep their order: a change of one entry is shown slowly */
+	glades?: readonly Glade[];
+	/** what can be bought, built or felled now: the nearest one takes on a golden light */
+	glow?: readonly Glow[];
 	/** when the ship casts off (ms, as Date.now): from then on the rider stands on her deck */
 	castOff?: number;
 	hero: SharedValue<number>;

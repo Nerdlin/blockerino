@@ -1,7 +1,7 @@
 import { ENGINE_X, FIRE_REACH, KEEP_X, siegeProjectile, WALL_DECK } from "./CampWorld";
 import { SITE } from "./CampLayout";
 import { wallStretch } from "./SceneScale";
-import { portalX, finishSword, SMITH_MS, gateDamage, settleAtDawn, chasePosition, resolveChase, purchaseAt, stationAt, posts, canPayAt, advanceExpedition, expeditionAction, gems, ASSAULT_MS, orderAssault, resolveAssault, freshFront, damageFront } from "./CampFront";
+import { portalX, finishSword, SMITH_MS, gateDamage, settleAtDawn, BANK_MOST, wantsGem, chasePosition, resolveChase, purchaseAt, stationAt, posts, canPayAt, advanceExpedition, expeditionAction, gems, ASSAULT_MS, orderAssault, resolveAssault, freshFront, damageFront } from "./CampFront";
 import { RIFT_HP, TENT_X, hitRift, coast, leadTarget, HERO_TIRED, mountStats, arrowFlight, coinHeight, freshRide, rideStep, borders, RIFT_WEST, RIFT_EAST, RIFT_HEIGHT, MARCH_MS, SPAWN_GAP_MS, OPEN_MS, constructionSites, SCAFFOLD, hireRoute, canCollectDrop, STANDS, standAt, CAMERA_MARGIN, CORE_X, HERO_ROUTE, HERO_RUN, HERO_TROT, WORLD_PROPS, WORLD_W, cameraStops, keepFor } from "./CampWorld";
 
 describe("the wide camp", () => {
@@ -288,12 +288,25 @@ it("returns the deposit and caravan once at dawn and carries proceeds across isl
 	const order = purchaseAt(bank, "caravan", 2, 0, 200, 0);
 	const dawn = settleAtDawn(order);
 	expect(dawn.proceeds).toBe(5);
-	expect(settleAtDawn(dawn)).toBe(dawn);
+	// left with the banker it grows by a coin a night, up to a limit
+	expect(settleAtDawn(dawn).proceeds).toBe(6);
+	const rich = { ...dawn, proceeds: BANK_MOST };
+	expect(settleAtDawn(rich)).toBe(rich);
 	const next = advanceExpedition({ ...dawn, boat: true }, "sail");
 	expect(next.proceeds).toBe(5);
-	expect(canPayAt(freshFront, "mounted", 6, 0)).toBe(false);
-	expect(canPayAt(next, "mounted", 2, 0)).toBe(true);
-	expect(purchaseAt(next, "mounted", 2, 0, 300, 158).mounted).toBe(true);
+});
+
+it("wins the beast of an island over for one gem, once", () => {
+	expect(expeditionAction({ ...freshFront, bankedGems: 2 }, "mount", 0, false)).toBeNull();
+	expect(expeditionAction({ ...freshFront, island: 2 }, "mount", 0, false)).toBeNull();
+	expect(wantsGem({ ...freshFront, island: 2 }, "mount")).toBe(true);
+	const rich = { ...freshFront, island: 2, bankedGems: 2 };
+	const riding = advanceExpedition(rich, "mount");
+	expect(riding).toMatchObject({ mounted: true, steed: "wolf", mounts: ["chestnut", "wolf"] });
+	expect(gems(riding)).toBe(1);
+	// he is known on this island ever after
+	expect(advanceExpedition({ ...riding, mounted: undefined }, "mount")).toEqual({ ...riding, mounted: undefined });
+	expect(gems(advanceExpedition({ ...riding, boat: true }, "sail"))).toBe(1);
 });
 
 it("only sells a pair of pikes once", () => {

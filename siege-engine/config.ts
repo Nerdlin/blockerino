@@ -31,7 +31,7 @@ export const SIEGE_CONFIG = {
 		/** layers this rich or richer move towards `warmRich` under dusk light */ warmFrom: 1.1, warmRich: 0.88,
 	},
 	/** The deep wood: how much darker the sky and the far trees, the trees by the road, and the road itself; the light that falls through; the mist. */
-	woods: { sky: 0.5, trees: 0.3, road: 0.1, shafts: 0.3, moonShafts: 0.09, mist: 0.5, /** cells over which the wood closes */ fade: 14, /** the roof moves a little faster than the road */ roof: 1.14, roofBack: 0.8, roofStep: 70, roofFade: 46 },
+	woods: { sky: 0.5, trees: 0.3, road: 0.1, shafts: 0.3, moonShafts: 0.09, mist: 0.5, /** the roof moves a little faster than the road */ roof: 1.14, roofBack: 0.8, roofStep: 70, /** pixels between the five places over which the roof is evened out */ roofFade: 44 },
 	/** Things behind the road are a little darker than things on it. */
 	depth: { forest: 1, back: 0.8, build: 1, fire: 1, units: 1, hero: 1, front: 1, bank: 1 },
 	/** Spring camera: cells ahead of the rider at rest and at full gallop. */
@@ -42,15 +42,18 @@ export const SIEGE_CONFIG = {
 	wind: { strength: 1, gustSpeed: 1.05, travel: 0.03, treePixels: 2.4, bushPixels: 1.2, grassPixels: 2, stormBoost: 1.7 },
 
 	water: {
-		/** Sideways shift of a row: at the bank, and how much it grows towards the viewer. */
-		amplitude: 0.7, amplitudeDepth: 2.6,
-		rowFrequency: 0.34, speed: 1.5, secondFrequency: 0.9, secondSpeed: 0.7,
+		/** The mirror stands still. Share of its rows that are a pixel out of place, and how many times a second a row changes. */
+		slip: 0.3, slipRate: 1.6,
 		/** Above 1 the reflection is squashed, so high roofs fit in. */
-		squash: 1.55,
-		/** How much of the reflection is lost at the bank and at the bottom of the picture. */
-		mixNear: 0.16, mixFar: 0.62,
-		glints: 0.5, glintDensity: 0.055, foam: 0.35,
+		squash: 1.28,
+		/** How much of the reflection is lost at the bank and at the bottom of the picture, and how much darker the bottom is. */
+		mixNear: 0.12, mixFar: 0.5, darker: 0.22,
+		/** The ripples: share of the places that hold a dash, its brightness, changes a second, drift in pixels a second, length at the bank and at the bottom. */
+		dashes: 0.12, dashLight: 0.62, dashRate: 0.45, dashDrift: 1.6, dashNear: 3, dashFar: 9,
 	},
+
+	/** The golden light on the thing the rider can pay for: seconds to come up, steps, brightness of the last step, colour, gold on its upper edge. */
+	glow: { seconds: 0.3, steps: 4, lift: 0.2, tint: 0xffefc0, rim: 0xffe07a, rimAmount: 0.75, /** cells: nothing wider takes it */ widest: 40 },
 
 	light: {
 		max: 28,
@@ -60,6 +63,8 @@ export const SIEGE_CONFIG = {
 			torch: { radius: 9, power: 1.05, flicker: 0.2, halo: 0.16 },
 			forge: { radius: 10, power: 1.1, flicker: 0.12, halo: 0.14 },
 			window: { radius: 6.5, power: 0.95, flicker: 0.03, halo: 0.12 },
+			/** the open door of a house */
+			door: { radius: 8, power: 0.55, flicker: 0.05, halo: 0.08 },
 			beacon: { radius: 26, power: 1.5, flicker: 0.05, halo: 0.3 },
 			rift: { radius: 13, power: 0.95, flicker: 0.1, halo: 0.2 },
 			gem: { radius: 6, power: 0.8, flicker: 0.06, halo: 0.16 },
@@ -67,6 +72,8 @@ export const SIEGE_CONFIG = {
 			rider: { radius: 11, power: 0.7, flicker: 0.05, halo: 0.03 },
 			cave: { radius: 17, power: 1.35, flicker: 0.12, halo: 0.12 },
 			blast: { radius: 30, power: 2, flicker: 0.2, halo: 0.4 },
+			/** the light on what the rider can pay for */
+			glow: { radius: 7, power: 0.75, flicker: 0, halo: 0.1 },
 		},
 		/** Side light on the edges of sprites facing a lamp: what makes them look round. */
 		relief: 0.75,
@@ -115,9 +122,9 @@ export const SIEGE_CONFIG = {
 				sky: { top: [0x4f8ab8, 0.3, 1], mid: [0x97c4c0, 0.35, 1], low: [0xffe2a0, 0.55, 1.02], haze: [0xc2d2a4, 0.5, 1], water: [0x2e6668, 0.3, 1] },
 				ambient: 0xfffcf2, sun: 0xfff2cc, grade: 0xfffdf4, fog: 1.1,
 				clouds: { cover: 0, height: 0.42, spread: 0.36, stretch: 1, dark: 1, bright: 1, alpha: 1 },
-				lift: [16, 40], air: [0.56, 0.4, 0.58, 0.38], sink: [34, 14], wood: [0x8aa84a, 0.14, 1],
+				lift: [20, 24], air: [0.4, 0.34, 0.58, 0.38], sink: [34, 14], wood: [0x8aa84a, 0.14, 1],
 				leaf: 0xffffff, grass: 0xffffff,
-				rock: { far: [0x8fb0a8, 0x759a9a, 0x5d8088], farSecond: 0xb6cbb0, near: [0x7ea261, 0x628a56, 0x4a7050], nearSecond: 0x95b56a },
+				rock: { far: [0xa3b8b0, 0x7b989c, 0x567484], farSecond: 0xc2d0b0, near: [0x7ea261, 0x628a56, 0x4a7050], nearSecond: 0x95b56a },
 			},
 			{ // 2. the quarry hills
 				sky: { top: [0x6b86a6, 0.6, 0.97], mid: [0xbcaa92, 0.65, 0.98], low: [0xf0c478, 0.7, 0.98], haze: [0xc69c6c, 0.72, 0.94], water: [0x5a5a52, 0.45, 1] },
@@ -155,7 +162,7 @@ export const SIEGE_CONFIG = {
 	},
 
 	/** Share of the camera's movement each distant row follows. */
-	parallax: { clouds: 0.03, mountains: 0.06, hills: 0.13, farForest: 0.26, midForest: 0.46 },
+	parallax: { clouds: 0.03, mountains: 0.06, hills: 0.13, farForest: 0.26, midForest: 0.46, /** the trees behind the road and the wall of leaves behind them */ wall: 0.74 },
 
 	particles: { embersPerSecond: 5, motes: 26, fireflies: 14, rain: 110, snow: 120, leaves: 10, rainSpeed: 300, snowSpeed: 21, max: 420 },
 } as const;
