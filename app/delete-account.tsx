@@ -1,10 +1,11 @@
 import React from 'react';
 import LegalPage, { LegalBullet, LegalHeading, LegalParagraph } from '@/components/LegalPage';
+import { DELETE_ACCOUNT_RU } from '@/constants/LegalRu';
 
 // The page Google Play asks for ("how to delete your account and data"). Linked from the store listing and the privacy policy.
 export default function DeleteAccount() {
     return (
-        <LegalPage title="Delete your account">
+        <LegalPage title="Delete your account" russian={DELETE_ACCOUNT_RU}>
             <LegalParagraph>
                 You can delete your Blockerino account and the data that belongs to it at any time.
             </LegalParagraph>

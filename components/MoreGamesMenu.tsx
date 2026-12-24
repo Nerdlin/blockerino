@@ -16,7 +16,7 @@ import { chessInviteAtom } from "@/constants/chess/ChessInvite";
 import { gameInviteAtom } from "@/constants/GameInvite";
 import { subscribeToOutcomes } from "@/constants/GameStats";
 import { noteMoreGameStart } from "@/constants/SeasonPass";
-import { useSoundSettings } from "@/constants/Sound";
+import { soundManager, useSoundSettings } from "@/constants/Sound";
 import { buzz } from "@/constants/Haptic";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
@@ -60,6 +60,7 @@ export default function MoreGamesMenu() {
 	useEffect(() => subscribeToOutcomes((game, outcome) => {
 		if (game !== "sudoku" && game !== "mahjong") return;
 		if (outcome === "draw") return;
+		if (outcome === "win") soundManager.duckMusic();
 		void playSfx(outcome === "win" ? "achievement" : "gameOver");
 		buzz(outcome === "win" ? "success" : "warning");
 	}), [playSfx]);

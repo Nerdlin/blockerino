@@ -297,6 +297,7 @@ export const moregames: ScreenDictionary = {
 		// Battleship strings
 		"battleship.timer": "{time}s",
 		"battleship.placeAllFirst": "Place all ships first!",
+		"battleship.randomFleet": "Random fleet",
 	},
 	ru: {
 		// Игра против компьютера
@@ -594,5 +595,6 @@ export const moregames: ScreenDictionary = {
 		// Battleship strings
 		"battleship.timer": "{time}с",
 		"battleship.placeAllFirst": "Сначала расставь все корабли!",
+		"battleship.randomFleet": "Расставить случайно",
 	},
 };

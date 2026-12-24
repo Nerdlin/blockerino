@@ -1,9 +1,10 @@
 import React from 'react';
 import LegalPage, { LegalBullet, LegalHeading, LegalParagraph } from '@/components/LegalPage';
+import { TERMS_RU } from '@/constants/LegalRu';
 
 export default function TermsOfService() {
     return (
-        <LegalPage title="Terms of Service">
+        <LegalPage title="Terms of Service" russian={TERMS_RU}>
                 <LegalParagraph>Effective Date: December 22, 2026</LegalParagraph>
                 <LegalHeading>1. Acceptance of Terms</LegalHeading>
                 <LegalParagraph>

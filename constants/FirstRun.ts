@@ -27,6 +27,28 @@ export async function shouldRunFirstRun(): Promise<boolean> {
 	}
 }
 
+const FINISHED_KEY = "FIRST_GAME_FINISHED";
+
+/** True until a game was played to its end: the menu shows such a player where to begin. */
+export async function isNewcomer(): Promise<boolean> {
+	try {
+		// results of any other game, and players from before this mark: a record is added when a game starts, so one alone
+		// may be the first try that was left
+		const [finished, records, scores] = await Promise.all([FINISHED_KEY, "GAME_RECORDS_V1", "HIGH_SCORES"].map((key) => AsyncStorage.getItem(key)));
+		return !finished && !records && (JSON.parse(scores ?? "[]") as unknown[]).length < 2;
+	} catch {
+		return false;
+	}
+}
+
+export async function markGameFinished(): Promise<void> {
+	try {
+		await AsyncStorage.setItem(FINISHED_KEY, "true");
+	} catch {
+		// the mark in the menu stays a little longer
+	}
+}
+
 export async function markFirstRunDone(): Promise<void> {
 	try {
 		await AsyncStorage.setItem(DONE_KEY, "true");

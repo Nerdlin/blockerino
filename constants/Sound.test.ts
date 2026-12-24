@@ -1,7 +1,7 @@
 import { Platform } from "react-native";
 import { SHOP_ITEMS } from "./Shop";
 import { createAudioPlayer } from "expo-audio";
-import { getAudioModeOptions, getMusicTrackKey, hasMusicTrackForPack, hasSfxAssetsForPack, mapSfxForPack, sfxGain, shouldPauseMusicForAppState, soundManager, SoundManager } from "./Sound";
+import { getAudioModeOptions, getMusicTrackKey, playlistForMusicPack, hasMusicTrackForPack, hasSfxAssetsForPack, mapSfxForPack, sfxGain, shouldPauseMusicForAppState, soundManager, SoundManager } from "./Sound";
 
 jest.mock("expo-audio", () => ({
 	createAudioPlayer: jest.fn(),
@@ -195,6 +195,68 @@ describe("music playlist", () => {
 				expect(MUSIC_PLAYLIST).toContain(next);
 			}
 		}
+	});
+});
+
+describe("music by screen", () => {
+	const player = () => ({ volume: 0, playing: true, play: jest.fn(), pause: jest.fn(), release: jest.fn(), remove: jest.fn(), setPlaybackRate: jest.fn(), seekTo: jest.fn(() => Promise.resolve()) });
+	const action = ["cc0Action6", "cc0Action7", "cc0Action9"];
+	let manager: SoundManager;
+	const now = () => manager["currentMusicKey"] as string;
+	const live = () => manager["musicTracks"].get(manager["currentMusicKey"]) as unknown as ReturnType<typeof player>;
+	const run = (ms: number) => jest.advanceTimersByTimeAsync(ms);
+	beforeEach(() => {
+		jest.useFakeTimers();
+		manager = new SoundManager();
+		(createAudioPlayer as jest.Mock).mockReset().mockImplementation(player);
+	});
+	afterEach(async () => {
+		await manager.stopMusic();
+		jest.useRealTimers();
+		jest.restoreAllMocks();
+	});
+
+	it("keeps the fast songs for the block games, and leaves a bought pack alone", () => {
+		for (const scene of ["menu", "board", "siege"] as const) {
+			const songs = playlistForMusicPack("music_classic", scene);
+			expect(songs.length).toBeGreaterThanOrEqual(3);
+			expect(songs.filter((song) => action.includes(song))).toEqual([]);
+			expect(playlistForMusicPack("music_lofi", scene)).toEqual(playlistForMusicPack("music_lofi"));
+		}
+		expect(playlistForMusicPack("music_classic")).toEqual(expect.arrayContaining(action));
+	});
+
+	it("fades a fast song out when a board game opens, and keeps a calm one", async () => {
+		void manager.setScene("action");
+		jest.spyOn(Math, "random").mockReturnValue(0.999);
+		await manager.playMusic(0.5);
+		await run(300);
+		expect(action).toContain(now());
+		void manager.setScene("board");
+		await run(1500);
+		expect(playlistForMusicPack("music_classic", "board")).toContain(now());
+		expect(live().volume).toBeCloseTo(0.5);
+		const calm = now();
+		void manager.setScene("action");
+		await run(1500);
+		expect(now()).toBe(calm);
+	});
+
+	it("is quieter in the Siege and steps back at the end of a game for a moment", async () => {
+		await manager.playMusic(0.6);
+		await run(300);
+		expect(live().volume).toBeCloseTo(0.6);
+		manager.duckMusic();
+		await run(300);
+		expect(live().volume).toBeCloseTo(0.3);
+		// the volume slider still works meanwhile
+		await manager.playMusic(0.4);
+		expect(live().volume).toBeCloseTo(0.2);
+		await run(2500);
+		expect(live().volume).toBeCloseTo(0.4);
+		void manager.setScene("siege");
+		await run(2000);
+		expect(live().volume).toBeCloseTo(0.2);
 	});
 });
 

@@ -3,6 +3,7 @@ import { View, Text, StyleSheet } from "react-native";
 import PixelLoader from "@/components/PixelLoader";
 import { supabase } from '@/constants/Supabase';
 import { useTheme } from '@/constants/Theme';
+import { useLanguage } from '@/constants/Localization';
 import { getLocalMatchHistory, StoredMatchHistoryItem } from '@/constants/MatchHistory';
 
 interface MatchHistoryItem extends StoredMatchHistoryItem {
@@ -32,6 +33,7 @@ function mergeMatchHistory(remote: MatchHistoryItem[], local: StoredMatchHistory
 
 export default function MatchHistoryList({ userId }: { userId: string }) {
     const { currentTheme } = useTheme();
+    const { t } = useLanguage();
     const [history, setHistory] = useState<MatchHistoryItem[]>([]);
     const [loading, setLoading] = useState(true);
 
@@ -72,7 +74,7 @@ export default function MatchHistoryList({ userId }: { userId: string }) {
         return (
             <View style={styles.container}>
                 <Text style={[styles.emptyText, { color: currentTheme.textSecondary }]}>
-                    No matches played yet.
+                    {t("mh.empty")}
                 </Text>
             </View>
         );
@@ -89,7 +91,7 @@ export default function MatchHistoryList({ userId }: { userId: string }) {
                 const isDraw = match.winner_id === null;
 
                 const resultColor = isDraw ? 'rgb(150,150,150)' : isWin ? 'rgb(50,200,50)' : 'rgb(200,50,50)';
-                const resultText = isDraw ? 'DRAW' : isWin ? 'WIN' : 'LOSS';
+                const resultText = t(isDraw ? 'mh.draw' : isWin ? 'mh.win' : 'mh.loss');
                 const eloStr = eloChange > 0 ? `+${eloChange}` : eloChange < 0 ? `${eloChange}` : '0';
 
                 return (
@@ -134,7 +136,7 @@ const styles = StyleSheet.create({
         justifyContent: 'space-between',
     },
     resultCol: {
-        width: 60,
+        width: 100,
     },
     resultText: {
         fontFamily: 'SilkscreenBold',
