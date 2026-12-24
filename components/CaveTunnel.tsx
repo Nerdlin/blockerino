@@ -1,4 +1,5 @@
 import React, {useEffect,useRef,useState} from "react";
+import {ActionButton} from "./camp/ActionButton";
 import {Image,View,Text,Pressable,Platform} from "react-native";
 import {useSharedValue} from "react-native-reanimated";
 import {useAtom} from "jotai";
@@ -6,7 +7,7 @@ import {frontAtom,freshFront} from "@/constants/CampFront";
 import {FUSE,HALL,FUSE_SPOT,SHOT_FLIGHT,raidStep,settleRaid,lineOf,nestsOf,heartOf,incubatorOpen,SEA,type Brood} from "@/constants/CaveRaid";
 import {CaveHall,PlainHall,PlainWater,PlainFire,FallingStones,cavePlates} from "./camp/CaveArt";
 import {emitFx} from "@/siege-engine/fx";
-import {inPhoneShell} from "@/siege-engine/phone/shell";
+import {onGlass} from "@/siege-engine/phone/shell";
 import {heroSheets,type HeroWear} from "@/constants/CampHero";
 import {useLanguage} from "@/constants/Localization";
 import {FOLK} from "@/constants/CampFolk";
@@ -20,7 +21,6 @@ import {WORLD_W} from "@/constants/CampWorld";
 
 const abs={position:"absolute"} as const;
 /** No keys to name: a phone, the page inside the app, or a browser worked with a finger. */
-const onGlass=()=>Platform.OS!=="web"||inPhoneShell()||!!window.matchMedia?.("(pointer: coarse)").matches;
 const pixel=Platform.OS==="web"?{imageRendering:"pixelated"} as any:{};
 function Torch({x,s,time,quiet}:{x:number;s:number;time:number;quiet:boolean}){
  const frame=quiet?0:Math.floor(time*10)%8;
@@ -209,12 +209,14 @@ export default function CaveTunnel(props:Props){
    bounds:[-200,WORLD_W+200],village:[0,WORLD_W],pier:-999,hero:x,offset:cells/2-back,still:quiet,running:true,sound:true,ride:mounted,wave:escape||r.phase==="caught"?wave:undefined,
   }}>{world}</SiegeStage>:world}
   {ended?<View style={{...abs,inset:0,backgroundColor:r.phase==="caught"?"#651122cc":quiet?"#fc872850":"#ffdfa8"}}/>:
-   <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={!escape&&!fuse}
-    onPressIn={()=>{input.current[escape?"left":"hold"]=true;}}
-    onPressOut={()=>{input.current={left:false,hold:false};}}
-    style={{...abs,bottom:5,alignSelf:"center",minHeight:44,justifyContent:"center",paddingHorizontal:16,borderRadius:8,borderWidth:1,borderColor:escape?"#ff7050":"#ce9e67",backgroundColor:"#120e22ee"}}>
-    <Text style={{color:"#ffe1a5",fontWeight:"bold"}}>{label}{combat&&nests.length>1?"  "+(r.nest+1)+"/"+nests.length:escape?"  "+Math.ceil(r.x):""}</Text>
-    {fuse&&<View style={{height:3,width:Math.min(100,(r.lit??0)/FUSE*100)+"%" as any,backgroundColor:"#ffaa45"}}/>}
-   </Pressable>}
+   escape||fuse?<ActionButton key={r.phase} testID="cave-action" icon={escape?"horse":"flame"} tone="fight" big={width>600} label={label}
+    onPressIn={()=>{input.current[escape?"left":"hold"]=true;}} onPressOut={()=>{input.current={left:false,hold:false};}}
+    title={t(escape?"camp.act.flee":"camp.act.light")+(escape?"  "+Math.ceil(r.x):"")} detail={label}>
+    {fuse&&<View style={{...abs,left:0,bottom:0,height:4,width:Math.min(100,(r.lit??0)/FUSE*100)+"%" as any,backgroundColor:"#ffaa45"}}/>}
+   </ActionButton>
+  // what goes on by itself is told in words, not on a button
+  :<View testID="cave-task" pointerEvents="none" style={{...abs,bottom:12,alignSelf:"center",paddingHorizontal:10,paddingVertical:3,borderRadius:4,backgroundColor:"#120e2299"}}>
+    <Text style={{color:"#ffe1a5",fontSize:12}}>{label}{combat&&nests.length>1?"  "+(r.nest+1)+"/"+nests.length:""}</Text>
+   </View>}
  </View>;
 }

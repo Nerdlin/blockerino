@@ -1,6 +1,6 @@
 import { frontAtom } from "@/constants/CampFront";
 import { useAtomValue, useSetAtom } from "jotai";
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
 import { Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import StylizedButton from "./StylizedButton";
 import CampScene, { BuildingThumb } from "./CampScene";
@@ -39,6 +39,7 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 	const { commit: commitShopState } = useShopState();
 	const { width } = useWindowDimensions();
 	const [note, setNote] = useState<string | null>(null);
+	const soldAt = useRef<{ id?: BuildingId; time: number }>({ time: 0 });
 	const [tab, setTab] = useState<"build" | "looks" | "hero">("build");
 	// the building whose details (what the next level gives) are open
 	const [expanded, setExpanded] = useState(false);
@@ -76,9 +77,10 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 
 	const effect = (id: BuildingId, level: number) => (id === "flag" ? t("camp.effect.flag") : level <= 0 ? t("camp.effect.none") : t(`camp.effect.${id}`, { n: bonusAtLevel(id, level) }));
 
-	const build = async (id: BuildingId) => {
-		const result = await upgrade(id);
+	const build = async (id: BuildingId, shown = nextCost(camp, id) ?? undefined) => {
+		const result = await upgrade(id, shown);
 		if (result.ok) {
+			soldAt.current = { id, time: Date.now() };
 			setNote(null);
 			void playSfx("buildDone");
 			buzz("success");
@@ -86,10 +88,16 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 			// the step a new player takes first: how many reach it is the number to watch
 			if (BUILDING_IDS.reduce((sum, b) => sum + result.camp.levels[b], 0) === 1) track("camp_first_upgrade", { building: id });
 		} else {
+			// sold a moment ago, here or in the scene: the new level is already on the screen
+			if (result.reason === "changed") return false;
 			setNote(result.reason === "stones" ? t("camp.notEnough", { n: nextCost(camp, id) ?? 0 }) : result.reason === "offline" ? t("camp.offline") : null);
 			void playSfx("invalidPlacement");
 		}
 		return result.ok;
+	};
+	// the second click of a double click would find the next level on the same button and buy that too
+	const press = (id: BuildingId) => {
+		if (soldAt.current.id !== id || Date.now() - soldAt.current.time > 700) void build(id);
 	};
 	const shop = {
   owned:camp.ownedHero,
@@ -125,11 +133,11 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 			void playSfx("coinIn");
 		},
 		price: (stand: Stand) => nextCost(camp, STANDS[stand].building),
-		buy: (stand: Stand) => build(STANDS[stand].building),
+		buy: (stand: Stand, shown?: number) => build(STANDS[stand].building, shown),
 		label: (stand: Stand) => {
 			const id = STANDS[stand].building;
 			const price = nextCost(camp, id);
-			return price === null ? null : `${t(`camp.hire.${stand}`)} · ${t(`camp.building.${id}`)} · ${price} 🪙`;
+			return price === null ? null : `${t(`camp.hire.${stand}`)} · ${t(`camp.building.${id}`)}`;
 		},
 	};
 
@@ -214,7 +222,7 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 			</View>
 			{tab === "build" && (
 				<View testID="camp-cave" style={[styles.card, { borderColor: camp.caveUntil ? "#E3B341" : "#AD67D6" }]}>
-					<Image source={require("../assets/camp/cave-heart.png")} style={{ width: 74, height: 74, opacity: camp.caveUntil ? 0.35 : 1 }} />
+					<Image testID="camp-cave-art" source={require("../assets/camp/cave-card.png")} style={{ width: 80, height: 66, borderRadius: 6, opacity: camp.caveUntil ? 0.35 : 1 }} />
 					<View style={{ flex: 1, gap: 6 }}>
 						<Text style={[styles.cardTitle, { color: "#DC9BFF" }]}>{t("camp.cave.title")}</Text>
 						{caveOpen(camp) && !camp.caveUntil && (
@@ -263,7 +271,7 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 								{cost !== null ? (
 									<StylizedButton
 										text={t("camp.build", { n: cost })}
-										onClick={() => void build(id)}
+										onClick={() => press(id)}
 										backgroundColor={affordable ? COLORS[id] : "#3A3F4C"}
 										style={styles.buy}
 										textStyle={styles.buyText}
@@ -300,7 +308,7 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 						{price && <Pressable testID={`camp-expand-${id}`} accessibilityRole="button" disabled={camp.stones < price}
 							style={{ padding: 10, borderRadius: 8, backgroundColor: "#65C9AC", opacity: camp.stones < price ? 0.45 : 1 }}
 							onPress={async () => {
-								const ok = await villageAction(id).catch(() => false);
+								const ok = await villageAction(id, price).catch(() => false);
 								setNote(ok ? null : t("camp.offline"));
 								if (ok) void playSfx("buildDone");
 							}}>
@@ -412,7 +420,7 @@ const styles = StyleSheet.create({
 	levelChipOn: { backgroundColor: "#B57CFF" },
 	levelChipText: { fontFamily: "SilkscreenBold", fontSize: 12 },
 	look: { borderWidth: 2, borderRadius: 10, padding: 4, alignItems: "center", gap: 4, backgroundColor: "rgba(0,0,0,0.26)" },
-	lookPreview: { borderRadius: 6, overflow: "hidden", minHeight: 64, justifyContent: "center" },
+	lookPreview: { borderRadius: 6, overflow: "hidden", minHeight: 64, justifyContent: "center", alignItems: "center" },
 	lookName: { textAlign: "center", fontFamily: "SilkscreenBold", fontSize: 10 },
 	lookChip: { alignSelf: "stretch", alignItems: "center", borderRadius: 8, paddingVertical: 5 },
 	lookState: { fontFamily: "SilkscreenBold", fontSize: 10 },

@@ -58,17 +58,19 @@ export type WorldProp = { /** a plant of the seasons (constants/Wildwood.ts), dr
 // art pixels per cell
 const P = 6;
 const K = (n: string): ImageSourcePropType =>
-	({ portal: require("../assets/camp/forest-rift.png"), farm: require("../assets/camp/field.png"), bow: require("../assets/kingdom/stand-bow.png"), hammer: require("../assets/kingdom/stand-hammer.png"), scythe: require("../assets/kingdom/stand-scythe.png"), flag: require("../assets/kingdom/flag1.png"), shed: require("../assets/kingdom/shed.png"), target: require("../assets/kingdom/target.png"), scaffold: require("../assets/kingdom/scaffold.png"), hall: require("../assets/kingdom/hall1.png"), hall2: require("../assets/kingdom/hall2.png"), hall3: require("../assets/kingdom/hall3.png") } as Record<string, ImageSourcePropType>)[n];
+	({ portal: require("../assets/camp/forest-rift.png"), farm: require("../assets/camp/field.png"), bow: require("../assets/kingdom/stand-bow.png"), hammer: require("../assets/kingdom/stand-hammer.png"), scythe: require("../assets/kingdom/stand-scythe.png"), flag: require("../assets/kingdom/flag1.png"), shed: require("../assets/kingdom/shed.png"), target: require("../assets/kingdom/target.png"), scaffold: require("../assets/kingdom/scaffold.png"), hall2: require("../assets/kingdom/hall2.png"), hall3: require("../assets/kingdom/hall3.png") } as Record<string, ImageSourcePropType>)[n];
 
 /** Back to front. `w` and `h` are in cells. */
 // Height in cells and proportions of the picture (width / height in its own pixels): the width always follows from them.
 export const KEEPS = [[10, 74 / 56], [9.8, 124 / 69], [14, 111 / 88], [17, 107 / 121], [18, 118 / 109], [26, 120 / 188]] as const;
 /** The middle of the keep. */
 export const KEEP_X = CORE_X + 12.5;
+/** The camp of the first day (scripts/camp-start.py): the king's tent and a hearth, `fire` cells from its left edge. */
+export const START = { src: require("../assets/camp/camp-start.png") as ImageSourcePropType, w: 82 / 6, h: 58 / 6, fire: 14 / 6 };
 /** The keep at the middle of the camp: a hut, a house or a castle with a lit gate, by how much has been built. Size in cells. */
 export function keepFor(levels: Record<string, number>): { src: ImageSourcePropType; w: number; h: number } {
 	const built = Object.values(levels).reduce((a, b) => a + b, 0);
-	if (!built) return { src: K("hall"), w: 13, h: 9 };
+	if (!built) return { src: START.src, w: START.w, h: START.h };
 	const stage = Math.min(5, Math.floor((built - 1) / 4));
 	const halls = [require("../assets/camp/keep-1.png"), require("../assets/camp/keep-2.png"), require("../assets/camp/keep-3.png"), require("../assets/camp/keep-4.png"), require("../assets/camp/keep-5.png"), require("../assets/camp/keep-6.png")];
 	const [h, aspect] = KEEPS[stage];

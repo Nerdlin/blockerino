@@ -342,3 +342,19 @@ it("does not spend the last camp coin twice on simultaneous recruits", async () 
 	expect(paid.filter(Boolean)).toHaveLength(1);
 	expect(await loadCamp()).toMatchObject({ stones: 0, earned: 17 });
 });
+
+it("sells a level once when the card and the stand of the scene order it one after the other", async () => {
+	await saveCamp({ ...emptyCamp(), stones: 100 });
+	// both showed the price of the first level; the second order comes after the first has been carried out
+	expect(await upgradeSavedBuilding("wall", 4)).toMatchObject({ ok: true, camp: { stones: 96, levels: { wall: 1 } } });
+	expect(await upgradeSavedBuilding("wall", 4)).toMatchObject({ ok: false, reason: "changed", camp: { stones: 96, levels: { wall: 1 } } });
+	expect(await loadCamp()).toMatchObject({ stones: 96, levels: { wall: 1 } });
+	// the same moment: one order, both hear the same answer
+	const [a, b] = await Promise.all([upgradeSavedBuilding("wall", 10), upgradeSavedBuilding("wall", 10)]);
+	expect(a).toEqual(b);
+	expect(await loadCamp()).toMatchObject({ stones: 86, levels: { wall: 2 } });
+	// a district is sold by the same rule
+	await saveVillageAction("mill", 5);
+	await saveVillageAction("mill", 5);
+	expect(await loadCamp()).toMatchObject({ stones: 81, districts: { mill: 1 } });
+});

@@ -46,7 +46,7 @@ export function riderPpc(base:string){
 const connectedRows:Partial<Record<BuildingId,Record<string,number[]>>>={
  tower:{classic:[72,88,100,131,131,136],royal:[67,78,89,100,112,123],crystal:[66,77,88,99,110,121]},
  flag:{classic:[64,72,79,88,96,104],royal:[57,65,72,80,87,95],crystal:[57,64,71,79,86,93]},
- fire:{classic:[24,24,25,28,28,30],bone:[14,15,16,17,18,19],royal:[11,12,13,13,14,15],crystal:[11,12,13,14,15,15]},
+ fire:{classic:[32,40,25,24,28,30],ember:[21,22,24,25,27,28],jade:[21,22,24,25,25,26],bone:[14,15,16,17,18,19],royal:[11,12,13,13,14,15],crystal:[11,12,13,14,15,15]},
 };
 
 export function buildingCrop(id:BuildingId,look:StyleId,level:number){

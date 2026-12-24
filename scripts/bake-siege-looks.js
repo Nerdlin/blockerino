@@ -36,7 +36,6 @@ const districts = read("scripts/art/siege/districts");
 		save(id+"-"+(i+1),cut(districts,x+5,y+5,x+125,y+118));
 	}
 });
-save("cave-heart",cut(cave,97,99,287,288));
 function animate(name,src,size,frames,cx,base,w,h,legs,run=false) {
 	const sheet=blank(size*frames,size);
 	for(let f=0;f<frames;f++){

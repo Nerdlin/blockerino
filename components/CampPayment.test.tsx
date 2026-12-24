@@ -1,5 +1,6 @@
 import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
+jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
 import CampPayment, { paymentFlight, paymentMs } from "./CampPayment";
 
 describe("stall payment", () => {
@@ -73,5 +74,29 @@ describe("stall payment", () => {
 		expect(onDenied).toHaveBeenCalledTimes(1);
 		act(() => tree.unmount());
 		expect(pay).toHaveBeenCalledTimes(1);
+	});
+
+	it("says in a word what the hold does: pay, assault, or how much is missing, and asks to hold after a tap", () => {
+		let tree!: TestRenderer.ReactTestRenderer;
+		const payment = (props: object) => <CampPayment label="Builder" price={4} affordable animate={false} width={350} destination={90} pay={jest.fn()} {...props} />;
+		const words = () => JSON.stringify(tree.toJSON());
+		act(() => { tree = TestRenderer.create(payment({})); });
+		expect(words()).toContain("Pay 4");
+		expect(words()).toContain("Builder");
+		const button = () => tree.root.findByProps({ testID: "camp-hire" });
+		act(() => button().props.onPressIn());
+		act(() => button().props.onPressOut());
+		expect(words()).toContain("Hold it");
+		act(() => { jest.advanceTimersByTime(1500); });
+		expect(words()).toContain("Pay 4");
+		act(() => button().props.onPressIn());
+		act(() => { jest.advanceTimersByTime(paymentMs(4)); });
+		act(() => button().props.onPressOut());
+		expect(words()).not.toContain("Hold it");
+		act(() => tree.update(payment({ affordable: false })));
+		expect(words()).toContain("Needs 4");
+		act(() => tree.update(payment({ flag: true, price: 1 })));
+		expect(words()).toContain("Assault");
+		act(() => tree.unmount());
 	});
 });

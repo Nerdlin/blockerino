@@ -17,6 +17,8 @@ const TILE_W = 96, TILE_H = 108;
 const BODY = [[30, 6, 34], [39, 6, 37], [46, 5, 34], [55, 5, 40], [63, 5, 45], [71, 5, 50]] as const;
 /** how far the whole thing reaches, stairs included */
 const REACH = [50, 60, 68, 78, 86, 96] as const;
+/** how wide a wall of this level is, stairs included, in cells */
+export const rampartWidth = (level: number) => (level ? REACH[level - 1] / 6 * wallStretch(level) : 0);
 /** dark, main and light of each look, for what breaks off it: the two palisades, then the masonry */
 const PALETTE: Record<StyleId, readonly [readonly string[], readonly string[]]> = {
 	classic: [["#5d3d25", "#96623c", "#cf8753"], ["#5b534e", "#93867d", "#b8aa9e"]],
