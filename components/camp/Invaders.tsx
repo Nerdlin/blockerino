@@ -86,7 +86,7 @@ export function Invaders({ front, tier, stations, assault, leftWall, rightWall, 
 	const drops = { quiet, manual, pickup, heroX, scale };
 	const pikemen = front.pikes || specialist(front,"guard");
 	const swift = blessing(front,"speed");
-	const wave = raiders(night, blood, islandOf(front).extra);
+	const wave = raiders(night, blood, front.island);
 	const guardTime = (i: number, flank: "left" | "right") => {
 		if (pikemen && !i) return 710;
 		if (wave[i] === "hunter") return 6100;

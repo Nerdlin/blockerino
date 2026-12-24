@@ -1,7 +1,7 @@
 import { ENGINE_X, FIRE_REACH, KEEP_X, siegeProjectile, WALL_DECK } from "./CampWorld";
 import { SITE } from "./CampLayout";
 import { wallStretch } from "./SceneScale";
-import { finishSword, SMITH_MS, gateDamage, settleAtDawn, chasePosition, resolveChase, purchaseAt, stationAt, posts, canPayAt, advanceExpedition, expeditionAction, gems, ASSAULT_MS, orderAssault, resolveAssault, freshFront, damageFront } from "./CampFront";
+import { portalX, finishSword, SMITH_MS, gateDamage, settleAtDawn, chasePosition, resolveChase, purchaseAt, stationAt, posts, canPayAt, advanceExpedition, expeditionAction, gems, ASSAULT_MS, orderAssault, resolveAssault, freshFront, damageFront } from "./CampFront";
 import { RIFT_HP, TENT_X, hitRift, coast, leadTarget, HERO_TIRED, mountStats, arrowFlight, coinHeight, freshRide, rideStep, borders, RIFT_WEST, RIFT_EAST, RIFT_HEIGHT, MARCH_MS, SPAWN_GAP_MS, OPEN_MS, constructionSites, SCAFFOLD, hireRoute, canCollectDrop, STANDS, standAt, CAMERA_MARGIN, CORE_X, HERO_ROUTE, HERO_RUN, HERO_TROT, WORLD_PROPS, WORLD_W, cameraStops, keepFor } from "./CampWorld";
 
 describe("the wide camp", () => {
@@ -203,12 +203,13 @@ it("keeps a wooded approach on each side of the roadside camp and limits damage 
 });
 
 it("dates retaliation once per destroyed flank without mutating the fresh island", () => {
-	const first = damageFront(freshFront, RIFT_WEST, 10);
-	const second = damageFront(first, RIFT_WEST, 20);
+	const west = portalX(freshFront, "west");
+	const first = damageFront(freshFront, west, 10);
+	const second = damageFront(first, west, 20);
 	expect(second.fallen).toEqual({});
-	const fallen = damageFront(second, RIFT_WEST, 30);
+	const fallen = damageFront(second, west, 30);
 	expect(fallen.fallen).toEqual({ west: 30 });
-	expect(damageFront(fallen, RIFT_WEST, 40)).toBe(fallen);
+	expect(damageFront(fallen, west, 40)).toBe(fallen);
 	expect(fallen.hp.east).toBe(RIFT_HP);
 	expect(freshFront.hp.west).toBe(RIFT_HP);
 });
@@ -232,11 +233,13 @@ it("requires gems for the hermit and shrine and a cleared coast for departure", 
 	expect(expeditionAction(hired, "tower", 1, false)).toBe("tower");
 	const trained = advanceExpedition(hired, "tower");
 	expect(gems(trained)).toBe(0);
-	expect(advanceExpedition(trained, "boat")).toBe(trained);
+	expect(advanceExpedition(trained, "bell")).toBe(trained);
 	const blessed = advanceExpedition({ ...trained, hp: { east: 0, west: 0 } }, "shrine");
 	expect(gems(blessed)).toBe(1);
-	expect(expeditionAction(blessed, "heart", 1, true)).toBe("heart");
-	const next = advanceExpedition(advanceExpedition(blessed, "boat"), "sail");
+	// the last cave keeps the reward of the account
+	expect(expeditionAction(blessed, "heart", 1, true)).toBeNull();
+	expect(expeditionAction({ ...blessed, island: 5 }, "heart", 1, true)).toBe("heart");
+	const next = advanceExpedition({ ...blessed, boat: true }, "sail");
 	expect(next.island).toBe(2);
 	expect(next.hp).toEqual(freshFront.hp);
 	expect(gems(next)).toBe(1);

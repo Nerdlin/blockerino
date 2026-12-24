@@ -1,4 +1,4 @@
-import { frontAtom } from "@/constants/CampFront";
+import { frontAtom, ISLANDS, islandNumber, techFor, techOf } from "@/constants/CampFront";
 import { useAtomValue, useSetAtom } from "jotai";
 import React, { useState, useRef } from "react";
 import { Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
@@ -77,7 +77,18 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 
 	const effect = (id: BuildingId, level: number) => (id === "flag" ? t("camp.effect.flag") : level <= 0 ? t("camp.effect.none") : t(`camp.effect.${id}`, { n: bonusAtLevel(id, level) }));
 
+	// stone and iron are learned in the mines of the second and the fourth island
+	const locked = (id: BuildingId) => {
+		const need = techFor(camp.levels[id] + 1);
+		return camp.levels[id] < CAMP_MAX_LEVEL && need > techOf(front, camp.levels) ? t(need === 2 ? "camp.need.iron" : "camp.need.stone") : null;
+	};
 	const build = async (id: BuildingId, shown = nextCost(camp, id) ?? undefined) => {
+		const lock = locked(id);
+		if (lock) {
+			setNote(lock);
+			void playSfx("invalidPlacement");
+			return false;
+		}
 		const result = await upgrade(id, shown);
 		if (result.ok) {
 			soldAt.current = { id, time: Date.now() };
@@ -113,7 +124,7 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 			victory: camp.caveUntil ? t("camp.cleared") + " · " + t("camp.cave.buff", { date: new Date(camp.caveUntil).toLocaleDateString() }) : undefined,
 			ready: !camp.caveUntil && camp.caveHits === CAVE_HP && caveOpen(camp),
 			finish: () => villageAction(),
-			labels: { withdraw: t("camp.collectTrade"), treasure: t("camp.chest"), crystal: t("camp.chest"), vault: t("camp.vault"), sage: t("camp.sage"), tower: t("camp.watch"), shrine: t("camp.shrine"), heart: t("camp.cave.strike"), boat: t("camp.boat"), sail: t("camp.sail") },
+			labels: { withdraw: t("camp.collectTrade"), treasure: t("camp.chest"), crystal: t("camp.chest"), vault: t("camp.vault"), sage: t("camp.sage"), tower: t("camp.watch"), shrine: t("camp.shrine"), heart: t("camp.cave.strike"), purse: t("camp.chest"), stocks: t("camp.ship"), ship: t("camp.ship"), bell: t("camp.bell"), boat: t("camp.sail"), mine: t("camp.mine"), sail: t("camp.sail") },
 		},
 		stationLabels: {
 			engine: t("camp.engine"), pikes: t("camp.pikes"), mounted: t("camp.mountLocal"), deposit: t("camp.deposit"), caravan: t("camp.caravan"),
@@ -132,6 +143,7 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 			void collect(!!own);
 			void playSfx("coinIn");
 		},
+		locked: Object.fromEntries((Object.keys(STANDS) as Stand[]).flatMap((stand) => { const why = locked(STANDS[stand].building); return why ? [[stand, why]] : []; })) as Partial<Record<Stand, string>>,
 		price: (stand: Stand) => nextCost(camp, STANDS[stand].building),
 		buy: (stand: Stand, shown?: number) => build(STANDS[stand].building, shown),
 		label: (stand: Stand) => {
@@ -235,7 +247,7 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 								: !caveOpen(camp) ? t("camp.cave.locked", { n: villagePower(camp) })
 								: camp.caveHits !== CAVE_HP ? t("camp.cave.fight", { n: CAVE_HP - (camp.caveHits ?? 0) }) : !front.detonated ? t("camp.cave.convoy") : t("camp.cave.ready")}
 						</Text>
-						{front.detonated && !front.hp.east && camp.caveHits === CAVE_HP && !camp.caveUntil && (
+						{front.detonated && islandNumber(front.island) === ISLANDS.length && !front.hp.east && camp.caveHits === CAVE_HP && !camp.caveUntil && (
 							<Pressable accessibilityRole="button" testID="camp-cave-finish" style={{ padding: 10, borderRadius: 7, backgroundColor: "#F4BA57" }}
 								onPress={async () => {
 									const won = await villageAction().catch(() => false);
@@ -251,7 +263,8 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 			{tab === "build" && BUILDING_IDS.map((id) => {
 				const level = camp.levels[id];
 				const cost = nextCost(camp, id);
-				const affordable = canUpgrade(camp, id);
+				const lock = locked(id);
+				const affordable = !lock && canUpgrade(camp, id);
 				const expanded = open === id;
 				return (
 					<View key={id} testID={`camp-building-${id}`} style={[styles.card, styles.buildingCard, { borderColor: COLORS[id] }]}>
@@ -286,6 +299,7 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 								)}
 							</View>
 						</View>
+						{!!lock && <Text testID={`camp-lock-${id}`} style={[styles.effect, { color: "#9FC3E8" }]}>{lock}</Text>}
 						{expanded && cost !== null && (
 							<View style={styles.details} testID={`camp-next-${id}`}>
 								{id !== "flag" && <Text style={[styles.next, { color: currentTheme.textSecondary }]}>{"→ " + effect(id, level + 1)}</Text>}

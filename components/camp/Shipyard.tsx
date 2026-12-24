@@ -1,0 +1,177 @@
+import React, { useEffect, useState } from "react";
+import { Image, View } from "react-native";
+import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { guides, islandOf, launchShip, LAUNCH_MS, mineOf, passenger, settleLaunch, shipBusy, shipReady, shipStage, SHIP_WORK_MS, type Front, type Guide } from "@/constants/CampFront";
+import { CREW_MS, launchX, SITE } from "@/constants/CampLayout";
+import { SCAFFOLD } from "@/constants/CampWorld";
+import { type PeopleSheet } from "@/constants/CampPeople";
+import { SIZE } from "@/constants/SceneScale";
+import { emitFx } from "@/siege-engine/fx";
+import { siegeTag } from "@/siege-engine/tag";
+import { CoastArt, guideIds } from "../Coast";
+import { FrontArt, MarchArt } from "../FrontArt";
+import { Knocker, useWalk, Walker } from "./people";
+import { GROUND, PIXELATED, SheetView } from "./parts";
+import { Sprite, SpriteLoop } from "./Sprite";
+
+type Change = (next: (front: Front) => Front) => void;
+
+/** The clock of the stocks: a stage shows when its work is done, and the finished ship rolls once the portal in her way is gone. */
+export function useShipyard(front: Front, change: Change, on: boolean) {
+	const [now, look] = useState(() => Date.now());
+	const busy = shipBusy(front, now), ready = shipReady(front, now);
+	// an order given after the last look: until its work is done the older hour says "busy" too
+	useEffect(() => { look(Date.now()); }, [on, front.shipAt]);
+	useEffect(() => {
+		if (!on || !busy) return;
+		const done = setTimeout(() => look(Date.now()), Math.max(0, front.shipAt! + SHIP_WORK_MS - Date.now()) + 20);
+		return () => clearTimeout(done);
+	}, [on, busy, front.shipAt]);
+	useEffect(() => { if (on && ready && !front.hp.west) change((f) => launchShip(f, Date.now())); }, [on, ready, front.hp.west, change]);
+	useEffect(() => {
+		if (!on || !front.launch) return;
+		const afloat = setTimeout(() => change((f) => settleLaunch(f, Math.max(Date.now(), (f.launch ?? 0) + LAUNCH_MS))), Math.max(0, front.launch + LAUNCH_MS - Date.now()) + 10);
+		return () => clearTimeout(afloat);
+	}, [on, front.launch, change]);
+	return { busy, ready, stage: shipStage(front, now) };
+}
+
+/** The ship in the wood: the wreck, her stages with the builders at work, and her way down to the water. */
+export function Shipyard({ front, stage, busy, scale, quiet, builder }: { front: Front; stage: number; busy: boolean; scale: number; quiet: boolean; builder: PeopleSheet }) {
+	const inset = islandOf(front).inset;
+	const roll = useSharedValue(0);
+	useEffect(() => {
+		if (!front.launch) { roll.value = 0; return; }
+		const age = Math.max(0, Date.now() - front.launch);
+		roll.value = quiet ? 0 : age / LAUNCH_MS;
+		if (!quiet) roll.value = withTiming(1, { duration: Math.max(0, LAUNCH_MS - age), easing: Easing.linear });
+		// the rollers groan, the crew sings out: a knock now and then, and a splash at the end
+		const knocks = quiet ? [] : [1200, 3000, 5000, 7000, 9000, 11000].map((ms) => setTimeout(() => emitFx({ t: "hammer", x: launchX(ms / LAUNCH_MS, inset), kind: "build" }), Math.max(0, ms - age)));
+		return () => { cancelAnimation(roll); knocks.forEach(clearTimeout); };
+	}, [front.launch, quiet, roll, inset]);
+	const way = useAnimatedStyle(() => {
+		const x = launchX(roll.value, inset);
+		// over the shore her bow goes down, then she floats
+		const wet = Math.max(0, Math.min(1, (SITE.pier + inset + 22 - x) / 16));
+		return { transform: [{ translateX: (x - 12.5) * scale }, { translateY: wet * 1.6 * scale }, { rotate: (Math.sin(wet * Math.PI) * -5 + (quiet ? 0 : Math.sin(roll.value * 90) * .5 * (1 - wet))) + "deg" }] };
+	});
+	if (front.boat) return null;
+	const men = front.launch ? [] : busy ? [SITE.stocks - 8, SITE.stocks + 6] : [];
+	return <>
+		<Animated.View testID={"stocks-" + stage} pointerEvents="none" {...siegeTag({ siege: "back" })} style={[{ position: "absolute", left: 0, top: (GROUND - 15) * scale, transformOrigin: "50% 100%" }, way]}>
+			<Sprite name="ship" frame={stage} k={scale / 6} />
+		</Animated.View>
+		{front.launch && !quiet ? <Pushers way={roll} inset={inset} scale={scale} sheet={builder} /> : null}
+		{busy && <View {...siegeTag({ siege: "build" })} style={{ position: "absolute", left: (SITE.stocks - 11) * scale, top: 13 * scale }}>
+			<Image source={SCAFFOLD.src} resizeMode="stretch" style={[{ width: 22 * scale, height: 11 * scale, opacity: .9 }, PIXELATED]} />
+		</View>}
+		{!quiet && men.map((x, i) => <Knocker key={i} sheet={builder} scale={scale} x={x} phase={i * .4} />)}
+	</>;
+}
+/** Two builders put their shoulders to her stern. */
+function Pushers({ way, inset, scale, sheet }: { way: { value: number }; inset: number; scale: number; sheet: PeopleSheet }) {
+	const style = useAnimatedStyle(() => ({ opacity: way.value < .82 ? 1 : 0, transform: [{ translateX: (Math.max(SITE.pier + inset + 24, launchX(way.value, inset) + 12)) * scale }] }));
+	return <Animated.View pointerEvents="none" style={[{ position: "absolute", left: 0, top: 0 }, style]}>
+		{[0, 1].map((i) => <View key={i} style={{ position: "absolute", left: 0, top: 0 }}><Treader sheet={sheet} scale={scale} x={i * 2.6} /></View>)}
+	</Animated.View>;
+}
+/** Walks on the spot, westward. */
+function Treader({ sheet, scale, x }: { sheet: PeopleSheet; scale: number; x: number }) {
+	const step = useSharedValue(0);
+	useEffect(() => {
+		step.value = withTiming(800, { duration: 100000, easing: Easing.linear });
+		return () => cancelAnimation(step);
+	}, [step]);
+	const ppc = sheet.ppc ?? 6, k = scale / ppc;
+	const legs = useAnimatedStyle(() => ({ transform: [{ translateX: -(Math.floor(step.value) % sheet.frames) * sheet.w * k }] }));
+	return <View style={{ position: "absolute", left: x * scale, top: (GROUND - sheet.h / ppc) * scale, width: sheet.w * k, height: sheet.h * k, overflow: "hidden", transform: [{ scaleX: -1 }] }}>
+		<Animated.Image source={sheet.src} resizeMode="stretch" style={[{ width: sheet.w * sheet.frames * k, height: sheet.h * k }, PIXELATED, legs]} />
+	</View>;
+}
+
+/** The bell on the shore. It swings for as long as the crew is on its way. */
+export function Bell({ front, scale, quiet }: { front: Front; scale: number; quiet: boolean }) {
+	const x = SITE.bell + islandOf(front).inset;
+	const [ringing, ring] = useState(false);
+	useEffect(() => {
+		const left = front.bell ? front.bell + 3600 - Date.now() : 0;
+		if (left <= 0 || quiet) { ring(false); return; }
+		ring(true);
+		const still = setTimeout(() => ring(false), left);
+		return () => clearTimeout(still);
+	}, [front.bell, quiet]);
+	const k = scale / 7.5;
+	return <View testID="ship-bell" pointerEvents="none" {...siegeTag({ siege: "back" })} style={{ position: "absolute", left: x * scale - 13 * k, top: GROUND * scale - 46 * k }}>
+		{ringing ? <SpriteLoop name="bell" from={1} count={4} ms={130} k={k} /> : <Sprite name="bell" k={k} />}
+	</View>;
+}
+
+/** The mine of the island: boarded up until it is paid for, then at work for good. */
+export function MineSite({ front, scale, quiet, builder }: { front: Front; scale: number; quiet: boolean; builder: PeopleSheet }) {
+	const mine = mineOf(front);
+	if (!mine) return null;
+	const first = mine.tech === 1 ? 0 : 3, open = (front.mine ?? 0) >= mine.coins, k = scale / 6;
+	return <>
+		<View testID={"mine-" + (open ? "open" : "shut")} pointerEvents="none" {...siegeTag({ siege: "back", ...(open ? { siegeLight: "window" as const } : {}) })} style={{ position: "absolute", left: SITE.mine * scale - 42 * k, top: GROUND * scale - 64 * k }}>
+			{open && !quiet ? <SpriteLoop name="mine" from={first + 1} count={2} ms={620} k={k} /> : <Sprite name="mine" frame={first + Number(open)} k={k} />}
+		</View>
+		{!quiet && (open || !!front.mine) && <Knocker sheet={builder} scale={scale} x={SITE.mine - 9} phase={.2} silent={open} />}
+	</>;
+}
+
+// ---- the crew -------------------------------------------------------------------------------------------------------
+
+export type Hand = { kind: "knight" | "spear" | "archer" | "builder"; } | { kind: "sage"; guide: Guide } | { kind: "dog" };
+/** Who sails with the rider: his squads, an archer and a builder of the village, the hermit who follows him and the dog. */
+export function crewOf(front: Front, levels: { wall: number; tower: number }): Hand[] {
+	const guide = passenger(front) ?? guides(front)[0];
+	const hands: Hand[] = [
+		...(front.squads ?? []).map((team) => ({ kind: team.knight ? "knight" as const : "spear" as const })),
+		...(levels.tower ? [{ kind: "archer" as const }] : []), ...(levels.wall ? [{ kind: "builder" as const }] : []),
+		...(guide ? [{ kind: "sage" as const, guide }] : []), ...(front.dog ? [{ kind: "dog" as const }] : []),
+	];
+	return hands.slice(0, 8);
+}
+/** The place of hand `i` on the deck, cells from the middle of the ship. */
+export const deckSpot = (i: number) => -6.6 + (i % 8) * 1.75;
+
+/** One of the crew in a box four cells wide, his feet at its lower edge, looking west with `flip`. */
+export function HandArt({ hand, scale, walk = false, flip = false, folk }: { hand: Hand; scale: number; walk?: boolean; flip?: boolean; folk: { archer: PeopleSheet; builder: PeopleSheet } }) {
+	const still = useSharedValue(0);
+	const h = SIZE.foot;
+	const box = { position: "absolute" as const, left: 0, top: (GROUND - h) * scale, width: 4 * scale, height: h * scale, alignItems: "center" as const, justifyContent: "flex-end" as const, transform: [{ scaleX: flip ? -1 : 1 }] };
+	if (hand.kind === "dog") return <View style={box}><CoastArt id={6} x={2 * scale} y={h * scale} h={SIZE.dog * scale} /></View>;
+	if (hand.kind === "sage") return <View style={box}><CoastArt id={guideIds.indexOf(hand.guide)} x={2 * scale} y={h * scale} h={h * scale} /></View>;
+	if (hand.kind === "archer" || hand.kind === "builder") {
+		const sheet = folk[hand.kind], ppc = sheet.ppc ?? 6;
+		return <View style={box}><View style={{ width: sheet.w / ppc * scale, height: sheet.h / ppc * scale }}><SheetView sheet={sheet} scale={scale} frame={still} /></View></View>;
+	}
+	return <View style={box}>{walk ? <MarchArt name={hand.kind} height={h * scale} /> : <FrontArt name={hand.kind} height={h * scale} />}</View>;
+}
+function Boarder({ hand, from, to, scale, quiet, wait, folk }: { hand: Hand; from: number; to: number; scale: number; quiet: boolean; wait: number; folk: { archer: PeopleSheet; builder: PeopleSheet } }) {
+	const x = useSharedValue(quiet ? to : from);
+	const [goal, setGoal] = useState(quiet ? to : from);
+	useEffect(() => {
+		const go = setTimeout(() => setGoal(to), quiet ? 0 : wait);
+		return () => clearTimeout(go);
+	}, [to, wait, quiet]);
+	const { moving, dir } = useWalk(x, { to: goal, speed: 8.5, quiet });
+	const place = useAnimatedStyle(() => ({ transform: [{ translateX: (x.value - 2) * scale }] }));
+	if (hand.kind === "archer" || hand.kind === "builder") return <Walker testID="crew" sheet={folk[hand.kind]} scale={scale} from={from} to={goal} speed={8.5} quiet={quiet} face={-1} />;
+	return <Animated.View testID="crew" pointerEvents="none" style={[{ position: "absolute", left: 0, top: 0 }, place]}>
+		<HandArt hand={hand} scale={scale} walk={moving && !quiet} flip={moving ? dir < 0 : true} folk={folk} />
+	</Animated.View>;
+}
+
+/** After the bell they come out of the wood one after another and go aboard; `ashore` turns the same way round after a landing. */
+export function Crew({ hands, inset, since, ashore = false, scale, quiet, folk }: { hands: Hand[]; inset: number; since: number; ashore?: boolean; scale: number; quiet: boolean; folk: { archer: PeopleSheet; builder: PeopleSheet } }) {
+	const berth = SITE.pier + inset;
+	// whoever opens the scene later finds them where they went
+	const [late] = useState(() => Date.now() - since > CREW_MS);
+	return <View testID={ashore ? "crew-ashore" : "crew-boarding"} pointerEvents="none" style={{ position: "absolute", left: 0, top: 0 }} {...siegeTag({ siege: "units" })}>
+		{hands.map((hand, i) => {
+			const deck = berth + deckSpot(i), inland = berth + (ashore ? 110 : 34) + i * 2.4;
+			return <Boarder key={i} hand={hand} scale={scale} quiet={quiet} folk={folk} from={ashore ? deck : late ? deck : inland} to={ashore ? inland : deck} wait={late ? 0 : i * 180} />;
+		})}
+	</View>;
+}

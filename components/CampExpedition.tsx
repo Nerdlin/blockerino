@@ -9,15 +9,17 @@ import { siegeTag } from "@/siege-engine/tag";
 import React from "react";
 import { View } from "react-native";
 import Svg, { Path } from "react-native-svg";
-import { islandOf, HERMIT_X, SHRINE_X, PIER_X, type Front } from "@/constants/CampFront";
+import { chestCoins, gemsInChest, islandOf, HERMIT_X, SHRINE_X, PIER_X, type Front } from "@/constants/CampFront";
 import { CORE_X } from "@/constants/CampWorld";
-import { GUIDE_HOME, SITE, VOYAGE_MS, voyageX } from "@/constants/CampLayout";
+import { DOCK_MS, GUIDE_HOME, SITE, VOYAGE_MS, landingX, voyageX } from "@/constants/CampLayout";
+import { deckSpot, HandArt, type Hand } from "./camp/Shipyard";
+import type { PeopleSheet } from "@/constants/CampPeople";
 
 export function Sage({ scale, guide="watch" }: { scale: number; riding?: boolean; guide?:Guide }) {
 	return <CoastArt id={guideIds.indexOf(guide)} x={scale*1.5} y={scale*5} h={scale*5}/>;
 }
 
-export default function CampExpedition({ front, scale, quiet = false, heroX }: { quiet?: boolean; front: Front; scale: number; /** where the rider is, so the coins of a chest can fly to him */ heroX?: { value: number } }) {
+export default function CampExpedition({ front, scale, quiet = false, heroX, landing = false, hands = [], folk }: { /** the ship is coming in, or has just put the rider ashore */ landing?: boolean; /** who is on deck */ hands?: Hand[]; folk: { archer: PeopleSheet; builder: PeopleSheet }; quiet?: boolean; front: Front; scale: number; /** where the rider is, so the coins of a chest can fly to him */ heroX?: { value: number } }) {
 	const sailing = useSharedValue(0);
 	React.useEffect(() => {
 		if (!front.sailing) sailing.value = 0;
@@ -28,6 +30,19 @@ export default function CampExpedition({ front, scale, quiet = false, heroX }: {
 		}
 		return () => cancelAnimation(sailing);
 	}, [front.sailing, sailing, quiet]);
+	// 0..1 while she comes in from the sea; a ship that will not sail again then goes down at her berth
+	const arrival = useSharedValue(1), sinking = useSharedValue(0);
+	const [docked, setDocked] = React.useState(!landing);
+	React.useEffect(() => {
+		if (!landing || !front.landed) { arrival.value = 1; sinking.value = 0; setDocked(true); return; }
+		const age = Math.max(0, Date.now() - front.landed);
+		arrival.value = quiet ? 1 : Math.min(1, age / DOCK_MS);
+		if (!quiet) arrival.value = withTiming(1, { duration: Math.max(0, DOCK_MS - age), easing: Easing.linear });
+		setDocked(quiet || age >= DOCK_MS);
+		const dock = setTimeout(() => setDocked(true), Math.max(0, DOCK_MS - age));
+		const down = setTimeout(() => { if (!front.boat) sinking.value = withTiming(1, { duration: quiet ? 0 : 3200, easing: Easing.in(Easing.quad) }); }, Math.max(0, DOCK_MS + 2600 - age));
+		return () => { clearTimeout(dock); clearTimeout(down); cancelAnimation(arrival); };
+	}, [landing, front.landed, front.boat, quiet, arrival, sinking]);
 	const tide=useSharedValue(0);
   React.useEffect(()=>{
     tide.value=0;
@@ -37,24 +52,20 @@ export default function CampExpedition({ front, scale, quiet = false, heroX }: {
   // Bow to the west on open water: once the crew is aboard she casts off and runs out of the picture. CampScene moves the
   // rider with the same voyageX.
   const boat=useAnimatedStyle(()=>({transform:[
-    {translateX:scale*(voyageX(sailing.value*VOYAGE_MS)-voyageX(0))},
-    {translateY:scale*(sailing.value>.4?.24:.14)*Math.sin(tide.value*6.283)}
-  ]}));
+    {translateX:scale*(voyageX(sailing.value*VOYAGE_MS)-voyageX(0)+landingX(arrival.value*DOCK_MS)-landingX(DOCK_MS))},
+    {translateY:scale*((sailing.value>.4?.24:.14)*Math.sin(tide.value*6.283)+9*sinking.value)},
+    {rotate:-11*sinking.value+"deg"}
+  ],opacity:1-Math.max(0,sinking.value-.7)/.3}));
   // she rolls with the swell, and her canvas fills: harder once she is under way
   const under=!!front.sailing;
   const sail=useAnimatedStyle(()=>({transform:[{rotate:(quiet?0:Math.sin(tide.value*6.283+1.3)*(under?2.2:.9))+"deg"}]}));
   const canvas=useAnimatedStyle(()=>({transform:[{scaleX:quiet?1:1+(under?.07:.02)*(1+Math.sin(tide.value*18.85))/2+(under&&sailing.value>.4?.05:0)}]}));
-  const wake=useAnimatedStyle(()=>({opacity:Math.min(1,Math.max(0,(sailing.value-.4)*5))*(.55+.3*Math.sin(tide.value*37.7))}));
-  const embarking = useAnimatedStyle(() => ({ transform: [
-		{ translateX: scale * 16 * Math.max(0, 1 - sailing.value / .4) },
-		{ translateY: -scale * 1.5 * Math.abs(Math.sin(Math.min(1, sailing.value / .4) * Math.PI)) },
-	] }));
-	
-	const guide=islandOf(front).sage;
+  const wake=useAnimatedStyle(()=>({opacity:Math.max(Math.min(1,Math.max(0,(sailing.value-.4)*5)),Math.min(1,(1-arrival.value)*3))*(.55+.3*Math.sin(tide.value*37.7))}));
+const guide=islandOf(front).sage;
  const sage = trained(front,guide) ? GUIDE_HOME[guide] : HERMIT_X;
 	return <>
 		<CoastalSites front={front} scale={scale}/>
-  {[SITE.forestChest, SITE.gemChest].map((x, i) => <Treasure key={(front.island??1)+":"+x} x={x} index={i} open={!!((front.chests??0)&(1<<i))} scale={scale} quiet={quiet} heroX={heroX}/>)}
+  {[SITE.forestChest, SITE.gemChest, SITE.firstChest].map((x, i) => (i < 2 || (front.island??1) === 1) && <Treasure key={(front.island??1)+":"+x} x={x} index={i} open={!!((front.chests??0)&(1<<i))} hoard={hoard(front.island, i)} scale={scale} quiet={quiet} heroX={heroX}/>)}
     <View testID="gem-keeper" style={{ position: "absolute", left: (CORE_X + 15) * scale, top: (24-SIZE.foot) * scale }}>
 			<Alive ms={2300}><FrontArt name="sage" height={scale * SIZE.foot} flip/></Alive>
 			<Svg width={scale} height={scale} viewBox="0 0 8 8" style={{ position: "absolute", left: 2 * scale, top: -1.4 * scale }}>
@@ -68,37 +79,36 @@ export default function CampExpedition({ front, scale, quiet = false, heroX }: {
       <Detail id={0} x={SHRINE_X} h={8.6} scale={scale}/>
       {blessing(front,islandOf(front).shrine) && <View {...siegeTag({ siegeLight: "gem" })} style={{position:"absolute",left:0,top:0}}><Detail id={6} x={SHRINE_X} floor={14.9} h={1.2} scale={scale}/></View>}
     </View>
-    <Animated.View testID="island-boat" style={[{ position: "absolute", left: (PIER_X + islandOf(front).inset - 12) * scale, top: 14.4 * scale, width: 24 * scale, height: 13 * scale, transformOrigin: "50% 100%" }, boat]}>
-			{!front.wreck&&<Animated.View style={[{position:"absolute",width:24*scale,height:14.6*scale,transformOrigin:"50% 100%"},sail]}>
+    {(front.boat || !!front.sailing || landing) && <Animated.View testID="island-boat" style={[{ position: "absolute", left: (PIER_X + islandOf(front).inset - 12) * scale, top: 14.4 * scale, width: 24 * scale, height: 13 * scale, transformOrigin: "50% 100%" }, boat]}>
+			{<Animated.View style={[{position:"absolute",width:24*scale,height:14.6*scale,transformOrigin:"50% 100%"},sail]}>
         <IslandArt id={0} x={12} h={15.6} floor={13} scale={scale}/>
         {/* the sail again, over itself, swelling from the mast */}
         <Animated.View testID="boat-sail" style={[{position:"absolute",left:7.6*scale,top:-1.04*scale,width:8.8*scale,height:8.8*scale,overflow:"hidden"},canvas]}>
           <View style={{position:"absolute",left:-7.6*scale,top:1.04*scale}}><IslandArt id={0} x={12} h={15.6} floor={13} scale={scale}/></View>
         </Animated.View>
       </Animated.View>}
-      {!!front.sailing && !quiet && <Animated.View testID="boat-wake" style={[{position:"absolute",left:0,top:11.9*scale},wake]}>
+      {(!!front.sailing || !docked) && !quiet && <Animated.View testID="boat-wake" style={[{position:"absolute",left:0,top:11.9*scale},wake]}>
         {/* foam thrown up at the bow, and the wake trailing from the stern */}
         {[0,1].map(i=><View key={"bow"+i} style={{position:"absolute",left:(.6+i*1.3)*scale,top:(.35-i*.3)*scale,width:(1.2-i*.4)*scale,height:.35*scale,backgroundColor:"#eaf8ff"}}/>)}
         {[0,1,2,3].map(i=><View key={i} style={{position:"absolute",left:(21.5+i*2.4)*scale,top:(.25+(i%2)*.25)*scale,width:(2-i*.35)*scale,height:.3*scale,backgroundColor:"#d6f1ff",opacity:1-i*.2}}/>)}
       </Animated.View>}
-      {/* the hull stands on the water line, most of it out of the water */}
-      {front.wreck&&<View testID="boat-wreck" style={{position:"absolute",top:8*scale,height:5.5*scale,width:24*scale,overflow:"hidden",transform:[{rotate:"-4deg"}]}}><IslandArt id={0} x={12} h={19} floor={5.5} scale={scale}/></View>}
-      {!!front.sailing && <Animated.View testID="boarding" style={[{ position: "absolute", left: 0, top: 6.8 * scale }, embarking]}>
-				{/* a hermit never walks aboard: he is on the horse already, or he stayed in his tower.
-				    The others go up westwards and look to the bow, on the deck between the dragon's neck and the mast. */}
-				{Array.from({length: 1 + (front.squads?.length ?? 0)}, (_, i) => <View key={i} style={{ position: "absolute", left: (4.7 + (i % 4) * 2.1 + (i > 3 ? 1 : 0)) * scale, top: -.25 * scale }}>
-					<FrontArt name={!i ? "banker" : front.squads?.[i - 1].knight ? "knight" : "spear"} height={scale * SIZE.foot} flip />
-				</View>)}
-			</Animated.View>}
-		</Animated.View>
+      {/* the crew stands between the dragon's neck and the stern, the feet behind the shields; the rider is drawn by the scene */}
+      {(!!front.sailing || !docked) && <View testID="boarding" {...siegeTag({ siege: "units" })} style={{ position: "absolute", left: 12 * scale, top: -14.4 * scale - DECK * scale }}>
+        {hands.map((hand, i) => <View key={i} style={{ position: "absolute", left: (deckSpot(i) - 2) * scale, top: 0 }}><HandArt hand={hand} scale={scale} flip folk={folk} /></View>)}
+      </View>}
+		</Animated.View>}
 	</>;
 }
 
 const CHEST_MS = 2600;
-/** What leaps out: seven coins and two stones from the forest chest, two coins and five stones from the crystal one. */
-const HOARD = [[false,false,true,false,false,true,false,false,false],[true,true,false,true,true,false,true]];
+/** The deck lies this much above the bank. */
+const DECK = .35;
+/** What leaps out of a chest, true for a gem: exactly what the rider gets (CampScene pays the coins, CampFront counts the gem). */
+export function hoard(island: number | undefined, index: number): boolean[] {
+ return Array.from({length:chestCoins(island,index)},()=>false).concat(index===1&&gemsInChest(island)?[true]:[]);
+}
 
-function Treasure({x,index,open,quiet,scale,heroX}:{x:number;index:number;open:boolean;quiet:boolean;scale:number;heroX?:{value:number}}) {
+function Treasure({x,index,open,quiet,scale,heroX,hoard}:{hoard:boolean[];x:number;index:number;open:boolean;quiet:boolean;scale:number;heroX?:{value:number}}) {
  const wasOpen=React.useRef(open);
  const time=useSharedValue(open?1:0);
  const [opening,setOpening]=React.useState(false);
@@ -147,7 +157,7 @@ function Treasure({x,index,open,quiet,scale,heroX}:{x:number;index:number;open:b
    {!open && !quiet && <Animated.View testID="chest-glint" style={[{position:"absolute",left:2.2*scale,top:1.1*scale},shine]}>
      <Svg width={.9*scale} height={.9*scale} viewBox="0 0 9 9"><Path fill="#FFF7C2" d="M4 0h1v3l1 1h3v1H6L5 6v3H4V6L3 5H0V4h3l1-1z"/></Svg>
    </Animated.View>}
-   {opening && HOARD[index].map((gem,i)=><Prize key={i} i={i} of={HOARD[index].length} gem={gem} time={time} scale={scale} x={x} heroX={heroX}/>)}
+   {opening && hoard.map((gem,i)=><Prize key={i} i={i} of={hoard.length} gem={gem} time={time} scale={scale} x={x} heroX={heroX}/>)}
  </View>
 }
 const anchor={position:"absolute" as const,width:"100%" as const,height:"100%" as const,transformOrigin:"50% 100%"};

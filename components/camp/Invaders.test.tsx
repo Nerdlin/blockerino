@@ -16,8 +16,8 @@ afterEach(() => jest.useRealTimers());
 
 const count = (tree: TestRenderer.ReactTestRenderer, testID: string) => tree.root.findAll(n => n.props?.testID === testID && typeof n.type === "string").length;
 const step = async (ms: number) => { await act(async () => { jest.advanceTimersByTime(ms); }); };
-// three first-night raiders on the defended eastern flank fall at 1.4, 2.5 and 3.6 seconds
-const scene = (wall: number) => <CampWorldLife camp={{ earned: 24, levels: { wall, tower: wall ? 1 : 0, fire: 0, flag: 0 } }} scale={6} stage="attack" side="right" daylight={false}
+// two raiders of the fourth night on the defended eastern flank fall at 1.4 and 2.5 seconds
+const scene = (wall: number) => <CampWorldLife camp={{ earned: 24, levels: { wall, tower: wall ? 1 : 0, fire: 0, flag: 0 } }} scale={6} night={4} stage="attack" side="right" daylight={false}
 	heroX={{ value: 310 } as any} gallop={{ value: 0 } as any} rifts={{ west: 0, east: 3 }} />;
 
 it("looses an arrow 650 ms before each raider falls, and nothing once they all have", async () => {
@@ -40,9 +40,9 @@ it("looses an arrow 650 ms before each raider falls, and nothing once they all h
 		for (let ms = 0; ms < 4000; ms += 50) await step(50);
 		expect(count(tree, "siege-arrow")).toBe(0);
 		expect(count(tree, "melee-impact")).toBe(0);
-		// each of the three is heard leaving the bow and striking home
-		expect(heard.filter(t => t === "arrowLoose")).toHaveLength(3);
-		expect(heard.filter(t => t === "arrowHit")).toHaveLength(3);
+		// each of the two is heard leaving the bow and striking home
+		expect(heard.filter(t => t === "arrowLoose")).toHaveLength(2);
+		expect(heard.filter(t => t === "arrowHit")).toHaveLength(2);
 	} finally {
 		stop();
 		await act(async () => tree.unmount());

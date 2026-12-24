@@ -12,6 +12,8 @@ export type SiegeWorld = {
 	width: number; height: number;
 	day: Omit<DayInput, "age">;
 	season: Season; weather: "clear" | "rain" | "snow";
+	/** which island of the campaign, 1..5: the look of the far land (SIEGE_CONFIG.biomes); 1 when not given */
+	island?: number;
 	/** ends of the land the camera may show */
 	bounds: readonly [number, number];
 	/** paved part of the bank, and the pier: no grass there */

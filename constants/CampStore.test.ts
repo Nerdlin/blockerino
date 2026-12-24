@@ -21,8 +21,8 @@ jest.mock("./CampApi", () => ({
 }));
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { campPayout, caveWinCoins, CAVE_WEEK, emptyCamp, type CampState } from "./Camp";
-import { payRecruit, saveVillageAction, collectRaidCoin, loseCamp, buyStones, claimFirstGameOfDay, earnRunStones, loadCamp, saveCamp, syncCamp, upgradeSavedBuilding } from "./CampStore";
+import { campPayout, caveWinCoins, CAVE_WEEK, STARTER_COINS, emptyCamp, type CampState } from "./Camp";
+import { startCampaign, payRecruit, saveVillageAction, collectRaidCoin, loseCamp, buyStones, claimFirstGameOfDay, earnRunStones, loadCamp, saveCamp, syncCamp, upgradeSavedBuilding } from "./CampStore";
 
 const serverCamp = (stones: number, levels: Partial<CampState["levels"]> = {}, boughtToday = 0) => ({
 	camp: { stones, earned: stones + 40, levels: { ...emptyCamp().levels, ...levels } },
@@ -90,7 +90,7 @@ it("crown loss preserves the active global bonus and the final cave payment", as
 	expect(after.caveUntil).toEqual(before.caveUntil);
 	expect(caveWinCoins(after, "win")).toBe(25);
 	jest.setSystemTime(Date.now() + CAVE_WEEK);
-	expect(await loadCamp()).toEqual({ ...emptyCamp(), stones: 60, earned: 60 });
+	expect(await loadCamp()).toEqual({ ...emptyCamp(), stones: 60 + STARTER_COINS, earned: 60 + STARTER_COINS });
 });
 
 it("serializes simultaneous pickups and spends those exact coins on an upgrade", async () => {
@@ -121,8 +121,9 @@ it("clears the camp at crown loss, keeps cosmetics and retries only for the same
 	await loseCamp();
 	const reset = await loadCamp();
 	expect(reset.districts).toBeUndefined();
-	expect(await AsyncStorage.getItem("CAMP_PENDING_STONES_V1")).toBeNull();
-	expect(reset).toMatchObject({ levels: camp.levels, earned: 0, stones: 0, ownedStyles: ["fire:ember"], ownedHero: ["legend:fire"] });
+	// the coins of the old camp are gone; the purse of the new campaign waits for the server
+	expect(await AsyncStorage.getItem("CAMP_PENDING_STONES_V1")).toBe(JSON.stringify({ amount: STARTER_COINS }));
+	expect(reset).toMatchObject({ levels: camp.levels, earned: STARTER_COINS, stones: STARTER_COINS, ownedStyles: ["fire:ember"], ownedHero: ["legend:fire"] });
 	expect((await syncCamp()).meta.resetPending).toBe(true);
 	expect(mockFetch).not.toHaveBeenCalled();
 	const event = mockLoss.mock.calls[0][1];
@@ -135,6 +136,32 @@ it("clears the camp at crown loss, keeps cosmetics and retries only for the same
 	mockLoss.mockResolvedValue({ data: true });
 	await syncCamp();
 	expect(mockLoss).toHaveBeenLastCalledWith("siege_forfeit_crown", event);
+});
+
+describe("the purse of a new campaign", () => {
+	it("fills a bare camp once and leaves an old one alone", async () => {
+		const [first, again] = await Promise.all([startCampaign(), startCampaign()]);
+		expect(first.camp).toEqual({ ...emptyCamp(), stones: STARTER_COINS, earned: STARTER_COINS });
+		expect(again.camp).toEqual(first.camp);
+		await saveCamp({ ...emptyCamp(), earned: 12 });
+		expect((await startCampaign()).camp.stones).toBe(0);
+	});
+
+	it("goes to the server for a signed-in player, and only when the server says the camp is bare", async () => {
+		signIn();
+		mockFetch.mockResolvedValue({ kind: "error" });
+		expect((await startCampaign()).camp.stones).toBe(0);
+		expect(await AsyncStorage.getItem("CAMP_PENDING_STONES_V1")).toBeNull();
+		const bare = serverCamp(0);
+		bare.camp.earned = 0;
+		mockFetch.mockResolvedValue({ kind: "ok", server: bare });
+		mockAdd.mockResolvedValue({ kind: "ok", server: serverCamp(STARTER_COINS) });
+		expect((await startCampaign()).camp.stones).toBe(STARTER_COINS);
+		expect(mockAdd).toHaveBeenCalledWith(STARTER_COINS, expect.any(String));
+		mockFetch.mockResolvedValue({ kind: "ok", server: serverCamp(3) });
+		await startCampaign();
+		expect(mockAdd).toHaveBeenCalledTimes(1);
+	});
 });
 
 describe("a camp on the device (a guest)", () => {

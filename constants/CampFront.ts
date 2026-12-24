@@ -1,7 +1,7 @@
 import { atom } from "jotai";
 import { carrying, chaseEnd, chaseLoses, strikeThief, thiefAt, type Chase } from "./HeroHit";
 import { SITE } from "./CampLayout";
-import { WORLD_W, CORE_X, RIFT_EAST, RIFT_WEST, RIFT_HP, hitRift, type Flank, type RiftHealth } from "./CampWorld";
+import { STARTER_CHEST, WORLD_W, CORE_X, RIFT_EAST, RIFT_WEST, RIFT_HP, hitRift, type Flank, type RiftHealth } from "./CampWorld";
 
 // Measure against the same viewport as clientX on web, including after a resize.
 export function gateDestination(inset:number, offset:number, width:number) {
@@ -16,12 +16,23 @@ export type Squad = { side: Flank; archers: number; knight: boolean; armour: num
 export type Assault = { charge?: boolean; lastHit?: number; origin?: number; target?: number; squad?: Squad; side: Flank; start: number; hits: number };
 export type Guide="watch"|"guard"|"baker"|"groom";
 export type Blessing="harvest"|"speed"|"shield"|"charge";
-type Coast={regrowth?:number[];land?:Front["land"];beacon?:number;chests?:number;gates?:number;engine?:boolean;day:number};
+type Coast={regrowth?:number[];land?:Front["land"];beacon?:number;chests?:number;gates?:number;engine?:boolean;day:number;
+ /** what is left of the portals; a save of before this field left only a cleared island */ hp?:RiftHealth; /** its cave is blown up */ cave?:boolean; /** coins already paid into its mine */ mine?:number};
 export type Front = {
  coasts?:Record<number,Coast>; credited?:number; wreck?:boolean; decay?:number;
  beacon?:number; gates?:number; dog?:boolean; steed?:string; mounts?:string[];
  guides?:Guide[]; passenger?:Guide; blessings?:Blessing[];
  bread?:number; horn?:Flank; boarDay?:number; grazed?:number; regrowth?:number[];
+	/** the ship on the stocks: coins paid so far (SHIP_COINS in all) and when the last stage was ordered */
+	ship?: number; shipAt?: number;
+	/** when she began to roll down to the water */ launch?: number;
+	/** when the bell called the crew aboard */ bell?: number;
+	/** the island the rider has chosen on the chart */ course?: number;
+	/** when he stepped off the ship here */ landed?: number;
+	/** coins paid into the mine of this island; what all the mines together have taught the builders: 1 stone, 2 iron */
+	mine?: number; tech?: number;
+	/** the old king has nothing left to teach */ taught?: boolean;
+	/** which of the two celebrations have been shown: 1 the last cave, 2 all five */ hailed?: number;
 
 	land?: import("./Frontier").Clearing;
 	island?: number;
@@ -83,19 +94,31 @@ export function resolveAssault(front: Front, now: number): Front {
 	return { ...next, assault: age >= ASSAULT_MS * 2 + 6000 ? undefined : { ...order, hits } };
 }
 
+/** The gems this island has given: one for each portal, and from the second island on one in the far chest. */
+const earnedHere = (front: Pick<Front, "island" | "chests" | "hp">) =>
+	Number(!front.hp.west) + Number(!front.hp.east) + Number(gemsInChest(front.island) && !!((front.chests ?? 0) & 2));
+/** Coins in a chest: 0 the forest one, 1 the far one, 2 the first of the campaign. */
+export const chestCoins = (island = 1, index = 0) => index === 2 ? STARTER_CHEST : index === 1 ? gemsInChest(island) ? 3 : 6 : 3 + islandNumber(island);
+/** The chests of the first island hold nothing but coins. */
+export const gemsInChest = (island = 1) => islandNumber(island) > 1;
+export const islandNumber = (island = 1) => (island - 1) % 5 + 1;
 // Reset the expedition together with the crown. Cosmetic inventory belongs to CampStore.
 export function gems(front: Front) {
-	return -(front.credited??0) - (front.vault ?? 0) + Number(!!((front.chests ?? 0) & 2)) + (front.bankedGems ?? 0) + Number(!!front.recruits?.length) + Number(!front.hp.west) + Number(!front.hp.east)
+	return earnedHere(front) - (front.credited??0) - (front.vault ?? 0) + (front.bankedGems ?? 0) + Number(!!front.recruits?.length)
 		- (front.blessings?.length??Number(!!front.blessed)) - (front.guides?.length??Number(!!front.hermit)) - Number(!!front.passenger && !!front.guides);
 }
 export const HERMIT_X = SITE.hermit;
 export const SHRINE_X = SITE.shrine;
 export const PIER_X = SITE.pier;
-export type Landmark = "treasure" | "crystal" | "vault" | "sage" | "tower" | "shrine" | "boat" | "heart";
+export type Landmark = "treasure" | "crystal" | "purse" | "vault" | "sage" | "tower" | "shrine" | "stocks" | "bell" | "boat" | "mine" | "heart";
 export function landmark(x: number, inset = 0): Landmark | null {
 	"worklet";
 	if (Math.abs(x - SITE.forestChest) < 6) return "treasure";
 	if (Math.abs(x - SITE.gemChest) < 6) return "crystal";
+	if (Math.abs(x - SITE.firstChest) < 6) return "purse";
+	if (Math.abs(x - SITE.stocks) < 9) return "stocks";
+	if (Math.abs(x - SITE.mine) < 7) return "mine";
+	if (Math.abs(x - SITE.bell - inset) < 4) return "bell";
 	if (Math.abs(x - CORE_X - 18) < 3) return "vault";
 	if (Math.abs(x - HERMIT_X) < 4) return "sage";
 	if (Math.abs(x - SHRINE_X) < 8) return "shrine";
@@ -110,16 +133,20 @@ export function expeditionAction(front: Front, spot: Landmark | null, tower: num
 	switch (spot) {
 		case "treasure": return (front.chests ?? 0) & 1 ? null : "treasure";
 		case "crystal": return (front.chests ?? 0) & 2 ? null : "crystal";
+		case "purse": return (front.island ?? 1) > 1 || (front.chests ?? 0) & 4 ? null : "purse";
 		case "vault": return front.vault || gems(front) > 0 ? "vault" : null;
 		case "sage": return !passenger(front) && !trained(front,islandOf(front).sage) && gems(front) > 0 ? "sage" : null;
 		case "tower": return tower && front.hermit === "riding" && passenger(front)!=="groom" ? "tower" : null;
 		case "shrine": return !blessing(front,islandOf(front).shrine) && gems(front) > 0 ? "shrine" : null;
-		case "heart": return !front.hp.east && ready ? "heart" : null;
-		case "boat": return front.hp.west || front.hp.east || front.assault || front.land?.job ? null : front.boat ? "sail" : "boat";
+		// the reward of the account waits in the last cave: taking it anywhere else would end the campaign half way
+		case "heart": return !front.hp.east && ready && islandNumber(front.island) === ISLANDS.length ? "heart" : null;
+		case "stocks": return front.boat || front.launch || (front.ship ?? 0) >= SHIP_COINS ? null : "ship";
+		case "mine": return mineOf(front) && (front.mine ?? 0) < mineOf(front)!.coins ? "mine" : null;
+		case "bell": case "boat": return !front.boat || front.assault || front.land?.job ? null : front.bell ? "sail" : spot === "bell" ? "bell" : null;
 		default: return null;
 	}
 }
-export function advanceExpedition(front: Front, action: ReturnType<typeof expeditionAction>): Front {
+export function advanceExpedition(front: Front, action: ReturnType<typeof expeditionAction>, now = 0): Front {
 	switch (action) {
 		case "treasure": return { ...front, chests: (front.chests ?? 0) | 1 };
 		case "crystal": return { ...front, chests: (front.chests ?? 0) | 2 };
@@ -127,43 +154,141 @@ export function advanceExpedition(front: Front, action: ReturnType<typeof expedi
 		case "sage": return !expeditionAction(front,"sage",0,false) ? front : { ...front,guides:guides(front),passenger:islandOf(front).sage, hermit: "riding" };
 		case "tower": return front.hermit === "riding" ? { ...front, guides:[...guides(front),passenger(front)!],passenger:undefined, hermit: "tower" } : front;
 		case "shrine": return !expeditionAction(front,"shrine",0,false) ? front : { ...front, blessings:[...blessings(front),islandOf(front).shrine], blessed: true };
-		case "boat": return front.hp.west || front.hp.east ? front : { ...front, boat: true, wreck:false };
+		case "purse": return { ...front, chests: (front.chests ?? 0) | 4 };
+		case "ship": {
+			if (front.boat || shipBusy(front, now)) return front;
+			const ship = Math.min(SHIP_COINS, (front.ship ?? 0) + 1);
+			return { ...front, ship, wreck: false, ...(ship % 2 ? {} : { shipAt: now }) };
+		}
+		case "mine": {
+			const mine = mineOf(front);
+			if (!mine) return front;
+			const paid = Math.min(mine.coins, (front.mine ?? 0) + 1);
+			return { ...front, mine: paid, ...(paid === mine.coins ? { tech: Math.max(front.tech ?? 0, mine.tech) } : {}) };
+		}
+		case "bell": return front.boat ? { ...front, bell: now } : front;
 		case "sail": return front.boat && !front.land?.job ? crossSea(front) : front;
 		default: return front;
 	}
 }
 
 
+/**
+ * The five islands of the campaign. The first is the shortest: `inset` cells are missing at either end, and every next one
+ * is longer. `extra` weighs on the gates (gateDamage).
+ */
 export const ISLANDS = [
-	{ inset: 0, extra: 0, mount: "chestnut", shrine: "harvest", sage: "watch" },
-	{ inset: 40, extra: 1, mount: "wolf", shrine: "speed", sage: "guard" },
-	{ inset: 24, extra: 2, mount: "fire", shrine: "shield", sage: "baker" },
- { inset: 12, extra: 3, mount: "unicorn", shrine: "charge", sage: "groom" },
- { inset: 36, extra: 4, mount: "bone", shrine: "speed", sage: "watch" },
+	{ inset: 40, extra: 0, mount: "chestnut", shrine: "harvest", sage: "watch" },
+	{ inset: 30, extra: 1, mount: "wolf", shrine: "speed", sage: "guard" },
+	{ inset: 20, extra: 2, mount: "fire", shrine: "shield", sage: "baker" },
+	{ inset: 10, extra: 3, mount: "unicorn", shrine: "charge", sage: "groom" },
+	{ inset: 0, extra: 4, mount: "bone", shrine: "speed", sage: "watch" },
 ] as const;
+
+// ---- the ship -------------------------------------------------------------------------------------------------------
+// The wreck lies in the western wood. Every second coin sends the builders to work on her next stage; finished, she waits on
+// her rollers until the western portal, which stands in the way, is gone, then rolls down to the pier.
+
+/** Coins for the whole ship. */
+export const SHIP_COINS = 8;
+/** The builders' work on one stage. */
+export const SHIP_WORK_MS = 3500;
+/** The way from the stocks to the water. */
+export const LAUNCH_MS = 15000;
+export const shipBusy = (front: Front, now: number) => front.shipAt !== undefined && !(((front.ship ?? 0)) % 2) && now < front.shipAt + SHIP_WORK_MS;
+/** How much of her stands: 0 the wreck, 1 the keel, 2 half a hull, 3 the hull, 4 finished. A stage shows when its work is done. */
+export const shipStage = (front: Front, now: number) => Math.max(0, Math.floor((front.ship ?? 0) / 2) - Number(shipBusy(front, now)));
+export const shipReady = (front: Front, now: number) => !front.boat && !front.launch && front.ship === SHIP_COINS && !shipBusy(front, now);
+/** She rolls as soon as nothing stands in the way. */
+export function launchShip(front: Front, now: number): Front {
+	return shipReady(front, now) && !front.hp.west ? { ...front, launch: now } : front;
+}
+export function settleLaunch(front: Front, now: number): Front {
+	return front.launch !== undefined && now >= front.launch + LAUNCH_MS ? { ...front, launch: undefined, ship: undefined, shipAt: undefined, boat: true, wreck: false } : front;
+}
+
+// ---- the mines ------------------------------------------------------------------------------------------------------
+
+export type Mine = { tech: 1 | 2; coins: number };
+/** Stone on the second island, iron on the fourth. */
+export function mineOf(front: Pick<Front, "island">): Mine | null {
+	const island = islandNumber(front.island);
+	return island === 2 ? { tech: 1, coins: 6 } : island === 4 ? { tech: 2, coins: 10 } : null;
+}
+/** What the builders can work: 0 wood, 1 stone, 2 iron. A camp that already has a higher building keeps the skill. */
+export function techOf(front: Pick<Front, "tech">, levels: Record<string, number>) {
+	const best = Math.max(0, ...Object.values(levels));
+	return Math.max(front.tech ?? 0, best >= 5 ? 2 : best >= 3 ? 1 : 0);
+}
+/** The skill the next level of a building asks for: the third is of stone, the fifth of iron. */
+export const techFor = (nextLevel: number) => nextLevel >= 5 ? 2 : nextLevel >= 3 ? 1 : 0;
+
+// ---- the chart ------------------------------------------------------------------------------------------------------
+
+export type ChartIsland = {
+	id: number; here: boolean; visited: boolean; /** can be sailed to now */ open: boolean;
+	beacon: number; /** portals left */ portals: number; cave: boolean; /** how much it would have decayed by now, 0..5 */ decay: number;
+};
+const decayAfter = (coast: Coast, day: number) => Math.min(5, Math.ceil((1 + Math.max(0, day - coast.day) / 2) * (3 - (coast.beacon ?? 0))));
+/** What the chart shows of every island, and where the ship may go: any island seen before, and the first one that was not. */
+export function chart(front: Front): ChartIsland[] {
+	const here = islandNumber(front.island);
+	const seen = (id: number) => id === here || !!front.coasts?.[id];
+	const next = ISLANDS.findIndex((_, i) => !seen(i + 1)) + 1;
+	return ISLANDS.map((_, i) => {
+		const id = i + 1, coast = front.coasts?.[id];
+		const hp = id === here ? front.hp : coast ? coast.hp ?? { west: 0, east: 0 } : { west: RIFT_HP, east: RIFT_HP };
+		return {
+			id, here: id === here, visited: seen(id), open: id !== here && (!!coast || id === next),
+			beacon: (id === here ? front.beacon : coast?.beacon) ?? 0, portals: Number(hp.west > 0) + Number(hp.east > 0),
+			cave: id === here ? !!front.detonated : !!coast?.cave, decay: id !== here && coast ? decayAfter(coast, front.days ?? 0) : 0,
+		};
+	});
+}
+export const cavesDown = (front: Front) => chart(front).filter((c) => c.cave).length;
+/** Which celebration is due: 1 when the cave of the last island is gone, 2 when all five are. */
+export function triumph(front: Front): 0 | 1 | 2 {
+	const caves = chart(front);
+	const due = caves.every((c) => c.cave) ? 2 : caves[ISLANDS.length - 1].cave ? 1 : 0;
+	return due > (front.hailed ?? 0) ? due : 0;
+}
+/** The campaign in numbers, for the end of it. */
+export function campaignStats(front: Front) {
+	const islands = chart(front);
+	return {
+		days: (front.days ?? 0) + 1, caves: cavesDown(front), portals: 10 - islands.reduce((n, c) => n + c.portals, 0), beacons: islands.filter((c) => c.beacon > 0).length,
+		guides: guides(front).length, shrines: blessings(front).length, mounts: Math.min(5, new Set(["chestnut", ...(front.mounts ?? [])]).size),
+	};
+}
 export const guides=(f:Front):Guide[]=>f.guides??(f.hermit==="tower"?[islandOf(f).sage]:[]);
 export const passenger=(f:Front)=>f.passenger??(f.hermit==="riding"?islandOf(f).sage:undefined);
 export const trained=(f:Front,id:Guide)=>guides(f).includes(id);
 const blessings=(f:Front):Blessing[]=>f.blessings??(f.blessed?[islandOf(f).shrine]:[]);
 export const blessing=(f:Front,id:Blessing)=>blessings(f).includes(id);
 function crossSea(f:Front):Front{
- const current=((f.island??1)-1)%ISLANDS.length+1;
- const island=current%ISLANDS.length+1;
+ const current=islandNumber(f.island);
+ const goal=chart(f).find(c=>c.id===f.course&&c.open);
+ const island=goal?.id??current%ISLANDS.length+1;
  const day=f.days??0;
- const coasts={...f.coasts,[current]:{regrowth:f.regrowth,land:f.land,beacon:f.beacon,chests:f.chests,gates:f.gates,engine:f.engine,day}};
- const prior=coasts[island];
+ const coasts:Record<number,Coast>={...f.coasts,[current]:{regrowth:f.regrowth,land:f.land,beacon:f.beacon,chests:f.chests,gates:f.gates,engine:f.engine,day,hp:f.hp,cave:f.detonated,mine:f.mine}};
+ const prior=coasts[island] as Coast|undefined;
  const protection=prior?.beacon??0;
- const decay=prior?Math.min(5,Math.ceil((1+Math.max(0,day-prior.day)/2)*(3-protection))):0;
+ const decay=prior?decayAfter(prior,day):0;
  const land=prior?.land && {...prior.land};
  if(land)for(let n=0;n<decay;n++)land.built&=land.built-1;
+ // a portal that was hit but not broken has healed since
+ const left=prior?prior.hp??{east:0,west:0}:freshFront.hp;
+ const hp={west:left.west&&RIFT_HP,east:left.east&&RIFT_HP};
  return {...freshFront,coasts,island,regrowth:prior?.regrowth,days:f.days,land,beacon:protection,decay,
-  hp:prior?{east:0,west:0}:freshFront.hp,fallen:prior?{east:1,west:1}:{},
-  boat:!!prior&&!!protection,wreck:!!prior&&!protection,credited:prior?2+Number(!!((prior.chests??0)&2)):0,
-  gates:prior?.gates,chests:prior?.chests,engine:prior?.engine&&!decay,
+  hp,fallen:{...(hp.east?{}:{east:1}),...(hp.west?{}:{west:1})},
+  // without a lighthouse she runs onto the rocks: half of her can be saved
+  boat:!!prior&&!!protection,wreck:!!prior&&!protection,...(prior&&!protection?{ship:SHIP_COINS/2}:{}),
+  credited:prior?earnedHere({island,chests:prior.chests,hp}):0,
+  gates:prior?.gates,chests:prior?.chests,engine:prior?.engine&&!decay,detonated:prior?.cave,mine:prior?.mine,
   dog:f.dog,mounts:f.mounts,steed:f.steed,blessings:blessings(f),guides:guides(f),passenger:passenger(f),
   pikes:f.pikes,deposit:f.deposit,caravan:f.caravan,proceeds:f.proceeds,vault:f.vault,squads:f.squads,
-  bankedGems:(f.bankedGems??0)+2+Number(!!((f.chests??0)&2))-(f.credited??0),
-  recruits:f.recruits,hermit:f.hermit,blessed:f.blessed};
+  bankedGems:(f.bankedGems??0)+earnedHere(f)-(f.credited??0),
+  recruits:f.recruits,hermit:f.hermit,blessed:f.blessed,tech:f.tech,taught:f.taught,hailed:f.hailed};
 }
 export function islandOf(front: Front) {
 	return ISLANDS[((front.island ?? 1) - 1) % ISLANDS.length];
@@ -236,12 +361,25 @@ export function purchaseAt(front: Front, slot: Station, tier: number, flag: numb
 
 
 export type Attacker = "raider" | "mask" | "brute" | "flyer" | "hunter";
-export function raiders(night: number, blood: boolean, extra: number): Attacker[] {
-	const group: Attacker[] = ["raider", night >= 3 ? "mask" : "raider", "raider"];
-	if (night >= 5) group.push("brute");
-	if (night >= 6) group.push("flyer");
-	if (night >= 9) group.push("hunter");
-	for (let i = 0; i < extra + (blood ? 2 : 0); i++) group.push(i % 2 ? "raider" : "mask");
+/** Nights of the first island on which the crown is safe and only a few come. */
+export const GRACE_NIGHTS = 2;
+/** A rider without a coin loses his crown to the next blow; not in the first nights of a campaign. */
+export const crownSafe = (front: Front) => (front.island ?? 1) === 1 && (front.days ?? 0) < GRACE_NIGHTS;
+const WAVES: Record<number, { base: Attacker[]; later: [night: number, kind: Attacker][] }> = {
+	1: { base: ["raider"], later: [[3, "raider"], [7, "mask"], [11, "raider"]] },
+	2: { base: ["raider", "mask", "raider"], later: [[7, "mask"], [11, "raider"], [17, "flyer"]] },
+	3: { base: ["raider", "mask", "flyer", "mask"], later: [[7, "raider"], [11, "flyer"], [17, "brute"]] },
+	4: { base: ["raider", "mask", "brute", "flyer", "hunter", "raider"], later: [[11, "mask"], [20, "brute"]] },
+	5: { base: ["raider", "mask", "brute", "flyer", "hunter", "mask", "brute"], later: [[11, "flyer"], [20, "mask"]] },
+};
+/**
+ * Who comes to either gate. Every island brings its own kind: plain raiders on the first, masks on the second, flyers and
+ * more masks on the third, brutes and the hunter of crowns on the fourth, all of them at once on the last.
+ */
+export function raiders(night: number, blood: boolean, island = 1): Attacker[] {
+	const { base, later } = WAVES[islandNumber(island)];
+	const group = [...base, ...later.filter(([from]) => night >= from).map(([, kind]) => kind)];
+	if (blood) group.push("mask", "raider");
 	return group;
 }
 
@@ -252,11 +390,13 @@ export function chasePosition(chase: Chase, now: number) {
 	const ms = Math.max(0, now - chase.start);
 	return { x: thiefAt(chase, ms).x, carrying: carrying(chase, ms), escaped: !chase.slain && now >= chaseEnd(chase) };
 }
+/** Nothing is left but what the old king has taught. */
+export const lostFront = (front: Front): Front => ({ ...freshFront, ...(front.taught ? { taught: true } : {}), defeated: true });
 /** Ends a chase that has run its time; with `strikeAt` the rider swings there and may cut the thief down first. */
 export function resolveChase(front: Front, now: number, strikeAt?: number): Front {
 	const { chase } = front;
 	if (!chase || chase.paused !== undefined) return front;
-	if (now >= chaseEnd(chase)) return chaseLoses(chase) ? { ...freshFront, defeated: true } : { ...front, chase: undefined };
+	if (now >= chaseEnd(chase)) return chaseLoses(chase) ? lostFront(front) : { ...front, chase: undefined };
 	if (strikeAt === undefined) return front;
 	const next = strikeThief(chase, now - chase.start, strikeAt);
 	return next === chase ? front : { ...front, chase: next };

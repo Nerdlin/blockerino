@@ -32,6 +32,7 @@ function footprints({ wall, built, district, engine, ring }: { wall: number; bui
 		around("scythe", STANDS.scythe.x - .1, 3.2), around("hammer", STANDS.hammer.x, 3.2), around("bow", STANDS.bow.x, 3.2),
 		around("caravan", SITE.caravan, 10.6), around("wild mount", SITE.wildMount, 5), around("chest", SITE.forestChest, 3.2),
 		around("fire of the vagrants", SITE.hearth, 9.8), { name: "tent", from: TENT_X, to: TENT_X + 9.8 }, around("gem chest", SITE.gemChest, 3.2),
+		around("first chest", SITE.firstChest, 3.2), around("ship", SITE.stocks, 25), around("mine", SITE.mine, 14),
 		prop("west flag", SITE.stable + 3.7), prop("east flag", 383.7),
 		...(district ? DISTRICTS.map((id) => around(id, DISTRICT_X[id], districtWidth(id, district)))
 			: [prop("farmhouse", SITE.mill), prop("target", 404)]),
@@ -92,6 +93,11 @@ it("lets the rider reach every station of the yard on its own", () => {
 it("leaves the pier, the lighthouse and the second ring apart on every island", () => {
 	for (const { inset } of ISLANDS) {
 		expect(SITE.beacon + inset + 3.2).toBeLessThan(SITE.outerWestWall - 4);
+		// the bell stands on the shore between the ship and the lighthouse; the stocks lie inland of the portal
+		expect(SITE.bell - 2.2).toBeGreaterThan(SHORE_X + 5);
+		expect(SITE.bell + 2.2).toBeLessThan(SITE.beacon - 3.2);
+		expect(SITE.stocks - 12.5).toBeGreaterThan(18 + inset + 6);
+		expect(622 - inset - 6).toBeGreaterThan(SITE.mine + 7);
 		// from the west: open sea, the ship, the shore, the lighthouse, the portal
 		expect(SITE.pier + inset + 12).toBeLessThanOrEqual(SHORE_X + inset + 2);
 		expect(SHORE_X + SHORE_SLOPE).toBeLessThan(SITE.beacon - 3.2);
@@ -110,7 +116,7 @@ it("leaves nothing that stands on the ground in the sea, and nothing but water w
 		for (const { x, type } of plots) expect(x - (type === "farm" ? 11.4 : 8.6) / 2).toBeGreaterThan(land);
 		const { west, east } = frontier(6, true, 63);
 		for (const x of Object.values(posts(west, east))) expect(x).toBeGreaterThan(land);
-		for (const [name, x] of Object.entries(SITE)) if (name !== "pier") expect(x + (name === "beacon" ? inset : 0)).toBeGreaterThan(land);
+		for (const [name, x] of Object.entries(SITE)) if (name !== "pier") expect(x + (name === "beacon" || name === "bell" ? inset : 0)).toBeGreaterThan(land);
 		// forty cells of open sea beyond her bow are within the camera's reach
 		expect(CAMERA_WEST).toBeLessThanOrEqual(SITE.pier - 12 - 40);
 		expect(RIDER_WEST).toBeGreaterThan(SITE.pier - 12);

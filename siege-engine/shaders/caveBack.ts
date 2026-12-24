@@ -5,8 +5,9 @@ export const CAVE_LAMPS = 12;
 
 /**
  * The back of the hall under the portal, drawn where the sky would be: three planes of rock (assets/camp/cave-back-*),
- * each moving at its own share of the camera, so no picture of them ever repeats in step with another. They are all but
- * black until a lamp or a glowing core stands near.
+ * each moving at its own share of the camera, so no picture of them ever repeats in step with another. The farthest
+ * fades into a lilac haze; on the nearer ones the alpha of a pixel says what it is (scripts/cave-art.py): rock, wet
+ * stone that sparkles by a lamp, a vein with a pulse in it, or something that shines by itself.
  */
 export const CAVE_BACK = HEAD + `
 uniform sampler2D uFar, uMid, uNear;
@@ -15,17 +16,55 @@ uniform vec4 uLamps[${CAVE_LAMPS}];   // x, y, radius, power
 uniform vec4 uColors[${CAVE_LAMPS}];  // rgb, glow in the air
 uniform float uCount;
 
-vec4 plate(sampler2D t, vec2 p, vec2 size, float share, float shift, float sink) {
-	float y = p.y - (uGround - size.y + sink);
-	if (y < 0.0 || y >= size.y) return vec4(0.0);
-	float x = mod(p.x + floor(uCamera * share) + shift, size.x);
-	return texture(t, (vec2(x, y) + 0.5) / size);
+// a row of a plate, its top at the screen row "top": "from" and "rows" cut the part out of the picture
+vec4 plate(sampler2D t, vec2 p, vec2 size, float from, float rows, float top, float x) {
+	float y = p.y - top;
+	if (y < 0.0 || y >= rows) return vec4(0.0);
+	return texture(t, (vec2(mod(x, size.x), y + from) + 0.5) / size);
 }
+
+// specks that hang in the air and slowly rise, one at most to a cell of the grid
+vec3 spores(vec2 p, float share, vec2 cell, float chance, float rise, float seed) {
+	vec2 q = vec2(p.x + floor(uCamera * share), p.y + floor(uTime * rise));
+	q.x += floor(3.0 * sin(uTime * 0.6 + q.y * 0.045 + seed) + 0.5);
+	vec2 id = floor(q / cell) + seed;
+	float h = hash(id);
+	if (h > chance) return vec3(0.0);
+	vec2 d = mod(q, cell) - 2.0 - floor(vec2(hash(id + 3.1), hash(id + 7.7)) * (cell - 4.0));
+	float arm = abs(d.x) + abs(d.y);
+	float dot_ = arm < 0.5 ? 1.0 : (h < chance * 0.22 && arm < 1.5 ? 0.35 : 0.0);
+	if (dot_ == 0.0) return vec3(0.0);
+	float kind = hash(id + 11.0);
+	vec3 tone = kind < 0.12 ? vec3(0.22, 0.80, 0.74) : kind < 0.55 ? vec3(0.86, 0.30, 0.72) : vec3(0.58, 0.40, 0.95);
+	return tone * dot_ * (0.62 + 0.38 * sin(uTime * (0.8 + 2.0 * kind) + h * 90.0));
+}
+
+// stone of the two nearer planes, lit by what stands by it
+vec3 stone(vec4 rock, vec3 light, vec2 p, float wx, float wash) {
+	int code = int(rock.a * 255.0 + 0.5);
+	if (code == 252) {
+		// each clutch of fungi breathes at its own pace
+		return rock.rgb * (0.86 + 0.20 * sin(uTime * 1.4 + hash(floor(vec2(wx, p.y) / 28.0)) * 6.28)) + light * 0.10;
+	}
+	if (code == 253) {
+		// a pulse creeps along the veins
+		float beat = 0.5 + 0.5 * sin(uTime * 1.3 - wx * 0.038 - p.y * 0.055);
+		return rock.rgb * (0.40 + 0.85 * stepped(beat * beat * beat, 6.0, p)) + light * 0.12;
+	}
+	float tone = dot(rock.rgb, vec3(0.3, 0.55, 0.15));
+	vec3 c = rock.rgb * (1.0 + light * 0.8) + light * (0.022 + tone * 1.7) * wash;
+	if (code == 254) {
+		// wet stone: a sheen by a lamp, and here and there a spark that comes and goes
+		float s = hash(vec2(wx, p.y));
+		float twinkle = sin(uTime * (1.2 + 3.0 * s) + s * 80.0);
+		c += light * (0.22 + (s > 0.70 && twinkle > 0.1 ? 1.2 : 0.0)) * wash;
+		if (s > 0.978 && twinkle > 0.8) c += vec3(0.20, 0.16, 0.34);
+	}
+	return c;
+}
+
 void main() {
 	vec2 p = pixel();
-	float x = p.x + floor(uCamera * 0.25);
-	// the dark of the hall, a little paler low down where the air hangs
-	vec3 c = mix(vec3(0.014, 0.008, 0.028), vec3(0.062, 0.032, 0.090), stepped(smoothstep(uGround - 190.0, uGround - 8.0, p.y), 9.0, p));
 
 	vec3 light = vec3(0.0);
 	int count = int(uCount);
@@ -38,28 +77,35 @@ void main() {
 	float strength = max(max(light.r, light.g), light.b);
 	if (strength > 0.0) light *= stepped(min(strength, 1.5), 14.0, p) / strength;
 
-	vec4 rock = plate(uFar, p, vec2(640.0, 200.0), 0.25, 0.0, 0.0);
-	c = mix(c, rock.rgb * (0.62 + light * 0.75), rock.a);
-	rock = plate(uMid, p, vec2(720.0, 200.0), 0.45, 260.0, 4.0);
-	if (rock.a > 0.5) {
-		// the flowers in the holes shine by themselves, each at its own pace
-		bool glows = rock.b > 0.42 && rock.r > 0.26;
-		float breath = 0.82 + 0.18 * sin(uTime * 1.7 + hash(floor(vec2(x, p.y) / 24.0)) * 6.28);
-		c = glows ? rock.rgb * breath : rock.rgb * (0.70 + light * 0.95);
+	// the farthest vaults, and the dark above them
+	vec3 c = vec3(0.035, 0.024, 0.078);
+	vec4 rock = plate(uFar, p, vec2(1280.0, 208.0), 0.0, 208.0, uGround - 202.0, p.x + floor(uCamera * 0.2) + 40.0);
+	if (rock.a > 0.5) c = rock.rgb * (1.0 + light * 0.55);
+	// banks of haze that drift past the far stone
+	float band = smoothstep(uGround - 132.0, uGround - 60.0, p.y) * (1.0 - 0.55 * smoothstep(uGround - 44.0, uGround, p.y));
+	if (band > 0.0) {
+		float bank = fbm(vec2(p.x + floor(uCamera * 0.32) - floor(uTime * 2.5), p.y * 3.4) / 84.0);
+		c = mix(c, vec3(0.235, 0.155, 0.365) + light * 0.10, stepped(0.42 * band * smoothstep(0.42, 0.80, bank), 12.0, p));
 	}
-	// thin air between the far rock and the stumps at the back of the ledge
-	c = mix(c, vec3(0.085, 0.038, 0.118), stepped(0.34 * smoothstep(uGround - 60.0, uGround - 6.0, p.y), 8.0, p));
-	rock = plate(uNear, p, vec2(512.0, 64.0), 0.75, 90.0, 6.0);
-	c = mix(c, rock.rgb * (0.85 + light * 1.1), rock.a);
+	c += spores(p, 0.3, vec2(37.0, 29.0), 0.24, 2.0, 5.0) * 0.38;
 
-	// the vault: hanging stone along the top of the picture
-	float vx = p.x + floor(uCamera * 0.5);
-	float tooth = floor(vx / 13.0);
-	float tip = 1.0 - abs(mod(vx, 13.0) - 6.0) / 6.5;
-	float vault = 5.0 + 12.0 * noise(vec2(vx * 0.021, 4.0)) + tip * tip * 24.0 * step(0.55, hash(vec2(tooth, 7.0))) * hash(vec2(tooth, 2.0));
-	if (p.y < vault) c = vec3(0.012, 0.007, 0.022) + (p.y > vault - 1.5 ? vec3(0.035, 0.018, 0.050) + light * 0.10 : vec3(0.0));
+	// columns, teeth and roots
+	float wx = p.x + floor(uCamera * 0.45) + 20.0;
+	rock = plate(uMid, p, vec2(960.0, 200.0), 0.0, 200.0, uGround - 196.0, wx);
+	if (rock.a > 0.5) c = stone(rock, light, p, mod(wx, 960.0), 1.0);
+	// thin air between them and the masonry at the back of the ledge
+	c = mix(c, vec3(0.135, 0.085, 0.230) + light * 0.08, stepped(0.24 * smoothstep(uGround - 54.0, uGround - 8.0, p.y), 10.0, p));
+	c += spores(p, 0.6, vec2(43.0, 37.0), 0.42, 3.5, 17.0) * (0.95 - 0.4 * smoothstep(uGround - 56.0, uGround - 24.0, p.y));
+
+	wx = p.x + floor(uCamera * 0.75) + 90.0;
+	rock = plate(uNear, p, vec2(832.0, 112.0), 64.0, 48.0, uGround - 42.0, wx);
+	if (rock.a > 0.5) c = stone(rock, light, p, mod(wx, 832.0), 0.75);
+	// the vault overhead, along the top of the picture
+	wx = p.x + floor(uCamera * 0.6) + 300.0;
+	rock = plate(uNear, p, vec2(832.0, 112.0), 0.0, 64.0, 0.0, wx);
+	if (rock.a > 0.5) c = stone(rock, light, p, mod(wx, 832.0), 0.6);
 
 	// the glow of a core hanging in the damp air
-	c += light * 0.055;
+	c += light * 0.045;
 	finalColor = vec4(c, 1.0);
 }`;
