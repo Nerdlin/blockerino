@@ -8,6 +8,7 @@ import SegmentedControl from "./SegmentedControl";
 import CosmeticPreview from "./CosmeticPreview";
 import ShopPreviewModal from "./ShopPreviewModal";
 import ChestShop from "./ChestShop";
+import PixelAnim from "./PixelAnim";
 import CollectionMenu from "./CollectionMenu";
 import { useCollectionSummary } from "@/constants/Collection";
 import { MenuStateType, useSetAppState } from "@/hooks/useAppState";
@@ -132,6 +133,7 @@ export default function ShopMenu() {
 					/>
 					<Text style={[styles.title, { color: currentTheme.textPrimary }]}>{t("shop.title")}</Text>
 					<View style={[styles.coinsPill, { borderColor: currentTheme.accent }]}>
+						<PixelAnim name="coin" size={16} />
 						<AnimatedNumber value={state.balance} style={[styles.balance, { color: currentTheme.accent }]} />
 					</View>
 				</View>
@@ -366,6 +368,8 @@ const styles = StyleSheet.create({
 	},
 	coinsPill: {
 		minWidth: 74,
+		flexDirection: "row",
+		gap: 5,
 		height: 30,
 		borderWidth: 1.5,
 		borderRadius: 8,
