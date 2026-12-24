@@ -48,11 +48,17 @@ type Props = SceneProps & { Plain: React.ComponentType<any> };
 export function PhoneCamp({ Plain, ...props }: Props) {
 	// a suspended scene (behind the full screen one) needs no page of its own, unless a purchase is still on its way
 	const busy = useSyncExternalStore(pendingPurchases.subscribe, pendingPurchases.busy, pendingPurchases.busy);
+	// Its own purchase, that is: one made on the full screen must not start a second page underneath, which stood the phone still
+	// for a second and a half each time.
+	const live = props.lively !== false;
+	const [kept, keep] = useState(live);
+	const paged = live || (kept && busy);
+	if (kept !== paged) keep(paged);
 	useWindowDimensions(); // a turned phone fits another number of pixels
 	const { width, rows = CAMP_GRID_H, worldScale } = props;
 	const fit = fitView(width, rows * (worldScale ?? width / CAMP_GRID_W), PixelRatio.get());
 	const plain = { ...props, width: fit.width, worldScale: fit.scale, rows: fit.height / fit.scale };
-	if (props.lively === false && !busy) return <Plain {...plain} />;
+	if (!paged) return <Plain {...plain} />;
 	return <Window scene={props} width={fit.width} height={Math.round(fit.height)} cover={<Plain {...plain} lively={false} />} />;
 }
 
