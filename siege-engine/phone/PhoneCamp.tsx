@@ -1,0 +1,152 @@
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { AppState, PixelRatio, View, useWindowDimensions } from "react-native";
+import { useAtomValue, useStore } from "jotai";
+import type CampScene from "@/components/CampScene";
+import { useReducedFx } from "@/components/SkinFx";
+import { CAMP_GRID_H, CAMP_GRID_W } from "@/constants/CampArt";
+import { useFolkLook } from "@/constants/CampFolkStore";
+import { useLanguage } from "@/constants/Localization";
+import { fitView } from "../sim";
+import { createHostSync, type FrontLink } from "./bridge";
+import { pendingPurchases } from "./pending";
+import { isPaid, runShopCall, serializeShop, type ShopMethod } from "./shop";
+import type { DomCall, DomEnv, DomScene } from "./SiegeCampDom";
+
+// The window of the app onto the Siege: a WebView running the web's scene (SiegeCampDom.tsx). The old scene of the phone
+// covers it until the first picture is drawn, and takes its place for good if the page cannot draw.
+
+// behind the switch as a whole: a build without the Siege does not carry the page (the bundler drops this branch)
+const Page = process.env.EXPO_PUBLIC_SIEGE === "1" ? (require("./SiegeCampDom") as typeof import("./SiegeCampDom")).default : null;
+
+// only next to the page: a profile that shows a village has no need of the audio player
+const effects = Page ? (require("@/constants/Sound") as typeof import("@/constants/Sound")) : null;
+
+/** how long the page may take to draw its first picture; a dev server has to bundle it first */
+const LIMIT = __DEV__ ? 120000 : 15000;
+
+let failed = false;
+const listeners = new Set<() => void>();
+const subscribe = (listener: () => void) => {
+	listeners.add(listener);
+	return () => { listeners.delete(listener); };
+};
+function giveUp(reason: unknown) {
+	console.warn("Siege page is off:", reason);
+	failed = true;
+	listeners.forEach((listener) => listener());
+}
+
+export function usePhoneCamp(wanted: boolean): boolean {
+	return useSyncExternalStore(subscribe, () => wanted && !!Page && !failed, () => false);
+}
+export const phoneCampBusy = () => pendingPurchases.busy();
+export const phoneCampIdle = () => pendingPurchases.idle();
+
+type SceneProps = React.ComponentProps<typeof CampScene>;
+type Props = SceneProps & { Plain: React.ComponentType<any> };
+
+export function PhoneCamp({ Plain, ...props }: Props) {
+	// a suspended scene (behind the full screen one) needs no page of its own, unless a purchase is still on its way
+	const busy = useSyncExternalStore(pendingPurchases.subscribe, pendingPurchases.busy, pendingPurchases.busy);
+	useWindowDimensions(); // a turned phone fits another number of pixels
+	const { width, rows = CAMP_GRID_H, worldScale } = props;
+	const fit = fitView(width, rows * (worldScale ?? width / CAMP_GRID_W), PixelRatio.get());
+	const plain = { ...props, width: fit.width, worldScale: fit.scale, rows: fit.height / fit.scale };
+	if (props.lively === false && !busy) return <Plain {...plain} />;
+	return <Window scene={props} width={fit.width} height={Math.round(fit.height)} cover={<Plain {...plain} lively={false} />} />;
+}
+
+function Window({ scene: { shop, ...scene }, width, height, cover }: { scene: SceneProps; width: number; height: number; cover: React.ReactNode }) {
+	const store = useStore();
+	const { language } = useLanguage();
+	const quiet = useReducedFx();
+	const [folk] = useFolkLook();
+	const volume = useAtomValue(effects!.sfxVolumeAtom), sounds = useAtomValue(effects!.sfxEnabledAtom);
+	const [ready, setReady] = useState(false);
+	const [active, setActive] = useState(AppState.currentState !== "background");
+	const [onScreen, setOnScreen] = useState(true);
+	const [link, setLink] = useState<FrontLink>();
+	const host = useRef<ReturnType<typeof createHostSync> | null>(null);
+	const latest = useRef(shop);
+	latest.current = shop;
+	const box = useRef<View>(null);
+	const screen = useWindowDimensions().height;
+
+	useLayoutEffect(() => {
+		const sync = createHostSync(store, setLink);
+		host.current = sync;
+		setLink(sync.link());
+		return () => {
+			sync.close();
+			host.current = null;
+		};
+	}, [store]);
+
+	useEffect(() => {
+		const change = AppState.addEventListener("change", (state) => setActive(state === "active"));
+		return () => change.remove();
+	}, []);
+	// a scene scrolled out of sight is not drawn: nothing tells the page, so its place is asked now and then
+	useEffect(() => {
+		if (!active) return;
+		const look = setInterval(() => box.current?.measureInWindow((_x, y, _w, h) => {
+			if (h) setOnScreen(y + h > 0 && y < screen);
+		}), 500);
+		return () => clearInterval(look);
+	}, [active, screen]);
+	useEffect(() => {
+		if (ready || !active) return;
+		const late = setTimeout(() => giveUp("no picture in time"), LIMIT);
+		return () => clearTimeout(late);
+	}, [ready, active]);
+
+	const call = useCallback<DomCall>(async (kind, arg) => {
+		if (kind === "front") host.current?.receive(arg as FrontLink);
+		else if (kind === "ready") setReady(true);
+		else if (kind === "fail") giveUp(arg);
+		else if (kind === "settled") pendingPurchases.end();
+		else if (kind === "shop") {
+			const { method, arg: what } = arg as { method: ShopMethod; arg?: string };
+			if (isPaid(method)) pendingPurchases.begin();
+			return runShopCall(latest.current, method, what);
+		}
+		return true;
+	}, []);
+
+	const env: DomEnv = { language, quiet, folk, sfx: sounds ? volume : 0 };
+	const data = shop ? serializeShop(shop) : null;
+	const paused = !active || !onScreen;
+	// the page is told only when something differs: every render of the app would otherwise be sent across
+	const message = JSON.stringify([scene, data, link, env, paused, width, height]);
+	const page = React.useMemo(() => {
+		if (!Page || !link) return null;
+		return (
+			<Page
+				scene={scene as DomScene} shop={data} link={link} env={env} paused={paused} call={call}
+				dom={{
+					style: { width, height, backgroundColor: "#141727" },
+					containerStyle: { width, height, flex: 0 },
+					scrollEnabled: false, overScrollMode: "never", bounces: false,
+					showsHorizontalScrollIndicator: false, showsVerticalScrollIndicator: false,
+					setBuiltInZoomControls: false, setDisplayZoomControls: false, textZoom: 100,
+					allowsLinkPreview: false, textInteractionEnabled: false,
+					// the scene is heard from the first moment, without a tap on the page itself
+					mediaPlaybackRequiresUserAction: false, allowsInlineMediaPlayback: true,
+					onError: () => giveUp("the page did not load"),
+					onHttpError: () => giveUp("the page did not load"),
+					// the system takes the page's process away when memory is short: the old scene is safer than trying again
+					onRenderProcessGone: () => giveUp("the page's process is gone"),
+					onContentProcessDidTerminate: () => giveUp("the page's process is gone"),
+				}}
+			/>
+		);
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [message, call]);
+
+	return (
+		<View ref={box} collapsable={false} testID="siege-page" style={{ width, height, overflow: "hidden", backgroundColor: "#141727" }}>
+			{page}
+			{!ready && <View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, width, height }}>{cover}</View>}
+		</View>
+	);
+}

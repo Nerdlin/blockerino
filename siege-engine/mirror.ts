@@ -1,7 +1,7 @@
 import { ID, around, boxOf, cut, invert, mul, parseColor, parseOrigin, parseTransform, upright, type Box, type M } from "./matrix";
 import { LAYERS, SIEGE_CONFIG, type LightKind } from "./config";
 import { FIELD_STEPS, SWAY, type Baker, type Crop } from "./baker";
-import { strideFrame, windAt, type HeroMotion } from "./sim";
+import { richAt, strideFrame, windAt, type HeroMotion } from "./sim";
 import type { Texture } from "pixi.js";
 
 // The people, the monsters, the buildings and their rules live in the React components of the Siege, which keep running in a
@@ -14,20 +14,23 @@ type Node = {
 	m: M; alpha: number; clip: boolean;
 	fill: ReturnType<typeof parseColor>; edge: ReturnType<typeof parseColor>; edgeWidth: number;
 	url?: string; tag?: string; light?: LightKind; wind?: string;
+	/** its own for as long as it lives, so its flame wavers the same wherever the camera is */ seed: number;
 };
 export type Item = { layer: number; texture: Texture | null; x: number; y: number; w: number; h: number; flip: boolean; tilt: M | null; tint: number; alpha: number };
-export type Lamp = { x: number; y: number; kind: LightKind; color: [number, number, number]; seed: number; size: number };
+export type Lamp = { x: number; y: number; kind: LightKind; color: [number, number, number]; seed: number; size: number; /** 1 when not given */ power?: number };
 export type Shot = {
 	/** CSS pixels to virtual pixels */ k: number;
 	/** left edge of the view in the world, whole virtual pixels */ camera: number;
 	top: number; time: number; still: boolean; gust: number;
-	/** people are drawn with a moonlit rim */ moonlit: boolean;
+	/** how much people are lifted out of the dark, 0..1 */ night: number; /** the moon is red */ blood: boolean; /** warmth of the light, 0..1 */ warm: number;
+	/** where the rider and what he carries stand on the screen, whole pixels */ heroScreen: number;
 	hero: HeroMotion | null; /** where the rules have the rider, cells */ ruleX: number; forestShift: number;
 	/** the whole canvas in virtual pixels */ width: number; height: number;
 };
 type Ctx = { layer: number; alpha: number; clips: { m: M; box: Box }[]; wind?: string; seed: number; light?: { kind: LightKind; done: boolean }; hero?: "hero-walk" | "hero-run" | "hero-idle"; forest: boolean; shade: number };
 
 const UNITS = LAYERS.indexOf("units");
+const snap = (v: number) => (Math.abs(v - Math.round(v)) < 0.05 ? Math.round(v) : v);
 const WHITE: [number, number, number] = [1, 1, 1];
 
 export class Mirror {
@@ -42,13 +45,20 @@ export class Mirror {
 	changed = true;
 	/** the way the rules want the rider to look while he stands */
 	facing: 1 | -1 | 0 = 0;
+	/** the rider is put together from layers (his mount has no gallop sheet) */
+	layered = false;
+	private made = 0;
+	private urls: string[] = [];
+	private dx: number[] = [];
+	private dy: number[] = [];
 
 	constructor(private host: HTMLElement, private baker: Baker) {
 		this.root = this.make(host);
 		this.observer = new MutationObserver((list) => {
 			this.changed = true;
 			for (const { type, target } of list) {
-				const el = target as Element;
+				// a new picture for an image is read by the box that shows it
+				const el = ((target as Element).tagName === "IMG" ? (target as Element).parentElement ?? target : target) as Element;
 				const art = el.closest?.("svg");
 				if (art) this.restyled.add(art);
 				else if (type === "childList") this.rebuilt.add(el);
@@ -59,7 +69,7 @@ export class Mirror {
 	}
 
 	private make(el: Element): Node {
-		const node: Node = { el, children: [], kind: "view", x: 0, y: 0, w: 0, h: 0, m: ID, alpha: 1, clip: false, fill: null, edge: null, edgeWidth: 0 };
+		const node: Node = { el, children: [], kind: "view", seed: ++this.made * 7.31, x: 0, y: 0, w: 0, h: 0, m: ID, alpha: 1, clip: false, fill: null, edge: null, edgeWidth: 0 };
 		this.nodes.set(el, node);
 		this.read(node);
 		this.fillIn(node);
@@ -177,7 +187,7 @@ export class Mirror {
 			if (node.tag === "held") {
 				// what he carries moves with the rider on the screen
 				ctx.layer = LAYERS.indexOf("hero");
-				if (shot.hero) m = mul([1, 0, 0, 1, (shot.hero.x - shot.ruleX) * SIEGE_CONFIG.view.cell, -Math.round(shot.hero.bob)], m);
+				if (shot.hero) m = mul([1, 0, 0, 1, shot.heroScreen - (shot.ruleX * SIEGE_CONFIG.view.cell - shot.camera), -Math.round(shot.hero.bob)], m);
 			}
 			if (node.tag === "rider") {
 				ctx.layer = LAYERS.indexOf("hero");
@@ -185,11 +195,9 @@ export class Mirror {
 				if (shot.hero) {
 					// the place and the turn come from the spring, not from the rules
 					const h = shot.hero;
-					const thin = SIEGE_CONFIG.hero.turnThin;
-					const face = Math.abs(h.face) < thin ? thin * Math.sign(h.face || h.way) : h.face;
-					const x = Math.round((h.x * SIEGE_CONFIG.view.cell) - shot.camera);
+					const x = shot.heroScreen;
 					const half = (node.w * shot.k) / 2;
-					m = [shot.k * face, 0, 0, shot.k, x - half * face, parent[3] * node.y + parent[5] - Math.round(h.bob)];
+					m = [shot.k * h.way, 0, 0, shot.k, x - half * h.way, parent[3] * node.y + parent[5] - Math.round(h.bob)];
 				}
 			}
 			if (node.tag?.startsWith("hero-")) {
@@ -199,6 +207,10 @@ export class Mirror {
 				const show = gait === "idle" && has("hero-idle") ? "hero-idle" : gait === "gallop" && has("hero-run") ? "hero-run" : "hero-walk";
 				if (node.tag !== show) return;
 				ctx.alpha = from.alpha;
+				if (node.tag === "hero-walk") {
+					this.layered = node.children.length > 1 && !has("hero-run");
+					if (node.children.length > 1 && this.stacked(node, m, ctx.alpha, ctx, shot)) return;
+				}
 			}
 		}
 		// trees further off are darker, never see-through
@@ -218,6 +230,43 @@ export class Mirror {
 		}
 		const inner = node.clip || alpha !== ctx.alpha ? { ...ctx, alpha, clips: node.clip ? [...ctx.clips, { m, box: { x: 0, y: 0, w: node.w, h: node.h } }] : ctx.clips } : ctx;
 		for (const child of node.children) this.walk(child, m, inner, shot);
+	}
+
+	/** Which frame of the hero's sheet goes with the distance ridden. */
+	private heroFrame(kind: Ctx["hero"], frames: number, shot: Shot, layered: boolean) {
+		const h = shot.hero!, C = SIEGE_CONFIG.hero;
+		if (kind === "hero-run") return strideFrame(h.ridden, C.strideRun, frames);
+		if (kind === "hero-idle") return Math.floor(shot.time * 6) % frames;
+		if (h.gait === "idle") return 0;
+		// without a gallop sheet the walk has to cover the gallop's stride
+		return strideFrame(h.ridden, h.gait !== "gallop" ? C.strideWalk : layered ? C.strideRun : C.strideRun * 0.62, frames);
+	}
+
+	/** A rider dressed from layers is one picture: see Baker.stack. Each layer is a box, a window and a strip inside it. */
+	private stacked(node: Node, m: M, alpha: number, ctx: Ctx, shot: Shot): boolean {
+		if (!shot.hero) return false;
+		let frames = 0, fw = 0, fh = 0, k = 0, ready = true;
+		const { urls, dx, dy } = this;
+		urls.length = dx.length = dy.length = 0;
+		for (const layer of node.children) {
+			const window = layer.children[0], strip = window?.children[0];
+			if (!window || strip?.kind !== "image" || !strip.url || !window.w) return false;
+			const source = this.baker.source(strip.url);
+			if (!source) { ready = false; continue; }
+			if (!frames) {
+				frames = Math.max(1, Math.round(strip.w / window.w));
+				fw = Math.round(source.image.naturalWidth / frames);
+				fh = source.image.naturalHeight;
+				k = window.w / fw;
+			}
+			urls.push(strip.url);
+			dx.push(Math.round((layer.m[4] + window.m[4]) / k));
+			dy.push(Math.round((layer.m[5] + window.m[5]) / k));
+		}
+		// nothing is shown until every layer has loaded: a head without a body is worse than a blink
+		const whole = ready && this.baker.stack(urls, dx, dy, fw, fh, this.heroFrame(ctx.hero, frames, shot, this.layered));
+		if (whole) this.picture({ ...node, url: whole.url, w: whole.w * k, h: whole.h * k }, mul(m, [1, 0, 0, 1, whole.x * k, whole.y * k]), alpha, ctx, shot, false);
+		return true;
 	}
 
 	/** What is left of a box inside every window around it, in the box's own coordinates. */
@@ -247,35 +296,37 @@ export class Mirror {
 		this.items.push({ layer: ctx.layer, texture: null, x: Math.round(r.x), y: Math.round(r.y + r.h) - h, w, h, flip: false, tilt: null, tint: color, alpha });
 	}
 
-	private picture(node: Node, matrix: M, alpha: number, ctx: Ctx, shot: Shot) {
+	private picture(node: Node, matrix: M, alpha: number, ctx: Ctx, shot: Shot, strip = true) {
 		let m = matrix;
 		const shade = Math.round(255 * Math.min(1, 0.42 + 0.7 * ctx.shade));
 		const tint = ctx.forest ? (shade << 16) | (shade << 8) | shade : 0xffffff;
 		const url = node.url!;
 		const source = this.baker.source(url);
 		if (!source) return;
-		if (ctx.hero && shot.hero && ctx.clips.length) {
+		if (strip && ctx.hero && shot.hero && ctx.clips.length) {
 			// the window shows one frame; slide the strip to the frame of the distance ridden
 			const frameWidth = ctx.clips[ctx.clips.length - 1].box.w;
 			const frames = Math.max(1, Math.round(node.w / frameWidth));
-			const h = shot.hero, C = SIEGE_CONFIG.hero;
-			const index = ctx.hero === "hero-run" ? strideFrame(h.ridden, C.strideRun, frames)
-				: ctx.hero === "hero-idle" ? Math.floor(shot.time * 6) % frames
-				: h.gait === "idle" ? 0 : strideFrame(h.ridden, h.gait === "gallop" ? C.strideRun * 0.62 : C.strideWalk, frames);
+			const index = this.heroFrame(ctx.hero, frames, shot, false);
 			m = mul(ctx.clips[ctx.clips.length - 1].m, [1, 0, 0, 1, -index * frameWidth, node.y]);
 		}
 		const part = this.visible(m, { x: 0, y: 0, w: node.w, h: node.h }, ctx.clips);
 		if (!part) return;
 		const sx = source.image.naturalWidth / node.w, sy = source.image.naturalHeight / node.h;
-		const crop: Crop = { x: part.x * sx, y: part.y * sy, w: part.w * sx, h: part.h * sy };
+		// every frame of a strip is cut at exactly the same place in it, or it shimmers against what stands still
+		const crop: Crop = { x: snap(part.x * sx), y: snap(part.y * sy), w: snap(part.w * sx), h: snap(part.h * sy) };
+		const N = SIEGE_CONFIG.moonlit, living = !!ctx.hero || ctx.layer === UNITS;
+		const base = ctx.hero ? SIEGE_CONFIG.hero.lift : 1;
+		const lift = living ? base + (N.lift - base) * shot.night : base;
+		const rich = richAt(SIEGE_CONFIG.air.rich[LAYERS[ctx.layer]], shot.warm);
 		if (!upright(m)) {
 			const kx = Math.hypot(m[0], m[1]), ky = Math.hypot(m[2], m[3]);
 			const w = Math.max(1, Math.round(part.w * kx)), h = Math.max(1, Math.round(part.h * ky));
 			const middle = [m[0] * (part.x + part.w / 2) + m[2] * (part.y + part.h / 2) + m[4], m[1] * (part.x + part.w / 2) + m[3] * (part.y + part.h / 2) + m[5]];
 			if (middle[0] < -90 || middle[0] > shot.width + 90) return;
-			const texture = this.baker.get(url, crop, w, h);
+			const texture = this.baker.get(url, crop, w, h, 0, false, ctx.layer === UNITS ? lift : 1, 0, rich);
 			if (texture) this.items.push({ layer: ctx.layer, texture, x: 0, y: 0, w, h, flip: false, tilt: mul(m, [part.w / w, 0, 0, part.h / h, part.x, part.y]), tint, alpha });
-			this.lamp(ctx, url, middle[0], middle[1], Math.max(w, h), shot);
+			this.lamp(ctx, node, url, middle[0], middle[1], Math.max(w, h));
 			return;
 		}
 		const r = boxOf(m, part);
@@ -291,31 +342,28 @@ export class Mirror {
 			else wind = Math.max(-SWAY, Math.min(SWAY, Math.round((ctx.wind === "bush" ? W.bushPixels : W.treePixels) * shot.gust * windAt(shot.time, x + shot.camera, ctx.seed))));
 		}
 		if (r.x <= shot.width + 4 && r.x + r.w >= -4) {
-			const N = SIEGE_CONFIG.moonlit, living = ctx.hero || ctx.layer === UNITS;
-			const lift = shot.moonlit && living ? N.lift : ctx.hero ? SIEGE_CONFIG.hero.lift : 1;
-			const texture = this.baker.get(url, crop, w, h, wind, field, lift, !!living && shot.moonlit && h >= N.minHeight);
+			const rim = living && h >= N.minHeight ? N.rimAmount * shot.night : 0;
+			const texture = this.baker.get(url, crop, w, h, wind, field, lift, rim, rich, shot.blood ? N.bloodRim : N.rim);
 			const pad = texture ? (texture.width - w) / 2 : 0;
 			if (texture) this.items.push({ layer: ctx.layer, texture, x: x - pad, y, w: texture.width, h, flip: m[0] < 0, tilt: null, tint, alpha });
 		}
 		if (ctx.light?.kind === "window") {
 			if (ctx.light.done) return;
-			for (const spot of this.baker.windows(url)) {
-				const u = (spot.u * node.w - part.x) / part.w, v = (spot.v * node.h - part.y) / part.h;
-				if (u < 0 || u > 1 || v < 0 || v > 1) continue;
+			for (const spot of this.baker.windows(url, crop)) {
 				ctx.light.done = true;
-				this.lamps.push({ x: x + (m[0] < 0 ? 1 - u : u) * w, y: y + v * h, kind: "window", color: [1, 0.72, 0.34], seed: x + shot.camera + u * 40, size: 1 });
+				this.lamps.push({ x: x + (m[0] < 0 ? 1 - spot.u : spot.u) * w, y: y + spot.v * h, kind: "window", color: [1, 0.72, 0.34], seed: node.seed + spot.u * 40, size: 1 });
 			}
 			return;
 		}
 		// the lamp of a lighthouse is at its top
-		this.lamp(ctx, url, x + w / 2, y + h * (ctx.light?.kind === "beacon" ? 0.14 : 0.6), Math.max(w, h), shot);
+		this.lamp(ctx, node, url, x + w / 2, y + h * (ctx.light?.kind === "beacon" ? 0.14 : 0.6), Math.max(w, h));
 	}
 
-	private lamp(ctx: Ctx, url: string, x: number, y: number, size: number, shot: Shot) {
+	private lamp(ctx: Ctx, node: Node, url: string, x: number, y: number, size: number) {
 		if (!ctx.light || ctx.light.done) return;
 		ctx.light.done = true;
 		const color = ctx.light.kind === "cave" || ctx.light.kind === "beacon" ? [1, 0.78, 0.46] as [number, number, number] : this.baker.color(url) ?? WHITE;
-		this.lamps.push({ x, y, kind: ctx.light.kind, color, seed: Math.round(x + shot.camera), size });
+		this.lamps.push({ x, y, kind: ctx.light.kind, color, seed: node.seed, size });
 	}
 
 	get count() { return this.nodes.size; }

@@ -1,4 +1,5 @@
 import { SIEGE_CONFIG, type PhaseId } from "./config";
+import type { Season } from "./scenery";
 
 export type { PhaseId };
 
@@ -20,31 +21,47 @@ export function springStep(s: Spring, target: number, stiffness: number, damping
 }
 
 export type Gait = "idle" | "walk" | "trot" | "gallop";
-export type HeroMotion = Spring & { /** -1..1, passes through 0 while he turns */ face: number; way: 1 | -1; gait: Gait; /** cells ridden */ ridden: number; bob: number };
-export const heroAt = (x: number): HeroMotion => ({ x, v: 0, face: 1, way: 1, gait: "idle", ridden: 0, bob: 0 });
+export type HeroMotion = Spring & { /** where he looks, always the way he goes: a drawn rider is mirrored at once, never squeezed */ way: 1 | -1; gait: Gait; /** cells ridden */ ridden: number; bob: number };
+export const heroAt = (x: number): HeroMotion => ({ x, v: 0, way: 1, gait: "idle", ridden: 0, bob: 0 });
 
-export function heroStep(h: HeroMotion, target: number, dt: number, cfg: typeof SIEGE_CONFIG.hero = SIEGE_CONFIG.hero): HeroMotion {
+export function heroStep(h: HeroMotion, target: number, dt: number, cfg: typeof SIEGE_CONFIG.hero = SIEGE_CONFIG.hero, bobGallop: number = cfg.bobGallop): HeroMotion {
 	// a teleport or a new island: do not gallop across the map
-	if (Math.abs(target - h.x) > cfg.snapCells) return { ...heroAt(target), face: h.way, way: h.way };
+	if (Math.abs(target - h.x) > cfg.snapCells) return { ...heroAt(target), way: h.way };
 	let next = springStep(h, target, cfg.stiffness, cfg.damping, dt);
 	if (Math.abs(target - next.x) < 0.004 && Math.abs(next.v) < 0.02) next = { x: target, v: 0 };
 	const speed = Math.abs(next.v);
 	const way = speed > cfg.idleBelow ? (next.v > 0 ? 1 : -1) : h.way;
-	const turn = (2 / cfg.turnTime) * dt;
-	const face = h.face + Math.max(-turn, Math.min(turn, way - h.face));
 	const gait: Gait = speed < cfg.idleBelow ? "idle" : speed < cfg.trotFrom ? "walk" : speed < cfg.gallopFrom ? "trot" : "gallop";
 	const ridden = h.ridden + speed * dt;
-	const lift = gait === "gallop" ? cfg.bobGallop : gait === "trot" ? cfg.bobTrot : 0;
+	const lift = gait === "gallop" ? bobGallop : gait === "trot" ? cfg.bobTrot : 0;
 	const bob = lift * Math.abs(Math.sin((ridden / (gait === "gallop" ? cfg.strideRun : cfg.strideWalk)) * Math.PI * 2));
-	return { ...next, face, way, gait, ridden, bob };
+	return { ...next, way, gait, ridden, bob };
+}
+
+/** The rider of a picture that does not glide (reduced motion): he stands where the rules have him and looks where he has just gone. */
+export function heroPlaced(h: HeroMotion, x: number, facing: 1 | -1 | 0): HeroMotion {
+	const dx = x - h.x;
+	return { ...heroAt(x), ridden: h.ridden, way: Math.abs(dx) > 0.02 && Math.abs(dx) < 3 ? (dx > 0 ? 1 : -1) : facing || h.way };
 }
 
 /** Which picture of a strip of `frames` belongs to the distance ridden. */
 export const strideFrame = (ridden: number, stride: number, frames: number) => Math.floor((((ridden / stride) % 1) + 1) % 1 * frames) % frames;
 
-export function cameraTarget(hero: Pick<HeroMotion, "x" | "v" | "way">, cfg: typeof SIEGE_CONFIG.camera = SIEGE_CONFIG.camera): number {
-	return hero.x + hero.way * Math.min(cfg.leadMax, cfg.leadRest + Math.abs(hero.v) * cfg.leadPerSpeed);
+export function cameraTarget(hero: Pick<HeroMotion, "x" | "v" | "way">, cfg: typeof SIEGE_CONFIG.camera = SIEGE_CONFIG.camera, leadMax: number = cfg.leadMax): number {
+	return hero.x + hero.way * Math.min(leadMax, cfg.leadRest + Math.abs(hero.v) * cfg.leadPerSpeed);
 }
+/**
+ * The spring holds how far the camera looks past the rider, not where the camera is: a spring on the place falls further
+ * behind the faster he goes, and the view ahead shrinks just when it is needed.
+ */
+export function leadStep(lead: Spring, hero: Pick<HeroMotion, "x" | "v" | "way">, viewCells: number, dt: number): Spring {
+	const C = SIEGE_CONFIG.camera;
+	const target = cameraTarget(hero, C, Math.min(C.leadMax, viewCells * C.leadShare)) - hero.x;
+	return springStep(lead, target, C.leadStiffness, C.leadDamping, dt);
+}
+
+/** A fast screen gains nothing from more than about 72 pictures a second, but a 90 Hz one must not be halved to 45. */
+export const shouldDraw = (elapsed: number) => elapsed >= 1 / SIEGE_CONFIG.loop.maxFps;
 export const clampCamera = (centre: number, view: number, lo: number, hi: number) =>
 	hi - lo <= view ? (lo + hi) / 2 : Math.max(lo + view / 2, Math.min(hi - view / 2, centre));
 
@@ -62,14 +79,45 @@ export function phaseFor(d: DayInput): PhaseId {
 	return d.stage === "die" ? "dawn" : night;
 }
 
-export type Look = Record<"top" | "mid" | "low" | "ambient" | "haze" | "tint" | "sun" | "water", [number, number, number]> & { stars: number; fog: number; /** 1 by day, 0 at night */ day: number };
+export type Look = Record<"top" | "mid" | "low" | "ambient" | "haze" | "tint" | "sun" | "water", [number, number, number]> & { stars: number; fog: number; /** 1 by day, 0 at night */ day: number; /** 0..1 how warm the light of the hour is, whatever the season */ warm: number };
 const DAY: Record<PhaseId, number> = { dawn: 0.6, day: 1, dusk: 0.45, night: 0, blood: 0, cave: 0 };
 export const rgb = (n: number): [number, number, number] => [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
 
-export function lookOf(id: PhaseId): Look {
+const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
+export function lookOf(id: PhaseId, season?: Season): Look {
 	const p = SIEGE_CONFIG.phases[id];
-	return { top: rgb(p.top), mid: rgb(p.mid), low: rgb(p.low), ambient: rgb(p.ambient), haze: rgb(p.haze), tint: rgb(p.tint), sun: rgb(p.sun), water: rgb(p.water), stars: p.stars, fog: p.fog, day: DAY[id] };
+	const ambient = rgb(p.ambient), haze = rgb(p.haze);
+	const warm = clamp01((ambient[0] - ambient[2] - 0.1) / 0.25);
+	// underground there is no season
+	const tone = season && id !== "cave" ? SIEGE_CONFIG.seasons[season] : undefined;
+	if (tone) for (let i = 0; i < 3; i++) { ambient[i] *= tone[i]; haze[i] *= tone[i]; }
+	return { top: rgb(p.top), mid: rgb(p.mid), low: rgb(p.low), ambient, haze, tint: rgb(p.tint), sun: rgb(p.sun), water: rgb(p.water), stars: p.stars, fog: p.fog, day: DAY[id], warm };
 }
+const quarters = (n: number) => Math.round(clamp01(n) * 4) / 4;
+/** How much the dark asks for people to be lifted out of it, in quarters so the baked pictures stay few. */
+export function nightFactor(ambient: readonly number[]): number {
+	const lum = 0.3 * ambient[0] + 0.55 * ambient[1] + 0.15 * ambient[2];
+	return quarters((0.75 - lum) / 0.3);
+}
+/** Rich colours of the living burn unnaturally red under warm light: they calm down as the light warms. */
+export function richAt(rich: number, warm: number): number {
+	const C = SIEGE_CONFIG.air;
+	return rich < C.warmFrom ? rich : rich + (C.warmRich - rich) * quarters(warm);
+}
+
+/** Smooth value noise, 0..1: a flame that wavers without repeating. */
+export function flicker(t: number): number {
+	const i = Math.floor(t), f = t - i;
+	const at = (n: number) => { const v = Math.sin(n * 127.1) * 43758.5453; return v - Math.floor(v); };
+	const a = at(i);
+	return a + (at(i + 1) - a) * f * f * (3 - 2 * f);
+}
+
+/** The mount is all but out of breath. */
+export const isSpent = (ride: { tired: boolean; stamina: number }) => ride.tired || ride.stamina < 0.35;
+
+export const shakeStep = (shake: number, dt: number) => (shake < 0.05 ? 0 : shake * Math.exp(-14 * dt));
+export const shakeOffset = (shake: number, time: number) => Math.round(shake * Math.sin(time * 70));
 export function blendLook(a: Look, b: Look, k: number): Look {
 	const mix = (x: number, y: number) => x + (y - x) * k;
 	const out = {} as Record<string, unknown>;

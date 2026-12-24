@@ -66,3 +66,15 @@ export function parseColor(css: string): { color: number; alpha: number } | null
 	const alpha = n[3] ?? 1;
 	return alpha ? { color: (n[0] << 16) | (n[1] << 8) | n[2], alpha } : null;
 }
+
+/** The box that holds all the layers of one figure, frames of `w` x `h` moved by `dx`, `dy` pixels of the art. */
+export function stackBox(dx: readonly number[], dy: readonly number[], w: number, h: number): Box {
+	const x = Math.min(...dx), y = Math.min(...dy);
+	return { x, y, w: Math.max(...dx) - x + w, h: Math.max(...dy) - y + h };
+}
+/** Names one frame of one outfit: any other sheet, place or frame is another picture. */
+export function stackKey(urls: readonly string[], dx: readonly number[], dy: readonly number[], frame: number): string {
+	let key = "stack:" + frame;
+	for (let i = 0; i < urls.length; i++) key += "|" + urls[i] + "@" + dx[i] + "," + dy[i];
+	return key;
+}

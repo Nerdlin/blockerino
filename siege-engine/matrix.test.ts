@@ -1,4 +1,4 @@
-import { around, boxOf, cut, invert, mul, parseColor, parseOrigin, parseTransform, upright, type M } from "./matrix";
+import { around, boxOf, cut, invert, mul, parseColor, parseOrigin, parseTransform, upright, type M, stackBox, stackKey } from "./matrix";
 
 const close = (a: M, b: M) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i], 5));
 
@@ -29,5 +29,17 @@ describe("the CSS the scene is written in, read as matrices", () => {
 		expect(parseColor("rgba(255, 0, 16, 0.5)")).toEqual({ color: 0xff0010, alpha: 0.5 });
 		expect(parseColor("#fc8d2e")).toEqual({ color: 0xfc8d2e, alpha: 1 });
 		expect(parseColor("transparent")).toBeNull();
+	});
+});
+
+describe("a figure of layers", () => {
+	it("holds every layer, however they sit", () => {
+		expect(stackBox([0, 0, 0], [0, 5, -2], 80, 80)).toEqual({ x: 0, y: -2, w: 80, h: 87 });
+	});
+	it("is another picture when a sheet, a place or the frame changes", () => {
+		const key = (urls: string[], dy: number, frame: number) => stackKey(urls, [0, 0], [0, dy], frame);
+		const same = key(["mount", "cape"], 2, 3);
+		expect(key(["mount", "cape"], 2, 3)).toBe(same);
+		for (const other of [key(["mount", "blue"], 2, 3), key(["mount", "cape"], 5, 3), key(["mount", "cape"], 2, 4)]) expect(other).not.toBe(same);
 	});
 });

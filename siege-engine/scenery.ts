@@ -1,7 +1,7 @@
 import type { Texture } from "pixi.js";
 import { textureOf } from "./baker";
 
-// Pictures the renderer draws for itself: mountains, far forests and grass. Everything is seeded, so the land never changes.
+// Pictures the renderer draws for itself: mountains and grass (the forest comes from scripts/forest-art.py). Everything is seeded, so the land never changes.
 
 const seeded = (seed: number) => () => {
 	seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -54,36 +54,6 @@ export function mountains(): Texture {
 	paint(0, 41, 20, [9, 84, 0.72], [[23, 9], [61, 7], [170, 4]], [[132, 144, 166], [104, 116, 142], [80, 90, 118]], 74);
 	paint(1, 97, 22, [15, 38, 0.42], [[37, 8], [90, 5]], [[104, 126, 122], [82, 104, 106], [62, 82, 90]], 999);
 	ctx.putImageData(picture, 0, 0);
-	return textureOf(canvas, true);
-}
-
-/** Two rows of trees stamped from the game's own oak and pine. */
-export function forests(pine: HTMLImageElement, oak: HTMLImageElement): Texture {
-	const [canvas, ctx] = sheet(W, ROW * 2);
-	const stamp = (row: number, seed: number, step: number, size: [number, number], dark: string, floor: number) => {
-		const random = seeded(seed);
-		const [layer, to] = sheet(W, ROW);
-		to.imageSmoothingEnabled = true;
-		to.imageSmoothingQuality = "high";
-		for (let x = -30; x < W; x += step * (0.6 + random() * 0.8)) {
-			const art = random() < 0.68 ? pine : oak;
-			const h = Math.round(size[0] + random() * size[1]), w = Math.round((h * art.naturalWidth) / art.naturalHeight);
-			// a tree over the seam is stamped at both ends
-			for (const at of [x, x + W, x - W]) if (at > -w && at < W) to.drawImage(art, Math.round(at), ROW - h - floor + Math.round(random() * 2), w, h);
-		}
-		const picture = to.getImageData(0, 0, W, ROW);
-		for (let i = 3; i < picture.data.length; i += 4) picture.data[i] = picture.data[i] > 110 ? 255 : 0;
-		to.putImageData(picture, 0, 0);
-		to.globalCompositeOperation = "source-atop";
-		to.fillStyle = dark;
-		to.fillRect(0, 0, W, ROW);
-		to.globalCompositeOperation = "destination-over";
-		to.fillStyle = row ? "#22352f" : "#33494a";
-		to.fillRect(0, ROW - floor - 12, W, floor + 12);
-		ctx.drawImage(layer, 0, row * ROW);
-	};
-	stamp(0, 7, 13, [34, 26], "rgba(48,74,78,0.62)", 6);
-	stamp(1, 23, 21, [52, 36], "rgba(26,46,44,0.5)", 6);
 	return textureOf(canvas, true);
 }
 

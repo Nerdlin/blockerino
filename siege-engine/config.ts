@@ -1,20 +1,43 @@
+import type { SelOut } from "./selout";
+
 // Every number worth tuning in the Siege renderer. Lengths are virtual pixels of the 480x270 canvas unless a name says
 // "cells" (one world cell is 6 virtual pixels); times are seconds; colours are 0xRRGGBB.
 
 export const SIEGE_CONFIG = {
 	view: { width: 480, height: 270, cell: 6 },
-	loop: { step: 1 / 60, maxSteps: 5 },
+	loop: { step: 1 / 60, maxSteps: 5, maxFps: 105 },
 
 	/** The rider on the screen follows the rider of the game rules on a spring, so he speeds up, coasts and turns with weight. */
-	hero: { stiffness: 190, damping: 25, turnTime: 0.24, snapCells: 30, idleBelow: 0.45, trotFrom: 3.6, gallopFrom: 7.4,
-		strideWalk: 4.2, strideRun: 7, bobTrot: 0.7, bobGallop: 1.5,
-		/** the rider's own colours are a little brighter than the art, so he is found at a glance */ lift: 1.22, /** thinnest he gets while turning */ turnThin: 0.5 },
+	hero: { stiffness: 190, damping: 25, snapCells: 30, idleBelow: 0.45, trotFrom: 3.6, gallopFrom: 7.4,
+		strideWalk: 4.2, strideRun: 7, bobTrot: 0.7, bobGallop: 1.5, /** a layered mount has no gallop sheet: a longer bounce tells it is running */ bobLayered: 2,
+		/** the rider's own colours are a little brighter than the art, so he is found at a glance */ lift: 1.22 },
 	/** By night people, beasts and raiders are lifted out of the dark: brighter colours and a rim of moonlight. */
-	moonlit: { lift: 1.7, rim: 0x9fb6ee, rimAmount: 0.62, below: 0.3, /** smaller things than this get no rim, grid pixels */ minHeight: 8 },
+	moonlit: { lift: 1.7, rim: 0x9fb6ee, bloodRim: 0xff8a78, rimAmount: 0.62, /** smaller things than this get no rim, grid pixels */ minHeight: 8 },
+	/** The black line round every sprite takes the sprite's own colour (siege-engine/selout.ts). */
+	selOut: {
+		/** 0 leaves the art as it was drawn, 1 has no black line at all */ selOutStrength: 0.92,
+		/** the new line is this much darker than the pixels next to it */ darken: 0.5,
+		/** the brightest channel of a pixel of the line, 0..1 */ threshold: 0.27,
+		/** deepest line, and how far to look for a colour, in pixels of the art */ width: 2, reach: 3,
+		/** how far along the line a colour travels to a part that has none near it */ spread: 10,
+		/** the raiders have to stand out: most of their line stays, and nothing changes round a glowing eye or a mask */
+		enemies: { files: /greed|monster|fiend|nest|abyss|kidnap/i, selOutStrength: 0.4, width: 1, eyes: 2, eyeLight: 0.72, /** the eyes shine on every frame: 0 as the reduced art has them, 1 in their full colour */ eyesLit: 0.9 },
+	},
+	/** Air between us and a layer: how far its colours go towards the sky by day (`haze`), and how rich they are (`rich`, 1 as drawn). */
+	air: {
+		haze: { forest: 0.22, back: 0.07 },
+		/** the haze is thicker or thinner with the fog of the hour: 0 not at all, 1 fully */ withFog: 0.35,
+		rich: { forest: 0.88, back: 0.95, build: 1.06, fire: 1, units: 1.1, hero: 1.12, front: 1.12, bank: 1.04 },
+		/** layers this rich or richer move towards `warmRich` under dusk light */ warmFrom: 1.1, warmRich: 0.88,
+	},
+	/** The deep wood: how much darker the sky and the far trees, the trees by the road, and the road itself; the light that falls through; the mist. */
+	woods: { sky: 0.5, trees: 0.3, road: 0.1, shafts: 0.3, moonShafts: 0.09, mist: 0.5, /** cells over which the wood closes */ fade: 14, /** the roof moves a little faster than the road */ roof: 1.14, roofBack: 0.8, roofStep: 70, roofFade: 46 },
 	/** Things behind the road are a little darker than things on it. */
 	depth: { forest: 1, back: 0.8, build: 1, fire: 1, units: 1, hero: 1, front: 1, bank: 1 },
 	/** Spring camera: cells ahead of the rider at rest and at full gallop. */
-	camera: { stiffness: 26, damping: 10.2, leadRest: 2.5, leadPerSpeed: 0.62, leadMax: 9 },
+	camera: { /** the camera that watches a place */ stiffness: 26, damping: 10.2, /** the view past the rider */ leadStiffness: 14, leadDamping: 7.5, leadRest: 2.5, leadPerSpeed: 0.62, leadMax: 9, /** of the width in view */ leadShare: 0.22 },
+	/** Multiplies the light and the haze of every hour. */
+	seasons: { spring: [0.97, 1.02, 1], summer: [1.04, 1, 0.94], autumn: [1.07, 0.94, 0.84], winter: [0.92, 0.97, 1.09] },
 
 	wind: { strength: 1, gustSpeed: 1.05, travel: 0.03, treePixels: 2.4, bushPixels: 1.2, grassPixels: 2, stormBoost: 1.7 },
 
@@ -42,7 +65,7 @@ export const SIEGE_CONFIG = {
 			gem: { radius: 6, power: 0.8, flicker: 0.06, halo: 0.16 },
 			/** a small lantern on the saddle, so the rider is never lost in the dark */
 			rider: { radius: 11, power: 0.7, flicker: 0.05, halo: 0.03 },
-			cave: { radius: 21, power: 1.5, flicker: 0.12, halo: 0.12 },
+			cave: { radius: 17, power: 1.35, flicker: 0.12, halo: 0.12 },
 			blast: { radius: 30, power: 2, flicker: 0.2, halo: 0.4 },
 		},
 		/** Side light on the edges of sprites facing a lamp: what makes them look round. */
@@ -63,7 +86,7 @@ export const SIEGE_CONFIG = {
 		dusk: { top: 0x3b3a72, mid: 0xb3597c, low: 0xffb257, ambient: 0xf0b48c, haze: 0xc98679, tint: 0xfff0dc, stars: 0.1, fog: 0.9, sun: 0xffc06a, water: 0x43385e },
 		night: { top: 0x080c22, mid: 0x171d42, low: 0x3a3b68, ambient: 0x64719f, haze: 0x323b66, tint: 0xeef2ff, stars: 1, fog: 1.1, sun: 0xdfe9ff, water: 0x0f1734 },
 		blood: { top: 0x16030d, mid: 0x460d20, low: 0x94293a, ambient: 0x8d4a56, haze: 0x51182a, tint: 0xffe2dc, stars: 0.35, fog: 1.3, sun: 0xff6a5a, water: 0x2a0a1c },
-		cave: { top: 0x05030c, mid: 0x0b0716, low: 0x130c22, ambient: 0x7d72a6, haze: 0x2a1c44, tint: 0xfff4ea, stars: 0, fog: 0.8, sun: 0, water: 0 },
+		cave: { top: 0x05030c, mid: 0x0b0716, low: 0x130c22, ambient: 0x5c5286, haze: 0x2a1c44, tint: 0xfff4ea, stars: 0, fog: 0.8, sun: 0, water: 0 },
 	},
 	/** How quickly one look turns into another (share a second). */
 	phaseSpeed: 0.85,
@@ -78,6 +101,14 @@ export const SIEGE_CONFIG = {
 
 	particles: { embersPerSecond: 5, motes: 26, fireflies: 14, rain: 110, snow: 120, leaves: 10, rainSpeed: 300, snowSpeed: 21, max: 420 },
 } as const;
+
+/** The settings of the line for one picture. */
+export function selOutFor(url: string): SelOut {
+	const { selOutStrength, darken, threshold, width, reach, spread, enemies } = SIEGE_CONFIG.selOut;
+	const base = { strength: selOutStrength, darken, threshold, width, reach, spread, eyes: 0, eyeLight: 1 };
+	if (url.startsWith("data:") || !enemies.files.test(url)) return base;
+	return { ...base, strength: enemies.selOutStrength, width: enemies.width, spread: 0, eyes: enemies.eyes, eyeLight: enemies.eyeLight };
+}
 
 export type PhaseId = keyof typeof SIEGE_CONFIG.phases;
 export type LightKind = keyof typeof SIEGE_CONFIG.light.kinds;

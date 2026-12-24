@@ -8,12 +8,38 @@ uniform vec3 uTop, uMid, uLow, uHaze, uSun, uAmbient;
 uniform vec4 uDisc;      // x, y, radius, brightness
 uniform float uTime, uStars, uHorizon, uDay;
 uniform vec4 uScroll;    // clouds and mountains, hills, far forest, middle forest
+uniform vec4 uShore;     // where the far and the middle forest begin, over how much they rise, sea or none
+uniform vec3 uWater;
 
 vec4 strip(sampler2D t, float x, float y, float base, float row) {
 	// two rows of 128 pixels in a 1024x256 picture, standing on "base"
 	float v = y - (base - 128.0);
 	if (v < 0.0) return vec4(0.0);
 	return texture(t, vec2(fract((x + 0.5) / 1024.0), (min(v, 127.0) + 0.5 + row * 128.0) / 256.0));
+}
+// a far forest goes down to the shore: nothing before "edge", then the trees climb out of the ground, raggedly
+vec4 wood(float u, vec2 p, float base, float row, float edge) {
+	float f = clamp((p.x - edge) / uShore.z, 0.0, 1.0);
+	if (f <= 0.0) return vec4(0.0);
+	f = clamp(f + (noise(vec2(u * 0.075, row * 9.0)) - 0.5) * 2.6 * f * (1.0 - f), 0.0, 1.0);
+	return strip(uForest, u, p.y - floor((1.0 - f) * 100.0), base, row);
+}
+/** The open sea off the end of the island, out to a horizon a little above the waterline. */
+vec3 openSea(vec2 p, float horizon) {
+	// 27 rows from the horizon down to the waterline
+	float t = clamp((p.y - horizon) / 27.0, 0.0, 1.0);
+	vec3 far = mix(mix(uLow, uHaze, 0.5), uWater, 0.2);
+	// the near water is almost what the reflection below is made of, so the two meet unseen
+	vec3 c = mix(far, mix(uWater, uLow, 0.14), stepped(sqrt(t), 7.0, p));
+	float row = floor((p.y - horizon) * 0.5);
+	float x = p.x + floor(mix(uScroll.y, uScroll.w, t)) + floor(uTime * (1.0 + row * 0.5));
+	float seed = hash(vec2(floor(x / (4.0 + row)), row * 7.0));
+	c = mix(c, mix(uLow, uSun, 0.35), step(0.86, seed) * max(0.0, sin(uTime * (0.6 + seed) + seed * 80.0)) * 0.7);
+	// the path of the sun or the moon on the water
+	float path = 1.0 - clamp(abs(p.x - uDisc.x) / (6.0 + t * 26.0), 0.0, 1.0);
+	c += uSun * uDisc.w * path * step(0.55, hash(vec2(floor((p.x + floor(uTime * 3.0 + row * 5.0)) / 3.0), row))) * 0.3;
+	if (p.y < horizon + 1.0) c = mix(far, uLow, 0.6);
+	return c;
 }
 void main() {
 	vec2 p = pixel();
@@ -48,12 +74,17 @@ void main() {
 	c = mix(c, mix(m.rgb * dim, uHaze, 0.70), m.a);
 	m = strip(uMountains, p.x + uScroll.y + 300.0, p.y, uHorizon + 12.0, 1.0);
 	c = mix(c, mix(m.rgb * dim, uHaze, 0.52), m.a);
-	m = strip(uForest, p.x + uScroll.z, p.y, uHorizon + 8.0, 0.0);
+	float sea = 0.0;
+	if (uShore.w > 0.5 && p.y >= uHorizon - 5.0 && p.x < uShore.x + uShore.z + bayer(p) * 24.0) {
+		c = openSea(p, uHorizon - 5.0);
+		sea = 1.0;
+	}
+	m = wood(p.x + uScroll.z, p, uHorizon + 8.0, 0.0, uShore.x);
 	c = mix(c, mix(m.rgb * dim, uHaze, 0.60), m.a);
 	// mist lies between the rows
 	float mist = smoothstep(uHorizon - 46.0, uHorizon + 6.0, p.y) * (0.45 + 0.4 * fbm(vec2((p.x + uScroll.z + uTime * 3.0) * 0.02, p.y * 0.05)));
-	c = mix(c, uHaze * 1.08, stepped(mist, 7.0, p) * 0.55);
-	m = strip(uForest, p.x + uScroll.w + 470.0, p.y, uHorizon + 16.0, 1.0);
+	c = mix(c, uHaze * 1.08, stepped(mist, 7.0, p) * 0.55 * (1.0 - 0.65 * sea));
+	m = wood(p.x + uScroll.w + 470.0, p, uHorizon + 16.0, 1.0, uShore.y);
 	c = mix(c, mix(m.rgb * dim, uHaze, 0.38), m.a);
 	finalColor = vec4(c, 1.0);
 }`;
