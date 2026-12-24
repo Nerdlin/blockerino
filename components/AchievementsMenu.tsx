@@ -10,6 +10,7 @@ import StylizedButton from "./StylizedButton";
 import DailyQuestsCard from "./DailyQuestsCard";
 import MonthlyQuestCard from "./MonthlyQuestCard";
 import UiIcon from "./UiIcon";
+import PixelAnim from "./PixelAnim";
 import { useTheme } from "@/constants/Theme";
 import { cssColors } from "@/constants/Color";
 import {
@@ -160,7 +161,7 @@ export default function AchievementsMenu() {
 			</View>
 			{!loading && (
 				<View style={[styles.summaryCard, { borderColor: currentTheme.accent }]}>
-					<UiIcon name="medalGold" size={36} />
+					<PixelAnim name="cup" size={36} />
 					<View style={styles.summaryText}>
 						<View style={styles.summaryCountRow}>
 							<AnimatedNumber value={completedCount} style={[styles.summaryCount, { color: currentTheme.accent }]} />
