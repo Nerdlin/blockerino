@@ -1,18 +1,26 @@
 import "pixi.js/unsafe-eval"; // pages with a strict content policy
 import "pixi.js/mesh";
 import { Container, GlProgram, Matrix, Mesh, MeshGeometry, RenderTexture, Shader, Sprite, Texture, UniformGroup, WebGLRenderer } from "pixi.js";
-import { Baker } from "./baker";
+import { Baker, textureOf } from "./baker";
 import { LAYERS, SIEGE_CONFIG, type LayerId } from "./config";
 import { Mirror, type Lamp, type Shot } from "./mirror";
 import { Particles, type Speck } from "./particles";
-import { GRASS_BENDS, forests, grass, mountains, veil, type Season } from "./scenery";
+import { GRASS_BENDS, grass, mountains, veil, type Season } from "./scenery";
 import { dawnFrame } from "@/constants/DawnCounter";
+import { CANOPYS, PLANTS } from "@/constants/ForestArt";
+import { UNDERGROWTH } from "@/constants/Undergrowth";
 import { ATMOSPHERE } from "./shaders/atmosphere";
+import { BLAST } from "./shaders/blast";
+import { CAVE_BACK, CAVE_LAMPS } from "./shaders/caveBack";
+import { CAVE_WATER } from "./shaders/caveWater";
 import { VERTEX } from "./shaders/common";
 import { LIGHT } from "./shaders/light";
 import { SKY } from "./shaders/sky";
 import { WATER } from "./shaders/water";
-import { blendLook, cameraTarget, clampCamera, fixedSteps, heroAt, heroStep, lookOf, phaseFor, springStep, windAt, type HeroMotion, type Look, type PhaseId, type Spring } from "./sim";
+import { forestEdge, treeKeep } from "./shore";
+import { blendLook, cameraTarget, clampCamera, fixedSteps, flicker, heroAt, heroPlaced, heroStep, isSpent, leadStep, lookOf, nightFactor, phaseFor, shakeOffset, shakeStep, shouldDraw, springStep, windAt, type Gait, type HeroMotion, type Look, type PhaseId, type Spring } from "./sim";
+import { onFx, emitFx, type HoofGait, type SiegeFx } from "./fx";
+import { beats, siegeAudio, surfaceAt } from "./audio";
 import type { SiegeWorld } from "./state";
 
 const { width: VW, height: VH, cell: CELL } = SIEGE_CONFIG.view;
@@ -22,6 +30,11 @@ type Uniform = { value: number | Float32Array; type: "f32" | "vec3<f32>" | "vec4
 const f = (value = 0): Uniform => ({ value, type: "f32" });
 const v3 = (): Uniform => ({ value: new Float32Array(3), type: "vec3<f32>" });
 const v4 = (size?: number): Uniform => ({ value: new Float32Array(4 * (size ?? 1)), type: "vec4<f32>", ...(size ? { size } : {}) });
+
+/** Pixi has no "paint only over what is already there"; the scene never needs its "max", so that name is given this meaning. */
+const ATOP = "max";
+/** How much each flame adds to the crackle that is heard. */
+const CRACKLE: Partial<Record<Lamp["kind"], number>> = { fire: 1, forge: 0.7, torch: 0.25, blast: 1.5 };
 
 /** One full-screen shader drawn into a 480x270 texture (or on the canvas). */
 class Pass {
@@ -62,6 +75,9 @@ class Pool {
 	}
 }
 
+/** plants the wind does not move */
+const STIFF = /^(boulder|stones|log|stump|mushrooms)/;
+
 export type EngineStats = { frame: number; items: number; lamps: number; nodes: number; textures: number; phase: PhaseId; hero: HeroMotion; camera: number };
 
 const darker = (c: number, by: number) => (by === 1 ? c : (Math.round((c >> 16) * by) << 16) | (Math.round(((c >> 8) & 255) * by) << 8) | Math.round((c & 255) * by));
@@ -71,7 +87,7 @@ export class SiegeEngine {
 	private mirror: Mirror;
 	private particles = new Particles();
 	private targets: Record<"sky" | "world" | "lit" | "wet", RenderTexture>;
-	private passes: Record<"sky" | "light" | "water" | "air", Pass>;
+	private passes: Record<"sky" | "light" | "water" | "air" | "blast" | "caveBack" | "caveWater", Pass>;
 	private world = new Container();
 	private layers: Record<LayerId, Pool>;
 	private dust = new Pool();
@@ -79,12 +95,25 @@ export class SiegeEngine {
 	private front = new Pool();
 	private numeral = new Pool();
 	private veil = new Sprite();
+	/** the colour of the sky laid over what is drawn so far, and only over it: the further a layer, the more of it */
+	private hazes: { id: keyof typeof SIEGE_CONFIG.air.haze; sheet: Sprite }[] = [];
 	private grass = new Map<Season, Texture[][]>();
 	private tufts: { x: number; kind: number }[] = [];
 	private hero: HeroMotion = heroAt(0);
 	private heroWas = 0;
 	private camera: Spring = { x: 0, v: 0 };
 	private cameraWas = 0;
+	/** how far the camera looks past the rider, cells */
+	private lead: Spring = { x: 0, v: 0 };
+	private shake = 0;
+	private spent = false;
+	/** where the hooves were last counted, and when the sounds of the scene were last told */
+	private heard = 0;
+	private trod = 0;
+	private unhear: () => void;
+	/** the season the far forest is drawn for */
+	private forest: Season | null = null;
+	private forestArt: Texture | null = null;
 	private placed = false;
 	private time = 0;
 	private rest = 0;
@@ -99,7 +128,6 @@ export class SiegeEngine {
 	private dirty = true;
 	private arrivals = -1;
 	private gone = false;
-	private forest = false;
 
 	static async create(canvas: HTMLCanvasElement, host: HTMLElement, state: SiegeWorld): Promise<SiegeEngine> {
 		const renderer = new WebGLRenderer();
@@ -114,19 +142,32 @@ export class SiegeEngine {
 
 	private constructor(private renderer: WebGLRenderer, host: HTMLElement, public state: SiegeWorld) {
 		this.mirror = new Mirror(host, this.baker);
+		const { gl } = renderer;
+		(renderer.state as unknown as { blendModesMap: Record<string, number[]> }).blendModesMap[ATOP] = [gl.DST_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE];
 		const target = () => RenderTexture.create({ width: VW, height: VH, resolution: 1, antialias: false, scaleMode: "nearest" });
 		this.targets = { sky: target(), world: target(), lit: target(), wet: target() };
 		const L = SIEGE_CONFIG.light;
 		this.passes = {
-			sky: new Pass("siege-sky", SKY, { uTop: v3(), uMid: v3(), uLow: v3(), uHaze: v3(), uSun: v3(), uAmbient: v3(), uDisc: v4(), uTime: f(), uStars: f(), uHorizon: f(180), uDay: f(1), uScroll: v4() }, { uMountains: mountains(), uForest: Texture.EMPTY }),
-			light: new Pass("siege-light", LIGHT, { uAmbient: v3(), uLamps: v4(L.max), uColors: v4(L.max), uCount: f(), uRelief: f(L.relief), uSteps: f(L.steps), uGround: f(), uShadow: f(L.contactShadow) }, { uSky: this.targets.sky, uWorld: this.targets.world }),
-			water: new Pass("siege-water", WATER, { uDeep: v3(), uGlint: v3(), uTime: f(), uLine: f(), uBottom: f(VH), uCamera: f(), uWave: v4(), uWave2: v4(), uMix: v4() }, { uScene: this.targets.lit }),
-			air: new Pass("siege-atmosphere", ATMOSPHERE, { uHaze: v3(), uTint: v3(), uFog: v4(), uFogMove: v4(), uTime: f(), uCamera: f(), uGround: f(), uLine: f(), uVignette: f(), uBottom: f(VH), uWidth: f(VW) }, { uScene: this.targets.wet }),
+			sky: new Pass("siege-sky", SKY, { uTop: v3(), uMid: v3(), uLow: v3(), uHaze: v3(), uSun: v3(), uAmbient: v3(), uDisc: v4(), uTime: f(), uStars: f(), uHorizon: f(180), uDay: f(1), uScroll: v4(), uShore: v4(), uWater: v3() }, { uMountains: mountains(), uForest: Texture.EMPTY }),
+			light: new Pass("siege-light", LIGHT, { uAmbient: v3(), uLamps: v4(L.max), uColors: v4(L.max), uCount: f(), uRelief: f(L.relief), uSteps: f(L.steps), uGround: f(), uShadow: f(L.contactShadow), uWood: v4(), uDusk: v4(), uShaft: v3(), uTime: f(), uCamera: f() }, { uSky: this.targets.sky, uWorld: this.targets.world }),
+			blast: new Pass("siege-blast", BLAST, { uTime: f(), uFront: f(), uGround: f(), uTop: f(), uCamera: f() }, {}),
+			water: new Pass("siege-water", WATER, { uDeep: v3(), uGlint: v3(), uTime: f(), uLine: f(), uBottom: f(VH), uCamera: f(), uShore: f(), uWave: v4(), uWave2: v4(), uMix: v4() }, { uScene: this.targets.lit }),
+			air: new Pass("siege-atmosphere", ATMOSPHERE, { uHaze: v3(), uTint: v3(), uFog: v4(), uFogMove: v4(), uWood: v4(), uDusk: v4(), uTime: f(), uCamera: f(), uGround: f(), uLine: f(), uVignette: f(), uBottom: f(VH), uWidth: f(VW) }, { uScene: this.targets.wet }),
+			// the hall and the water under the eastern portal
+			caveBack: new Pass("siege-cave-back", CAVE_BACK, { uTime: f(), uCamera: f(), uGround: f(), uLamps: v4(CAVE_LAMPS), uColors: v4(CAVE_LAMPS), uCount: f() }, { uFar: Texture.EMPTY, uMid: Texture.EMPTY, uNear: Texture.EMPTY }),
+			caveWater: new Pass("siege-cave-water", CAVE_WATER, { uTime: f(), uLine: f(), uBottom: f(VH), uCamera: f(), uLamps: v4(CAVE_LAMPS), uColors: v4(CAVE_LAMPS), uCount: f() }, { uScene: this.targets.lit }),
 		};
 		this.layers = Object.fromEntries(LAYERS.map((id) => [id, new Pool()])) as Record<LayerId, Pool>;
 		this.veil.texture = veil();
 		for (const id of LAYERS) {
 			this.world.addChild(this.layers[id].box);
+			if (id === "forest" || id === "back") {
+				const sheet = new Sprite(Texture.WHITE);
+				sheet.scale.set(VW / Texture.WHITE.width, VH / Texture.WHITE.height);
+				sheet.blendMode = ATOP;
+				this.hazes.push({ id, sheet });
+				this.world.addChild(sheet);
+			}
 			// the air between the near forest and the village
 			if (id === "forest") this.world.addChild(this.veil);
 			if (id === "hero") this.world.addChild(this.dust.box);
@@ -134,16 +175,26 @@ export class SiegeEngine {
 		let seed = 17;
 		const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 		for (let x = 0; x < 640 * CELL; x += 4 + random() * 9) this.tufts.push({ x, kind: Math.floor(random() ** 1.6 * 8) });
+		this.unhear = onFx((e) => this.react(e));
+	}
+
+	/** What happened in the scene, shown: a shake, sparks off a coin or a hammer. */
+	private react(e: SiegeFx) {
+		if (this.state.still) return;
+		if (e.t === "shake") this.shake = Math.max(this.shake, e.px);
+		else if (e.t === "coinSlot") this.particles.burst(e.x * CELL, e.row * CELL, 5);
+		else if (e.t === "coinPick") this.particles.burst(e.x * CELL, this.state.ground * CELL - 6, 5);
+		else if (e.t === "hammer") this.particles.burst(e.x * CELL, this.state.ground * CELL - 12, 3);
 	}
 
 	start() {
 		if (this.handle || this.gone) return;
+		if (this.state.sound) siegeAudio.start(this);
 		this.last = 0;
 		const turn = (now: number) => {
 			this.handle = requestAnimationFrame(turn);
 			const elapsed = this.last ? (now - this.last) / 1000 : SIEGE_CONFIG.loop.step;
-			// a fast screen gains nothing from more than about 72 pictures a second
-			if (elapsed < 1 / 78) return;
+			if (!shouldDraw(elapsed)) return;
 			this.last = now;
 			const from = performance.now();
 			this.tick(elapsed);
@@ -154,6 +205,7 @@ export class SiegeEngine {
 	stop() {
 		cancelAnimationFrame(this.handle);
 		this.handle = 0;
+		siegeAudio.release(this);
 	}
 	/** The scene was laid out again (another scale): read every size afresh. */
 	relayout() {
@@ -163,22 +215,30 @@ export class SiegeEngine {
 	update(state: SiegeWorld) {
 		this.state = state;
 		this.dirty = true;
+		if (!this.handle) return;
+		if (state.sound) siegeAudio.start(this);
+		else siegeAudio.release(this);
 	}
 
 	private tick(elapsed: number) {
 		const s = this.state;
+		if (s.sound) this.hear(elapsed);
 		this.trees();
 		if (s.still) {
-			this.hero = { ...heroAt(s.hero.value), way: this.hero.way, face: this.hero.way };
+			this.shake = 0;
+			this.hero = heroPlaced(this.hero, s.hero.value, s.castOff !== undefined && Date.now() >= s.castOff - 500 ? -1 : this.mirror.facing);
 			const moved = Math.abs(this.hero.x - this.heroWas) > 0.02;
 			if (!moved && !this.dirty && !this.mirror.changed && this.baker.arrivals === this.arrivals) return;
+			const dx = Math.abs(this.hero.x - this.heroWas);
+			if (dx <= 3) this.footfalls(this.trod, (this.trod += dx), "trot");
 			this.heroWas = this.hero.x;
 			this.age(0);
 			this.phase = phaseFor({ ...s.day, age: this.stageAge });
-			this.look = lookOf(this.phase);
+			this.look = lookOf(this.phase, s.season);
 			this.settleDisc(99);
 			this.camera = { x: this.aim(), v: 0 };
 			this.cameraWas = this.camera.x;
+			this.lead = { x: this.camera.x - this.hero.x, v: 0 };
 			this.draw(1);
 			return;
 		}
@@ -194,39 +254,84 @@ export class SiegeEngine {
 			this.stageAge = 0;
 		} else this.stageAge += dt;
 	}
+	/** Where a still camera, or one that has just been placed, looks. */
 	private aim() {
 		const s = this.state;
 		const at = s.watch ? s.watch.value : s.offset !== undefined ? this.hero.x + s.offset : cameraTarget(this.hero);
 		return clampCamera(at, s.width / CELL, s.bounds[0], s.bounds[1]);
 	}
 
+	private follow(dt: number, snapped: boolean) {
+		const s = this.state, C = SIEGE_CONFIG.camera, view = s.width / CELL;
+		this.cameraWas = this.camera.x;
+		if (s.watch) {
+			const aim = this.aim();
+			if (Math.abs(aim - this.camera.x) > 45) this.camera = { x: aim, v: 0 };
+			else this.camera = springStep(this.camera, aim, C.stiffness, C.damping, dt);
+			this.camera.x = Math.max(s.bounds[0] + view / 2, Math.min(s.bounds[1] - view / 2, this.camera.x));
+			if (s.bounds[1] - s.bounds[0] <= view) this.camera.x = (s.bounds[0] + s.bounds[1]) / 2;
+			this.lead = { x: this.camera.x - this.hero.x, v: 0 };
+		} else {
+			this.lead = s.offset !== undefined ? springStep(this.lead, s.offset, C.leadStiffness, C.leadDamping, dt) : leadStep(this.lead, this.hero, view, dt);
+			this.camera = { x: clampCamera(this.hero.x + this.lead.x, view, s.bounds[0], s.bounds[1]), v: 0 };
+		}
+		// after a jump nothing is drawn in between
+		if (snapped || Math.abs(this.camera.x - this.cameraWas) > 45) this.cameraWas = this.camera.x;
+	}
+
+	/** The ears follow the camera; what the scene sounds like is told ten times a second. */
+	private hear(elapsed: number) {
+		const s = this.state;
+		siegeAudio.listen(this.camera.x);
+		this.heard += elapsed;
+		if (this.heard < 0.1) return;
+		this.heard = 0;
+		let fire = 0;
+		for (const l of this.mirror.lamps) fire += (CRACKLE[l.kind] ?? 0) * Math.max(0, 1 - Math.abs(l.x - VW / 2) / 260);
+		siegeAudio.ambience({ wind: windAt(this.time, this.drawnLeft), rain: s.weather === "rain" ? 1 : 0, night: 1 - this.look.day, season: s.season, cave: !!s.day.cave, fire: Math.min(1, fire), attack: s.day.stage === "attack" }, this);
+	}
+
+	private footfalls(from: number, to: number, gait: Gait) {
+		const s = this.state;
+		if (!s.sound || s.watch || gait === "idle" || Math.abs(this.hero.v) > 60) return;
+		const fallen = beats(from, to, gait as HoofGait);
+		if (!fallen.length) return;
+		const surface = surfaceAt(this.hero.x, { village: s.village, pier: s.pier, season: s.season, cave: !!s.day.cave });
+		for (const b of fallen) emitFx({ t: "hoof", x: this.hero.x, gait: gait as HoofGait, surface, gain: b.gain });
+	}
+
 	private step(dt: number) {
 		const s = this.state, C = SIEGE_CONFIG;
 		this.time += dt;
 		this.age(dt);
+		this.shake = shakeStep(this.shake, dt);
+		const fire = s.wave?.value;
+		this.wave = fire === undefined ? null : this.wave === null || Math.abs(fire - this.wave) > 12 ? fire : this.wave + (fire - this.wave) * Math.min(1, dt * 14);
 		if (!this.placed) {
 			this.hero = heroAt(s.hero.value);
 			this.camera = { x: this.aim(), v: 0 };
+			this.lead = { x: this.camera.x - this.hero.x, v: 0 };
 			this.phase = phaseFor({ ...s.day, age: this.stageAge });
-			this.look = lookOf(this.phase);
+			this.look = lookOf(this.phase, s.season);
 			this.placed = true;
 			this.settleDisc(99);
 		}
 		this.heroWas = this.hero.x;
 		if (this.hero.gait === "idle" && this.mirror.facing) this.hero.way = this.mirror.facing;
-		this.hero = heroStep(this.hero, s.hero.value, dt);
-		if (Math.abs(this.hero.x - this.heroWas) > 3) this.heroWas = this.hero.x;
-		this.cameraWas = this.camera.x;
-		const aim = this.aim();
-		if (Math.abs(aim - this.camera.x) > 45) {
-			this.camera = { x: aim, v: 0 };
-			this.cameraWas = aim;
-		} else this.camera = springStep(this.camera, aim, C.camera.stiffness, C.camera.damping, dt);
-		const lo = s.bounds[0] + s.width / CELL / 2, hi = s.bounds[1] - s.width / CELL / 2;
-		if (lo < hi) this.camera.x = Math.max(lo, Math.min(hi, this.camera.x));
-
+		const rode = this.hero.ridden;
+		this.hero = heroStep(this.hero, s.hero.value, dt, C.hero, this.mirror.layered ? C.hero.bobLayered : C.hero.bobGallop);
+		// aboard, the ship carries him: he stands on her deck, facing the bow
+		if (s.castOff !== undefined && Date.now() >= s.castOff - 500) this.hero = { ...heroAt(s.hero.value), ridden: this.hero.ridden, way: -1 };
+		const snapped = Math.abs(this.hero.x - this.heroWas) > 3;
+		if (snapped) this.heroWas = this.hero.x;
+		this.footfalls(rode, this.hero.ridden, this.hero.gait);
+		const ride = s.ride?.value;
+		this.spent = !!ride && !s.watch && isSpent(ride);
+		// a spent horse standing still heaves
+		if (this.spent && this.hero.gait === "idle") this.hero.bob = Math.round(Math.abs(Math.sin((this.time * Math.PI) / 0.7)));
+		this.follow(dt, snapped);
 		this.phase = phaseFor({ ...s.day, age: this.stageAge });
-		this.look = blendLook(this.look, lookOf(this.phase), Math.min(1, C.phaseSpeed * dt * 2));
+		this.look = blendLook(this.look, lookOf(this.phase, s.season), Math.min(1, C.phaseSpeed * dt * 2));
 		this.settleDisc(dt);
 		const left = this.camera.x * CELL - VW / 2;
 		this.particles.step({
@@ -234,10 +339,14 @@ export class SiegeEngine {
 			wind: windAt(this.time, left), cave: !!s.day.cave,
 			fires: this.mirror.lamps.filter((l) => l.kind === "fire" || l.kind === "torch" || l.kind === "forge" || l.kind === "blast" || l.kind === "cave")
 				.map((l) => ({ x: l.x + this.drawnLeft, y: l.y - 3, rate: l.kind === "blast" ? 6 : l.kind === "torch" ? 0.5 : 1 })),
-			hoof: s.watch ? undefined : { x: this.hero.x * CELL, speed: Math.abs(this.hero.v) * (Math.abs(this.hero.v) > 60 ? 0 : 1) },
+			hoof: s.watch ? undefined : { x: this.hero.x * CELL, speed: this.hero.v, ridden: this.hero.ridden, gait: this.hero.gait, way: this.hero.way },
+			breath: this.spent ? { x: this.hero.x * CELL, way: this.hero.way, moving: this.hero.gait !== "idle" } : undefined,
+			blood: this.phase === "blood",
 		});
 	}
 	private drawnLeft = 0;
+	/** the front of the fire in the cave: the rules move it 25 times a second, the picture glides after it */
+	private wave: number | null = null;
 
 	/** The sun sets behind the mountains before the moon comes up. */
 	private settleDisc(dt: number) {
@@ -252,16 +361,25 @@ export class SiegeEngine {
 		if (this.disc.moon !== moon && this.disc.y > under - 1) this.disc.moon = moon;
 	}
 
-	/** The far forest is stamped from the game's own trees as soon as they load. */
+	/** The far forest of the season, as soon as its picture has loaded. */
 	private trees() {
-		if (this.forest) return;
-		const pine = this.baker.source(this.art.pine), oak = this.baker.source(this.art.oak);
-		if (!pine || !oak) return;
-		this.forest = true;
-		this.passes.sky.mesh.shader!.resources.uForest = forests(pine.image, oak.image).source;
+		const season = this.state.season;
+		if (this.forest === season) return;
+		const picture = this.art && this.baker.source(this.art.far[season]);
+		if (!picture) return;
+		this.forest = season;
+		const old = this.forestArt;
+		const canvas = document.createElement("canvas");
+		canvas.width = picture.image.naturalWidth;
+		canvas.height = picture.image.naturalHeight;
+		canvas.getContext("2d")!.drawImage(picture.image, 0, 0);
+		this.forestArt = textureOf(canvas, true);
+		this.passes.sky.mesh.shader!.resources.uForest = this.forestArt.source;
+		old?.destroy(true);
 		this.dirty = true;
 	}
-	art = { pine: "", oak: "" };
+	/** the sheets of scripts/forest-art.py */
+	art: { far: Record<Season, string>; plants: Record<Season, string> } | null = null;
 
 	private draw(blend: number) {
 		const s = this.state, C = SIEGE_CONFIG, look = this.look;
@@ -274,27 +392,42 @@ export class SiegeEngine {
 		this.drawnLeft = left;
 		const ground = Math.round(s.ground * CELL), line = s.water === null ? 9999 : Math.round(s.water * CELL);
 		const gust = (s.weather === "clear" ? 1 : C.wind.stormBoost) * C.wind.strength;
+		// sparks, dust and grass shake with the sprites; the sky and the water stay
+		const shake = s.still ? 0 : shakeOffset(this.shake, this.time);
 		const shot: Shot = {
-			k: this.scale, camera: left, top: 0, time: this.time, still: s.still, gust,
-			hero: { ...this.hero, x: heroX }, ruleX: s.hero.value, moonlit: !s.day.cave && look.day < C.moonlit.below, forestShift: Math.round((middle - 320) * CELL * (1 - 0.74)), width: VW, height: VH,
+			k: this.scale, camera: left, top: shake, time: this.time, still: s.still, gust,
+			hero: { ...this.hero, x: heroX }, ruleX: s.hero.value, heroScreen: VW / 2 + Math.round((heroX - middle) * CELL),
+			night: s.day.cave ? 0 : nightFactor(look.ambient), blood: this.phase === "blood", warm: s.day.cave ? 0 : look.warm,
+			forestShift: Math.round((middle - 320) * CELL * (1 - 0.74)), width: VW, height: VH,
 		};
 		this.mirror.collect(shot);
 
 		// 1. the sky and the far land
 		const par = C.parallax;
+		const shore = s.day.cave ? undefined : s.shore;
+		// the column of the screen where the island ends; far left of it when there is no sea
+		const toe = shore === undefined ? -100000 : Math.round(shore * CELL) - left;
 		const horizon = ground - 4;
 		if (!s.day.cave) {
 			this.passes.sky.set({
 				uTop: look.top, uMid: look.mid, uLow: look.low, uHaze: look.haze, uSun: look.sun, uAmbient: look.ambient, uTime: this.time, uStars: look.stars, uHorizon: horizon, uDay: look.day,
 				uDisc: [VW / 2 - s.width * 0.18, this.disc.y, this.disc.moon ? 11 : 13, 1],
 				uScroll: [Math.floor(left * par.clouds), Math.floor(left * par.hills), Math.floor(left * par.farForest), Math.floor(left * par.midForest)],
+				uShore: shore === undefined ? [-100000, -100000, 120, 0] : [forestEdge(shore, middle, par.farForest), forestEdge(shore, middle, par.midForest), 120, 1],
+				uWater: look.water,
 			});
 			this.renderer.render({ container: this.passes.sky.mesh, target: this.targets.sky, clear: true });
 		} else this.renderer.render({ container: this.empty, target: this.targets.sky, clear: true, clearColor: [look.top[0], look.top[1], look.top[2], 1] });
 
 		// 2. the world, unlit, layer by layer
+		this.wood = s.woods && !s.day.cave ? s.woods.map((cell) => cell * CELL - left) as [number, number, number, number] : null;
 		for (const id of LAYERS) this.layers[id].begin();
+		const trees = shore === undefined ? -1 : LAYERS.indexOf("forest");
+		const wood = shore === undefined ? 0 : forestEdge(shore, middle, par.farForest);
 		for (const item of this.mirror.items) {
+			// the trees behind the road get lower and sparser toward the sea (their parallax is the far forest's)
+			const keep = item.layer === trees ? treeKeep(item.x + item.w / 2, wood, item.x - shot.forestShift + left) : 1;
+			if (!keep) continue;
 			const sprite = this.layers[LAYERS[item.layer]].next(item.texture ?? Texture.WHITE);
 			const w = sprite.texture.width, h = sprite.texture.height;
 			if (item.tilt) {
@@ -303,49 +436,74 @@ export class SiegeEngine {
 			} else {
 				sprite.rotation = 0;
 				sprite.skew.set(0, 0);
-				sprite.scale.set((item.flip ? -1 : 1) * (item.w / w), item.h / h);
-				sprite.position.set(item.flip ? item.x + item.w : item.x, item.y);
+				sprite.scale.set((item.flip ? -1 : 1) * (item.w * keep / w), item.h * keep / h);
+				// it shrinks about its foot
+				sprite.position.set(item.x + item.w * (1 - keep) / 2 + (item.flip ? item.w * keep : 0), item.y + item.h * (1 - keep));
 			}
-			sprite.tint = s.day.cave ? item.tint : darker(item.tint, C.depth[LAYERS[item.layer]]);
+			const id = LAYERS[item.layer];
+			sprite.tint = s.day.cave ? item.tint : darker(item.tint, C.depth[id] * (id === "back" || id === "forest" ? 1 - C.woods.trees * this.thick(item.x + item.w / 2) : 1));
 			sprite.alpha = item.alpha;
 		}
-		if (!s.day.cave) this.meadow(left, ground, gust, heroX);
+		if (!s.day.cave) this.meadow(left, ground + shake, gust, heroX);
+		if (!s.day.cave) this.undergrowth(left, ground + shake, line + shake, gust);
 		for (const id of LAYERS) this.layers[id].end();
 		this.veil.visible = !s.day.cave;
 		this.veil.position.set(0, ground - 112);
 		this.veil.scale.set(VW / 4, 1);
 		this.veil.tint = hex(look.haze);
-		this.veil.alpha = Math.min(0.85, C.fog.veil + 0.1 * look.fog);
+		// thinner when the open sea fills the view, or it would hide the water
+		this.veil.alpha = Math.min(0.85, C.fog.veil + 0.1 * look.fog) * (1 - 0.6 * Math.max(0, Math.min(1, toe / VW)));
+		for (const { id, sheet } of this.hazes) {
+			sheet.visible = !s.day.cave;
+			sheet.alpha = Math.min(0.9, C.air.haze[id] * (1 + (look.fog - 1) * C.air.withFog) * (0.4 + 0.6 * look.day));
+			// night falls on it later together with everything else, so it is taken out here
+			sheet.tint = hex(look.haze.map((c, i) => c / Math.max(0.25, look.ambient[i])));
+		}
+		this.dust.box.y = this.glow.box.y = shake;
 		const air = this.particles.air;
 		this.specks(this.dust, s.still ? [] : air.dust, left);
 		this.renderer.render({ container: this.world, target: this.targets.world, clear: true, clearColor: [0, 0, 0, 0] });
 
 		// 3. night and lamps
-		this.lamps(look, left);
-		this.passes.light.set({ uAmbient: look.ambient, uGround: ground });
+		this.lamps(look, left, heroX);
+		if (s.day.cave) this.hall(left, ground);
+		const woods = this.wood ?? [-9e5, -9e5, -9e5, -9e5], dusk = [C.woods.sky, C.woods.road, C.woods.mist, C.woods.fade * CELL];
+		// by day the sun comes through the roof, by night the moon; in rain and snow hardly anything
+		const beam = (C.woods.moonShafts + (C.woods.shafts - C.woods.moonShafts) * look.day) * (s.weather === "clear" ? 1 : 0.35);
+		this.passes.light.set({ uAmbient: look.ambient, uGround: ground, uWood: woods, uDusk: dusk, uShaft: look.sun.map((c) => c * beam), uTime: s.still ? 0 : this.time, uCamera: left });
 		this.renderer.render({ container: this.passes.light.mesh, target: this.targets.lit, clear: true });
 		this.specks(this.glow, s.still ? [] : air.glow, left);
 		this.renderer.render({ container: this.glow.box, target: this.targets.lit, clear: false });
+		if (s.wave) {
+			this.passes.blast.set({ uTime: this.time, uFront: this.front0(left), uGround: ground + shake, uTop: 0, uCamera: left });
+			this.renderer.render({ container: this.passes.blast.mesh, target: this.targets.lit, clear: false });
+		}
 
 		this.morning();
 
 		// 4. the water repeats everything above the line
 		const W = C.water;
-		this.passes.water.set({
-			uDeep: look.water, uGlint: [0, 1, 2].map((i) => look.low[i] * 0.55 + look.sun[i] * 0.45), uTime: this.time, uLine: line, uBottom: s.height, uCamera: left,
+		if (s.day.cave) this.passes.caveWater.set({ uTime: this.time, uLine: line, uBottom: s.height, uCamera: left, ...this.near });
+		else this.passes.water.set({
+			uDeep: look.water, uGlint: [0, 1, 2].map((i) => look.low[i] * 0.55 + look.sun[i] * 0.45), uTime: this.time, uLine: line, uBottom: s.height, uCamera: left, uShore: toe,
 			uWave: [W.amplitude, W.amplitudeDepth, W.rowFrequency, W.speed], uWave2: [W.secondFrequency, W.secondSpeed, W.squash, W.foam], uMix: [W.mixNear, W.mixFar, W.glints, W.glintDensity],
 		});
-		this.renderer.render({ container: this.passes.water.mesh, target: this.targets.wet, clear: true });
+		this.renderer.render({ container: this.passes[s.day.cave ? "caveWater" : "water"].mesh, target: this.targets.wet, clear: true });
 		this.specks(this.front, s.still ? [] : air.front, left);
 		this.renderer.render({ container: this.front.box, target: this.targets.wet, clear: false });
 
 		// 5. fog and one colour for everything, onto the canvas
 		const F = C.fog;
 		this.passes.air.set({
-			uHaze: look.haze, uTint: look.tint, uFog: [F.ground, F.water, F.groundHeight, F.waterHeight], uFogMove: [F.speed, F.scale, F.steps, look.fog * (s.weather === "clear" ? 1 : 1.3)],
+			uWood: woods, uDusk: dusk, uHaze: look.haze, uTint: look.tint, uFog: [F.ground, F.water, F.groundHeight, F.waterHeight], uFogMove: [F.speed, F.scale, F.steps, look.fog * (s.weather === "clear" ? 1 : 1.3)],
 			uTime: this.time, uCamera: left, uGround: ground, uLine: line, uVignette: F.vignette, uBottom: s.height, uWidth: s.width,
 		});
 		this.renderer.render({ container: this.passes.air.mesh, clear: true });
+	}
+	/** The front of the fire on the screen, in virtual pixels. */
+	private front0(left: number) {
+		const s = this.state;
+		return Math.round((s.still || this.wave === null ? s.wave!.value : this.wave) * CELL - left);
 	}
 	private empty = new Container();
 	private matrix = new Matrix();
@@ -409,27 +567,121 @@ export class SiegeEngine {
 		}
 	}
 
-	private lamps(look: Look, left: number) {
+	/** the thickets on the screen, virtual pixels */
+	private wood: [number, number, number, number] | null = null;
+	/** How deep in the wood a column of the screen is, 0..1: the same curve as in the shaders and in constants/Wildwood.ts. */
+	private thick(x: number, cells: number = SIEGE_CONFIG.woods.fade) {
+		const w = this.wood, fade = cells * CELL;
+		if (!w) return 0;
+		const ease = (v: number) => { const t = Math.max(0, Math.min(1, v)); return t * t * (3 - 2 * t); };
+		return Math.max(ease((x - w[0] + fade) / fade) * (1 - ease((x - w[1]) / fade)), ease((x - w[2] + fade) / fade) * (1 - ease((x - w[3]) / fade)));
+	}
+
+	/** Bushes, ferns, stones and fallen trunks behind the road, reeds at the water, and overhead the roof of the deep wood. */
+	private undergrowth(left: number, ground: number, line: number, gust: number) {
+		const s = this.state, C = SIEGE_CONFIG, sheet = this.art?.plants[s.season];
+		if (!sheet) return;
+		const [west, east] = s.village;
+		const land = (s.shore ?? -99) + 7;
+		for (const g of UNDERGROWTH) {
+			const [u, v, w, h] = PLANTS[g.plant];
+			const x = Math.round(g.x * CELL - w / 2) - left;
+			if (x > VW + 4) break;
+			if (x < -w - 4 || g.x < land || (g.x > west - 3 && g.x < east + 3) || (g.shore && g.x < s.pier + 22)) continue;
+			const soft = !STIFF.test(g.plant);
+			const bend = s.still || !soft ? 0 : Math.max(-2, Math.min(2, Math.round(windAt(this.time, g.x * CELL, g.seed) * C.wind.bushPixels * gust * (h < 13 ? 1 : 1.3))));
+			const texture = this.baker.get(sheet, { x: u, y: v, w, h }, w, h, bend, false, 1, 0, g.shore ? C.air.rich.bank : C.air.rich.back);
+			if (!texture) continue;
+			const sprite = this.layers[g.shore ? "bank" : "back"].next(texture);
+			const tint = g.shore ? 0.94 : 0.9 * (1 - C.woods.trees * 0.7 * this.thick(x + w / 2));
+			this.stand(sprite, x - (texture.width - w) / 2, (g.shore ? line + 1 : ground + 1) - h, g.flip, tint);
+		}
+		this.roof(sheet, left, gust, "forest", C.woods.roofBack, 0.62);
+		this.roof(sheet, left, gust, "bank", C.woods.roof, 0.8);
+	}
+	/** One row of boughs overhead. Each piece comes down as the place under it gets deeper. */
+	private roof(sheet: string, left: number, gust: number, layer: "forest" | "bank", parallax: number, light: number) {
+		const s = this.state, C = SIEGE_CONFIG, far = layer === "forest" ? 4 : 0;
+		const step = C.woods.roofStep, drift = Math.round(left * parallax) + far * 8;
+		for (let i = Math.floor(drift / step) - 1; i * step - drift < VW; i++) {
+			const x = i * step - drift, kind = CANOPYS[far + (((i * 7) % 4) + 4 + (i & 1)) % 4];
+			const [u, v, w, h] = PLANTS[kind];
+			const deep = this.thick(x + w / 2, C.woods.roofFade);
+			if (deep < 0.04) continue;
+			const bend = s.still ? 0 : Math.round(windAt(this.time, i * step, i) * 1.4 * gust);
+			const texture = this.baker.get(sheet, { x: u, y: v, w, h }, w, h);
+			if (texture) this.stand(this.layers[layer].next(texture), x + bend, Math.round(-h * (1 - deep)), (i * 5) % 3 === 0, light);
+		}
+	}
+	private stand(sprite: Sprite, x: number, y: number, flip: boolean, light: number) {
+		sprite.rotation = 0;
+		sprite.skew.set(0, 0);
+		sprite.scale.set(flip ? -1 : 1, 1);
+		sprite.position.set(x + (flip ? sprite.texture.width : 0), y);
+		sprite.tint = darker(0xffffff, light);
+		sprite.alpha = 1;
+	}
+
+	private lamps(look: Look, left: number, heroX: number) {
 		const C = SIEGE_CONFIG.light, s = this.state;
 		const night = C.dayPower + (1 - C.dayPower) * (1 - look.day);
 		const list: { lamp: Lamp; far: number }[] = this.mirror.lamps.map((lamp) => ({ lamp, far: Math.abs(lamp.x - VW / 2) })).filter(({ far }) => far < VW / 2 + 160);
-		if (!s.day.cave && !s.watch && look.day < 0.5) list.push({ lamp: { x: this.hero.x * CELL - left, y: s.ground * CELL - 17, kind: "rider", color: [1, 0.8, 0.52], seed: 3, size: 1 }, far: 0 });
+		// the lantern on the saddle comes up as the day goes, not at a switch
+		const lantern = Math.max(0, Math.min(1, (0.55 - look.day) / 0.25));
+		if (!s.day.cave && !s.watch && lantern > 0) list.push({ lamp: { x: heroX * CELL - left, y: s.ground * CELL - 17, kind: "rider", color: [1, 0.8, 0.52], seed: 3, size: 1, power: lantern }, far: 0 });
+		// the fire lights the cave from its whole height
+		if (s.wave) for (const [n, up] of [16, 62, 108].entries())
+			list.push({ lamp: { x: Math.min(VW + 60, this.front0(left) + 14), y: s.ground * CELL - up, kind: "blast", color: [1, 0.56, 0.24], seed: n * 5, size: 1, power: 0.62 }, far: n });
 		list.sort((a, b) => a.far - b.far);
 		const spots = new Float32Array(C.max * 4), colors = new Float32Array(C.max * 4);
 		const count = Math.min(C.max, list.length);
 		for (let i = 0; i < count; i++) {
 			const { lamp } = list[i];
 			const kind = C.kinds[lamp.kind];
+			// flames waver unevenly, windows and crystals breathe
+			const flame = lamp.kind === "fire" || lamp.kind === "torch" || lamp.kind === "cave" || lamp.kind === "forge";
 			const t = this.time * 7.5 + lamp.seed * 1.7;
-			const flick = s.still ? 1 : 1 - kind.flicker * (0.5 + 0.28 * Math.sin(t) + 0.22 * Math.sin(t * 2.37 + 1.1));
+			const waver = flame ? flicker(this.time * 11 + lamp.seed) : 0.5 + 0.28 * Math.sin(t) + 0.22 * Math.sin(t * 2.37 + 1.1);
+			const flick = s.still ? 1 : 1 - kind.flicker * waver;
 			// a small flame gives a small light
 			const size = lamp.kind === "torch" || lamp.kind === "fire" ? Math.max(0.6, Math.min(1.25, 0.55 + lamp.size / 34)) : 1;
-			spots.set([lamp.x, lamp.y, kind.radius * CELL * size * (0.96 + 0.04 * flick), kind.power * flick * night], i * 4);
+			spots.set([lamp.x, lamp.y, kind.radius * CELL * size * (0.94 + 0.06 * flick), kind.power * flick * night * (lamp.power ?? 1)], i * 4);
 			colors.set([...lamp.color, kind.halo], i * 4);
 		}
 		this.passes.light.set({ uLamps: spots as never, uColors: colors as never, uCount: count });
+		this.near = { uLamps: spots.subarray(0, CAVE_LAMPS * 4) as never, uColors: colors.subarray(0, CAVE_LAMPS * 4) as never, uCount: Math.min(CAVE_LAMPS, count) };
 	}
+	/** the lamps nearest to the middle of the picture, for the cave */
+	private near: Record<string, number | number[]> = {};
 
+	/** The back of the cave, laid where the sky would be. Its planes are the game's own pictures, taken as drawn. */
+	private hall(left: number, ground: number) {
+		const urls = this.state.cave?.plates;
+		if (!urls) return;
+		const resources = this.passes.caveBack.mesh.shader!.resources;
+		for (const [i, name] of ["uFar", "uMid", "uNear"].entries()) {
+			const url = urls[i];
+			let plate = this.plates.get(url);
+			if (!plate) {
+				const source = this.baker.source(url);
+				if (!source) return;
+				const canvas = document.createElement("canvas");
+				canvas.width = source.image.naturalWidth;
+				canvas.height = source.image.naturalHeight;
+				canvas.getContext("2d")!.drawImage(source.image, 0, 0);
+				this.plates.set(url, (plate = textureOf(canvas, true)));
+			}
+			resources[name] = plate.source;
+		}
+		this.passes.caveBack.set({ uTime: this.time, uCamera: left, uGround: ground, ...this.near });
+		this.renderer.render({ container: this.passes.caveBack.mesh, target: this.targets.sky, clear: true });
+	}
+	private plates = new Map<string, Texture>();
+
+	/** The scene has been drawn and none of its pictures is missing. */
+	get settled() {
+		return this.mirror.items.length > 0 && this.baker.pending === 0;
+	}
 	get stats(): EngineStats {
 		return { frame: this.cost, items: this.mirror.items.length, lamps: this.mirror.lamps.length, nodes: this.mirror.count, textures: this.baker.size, phase: this.phase, hero: this.hero, camera: this.camera.x };
 	}
@@ -438,6 +690,7 @@ export class SiegeEngine {
 		if (this.gone) return;
 		this.gone = true;
 		this.stop();
+		this.unhear();
 		this.mirror.destroy();
 		// give the graphics context back at once: a browser allows only a few of them
 		const gl = this.renderer.gl as WebGL2RenderingContext | undefined;
@@ -445,6 +698,8 @@ export class SiegeEngine {
 		for (const pass of Object.values(this.passes)) { pass.mesh.shader?.destroy(); pass.mesh.destroy(); }
 		this.world.destroy({ children: true });
 		for (const t of Object.values(this.targets)) t.destroy(true);
+		this.forestArt?.destroy(true);
+		for (const t of this.plates.values()) t.destroy(true);
 		this.renderer.destroy({ removeView: false });
 		this.baker.destroy();
 		gl?.getExtension("WEBGL_lose_context")?.loseContext();

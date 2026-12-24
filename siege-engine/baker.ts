@@ -1,15 +1,20 @@
 import { CanvasSource, Texture } from "pixi.js";
-import { SIEGE_CONFIG } from "./config";
+import { SIEGE_CONFIG, selOutFor } from "./config";
+import { findEyes, lightEyes, type Eye } from "./eyes";
+import { stackBox, stackKey, type Box } from "./matrix";
+import { selOut } from "./selout";
 
 // Brings every picture to the one pixel grid of the canvas. The art was drawn at several densities; here each frame is
 // resampled once to the exact size it has on the grid, its edge is made hard again, and the result is kept as a texture.
 
 export type Crop = { x: number; y: number; w: number; h: number };
 export type Spot = { /** 0..1 across the picture */ u: number; v: number };
-type Source = { image: HTMLImageElement; ready: boolean; soft: boolean; color: [number, number, number]; spots?: Spot[] };
+type Source = { image: HTMLImageElement; /** the picture to draw from: with its black line recoloured, if it had one */ art: HTMLImageElement | HTMLCanvasElement; ready: boolean; soft: boolean; color: [number, number, number]; /** lit windows of each part of the picture that was asked about */ spots?: Map<string, Spot[]>; /** of a raider */ eyes?: Eye[] };
 type Baked = { texture: Texture; used: number };
 
 const LIMIT = 2600;
+/** outfits put together from layers: a few outfits of eight frames */
+const STACKS = 96;
 export const SWAY = 3; // pixels to each side
 export const FIELD_STEPS = 12;
 
@@ -26,25 +31,70 @@ export function textureOf(canvas: HTMLCanvasElement, repeat = false): Texture {
 export class Baker {
 	private sources = new Map<string, Source>();
 	private baked = new Map<string, Baked>();
+	/** oldest first */
+	private stacks = new Map<string, { x: number; y: number; w: number; h: number; url: string }>();
 	private frame = 0;
 	/** goes up when a picture finishes loading: a still scene has to be drawn again */
 	arrivals = 0;
+	/** pictures asked for and still on their way */
+	pending = 0;
 
 	source(url: string): Source | undefined {
 		let s = this.sources.get(url);
 		if (!s) {
 			const image = new Image();
-			const fresh: Source = { image, ready: false, soft: false, color: [1, 0.7, 0.35] };
+			const fresh: Source = { image, art: image, ready: false, soft: false, color: [1, 0.7, 0.35] };
 			s = fresh;
 			this.sources.set(url, fresh);
+			this.pending++;
+			image.onerror = () => { this.pending--; };
 			image.onload = () => {
+				this.pending--;
 				this.inspect(fresh);
+				this.outline(fresh, url);
 				fresh.ready = true;
 				this.arrivals++;
 			};
 			image.src = url;
 		}
 		return s.ready ? s : undefined;
+	}
+
+	/**
+	 * One frame of a figure made of several sheets, put together at the size of the art and outlined once, so no layer has
+	 * a line, a rounding or an edge of its own. `dx`, `dy` move each frame of `fw` x `fh` art pixels; bottom layer first.
+	 * The picture is then asked for like any other, by the name returned. Facing is the sprite's mirroring, not another picture.
+	 */
+	stack(urls: readonly string[], dx: readonly number[], dy: readonly number[], fw: number, fh: number, frame: number): (Box & { url: string }) | undefined {
+		const url = stackKey(urls, dx, dy, frame);
+		const known = this.stacks.get(url);
+		if (known) {
+			this.stacks.delete(url);
+			this.stacks.set(url, known);
+			return known;
+		}
+		const layers = urls.map((u) => this.source(u));
+		if (layers.some((s) => !s)) return undefined;
+		const box = stackBox(dx, dy, fw, fh);
+		const canvas = canvasOf(box.w, box.h);
+		const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+		ctx.imageSmoothingEnabled = false;
+		layers.forEach((s, i) => ctx.drawImage(s!.image, frame * fw, 0, fw, fh, dx[i] - box.x, dy[i] - box.y, fw, fh));
+		const soft = layers.some((s) => s!.soft);
+		if (!soft) {
+			const picture = ctx.getImageData(0, 0, box.w, box.h);
+			if (selOut(picture.data, box.w, box.h, selOutFor(urls[0]))) ctx.putImageData(picture, 0, 0);
+		}
+		const image = { naturalWidth: box.w, naturalHeight: box.h } as HTMLImageElement;
+		this.sources.set(url, { image, art: canvas, ready: true, soft, color: layers[0]!.color });
+		const made = { ...box, url };
+		this.stacks.set(url, made);
+		if (this.stacks.size > STACKS) {
+			const oldest = this.stacks.keys().next().value!;
+			this.stacks.delete(oldest);
+			this.sources.delete(oldest);
+		}
+		return made;
 	}
 
 	/** Is the edge of the art hard or soft, and what colour does it give off? */
@@ -71,29 +121,46 @@ export class Baker {
 		}
 	}
 
-	/** Lit windows: small warm bright patches of a building, at most four. */
-	windows(url: string): Spot[] {
-		const s = this.source(url);
-		if (!s) return [];
-		if (s.spots) return s.spots;
+	/** Once per picture, at its own size: every frame of a strip and every scale is then cut from the corrected art. */
+	private outline(s: Source, url: string) {
 		const w = s.image.naturalWidth, h = s.image.naturalHeight;
+		if (!w || !h || s.soft) return;
 		const canvas = canvasOf(w, h);
 		const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
 		ctx.drawImage(s.image, 0, 0);
+		const picture = ctx.getImageData(0, 0, w, h);
+		if (!url.startsWith("data:") && SIEGE_CONFIG.selOut.enemies.files.test(url)) s.eyes = findEyes(picture.data, w, h);
+		if (!selOut(picture.data, w, h, selOutFor(url))) return;
+		ctx.putImageData(picture, 0, 0);
+		s.art = canvas;
+	}
+
+	/** Lit windows: small warm bright patches of a building, at most four. For a strip of frames, those of the frame shown. */
+	windows(url: string, part: Crop): Spot[] {
+		const s = this.source(url);
+		if (!s) return [];
+		const x0 = Math.max(0, Math.round(part.x)), y0 = Math.max(0, Math.round(part.y));
+		const w = Math.max(1, Math.min(Math.round(part.w), s.image.naturalWidth - x0)), h = Math.max(1, Math.min(Math.round(part.h), s.image.naturalHeight - y0));
+		const key = `${x0},${y0},${w},${h}`;
+		const known = (s.spots ??= new Map()).get(key);
+		if (known) return known;
+		const canvas = canvasOf(w, h);
+		const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+		ctx.drawImage(s.art, x0, y0, w, h, 0, 0, w, h);
 		const { data } = ctx.getImageData(0, 0, w, h);
 		const bins = new Map<string, { n: number; x: number; y: number }>();
 		for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
 			const i = (y * w + x) * 4;
 			const [r, g, b, a] = [data[i], data[i + 1], data[i + 2], data[i + 3]];
 			if (a < 200 || r < 205 || g < 120 || b > g * 0.72 || r < b * 1.7) continue;
-			const key = Math.floor(x / 18) + ":" + Math.floor(y / 18);
-			const bin = bins.get(key) ?? { n: 0, x: 0, y: 0 };
+			const bin = bins.get(Math.floor(x / 18) + ":" + Math.floor(y / 18)) ?? { n: 0, x: 0, y: 0 };
 			bin.n++; bin.x += x; bin.y += y;
-			bins.set(key, bin);
+			bins.set(Math.floor(x / 18) + ":" + Math.floor(y / 18), bin);
 		}
-		s.spots = [...bins.values()].filter((bin) => bin.n >= 3).sort((a, b) => b.n - a.n).slice(0, 4)
+		const spots = [...bins.values()].filter((bin) => bin.n >= 3).sort((a, b) => b.n - a.n).slice(0, 4)
 			.map((bin) => ({ u: bin.x / bin.n / w, v: bin.y / bin.n / h }));
-		return s.spots;
+		s.spots.set(key, spots);
+		return spots;
 	}
 
 	color(url: string): [number, number, number] {
@@ -101,10 +168,10 @@ export class Baker {
 	}
 
 	/** The part `crop` of a picture at exactly `w` x `h` grid pixels, bent by the wind if asked. */
-	get(url: string, crop: Crop, w: number, h: number, wind = 0, field = false, lift = 1, rim = false): Texture | undefined {
+	get(url: string, crop: Crop, w: number, h: number, wind = 0, field = false, lift = 1, rim = 0, rich = 1, rimColor: number = SIEGE_CONFIG.moonlit.rim): Texture | undefined {
 		const s = this.source(url);
 		if (!s) return undefined;
-		const key = `${url}|${crop.x.toFixed(1)},${crop.y.toFixed(1)},${crop.w.toFixed(1)},${crop.h.toFixed(1)}|${w}x${h}|${field ? "f" : ""}${wind}|${lift}${rim ? "r" : ""}`;
+		const key = `${url}|${crop.x.toFixed(1)},${crop.y.toFixed(1)},${crop.w.toFixed(1)},${crop.h.toFixed(1)}|${w}x${h}|${field ? "f" : ""}${wind}|${lift}${rim ? "r" + rim + "," + rimColor : ""}|${rich}`;
 		const known = this.baked.get(key);
 		if (known) {
 			known.used = this.frame;
@@ -112,7 +179,7 @@ export class Baker {
 		}
 		const pad = field ? 2 : wind ? SWAY + 1 : 0;
 		let canvas = this.resample(s, crop, w, h);
-		if (lift !== 1 || rim) brighten(canvas, lift, rim);
+		if (lift !== 1 || rim || rich !== 1) brighten(canvas, lift, rim, rich, rimColor);
 		if (pad) canvas = bend(canvas, wind, field, pad);
 		const texture = textureOf(canvas);
 		this.baked.set(key, { texture, used: this.frame });
@@ -127,7 +194,7 @@ export class Baker {
 		ctx.imageSmoothingEnabled = ratio > 1.12;
 		ctx.imageSmoothingQuality = "high";
 		const x = Math.max(0, c.x), y = Math.max(0, c.y);
-		ctx.drawImage(s.image, x, y, Math.min(c.w, s.image.naturalWidth - x), Math.min(c.h, s.image.naturalHeight - y), 0, 0, w, h);
+		ctx.drawImage(s.art, x, y, Math.min(c.w, s.image.naturalWidth - x), Math.min(c.h, s.image.naturalHeight - y), 0, 0, w, h);
 		if (ratio > 1.12) {
 			const picture = ctx.getImageData(0, 0, w, h);
 			const d = picture.data;
@@ -144,6 +211,7 @@ export class Baker {
 					d[i + ch] = flat[i + ch] + (flat[i + ch] - mean) * 0.42;
 				}
 			}
+			if (s.eyes) lightEyes(d, w, h, s.eyes, c, SIEGE_CONFIG.selOut.enemies.eyesLit);
 			ctx.putImageData(picture, 0, 0);
 		}
 		return canvas;
@@ -168,6 +236,7 @@ export class Baker {
 	destroy() {
 		for (const { texture } of this.baked.values()) texture.destroy(true);
 		this.baked.clear();
+		this.stacks.clear();
 		this.sources.clear();
 	}
 }
@@ -189,19 +258,22 @@ function bend(from: HTMLCanvasElement, wind: number, field: boolean, pad: number
 
 export const CELL = SIEGE_CONFIG.view.cell;
 
-function brighten(canvas: HTMLCanvasElement, by: number, rim: boolean) {
+function brighten(canvas: HTMLCanvasElement, by: number, rim: number, rich: number, color: number) {
 	const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
 	const picture = ctx.getImageData(0, 0, canvas.width, canvas.height);
 	const d = picture.data;
-	for (let i = 0; i < d.length; i++) if (i % 4 !== 3) d[i] = Math.min(255, d[i] * by);
+	for (let i = 0; i < d.length; i += 4) {
+		const grey = d[i] * 0.3 + d[i + 1] * 0.55 + d[i + 2] * 0.15;
+		for (let c = i; c < i + 3; c++) d[c] = Math.min(255, (grey + (d[c] - grey) * rich) * by);
+	}
 	if (rim) {
 		// the moon is above: a pixel with nothing over it catches the light
-		const { rim: color, rimAmount: k } = SIEGE_CONFIG.moonlit, w = canvas.width;
+		const w = canvas.width;
 		const light = [(color >> 16) & 255, (color >> 8) & 255, color & 255];
 		for (let y = 0; y < canvas.height; y++) for (let x = 0; x < w; x++) {
 			const i = (y * w + x) * 4;
 			if (d[i + 3] < 128 || (y > 0 && d[i - w * 4 + 3] >= 128)) continue;
-			for (let c = 0; c < 3; c++) d[i + c] += (light[c] - d[i + c]) * k;
+			for (let c = 0; c < 3; c++) d[i + c] += (light[c] - d[i + c]) * rim;
 		}
 	}
 	ctx.putImageData(picture, 0, 0);

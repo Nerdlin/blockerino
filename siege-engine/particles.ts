@@ -1,5 +1,6 @@
 import { SIEGE_CONFIG } from "./config";
 import type { Season } from "./scenery";
+import type { Gait } from "./sim";
 
 // Sparks, dust, fireflies and weather, in virtual pixels of the world, stepped by the fixed clock.
 
@@ -10,8 +11,14 @@ export type AirInput = {
 	dt: number; time: number; /** left edge of the view */ left: number; width: number; ground: number;
 	day: number; dark: boolean; season: Season; weather: "clear" | "rain" | "snow"; wind: number; cave: boolean;
 	fires: { x: number; y: number; rate: number }[];
-	hoof?: { x: number; speed: number };
+	/** the rider's horse; `speed` signed, cells a second */
+	hoof?: { x: number; speed: number; ridden: number; gait: Gait; /** where he looks */ way?: 1 | -1 };
+	/** the horse is spent: it breathes hard; `x` in virtual pixels */
+	breath?: { x: number; way: 1 | -1; moving: boolean };
+	/** fireflies do not come out under a blood moon */
+	blood?: boolean;
 };
+const alive = (list: Speck[]) => list.filter((s) => s.age < s.life);
 const EMBERS = [0xfff0a0, 0xffc24a, 0xff8a2a, 0xe0521c];
 const LEAVES: Record<Season, number[]> = { spring: [0xf6c6d8, 0xfbe4ec], summer: [0x7fae4a, 0xa8c65a], autumn: [0xd9822b, 0xb9502a, 0xe0b040], winter: [] };
 
@@ -23,7 +30,13 @@ export class Particles {
 	private leaves: (Speck & { seed: number })[] = [];
 	private rain = 0;
 	private owed = 0;
-	private gait = 0;
+	private puffs: Speck[] = [];
+	private gold: Speck[] = [];
+	private pace = 0;
+	private spent = 0;
+	private lastSpeed = 0;
+	private braked = 0;
+	private way = 0;
 	constructor(private random: () => number = Math.random) {}
 
 	step(i: AirInput) {
@@ -45,14 +58,18 @@ export class Particles {
 		}
 		this.sparks = this.sparks.filter((s) => s.age < s.life);
 
-		if (i.hoof && i.hoof.speed > SIEGE_CONFIG.hero.trotFrom) {
-			this.gait += Math.min(i.hoof.speed, 14) * i.dt * 1.6;
-			while (this.gait > 1) {
-				this.gait--;
-				const way = -Math.sign(i.hoof.speed);
-				this.dust.push({ x: i.hoof.x + way * (4 + r() * 8), y: i.ground - 1, vx: way * (4 + r() * 10), vy: -5 - r() * 9, age: 0, life: 0.4 + r() * 0.4, w: r() < 0.4 ? 2 : 1, h: 1, color: i.season === "winter" || i.weather === "snow" ? 0xe8f0fa : i.cave ? 0x6d5a78 : 0xb59a72, alpha: 0.8 });
-			}
+		if (i.hoof) this.hooves(i, i.hoof);
+		else this.lastSpeed = 0;
+		this.breathe(i);
+		for (const list of [this.puffs, this.gold]) for (const p of list) {
+			p.age += i.dt;
+			if (list === this.gold) p.vy += 60 * i.dt;
+			p.x += p.vx * i.dt;
+			p.y += p.vy * i.dt;
+			p.alpha = Math.min(1, 2 * (1 - p.age / p.life));
 		}
+		this.puffs = alive(this.puffs);
+		this.gold = alive(this.gold);
 		for (const d of this.dust) {
 			d.age += i.dt;
 			d.vy += 26 * i.dt;
@@ -60,7 +77,7 @@ export class Particles {
 			d.y = Math.min(i.ground, d.y + d.vy * i.dt);
 			d.alpha = 0.8 * (1 - d.age / d.life);
 		}
-		this.dust = this.dust.filter((d) => d.age < d.life);
+		this.dust = alive(this.dust);
 
 		// weather comes on gently
 		this.rain += ((i.weather === "clear" || i.cave ? 0 : 1) - this.rain) * Math.min(1, i.dt * 0.8);
@@ -83,7 +100,7 @@ export class Particles {
 			d.alpha = snow ? 0.45 + d.deep * 0.5 : 0.16 + d.deep * 0.26;
 		}
 
-		const wanted = i.cave ? 0 : i.dark ? C.fireflies : C.motes;
+		const wanted = i.cave || i.blood ? 0 : i.dark ? C.fireflies : C.motes;
 		while (this.floats.length < wanted) this.floats.push({ x: i.left + r() * i.width, y: i.ground - 4 - r() * 60, vx: 0, vy: 0, age: r() * 20, life: 0, w: 1, h: 1, color: 0, alpha: 0, seed: r() });
 		if (this.floats.length > wanted) this.floats.length = wanted;
 		for (const f of this.floats) {
@@ -111,7 +128,54 @@ export class Particles {
 		}
 	}
 
+	/** Dust in pairs of footfalls, and a burst thrown forward when he pulls up. */
+	private hooves(i: AirInput, h: NonNullable<AirInput["hoof"]>) {
+		const C = SIEGE_CONFIG.hero, r = this.random;
+		const speed = Math.abs(h.speed), before = this.lastSpeed;
+		// a jump of the rules is not a ride
+		if (speed > 60) { this.lastSpeed = 0; return; }
+		this.lastSpeed = h.speed;
+		this.braked = Math.max(0, this.braked - i.dt);
+		const color = i.season === "winter" || i.weather === "snow" ? 0xe8f0fa : i.cave ? 0x6d5a78 : 0xb59a72;
+		const speck = (x: number, vx: number, vy: number, life: number, w: number) => this.dust.push({ x, y: i.ground - 1, vx, vy, age: 0, life, w, h: 1, color, alpha: 0.8 });
+		const stride = h.gait === "gallop" ? C.strideRun : C.strideWalk;
+		const fall = Math.floor(h.ridden / (stride / 2));
+		if (fall !== this.pace && (h.gait === "trot" || h.gait === "gallop")) {
+			const way = -Math.sign(h.speed);
+			for (let n = h.gait === "gallop" ? 3 : 1; n > 0; n--) speck(h.x + way * (4 + r() * 8), way * (4 + r() * 10), -5 - r() * 9, 0.4 + r() * 0.4, r() < 0.4 ? 2 : 1);
+		}
+		this.pace = fall;
+		// he wheels round on the spot: a scrape of earth from under the hooves covers the turn
+		if (h.way && this.way && h.way !== this.way && !this.braked)
+			for (let n = 5 + Math.floor(r() * 3); n > 0; n--) speck(h.x - h.way * (2 + r() * 9), -h.way * (6 + r() * 20), -5 - r() * 11, 0.3 + r() * 0.3, r() < 0.4 ? 2 : 1);
+		if (h.way) this.way = h.way;
+		if (this.braked || Math.abs(before) <= C.gallopFrom - 0.4) return;
+		if (h.speed * before > 0 && (Math.abs(before) - speed) / i.dt <= 20) return;
+		this.braked = 0.6;
+		const way = Math.sign(before);
+		for (let n = 8 + Math.floor(r() * 3); n > 0; n--) speck(h.x + way * (6 + r() * 8), way * (10 + r() * 30), -6 - r() * 16, 0.35 + r() * 0.35, r() < 0.5 ? 2 : 1);
+	}
+
+	private breathe(i: AirInput) {
+		const b = i.breath, r = this.random;
+		if (!b) { this.spent = 0; return; }
+		this.spent += i.dt;
+		if (this.spent < (b.moving ? 0.9 : 1.3)) return;
+		this.spent = 0;
+		for (let n = 0; n < 3; n++) {
+			const size = r() < 0.5 ? 2 : 1;
+			this.puffs.push({ x: b.x + b.way * (30 + n * 2), y: i.ground - 52 + (r() - 0.5) * 3, vx: b.way * (6 + r() * 2), vy: -3 - r() * 2, age: 0, life: 0.7, w: size, h: size, color: 0xdfe6ee, alpha: 1 });
+		}
+	}
+
+	/** Gold flashing off a coin, or chips off a hammer. */
+	burst(x: number, y: number, count: number) {
+		const r = this.random;
+		for (let n = 0; n < count && this.gold.length < 60; n++)
+			this.gold.push({ x, y, vx: (r() - 0.5) * 36, vy: -10 - r() * 18, age: 0, life: 0.35, w: 1, h: 1, color: r() < 0.3 ? 0xfff0a0 : 0xffc83a, alpha: 1 });
+	}
+
 	get air(): Air {
-		return { dust: [...this.dust, ...this.leaves], glow: [...this.sparks, ...this.floats], front: this.drops };
+		return { dust: [...this.dust, ...this.leaves, ...this.puffs], glow: [...this.sparks, ...this.floats, ...this.gold], front: this.drops };
 	}
 }

@@ -5,6 +5,7 @@ export const WATER = HEAD + `
 uniform sampler2D uScene;
 uniform vec3 uDeep, uGlint;
 uniform float uTime, uLine, uBottom, uCamera;
+uniform float uShore;  // the column where the land meets the water: open sea to the left of it
 uniform vec4 uWave;    // amplitude at the bank, growth, frequency of rows, speed
 uniform vec4 uWave2;   // second frequency, second speed, squash, foam
 uniform vec4 uMix;     // lost at the bank, lost at the bottom, brightness of glints, density of glints
@@ -36,6 +37,6 @@ void main() {
 	c += mix(uGlint, mirror, 0.6) * flash * uMix.z * (0.35 + lit * 1.5);
 
 	// a broken bright line where the water touches the bank
-	if (k < 2.0) c += uGlint * uWave2.w * step(0.45, noise(vec2(x * 0.14 + sin(uTime * 0.7), uTime * 0.5 + k)));
+	if (k < 2.0 && p.x >= uShore) c += uGlint * uWave2.w * step(0.45, noise(vec2(x * 0.14 + sin(uTime * 0.7), uTime * 0.5 + k)));
 	finalColor = vec4(c, 1.0);
 }`;

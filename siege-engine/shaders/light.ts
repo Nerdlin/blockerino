@@ -10,7 +10,14 @@ uniform sampler2D uWorld;
 uniform vec3 uAmbient;
 uniform vec4 uLamps[${N}];   // x, y, radius, power
 uniform vec4 uColors[${N}];  // rgb, glow in the air
-uniform float uCount, uRelief, uSteps, uGround, uShadow;
+uniform float uCount, uRelief, uSteps, uGround, uShadow, uTime, uCamera;
+uniform vec4 uWood;   // the two thickets on the screen: from, to, from, to
+uniform vec4 uDusk;   // darkness of the sky and of the road there, mist, over how much the wood closes
+uniform vec3 uShaft;  // light that falls through the roof
+float thicket(float x) {
+	float f = uDusk.w;
+	return max(smoothstep(uWood.x - f, uWood.x, x) * (1.0 - smoothstep(uWood.y, uWood.y + f, x)), smoothstep(uWood.z - f, uWood.z, x) * (1.0 - smoothstep(uWood.w, uWood.w + f, x)));
+}
 
 float body(vec2 p) { vec4 c = at(uWorld, p); return dot(c.rgb, vec3(0.34, 0.5, 0.16)) + c.a * 0.35; }
 void main() {
@@ -37,8 +44,17 @@ void main() {
 	if (strength > 0.0) lamps *= stepped(min(strength, 2.0), uSteps, p) / strength;
 	// feet and walls darken the ground right under them
 	float shade = 0.0;
-	if (p.y >= uGround && p.y < uGround + 4.0) shade = at(uWorld, vec2(p.x, uGround - 5.0)).a * uShadow * (1.0 - (p.y - uGround) * 0.25);
-	vec3 lit = world.rgb * (uAmbient * (1.0 - shade) + lamps);
+	if (p.y >= uGround && p.y < uGround + 4.0) shade = step(0.9, at(uWorld, vec2(p.x, uGround - 5.0)).a) * uShadow * (1.0 - (p.y - uGround) * 0.25);
+	float deep = thicket(p.x);
+	sky *= 1.0 - uDusk.x * deep;
+	vec3 lit = world.rgb * (uAmbient * (1.0 - shade) * (1.0 - uDusk.y * deep) + lamps);
 	vec3 c = lit + sky * (1.0 - world.a) + air;
+	if (deep > 0.0 && p.y < uGround) {
+		// slanting shafts that slowly open and close, brighter between the trunks than over them
+		float along = p.x + uCamera * 0.9 + p.y * 0.62;
+		float ray = smoothstep(0.52, 0.74, noise(vec2(along / 27.0, uTime * 0.07))) * (0.55 + 0.45 * noise(vec2(along / 6.0, 9.0 + uTime * 0.13)));
+		ray *= deep * (1.0 - 0.7 * p.y / uGround) * smoothstep(0.0, 46.0, p.y);
+		c += uShaft * stepped(ray, 7.0, p) * mix(1.0, 0.34, world.a);
+	}
 	finalColor = vec4(c, 1.0);
 }`;

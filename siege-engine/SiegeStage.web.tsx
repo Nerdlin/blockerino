@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { Image, PixelRatio, View, type ImageSourcePropType } from "react-native";
+import { FOREST_ART } from "@/components/camp/Wood";
 import { SIEGE_CONFIG } from "./config";
 import type { SiegeEngine } from "./engine";
 import type { SiegeStageProps } from "./SiegeStage";
@@ -50,12 +51,14 @@ export function SiegeStage({ width, height, zoom, scale, world, children }: Sieg
 	useEffect(() => {
 		let live = true;
 		let made: SiegeEngine | undefined;
+		// the world comes out of the dark as a whole, not tree by tree while its pictures arrive
+		let curtain: ReturnType<typeof setInterval> | undefined;
 		// a canvas of its own for every engine: a released context cannot be used again
 		const canvas = document.createElement("canvas");
 		canvas.width = SIEGE_CONFIG.view.width;
 		canvas.height = SIEGE_CONFIG.view.height;
 		canvas.setAttribute("aria-hidden", "true");
-		canvas.style.cssText = "display:block;width:100%;height:100%;image-rendering:pixelated;pointer-events:none";
+		canvas.style.cssText = "display:block;width:100%;height:100%;image-rendering:pixelated;pointer-events:none;opacity:0;transition:opacity .35s";
 		(frame.current as unknown as HTMLElement).appendChild(canvas);
 		const lost = (e: Event) => {
 			e.preventDefault();
@@ -68,13 +71,22 @@ export function SiegeStage({ width, height, zoom, scale, world, children }: Sieg
 				if (!ready) return;
 				if (!live) return ready.destroy();
 				made = ready;
-				ready.art = { pine: uri(require("../assets/kingdom/pine.png")), oak: uri(require("../assets/kingdom/oak.png")) };
+				ready.art = {
+					far: { spring: uri(require("../assets/camp/forest-far-spring.png")), summer: uri(require("../assets/camp/forest-far-summer.png")), autumn: uri(require("../assets/camp/forest-far-autumn.png")), winter: uri(require("../assets/camp/forest-far-winter.png")) },
+					plants: { spring: uri(FOREST_ART.spring), summer: uri(FOREST_ART.summer), autumn: uri(FOREST_ART.autumn), winter: uri(FOREST_ART.winter) },
+				};
 				ready.scale = SIEGE_CONFIG.view.cell / latest.current.scale;
 				ready.update(latest.current.world);
 				engine.current = ready;
 				// for the console and the browser checks: document.querySelector("canvas").siege.stats
 				Object.assign(canvas, { siege: ready });
 				if (seen) ready.start();
+				const since = Date.now();
+				curtain = setInterval(() => {
+					if (!ready.settled && Date.now() - since < 2500) return;
+					clearInterval(curtain);
+					canvas.style.opacity = "1";
+				}, 50);
 			})
 			.catch((error) => live && giveUp(error));
 		// a scene scrolled out of sight costs nothing
@@ -87,6 +99,7 @@ export function SiegeStage({ width, height, zoom, scale, world, children }: Sieg
 		watcher?.observe(canvas);
 		return () => {
 			live = false;
+			clearInterval(curtain);
 			watcher?.disconnect();
 			canvas.removeEventListener("webglcontextlost", lost);
 			made?.destroy();
