@@ -14,7 +14,7 @@ const mockUpgrade = jest.fn();
 const mockBuy = jest.fn();
 jest.mock("./CampApi", () => ({
 	fetchServerCamp: () => mockFetch(),
-	addServerStones: (n: number) => mockAdd(n),
+	addServerStones: (n: number, id: string) => mockAdd(n, id),
 	importServerCamp: (camp: unknown) => mockImport(camp),
 	upgradeOnServer: (id: string) => mockUpgrade(id),
 	buyServerStones: (n: number) => mockBuy(n),
@@ -107,7 +107,7 @@ it("keeps offline loot once and defers to the server balance on reconnect", asyn
 	mockAdd.mockResolvedValue({ kind: "ok", server: serverCamp(8) });
 	expect((await collectRaidCoin()).camp.stones).toBe(1);
 	expect((await syncCamp()).camp.stones).toBe(8);
-	expect(mockAdd).toHaveBeenCalledWith(1);
+	expect(mockAdd).toHaveBeenCalledWith(1, expect.any(String));
 	expect(await AsyncStorage.getItem("CAMP_PENDING_STONES_V1")).toBeNull();
 });
 
@@ -221,7 +221,7 @@ describe("a camp in an account", () => {
 		mockFetch.mockResolvedValue({ kind: "ok", server: serverCamp(3) });
 		mockAdd.mockResolvedValue({ kind: "ok", server: serverCamp(7) });
 		expect(await earnRunStones(4)).toBe(18);
-		expect(mockAdd).toHaveBeenCalledWith(18);
+		expect(mockAdd).toHaveBeenCalledWith(18, expect.any(String));
 		expect((await loadCamp()).stones).toBe(7);
 	});
 
@@ -234,9 +234,47 @@ describe("a camp in an account", () => {
 		mockFetch.mockResolvedValue({ kind: "ok", server: serverCamp(2) });
 		mockAdd.mockResolvedValue({ kind: "ok", server: serverCamp(7) });
 		const view = await syncCamp();
-		expect(mockAdd).toHaveBeenCalledWith(21);
+		expect(mockAdd).toHaveBeenCalledWith(21, expect.any(String));
 		expect(view.camp.stones).toBe(7);
 		await syncCamp();
+		expect(mockAdd).toHaveBeenCalledTimes(1);
+	});
+
+	it("asks again under the same id when an answer was lost, and never mixes new stones into it", async () => {
+		mockFetch.mockResolvedValue({ kind: "ok", server: serverCamp(2) });
+		mockAdd.mockResolvedValue({ kind: "error" });
+		await earnRunStones(5);
+		await collectRaidCoin(true);
+		mockAdd.mockResolvedValue({ kind: "ok", server: serverCamp(24) });
+		await syncCamp();
+		const calls = mockAdd.mock.calls;
+		expect(calls.map(([amount]) => amount)).toEqual([21, 21, 21, 1]);
+		expect(new Set(calls.slice(0, 3).map(([, id]) => id)).size).toBe(1);
+		expect(calls[3][1]).not.toBe(calls[0][1]);
+		expect(calls[0][1].length).toBeGreaterThanOrEqual(8);
+		expect(await AsyncStorage.getItem("CAMP_PENDING_STONES_V1")).toBeNull();
+	});
+
+	it("sends a large amount in parts, each with its own id", async () => {
+		await AsyncStorage.setItem("CAMP_PENDING_STONES_V1", "230");
+		mockFetch.mockResolvedValue({ kind: "ok", server: serverCamp(2) });
+		mockAdd.mockResolvedValue({ kind: "ok", server: serverCamp(9) });
+		await syncCamp();
+		expect(mockAdd.mock.calls.map(([amount]) => amount)).toEqual([100, 100, 30]);
+		expect(new Set(mockAdd.mock.calls.map(([, id]) => id)).size).toBe(3);
+	});
+
+	it("does not pay the waiting stones twice when the answer of the import is lost", async () => {
+		await saveCamp({ ...emptyCamp(), stones: 50, earned: 60, districts: { mill: 2 }, ownedStyles: ["wall:jade"] });
+		mockFetch.mockResolvedValue({ kind: "none" });
+		mockImport.mockResolvedValue({ kind: "error" });
+		await earnRunStones(5);
+		expect(mockImport.mock.calls[0][0]).toMatchObject({ stones: 50, earned: 60, districts: { mill: 2 }, ownedStyles: ["wall:jade"] });
+		expect((await loadCamp()).stones).toBe(71);
+		expect(mockAdd).not.toHaveBeenCalled();
+		mockImport.mockResolvedValue({ kind: "ok", server: serverCamp(50) });
+		mockAdd.mockResolvedValue({ kind: "ok", server: serverCamp(71) });
+		expect((await syncCamp()).camp.stones).toBe(71);
 		expect(mockAdd).toHaveBeenCalledTimes(1);
 	});
 

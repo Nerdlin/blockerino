@@ -39,9 +39,9 @@ begin
   r := camp_get();
   assert r ->> 'status' = 'none', 'no camp yet';
 
-  assert camp_add_stones(0) ->> 'status' = 'bad_amount', 'zero stones refused';
-  assert camp_add_stones(101) ->> 'status' = 'bad_amount', 'too many at once refused';
-  r := camp_add_stones(7);
+  assert camp_add_stones(0, 'siege-camps-1') ->> 'status' = 'bad_amount', 'zero stones refused';
+  assert camp_add_stones(101, 'siege-camps-2') ->> 'status' = 'bad_amount', 'too many at once refused';
+  r := camp_add_stones(7, 'siege-camps-3');
   assert (r ->> 'stones')::integer = 7 and (r ->> 'earned')::integer = 7 and (r ->> 'granted')::integer = 7, 'seven stones paid';
 
   r := camp_upgrade('wall');
@@ -51,11 +51,11 @@ begin
   assert camp_upgrade('moat') ->> 'status' = 'unknown_building', 'unknown building';
 
   -- the daily cap on earned stones: 150 a day, the rest is not granted
-  r := camp_add_stones(100);
+  r := camp_add_stones(100, 'siege-camps-4');
   assert (r ->> 'granted')::integer = 100, 'a hundred more';
-  r := camp_add_stones(100);
+  r := camp_add_stones(100, 'siege-camps-5');
   assert (r ->> 'granted')::integer = 43, 'only what is left of the day is granted (150 - 7 - 100)';
-  r := camp_add_stones(5);
+  r := camp_add_stones(5, 'siege-camps-6');
   assert (r ->> 'granted')::integer = 0, 'nothing more today';
 
   raise notice 'siege camps ok (part 0)';
@@ -137,7 +137,7 @@ select set_config('request.jwt.claims', '{"sub":"a0000000-0000-0000-0000-0000000
 
 do $$
 begin
-  assert camp_add_stones(3) ->> 'status' = 'no_profile', 'no profile, no camp';
+  assert camp_add_stones(3, 'siege-camps-7') ->> 'status' = 'no_profile', 'no profile, no camp';
   assert camp_buy_stones(1) ->> 'status' = 'no_profile', 'no profile, no purchase';
   assert camp_import(1, 1, 0, 0, 0, 0) ->> 'status' = 'no_profile', 'no profile, no import';
   raise notice 'siege camps ok (part 4)';

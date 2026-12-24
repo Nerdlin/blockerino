@@ -39,23 +39,45 @@ export async function saveCamp(camp: CampState): Promise<void> {
 	}
 }
 
-async function loadPending(): Promise<number> {
+/** Stones that wait for the server. `sent` is the part already asked for, whose answer has not come: it is asked for
+ * again under the same id, so the server pays it once. One stored value, or a closed app could keep half of the change. */
+interface Pending {
+	amount: number;
+	sent?: { id: string; amount: number };
+}
+
+const whole = (value: unknown): number => (typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0);
+
+async function loadPending(): Promise<Pending> {
 	try {
-		const value = Number(await AsyncStorage.getItem(PENDING_KEY));
-		return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+		const raw: unknown = JSON.parse((await AsyncStorage.getItem(PENDING_KEY)) ?? "0");
+		if (!raw || typeof raw !== "object") return { amount: whole(raw) };
+		const { amount, sent } = raw as { amount?: unknown; sent?: { id?: unknown; amount?: unknown } };
+		const total = whole(amount);
+		const part = Math.min(100, total, whole(sent?.amount));
+		return part > 0 && typeof sent?.id === "string" ? { amount: total, sent: { id: sent.id, amount: part } } : { amount: total };
 	} catch {
-		return 0;
+		return { amount: 0 };
 	}
 }
 
-async function savePending(amount: number): Promise<void> {
+/** False when the device could not keep it. */
+async function savePending(pending: Pending): Promise<boolean> {
 	try {
-		if (amount > 0) await AsyncStorage.setItem(PENDING_KEY, String(Math.floor(amount)));
+		if (pending.amount > 0) await AsyncStorage.setItem(PENDING_KEY, JSON.stringify(pending));
 		else await AsyncStorage.removeItem(PENDING_KEY);
+		return true;
 	} catch {
-		// same as the camp itself
+		return false;
 	}
 }
+
+async function addPending(amount: number): Promise<void> {
+	const pending = await loadPending();
+	await savePending({ ...pending, amount: pending.amount + amount });
+}
+
+const requestId = () => Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12).padEnd(10, "0");
 
 const utcDay = (now: Date = new Date()) => now.toISOString().slice(0, 10);
 
@@ -141,33 +163,31 @@ async function syncNow(): Promise<CampView> {
 	}
 	if (!(await settleCrownLoss())) return { camp: local, meta: { ...DEFAULT_META, signedIn: true, resetPending: true } };
 	const found = await fetchServerCamp();
-	if (found.kind === "ok") {
-		let server = found.server;
-		let pending = await loadPending();
-		// the server takes at most 100 a call: the rest goes in further calls, not away
-		while (pending > 0) {
-			const part = Math.min(100, pending);
-			const sent = await addServerStones(part);
-			if (sent.kind !== "ok") break;
-			server = sent.server;
-			pending -= part;
-			await savePending(pending);
-		}
-		// still offline: show what the server has plus what is waiting
-		if (pending > 0) server = { ...server, camp: earnStones(server.camp, pending) };
-		await saveCamp(server.camp);
-		return viewOf(server);
-	}
+	let pending = await loadPending();
+	let server = found.kind === "ok" ? found.server : null;
 	if (found.kind === "none") {
-		// the stones that waited are already part of the device camp
-		const imported = await importServerCamp(local);
-		if (imported.kind === "ok") {
-			await savePending(0);
-			await saveCamp(imported.server.camp);
-			return viewOf(imported.server);
-		}
+		// The stones that wait are part of the device camp too. They stay out of the import and go their own way below:
+		// were the answer of the import lost, they would come in twice.
+		const imported = await importServerCamp({ ...local, stones: Math.max(0, local.stones - pending.amount), earned: Math.max(0, local.earned - pending.amount) });
+		if (imported.kind === "ok") server = imported.server;
 	}
-	return { camp: local, meta: { ...DEFAULT_META, signedIn: found.kind !== "unauthenticated" } };
+	if (!server) return { camp: local, meta: { ...DEFAULT_META, signedIn: found.kind !== "unauthenticated" } };
+	// the server takes at most 100 a call: the rest goes in further calls, not away
+	while (pending.amount > 0) {
+		const sent = pending.sent ?? { id: requestId(), amount: Math.min(100, pending.amount) };
+		pending = { amount: pending.amount, sent };
+		// the id is kept before it is used
+		if (!(await savePending(pending))) break;
+		const answer = await addServerStones(sent.amount, sent.id);
+		if (answer.kind !== "ok") break;
+		server = answer.server;
+		pending = { amount: pending.amount - sent.amount };
+		await savePending(pending);
+	}
+	// still offline: show what the server has plus what is waiting
+	if (pending.amount > 0) server = { ...server, camp: earnStones(server.camp, pending.amount) };
+	await saveCamp(server.camp);
+	return viewOf(server);
 }
 
 export function saveVillageAction(district?: District) {
@@ -203,7 +223,7 @@ export function collectRaidCoin(own = false): Promise<CampView> {
 		}
 		const signedIn = await isSignedIn();
 		// waiting for the server first: if the app closes here, the coin is sent later instead of being written over
-		if (signedIn) await savePending((await loadPending()) + 1);
+		if (signedIn) await addPending(1);
 		const camp = earnStones(await loadCamp(), 1);
 		await saveCamp(camp);
 		return signedIn ? syncNow() : { camp, meta: DEFAULT_META };
@@ -293,7 +313,7 @@ export function earnRunStones(nights: number): Promise<number> {
 		const left = Math.min(SCENE_POT_MAX, pot.left + Math.floor(nights) * SCENE_POT_PER_NIGHT);
 		await savePot({ ...pot, left });
 		const signedIn = await isSignedIn();
-		if (signedIn) await savePending((await loadPending()) + amount);
+		if (signedIn) await addPending(amount);
 		let change: CampChange = { camp: earnStones(await loadCamp(), amount) };
 		await saveCamp(change.camp);
 		if (signedIn) change = await syncNow();
@@ -450,7 +470,7 @@ export function loseCamp() {
 		const { hero, styles, ownedHero, ownedStyles, caveUntil, caveHits } = await loadCamp();
 		const camp = { ...emptyCamp(), hero, styles, ownedHero, ownedStyles, ...(caveUntil ? { caveUntil, caveHits } : {}) };
 		// Pre-loss earnings must not be applied again on reconnect.
-		await savePending(0);
+		await savePending({ amount: 0 });
 		await saveCamp(camp);
 		const owner = await player;
 		if (owner) {
