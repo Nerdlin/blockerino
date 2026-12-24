@@ -9,7 +9,25 @@ export const plots = [
 export const treeOf = (index: number) => plots[index].x + (index < 3 ? -4 : 4);
 /** the axe and the hammer: how long a plot takes once the builder is there */
 export const CUT_MS = 3500, BUILD_MS = 5200;
-export type Clearing = {cleared: number; built: number; job?: {index:number; due:number}};
+/** `fallen` are the outer walls that stood and were lost: their rubble lies on the mound until somebody pays for a new one */
+export type Clearing = {cleared: number; built: number; fallen?: number; job?: {index:number; due:number}};
+/** the bit of the outer wall of each side */
+export const RING = {west:4,east:32} as const;
+/** An outer wall is lost: its place is free again, and everything falls back to the next wall. */
+export function fallWall(front:Front, side:Flank):Front {
+	const land=front.land, bit=RING[side];
+	if(!land || !(land.built & bit)) return front;
+	return {...front,land:{...land,built:land.built & ~bit,fallen:(land.fallen??0)|bit}};
+}
+/** Is `x` behind the outermost whole wall of its side? */
+export const sheltered=(x:number,{west,east}:{west:number;east:number})=>x>west&&x<east;
+/** At dusk nobody walks out to a plot beyond the walls any more: work that has not begun waits for the morning. */
+export function postponePlot(front:Front, now:number, line:{west:number;east:number}, nightMs:number):Front {
+	const job=front.land?.job;
+	if(!job || sheltered(plots[job.index].x,line)) return front;
+	const work=front.land!.cleared & (1<<job.index) ? BUILD_MS : CUT_MS;
+	return job.due-work<=now ? front : {...front,land:{...front.land!,job:{...job,due:now+nightMs+travelMs(job.index)+work}}};
+}
 export const emptyLand: Clearing = {cleared:0,built:0};
 /** A tree of the front row gives way to the tree on a plot, and further once the plot is cleared. */
 export function overlapsPlot(prop:WorldProp,cleared:number) {
@@ -40,10 +58,11 @@ export function settlePlot(front:Front, now:number): Front {
 	const bit=1<<land.job.index;
 	const regrowth=[...(front.regrowth??[0,0,0,0,0,0])];
  regrowth[land.job.index]=land.job.due;
- return {...front,regrowth,land:{cleared:land.cleared|bit,built:land.built|(land.cleared & bit)}};
+ const built=land.built|(land.cleared & bit), fallen=(land.fallen??0) & ~built;
+ return {...front,regrowth,land:{cleared:land.cleared|bit,built,...(fallen?{fallen}:{})}};
 }
-export function frontier(level:number, engine:boolean, built=0) {
-	const inner=borders(level,engine);
+export function frontier(level:number, built=0) {
+	const inner=borders(level);
 	return {west:built&4?plots[2].x-4:inner.west,east:built&32?plots[5].x+4:inner.east};
 }
 export function squadPosition(order:Assault, now:number) {
@@ -70,7 +89,7 @@ export const campGone = (land?: Clearing) => ((land?.cleared ?? 0) & HIDING) ===
 /** Would cutting this plot drive them away? */
 export const lastTrees = (land: Clearing, index: number) => !campGone(land) && !(land.cleared & (1 << index)) && campGone({ ...land, cleared: land.cleared | (1 << index) });
 /** Beyond the outer wall, where the vagrants had their fire, stands a house: whoever looks for work comes there. */
-export const houseStands = (land?: Clearing) => campGone(land) && !!(land!.built & 32);
+export const houseStands = (land?: Clearing) => campGone(land) && !!((land!.built | (land!.fallen ?? 0)) & RING.east);
 const short = (front: Front) => front.squads?.findIndex(s => s !== front.assault?.squad && s.archers < 4) ?? -1;
 /** Is there a place for one more man from the house: a trade left without hands, or a squad short of archers. */
 export const houseHires = (front: Front) => houseStands(front.land) && (!!front.strays?.length || short(front) >= 0);

@@ -23,11 +23,21 @@ export const FARM_X = VILLAGE_OFFSET - 17;
 export const FIRE_REACH = 17;
 export const IMPACT_MS = 722;
 export const ENGINE_X = 11.5;
-export function siegeProjectile(progress: number) {
+/** Where the engine stands behind the wall at `west`: behind the outer one the stall of the pikemen comes first. */
+export const engineAt = (west: number) => west + (west < VILLAGE_OFFSET ? 17.2 : ENGINE_X);
+/** cells a second: raiders who have broken a wall and run for the next one; people who run for their lives; the engine on its wheels */
+export const RAID_RUN = 9, FOLK_RUN = 14, ENGINE_ROLL = 5;
+/** they climb over the rubble first */
+export const BREAK_MS = 700;
+/** from a wall that has fallen to the next one */
+export const pursuitMs = (from: number, to: number) => BREAK_MS + Math.abs(to - from) / RAID_RUN * 1000;
+/** So long before the night the people outside the walls drop everything and run. */
+export const DUSK_MS = 7500;
+export function siegeProjectile(progress: number, from: number = ENGINE_X) {
 	"worklet";
 	const t = Math.max(0, Math.min(1, progress));
 	// Coordinates relative to the outside of the wall and the ground.
-	return { x: ENGINE_X + 2.25 - (ENGINE_X + 2.25 + FIRE_REACH / 2) * t,
+	return { x: from + 2.25 - (from + 2.25 + FIRE_REACH / 2) * t,
 		height: .75 + 6.75 * (1 - t) + 52 * t * (1 - t) };
 }
 
@@ -93,12 +103,12 @@ export const LEFT_WALL_BOX = -26;
 export const RIGHT_WALL_BOX = 66;
 
 /** The first palisade wraps the centre. Expanding both fronts never moves a portal. */
-export function borders(level: number, engine = false) {
+export function borders(level: number) {
 	const inset = [0, 1, 2, 3, 4, 5, 6].includes(level) ? 6 - level : 0;
 	// The yard behind either wall is as wide from the first palisade on: the engine, the treasury and the workshops need it.
-	const west = level === 0 ? CORE_X + 1 : CORE_X + LEFT_WALL_BOX - 2 + inset * .6;
+	const west = level === 0 ? CORE_X + 1 : CORE_X + LEFT_WALL_BOX - 2;
 	const east = level === 0 ? CORE_X + 32 : CORE_X + RIGHT_WALL_BOX + 24 - inset * .5;
-	return { west: engine ? Math.min(west, CORE_X + LEFT_WALL_BOX - 2) : west, east };
+	return { west, east };
 }
 
 const wood = (plant: Plant, x: number, flip?: boolean): WorldProp => {

@@ -10,10 +10,15 @@ export const SITE = {
 	// where the ship is built, in the wood between the western portal and the outer wall
 	stocks: 94.8,
 	outerWestWall: 119,
-	forestChest: 138,
+	// just behind the outer western wall, the stall of the pikemen; the engine stands between it and the tower
+	pikes: 129.2,
 	westTower: 148,
 	wildMount: 158,
+	forestChest: 164.6,
 	westFarm: 175,
+	// the workshop of the engine, with its fire barrels stacked against its western side
+	barrel: 183.2,
+	workshop: 191.1,
 	shrine: 199,
 	stable: FARM_X + 6,
 	mill: FARM_X + 23,
@@ -24,13 +29,10 @@ export const SITE = {
 	eastShield: CORE_X + 17,
 	forge: CORE_X + 29.9,
 	anvil: CORE_X + 38.8,
-	barrel: CORE_X + 42.6,
 	bomb: CORE_X + 46.2,
 	tower: CORE_X + 52.5,
 	banner: CORE_X + 59,
 	bakery: CORE_X + 63,
-	pikes: CORE_X + 66.3,
-	workshop: CORE_X + 72.7,
 	// past the east gate: the stands, the range, the caravan and the second ring
 	range: VILLAGE_OFFSET + 182.4,
 	caravan: VILLAGE_OFFSET + 194.8,

@@ -1,5 +1,4 @@
 import { SIZE } from "@/constants/SceneScale";
-import { SiegeMachine } from "../SiegeMachine";
 import { squadPosition } from "@/constants/Frontier";
 import React, { useContext, useEffect } from "react";
 import { View } from "react-native";
@@ -7,11 +6,11 @@ import { FrontArt, MarchArt } from "../FrontArt";
 import { SITE } from "@/constants/CampLayout";
 import { useWalk, Walker } from "./people";
 import { emitFx } from "@/siege-engine/fx";
-import { SHIELDS, SMITH_MS, type Front, type Station, type Assault, ASSAULT_MS } from "@/constants/CampFront";
+import { SHIELDS, SMITH_MS, shopStands, type Front, type Station, type Assault, ASSAULT_MS } from "@/constants/CampFront";
 import Svg, { Path } from "react-native-svg";
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withTiming, type SharedValue } from "react-native-reanimated";
 import type { PeopleSheet } from "@/constants/CampPeople";
-import { CORE_X, RIFT_WEST, RIFT_EAST } from "@/constants/CampWorld";
+import { CORE_X, FOLK_RUN, RIFT_WEST, RIFT_EAST } from "@/constants/CampWorld";
 import { GROUND, SheetView, Perch, Guard, SQUAD_ARCHER, styles } from "./parts";
 import type { Season } from "@/siege-engine/scenery";
 import { siegeTag } from "@/siege-engine/tag";
@@ -20,6 +19,8 @@ import { Arrow } from "./arrow";
 import { CoinArt, CoinDrop } from "./drops";
 
 /** What the soldiers need from the world around them and the raid does not pass down: is it day, and where each squad is. */
+/** how far behind the face of the wall the pikemen stand, in its gateway: their spears reach through it */
+export const PIKE_POST = 5;
 export const CampDayContext = React.createContext<{ day: boolean; live: Map<string, SharedValue<number>> }>({ day: true, live: new Map() });
 
 /** A man with a spear or a sword: legs going while he walks, the guard's stance and thrust when he stands. `x` is his middle. */
@@ -34,19 +35,18 @@ function Soldier({ x, knight = false, squire = false, moving, facing = 1, west, 
 	</View>;
 }
 
-/** The west pikeman walks down to the shore by day and fishes with his spear; at night he is back at the gate. */
-export function FishingGuard({ gate, daylight, alert, ...drops }: Omit<React.ComponentProps<typeof CoinDrop>, "x"> & {
-	gate: number; daylight: boolean; alert: boolean;
+/** The west pikeman walks down to the shore by day and fishes with his spear; at dusk he runs back and stands close behind the wall. */
+export function FishingGuard({ gate, post, daylight, alert, ...drops }: Omit<React.ComponentProps<typeof CoinDrop>, "x"> & {
+	gate: number; /** where he holds the line */ post: number; daylight: boolean; alert: boolean;
 }) {
 	const { scale, quiet } = drops;
-	const post = gate - 4;
 	const shore = gate - 16;
 	const x = useSharedValue(quiet && daylight ? shore : post);
 	const [there, setThere] = React.useState(false);
 	const [thrust, setThrust] = React.useState(false);
 	const [caught, setCaught] = React.useState(false);
 	const to = daylight ? shore : post;
-	const { moving, dir } = useWalk(x, { to, speed: 6, quiet, onArrive: () => setThere(daylight) });
+	const { moving, dir } = useWalk(x, { to, speed: daylight ? 6 : FOLK_RUN, quiet, onArrive: () => setThere(daylight) });
 	useEffect(() => {
 		if (!daylight) { setThere(false); setCaught(false); setThrust(false); }
 	}, [daylight]);
@@ -71,11 +71,11 @@ export function FishingGuard({ gate, daylight, alert, ...drops }: Omit<React.Com
 }
 
 /** The east pikeman beats a path outside his gate by day. */
-export function EastPike({ scale, gate, daylight, alert, quiet }: { scale: number; gate: number; daylight: boolean; alert: boolean; quiet: boolean }) {
-	const x = useSharedValue(gate + 4);
+export function EastPike({ scale, gate, post, daylight, alert, quiet }: { scale: number; gate: number; post: number; daylight: boolean; alert: boolean; quiet: boolean }) {
+	const x = useSharedValue(post);
 	const out = daylight && !alert;
-	const to = out ? gate + 9 : gate + 4;
-	const { moving, dir } = useWalk(x, { to, roam: out ? 5 : 0, speed: 2, roamSpeed: 2, pause: 1500, quiet });
+	const to = out ? gate + 9 : post;
+	const { moving, dir } = useWalk(x, { to, roam: out ? 5 : 0, speed: out ? 2 : FOLK_RUN, roamSpeed: 2, pause: 1500, quiet });
 	const walk = useAnimatedStyle(() => ({ transform: [{ translateX: x.value * scale }] }));
 	return <Animated.View testID="east-pike" style={[styles.actor, walk]}>
 		<Soldier x={0} west={false} moving={moving} facing={dir} attack={alert} quiet={quiet} scale={scale} />
@@ -176,7 +176,7 @@ function Squad({ hunter, fresh, post, from, west, knight, gone, armour, archers,
 	const x = useSharedValue(from ?? post);
 	const [joined, setJoined] = React.useState(fresh && !quiet ? 0 : 4);
 	const patrol = day && !alert && forge === undefined && joined >= archers;
-	const { moving, dir: heading } = useWalk(x, { to: post, roam: patrol ? 5 : 0, speed: horn ? 10 : 6, roamSpeed: 1.5, pause: 4000, quiet });
+	const { moving, dir: heading } = useWalk(x, { to: post, roam: patrol ? 5 : 0, speed: !day ? FOLK_RUN : horn ? 10 : 6, roamSpeed: 1.5, pause: 4000, quiet });
 	const errand = useSharedValue(0);
 	const away = forge === undefined ? 0 : forge - post;
 	const smith = useWalk(errand, { to: away, speed: forge === undefined ? 8 : Math.max(8, Math.abs(away) / SMITH_MS * 1250), quiet });
@@ -230,10 +230,10 @@ export function MilitaryPosts({ front, stations, scale, tier, quiet, sheet, aler
 	const taken = (side: string) => front.squads?.filter((s, i) => s.side === side && enlisted(i)).length ?? 0;
 	if (tier < 2) return null;
 	// a man is 3.2 cells: the anvil comes to his waist and a little over
-	const rack = (slot: Station, kind: "forge" | "barrel") =>
+	const rack = (slot: "forge" | "bomb") =>
 		<View testID={"post-" + slot} {...siegeTag({ siegeGlow: "yes" })} style={[styles.actor, { left: (stations[slot] - 3) * scale, top: (GROUND - 7) * scale }]}>
 			<View style={{ width: scale * 6, height: scale * 7, alignItems: "center", justifyContent: "flex-end" }}>
-				<FrontArt name={slot === "bomb" ? "bomb" : kind === "forge" ? "anvil" : "barrel"} height={scale * (slot === "bomb" ? 3.2 : kind === "forge" ? 1.8 : 2.1)} />
+				<FrontArt name={slot === "bomb" ? "bomb" : "anvil"} height={scale * (slot === "bomb" ? 3.2 : 1.8)} />
 			</View>
 		</View>;
 	// the border: a banner on a pole, a lantern under it and a board that points the way out
@@ -244,14 +244,6 @@ export function MilitaryPosts({ front, stations, scale, tier, quiet, sheet, aler
 		</View>;
 	};
 	return <>
-		{tier>=3&&!front.engine&&<View testID="engine-workshop" {...siegeTag({ siegeGlow: "yes" })} style={[styles.actor,{left:(stations.engine-4.95)*scale,top:(GROUND-SIZE.rider)*scale}]}><SiegeMachine scale={scale}/></View>}
-		{!front.pikes && <View testID="pike-outfitter" {...siegeTag({ siegeGlow: "yes" })} style={[styles.actor, {left: (stations.pikes - 2) * scale, top: (GROUND - 3.6) * scale}]}>
-			<Svg width={3 * scale} height={3.6 * scale} viewBox="0 0 15 18">
-				<Path fill="#2b1a22" d="M0 8h15v3H0zM0 15h15v3H0z"/>
-				<Path fill="#8b5a33" d="M1 9h13v1H1zM1 16h13v1H1zM3 3h1v15H3zM7 3h1v15H7zM11 3h1v15h-1z"/>
-				<Path fill="#cfd8e6" d="M3.5 0l1.5 3H2zM7.5 0L9 3H6zM11.5 0l1.5 3h-3z"/>
-			</Svg>
-		</View>}
 		{(["west","east"] as const).map(side=>{
 			const slot=side==="west"?"westShield":"eastShield";
 			// on the front wall of the keep: over a man's head, clear of the gate below the middle
@@ -263,8 +255,8 @@ export function MilitaryPosts({ front, stations, scale, tier, quiet, sheet, aler
 			</View>
 		})}
 		{post("westFlag")}{post("eastFlag")}
-		{tier === 6 && !front.hp.east && !front.bomb && !front.detonated && rack("bomb", "barrel")}
-		{tier >= 5 && rack("forge", "forge")}{tier >= 4 && rack("barrel", "barrel")}
+		{tier === 6 && !front.hp.east && !front.bomb && !front.detonated && rack("bomb")}
+		{shopStands(front, "forge", tier) && rack("forge")}
 		{!front.sailing && front.squads?.map((team, i, all) => {
 			if (front.assault?.squad === team) return null;
 			const escort = !!front.bomb && team.knight && all.slice(0, i).filter(t => t.knight).length < 2;

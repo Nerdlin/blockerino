@@ -47,24 +47,17 @@ function usePose(rolling: number, key: number) {
 	return busy;
 }
 
-function Engine({ incendiary, scale, west, charge, hit, quiet }: {
-	incendiary?: boolean; scale: number; west: number; charge: number; hit: number; quiet: boolean;
+/** The engine itself, its arm and what it throws, `offset` cells behind the wall. Seven cells high, its left edge at 0. */
+export function EngineBody({ incendiary, scale, offset, charge, hit, quiet }: {
+	incendiary?: boolean; scale: number; offset: number; charge: number; hit: number; quiet: boolean;
 }) {
 	const k = scale / 4;
-	const travel = useSharedValue(quiet ? 1 : 0);
 	const phase = useSharedValue(0);
-	useEffect(() => {
-		travel.value = quiet || hit ? 1 : withTiming(1, { duration: 1800, easing: Easing.inOut(Easing.quad) });
-		return () => cancelAnimation(travel);
-	}, [quiet, hit, travel]);
 	useEffect(() => {
 		phase.value = 0;
 		if (hit && !quiet) phase.value = withTiming(1, { duration: 820, easing: Easing.linear });
 		return () => cancelAnimation(phase);
 	}, [phase, hit, quiet]);
-	const push = useAnimatedStyle(() => ({
-		transform: [{ translateX: (1 - travel.value) * 8 * scale }],
-	}));
 	const arm = useAnimatedStyle(() => {
 		const t = phase.value;
 		const turn = Math.min(1, t / 0.19, (1 - t) / 0.35);
@@ -72,10 +65,10 @@ function Engine({ incendiary, scale, west, charge, hit, quiet }: {
 	});
 	const stone = useAnimatedStyle(() => {
 		const t = Math.max(0, Math.min(1, (phase.value - 0.19) / 0.69));
-		const arc = siegeProjectile(t);
+		const arc = siegeProjectile(t, offset);
 		return {
 			opacity: t > 0 && t < 1 ? 1 : 0,
-			transform: [{ translateX: (arc.x - ENGINE_X - .75) * scale }, { translateY: (6.25 - arc.height) * scale }],
+			transform: [{ translateX: (arc.x - offset - .75) * scale }, { translateY: (6.25 - arc.height) * scale }],
 		};
 	});
 	const burst = useAnimatedStyle(() => {
@@ -83,15 +76,11 @@ function Engine({ incendiary, scale, west, charge, hit, quiet }: {
 		return { opacity: t < 0 ? 0 : Math.max(0, 1 - t), transform: [{ scale: 1 + Math.max(0, t) }] };
 	});
 	const loaded = useAnimatedStyle(() => ({ opacity: charge === 2 || (hit && phase.value < 0.19 && !quiet) ? 1 : 0 }));
-	const rolling = usePose(quiet || hit ? 0 : 1800, 0);
-	const cranking = usePose(hit && !quiet ? 800 : 0, hit);
-	return (
-		<Animated.View testID="siege-engine" {...siegeTag({ siegeGlow: "yes" })} style={[{ position: "absolute", top: (ground - 7) * scale, left: (west + ENGINE_X) * scale }, push]}>
+	return <>
  <Animated.View style={[{position:"absolute",top:(7-SIZE.rider)*scale,transformOrigin:"20% 100%"},arm]}>
  <SiegeMachine scale={scale}/>
  <Animated.View style={[{position:"absolute",top:-.55*scale,right:.1*scale,width:.8*scale,height:.8*scale,backgroundColor:"#64617b",borderColor:ink,borderWidth:1},loaded]}/>
  </Animated.View>
- <View testID="siege-operator" style={{position:"absolute",left:10.6*scale,top:0}}><Hand role="builder" pose={cranking ? "work" : rolling ? "walk" : "rest"} scale={scale} floor={7} flip /></View>
 			{!!hit && !quiet && <>
 				<Animated.View testID={incendiary ? "siege-fire-barrel" : "siege-boulder"} style={[{ position: "absolute", top: 0, left: 0, width: 6 * k, height: 6 * k, borderRadius: 2 * k, backgroundColor: incendiary ? "#EF6524" : "#B1B4CD", borderWidth: k, borderColor: incendiary ? "#FFC554" : ink }, stone]}>
 					{/* a view around the flame: that is what the renderer lights */}
@@ -101,15 +90,32 @@ function Engine({ incendiary, scale, west, charge, hit, quiet }: {
 						</Svg>
 					</View>}
 				</Animated.View>
-				<Animated.View style={[{ position: "absolute", top: 14 * k, left: -(ENGINE_X + FIRE_REACH / 2 + 2) * scale }, burst]}>
+				<Animated.View style={[{ position: "absolute", top: 14 * k, left: -(offset + FIRE_REACH / 2 + 2) * scale }, burst]}>
 					<Svg width={16 * k} height={14 * k} viewBox="0 0 16 14">
 						<Path d="M1 12l4-2-4-7 6 4L9 0l1 7 6-3-4 6 4 2z" fill="#FF8826" />
 						<Path d="M4 12l4-5 3 5z" fill="#FFF699" />
 					</Svg>
 				</Animated.View>
 			</>}
-		</Animated.View>
-	);
+	</>;
+}
+
+function Engine({ west, ...body }: Omit<React.ComponentProps<typeof EngineBody>, "offset"> & { west: number }) {
+	const { scale, hit, quiet } = body;
+	const travel = useSharedValue(quiet ? 1 : 0);
+	useEffect(() => {
+		travel.value = quiet || hit ? 1 : withTiming(1, { duration: 1800, easing: Easing.inOut(Easing.quad) });
+		return () => cancelAnimation(travel);
+	}, [quiet, hit, travel]);
+	const push = useAnimatedStyle(() => ({
+		transform: [{ translateX: (1 - travel.value) * 8 * scale }],
+	}));
+	const rolling = usePose(quiet || hit ? 0 : 1800, 0);
+	const cranking = usePose(hit && !quiet ? 800 : 0, hit);
+	return <Animated.View testID="siege-engine" {...siegeTag({ siegeGlow: "yes" })} style={[{ position: "absolute", top: (ground - 7) * scale, left: (west + ENGINE_X) * scale }, push]}>
+		<EngineBody offset={ENGINE_X} {...body} />
+		<View testID="siege-operator" style={{position:"absolute",left:10.6*scale,top:0}}><Hand role="builder" pose={cranking ? "work" : rolling ? "walk" : "rest"} scale={scale} floor={7} flip /></View>
+	</Animated.View>;
 }
 
 function Caravan({ scale, route, quiet, hub }: { hub?: boolean; scale: number; route: number; quiet: boolean }) {

@@ -1,7 +1,7 @@
 import { CONVOY_MS, enterTunnel, raidValid } from "./CaveRaid";
 import { settlePlot } from "./Frontier";
 import type { createStore } from "jotai";
-import { frontAtom, freshFront, lostFront, finishSword, resolveAssault, advanceExpedition, settleLaunch, SHIP_COINS, type Front } from "./CampFront";
+import { BARRELS_MOST, frontAtom, freshFront, lostFront, finishSword, resolveAssault, advanceExpedition, settleLaunch, SHIP_COINS, type Front } from "./CampFront";
 import { RIFT_HP, WORLD_W } from "./CampWorld";
 
 type Storage = {
@@ -15,9 +15,11 @@ const location = (n: number) => Number.isFinite(n) && n >= 0 && n <= WORLD_W;
 
 const validList = (items: string[] | undefined, allowed: string[]) => items === undefined ||
  (Array.isArray(items) && new Set(items).size === items.length && items.every(item => allowed.includes(item)));
-const validCoast = (c: Pick<Front,"land"|"beacon"|"chests"|"gates"|"regrowth"|"mine">) =>
- integer(c.beacon ?? 0,3) && integer(c.gates ?? 0,3) && integer(c.chests ?? 0,7) && integer(c.mine ?? 0,10) &&
- (!c.land || (integer(c.land.cleared,63) && integer(c.land.built,63) && !(c.land.built & ~c.land.cleared))) &&
+/** only an outer wall can lie in rubble, on its own mound, and not while a new one stands there */
+const ringsValid = ({fallen = 0, built, cleared}: NonNullable<Front["land"]>) => integer(fallen,63) && !(fallen & ~36) && !(fallen & built) && !(fallen & ~cleared);
+const validCoast = (c: Pick<Front,"land"|"beacon"|"chests"|"gates"|"regrowth"|"mine"|"barrels">) =>
+ integer(c.beacon ?? 0,3) && integer(c.gates ?? 0,3) && integer(c.chests ?? 0,7) && integer(c.mine ?? 0,10) && integer(c.barrels ?? 0,BARRELS_MOST) &&
+ (!c.land || (integer(c.land.cleared,63) && integer(c.land.built,63) && !(c.land.built & ~c.land.cleared) && ringsValid(c.land))) &&
  (!c.regrowth || (Array.isArray(c.regrowth) && c.regrowth.length === 6 && c.regrowth.every(t => integer(t))));
 
 export function encodeFront(front: Front, resetAt = 0) {
@@ -29,7 +31,10 @@ export function encodeFront(front: Front, resetAt = 0) {
 export function restoreFront(raw: string | null, now: number): Front {
 	if (!raw) return freshFront;
 	try {
-		const { front, marching, resetAt } = JSON.parse(raw) as {front: Front; marching?: number; resetAt: number};
+		const { front, marching, resetAt } = JSON.parse(raw) as {front: Front & {barrel?: boolean}; marching?: number; resetAt: number};
+		// a save from the days of the single barrel
+		if (front.barrel) front.barrels ??= 1;
+		delete front.barrel;
 		if (!integer(resetAt) || (resetAt && resetAt <= now)) return freshFront;
 		if (front.defeated) return lostFront(front);
 		if (!integer(front.hp.west, RIFT_HP) || !integer(front.hp.east, RIFT_HP) || !front.fallen) return freshFront;
@@ -57,8 +62,8 @@ export function restoreFront(raw: string | null, now: number): Front {
 		if (!Array.isArray(teams) || teams.length > 4 || teams.some(s =>
 			(s.side !== "west" && s.side !== "east") || !integer(s.archers, 4) || !integer(s.armour, 6))) return freshFront;
 		const strays = front.strays ?? [];
-		if (!Array.isArray(strays) || strays.length > 6 || new Set(strays.map(s => s.key)).size !== strays.length ||
-			strays.some(s => !/^(west|east|crew|field|farm[0-5])$/.test(s.key) || !["bow", "hammer", "scythe"].includes(s.tool) || !location(s.x))) return freshFront;
+		if (!Array.isArray(strays) || strays.length > 14 || new Set(strays.map(s => s.key)).size !== strays.length ||
+			strays.some(s => !/^(west|east|crew|field|hunter|hand[0-2]|farm[0-5]|tower[0-5]|gunner[01])$/.test(s.key) || !["bow", "hammer", "scythe"].includes(s.tool) || !location(s.x))) return freshFront;
 		if (front.forging && (!integer(front.forging.start) || !integer(front.forging.index, teams.length - 1))) return freshFront;
 		if (front.assault) {
 			const order = front.assault;

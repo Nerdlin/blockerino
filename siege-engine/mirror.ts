@@ -341,11 +341,12 @@ export class Mirror {
 			return color === 0xffffff ? part(16) | part(8) | part(0) : color;
 		};
 		const rich = richAt(SIEGE_CONFIG.air.rich[LAYERS[ctx.layer]], shot.warm);
+		const reach = SIEGE_CONFIG.view.ahead;
 		if (!upright(m)) {
 			const kx = Math.hypot(m[0], m[1]), ky = Math.hypot(m[2], m[3]);
 			const w = Math.max(1, Math.round(part.w * kx)), h = Math.max(1, Math.round(part.h * ky));
 			const middle = [m[0] * (part.x + part.w / 2) + m[2] * (part.y + part.h / 2) + m[4], m[1] * (part.x + part.w / 2) + m[3] * (part.y + part.h / 2) + m[5]];
-			if (middle[0] < -90 || middle[0] > shot.width + 90) return;
+			if (middle[0] + Math.max(w, h) < -reach || middle[0] - Math.max(w, h) > shot.width + reach) return;
 			const lit = this.golden(middle[0] - w / 2, w, ctx, shot);
 			if (lit) tint = warm(tint);
 			const texture = this.baker.get(url, crop, w, h, 0, false, lit || ctx.layer === UNITS ? lift : 1, 0, rich);
@@ -354,7 +355,6 @@ export class Mirror {
 			return;
 		}
 		const r = boxOf(m, part);
-		const reach = ctx.light ? 170 : 8;
 		if (r.x > shot.width + reach || r.x + r.w < -reach || r.y > shot.height) return;
 		const w = Math.max(1, Math.round(r.w)), h = Math.max(1, Math.round(r.h));
 		const x = Math.round(r.x + (r.w - w) / 2), y = Math.round(r.y + r.h) - h;
@@ -363,9 +363,9 @@ export class Mirror {
 		if (ctx.wind && !shot.still) {
 			const W = SIEGE_CONFIG.wind;
 			if (field) wind = Math.floor(shot.time * 7) % FIELD_STEPS;
-			else wind = Math.max(-SWAY, Math.min(SWAY, Math.round((ctx.wind === "bush" ? W.bushPixels : W.treePixels) * shot.gust * windAt(shot.time, x + shot.camera, ctx.seed))));
+			else wind = Math.max(-SWAY, Math.min(SWAY, Math.round(W.bushPixels * shot.gust * windAt(shot.time, x + shot.camera, ctx.seed))));
 		}
-		if (r.x <= shot.width + 4 && r.x + r.w >= -4) {
+		{
 			const lit = this.golden(x, w, ctx, shot);
 			if (lit) tint = warm(tint);
 			const rim = lit ? G.rimAmount * gold : living && h >= N.minHeight ? N.rimAmount * shot.night : 0;

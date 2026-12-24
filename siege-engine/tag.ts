@@ -8,8 +8,8 @@ export type Tag = {
 	/** the depth row this thing and everything inside it belongs to */
 	siege?: LayerId | "skip" | "hero-walk" | "hero-run" | "hero-idle" | "rider" | "held";
 	siegeLight?: LightKind;
-	/** bends in the wind: a tree, a bush, a banner or a field of wheat */
-	siegeWind?: "tree" | "bush" | "field";
+	/** bends in the wind: a bush, a banner or a field of wheat. A tree never does: a row of pixels out of place breaks its trunk */
+	siegeWind?: "bush" | "field";
 	/** takes on the golden light when the rider can pay for it: needed for people and small things, a building is found by its place */
 	siegeGlow?: "yes";
 };

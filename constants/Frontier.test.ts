@@ -1,6 +1,6 @@
 import { WORLD_PROPS } from "./CampWorld";
 import { freshFront, orderAssault, advanceExpedition, type Front } from "./CampFront";
-import { overlapsPlot, orderPlot, settlePlot, plotAt, frontier, clash, takeBlow, squadPosition, plots, travelMs, BUILDER_POST } from "./Frontier";
+import { fallWall, houseStands, postponePlot, sheltered, CUT_MS, overlapsPlot, orderPlot, settlePlot, plotAt, frontier, clash, takeBlow, squadPosition, plots, travelMs, BUILDER_POST } from "./Frontier";
 import { encodeFront, restoreFront } from "./FrontStorage";
 
 it("clears and builds each parcel once, persisting work and extending both flanks",()=>{
@@ -20,8 +20,36 @@ it("clears and builds each parcel once, persisting work and extending both flank
 		expect(orderPlot(front,i,12345)).toBe(front);
 	}
 	expect(front.land?.built).toBe(63);
-	expect(frontier(6,true,front.land?.built)).toEqual({west:115,east:466});
+	expect(frontier(6,front.land?.built)).toEqual({west:115,east:466});
 	expect(advanceExpedition({...front,boat:true},"sail").land).toBeUndefined();
+});
+
+it("falls back to the inner wall when an outer one is lost, and lets it be built again",()=>{
+	const whole:Front={...freshFront,land:{cleared:63,built:63}};
+	const lost=fallWall(whole,"west");
+	expect(lost.land).toEqual({cleared:63,built:59,fallen:4});
+	expect(frontier(4,lost.land!.built).west).toBe(frontier(4).west);
+	expect(frontier(4,lost.land!.built).east).toBe(466);
+	expect(fallWall(lost,"west")).toBe(lost);
+	expect(fallWall(freshFront,"west")).toBe(freshFront);
+	// the tower on its boulder and the farm behind it stay, the one without a wall in front of it
+	expect(lost.land!.built&3).toBe(3);
+	const again=orderPlot(lost,2,1000);
+	expect(settlePlot(again,again.land!.job!.due).land).toEqual({cleared:63,built:63});
+	// the house for hire outlives the wall before it
+	const east=fallWall(whole,"east");
+	expect(houseStands(whole.land)&&houseStands(east.land)).toBe(true);
+	// a wall lost on one island is not carried to the next
+	expect(advanceExpedition({...lost,boat:true},"sail").land).toBeUndefined();
+});
+it("leaves work beyond the walls for the morning, unless it has begun",()=>{
+	const line=frontier(3),order=orderPlot(freshFront,1,1000),due=order.land!.job!.due;
+	expect(sheltered(plots[1].x,line)).toBe(false);
+	expect(postponePlot(order,due-CUT_MS+1,line,40000)).toBe(order);
+	const late=postponePlot(order,2000,line,40000);
+	expect(late.land!.job!.due).toBe(2000+40000+travelMs(1)+CUT_MS);
+	// behind a whole wall the work goes on
+	expect(postponePlot(order,2000,frontier(3,4),40000)).toBe(order);
 });
 
 it("distinguishes arrow and sword range, spends armour at contact and keeps one squad",()=>{

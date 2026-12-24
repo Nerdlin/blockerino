@@ -11,7 +11,7 @@ import { StyleSheet, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useFrameCallback, useSharedValue, withDelay, withRepeat, withSequence, withTiming, type SharedValue } from "react-native-reanimated";
 import { PEOPLE, type PeopleSheet } from "@/constants/CampPeople";
-import { MARCH_MS, leadTarget, MONSTER_SIZE } from "@/constants/CampWorld";
+import { BREAK_MS, MARCH_MS, RAID_RUN, leadTarget, MONSTER_SIZE } from "@/constants/CampWorld";
 import { emitFx } from "@/siege-engine/fx";
 import { GROUND, seeded, PIXELATED, SheetView, styles } from "./parts";
 import { Arrow } from "./arrow";
@@ -68,6 +68,11 @@ export function Greed({ bow, fireMount,galloping,disarm, aim, combat, contact, k
 	// a wall that gives way moves the spot; the clock below must not start again for it
 	const spot = useRef(endAt);
 	spot.current = endAt;
+	// a wall is lost and the next one is far: he runs there on his legs
+	const [running, setRunning] = React.useState(false);
+	const run = useRef<{ from: number; to: number; start: number; end: number }>(undefined);
+	/** where he stood and struck before the wall gave way */
+	const stood = useRef<number>(undefined);
 	useEffect(() => {
 		if (stage !== "attack") {
 			if (stage === "away") { setGone(false); setFallen(false); setHits(0); scorched.current = false; recoil.value = 0; }
@@ -77,7 +82,12 @@ export function Greed({ bow, fireMount,galloping,disarm, aim, combat, contact, k
 		const later = (ms: number, run: () => void) => timers.push(setTimeout(run, Math.max(0, ms)));
 		// where it will be that many ms into the attack
 		const centre = (ms: number) => MONSTER_SIZE / 2 + (flying ? endAt + (startAt - endAt) * Math.max(0, Math.min(1, (ms - 420) / 8500))
-			: kind === "hunter" || hunt.value.mode !== "idle" ? x.value : spot.current);
+			: kind === "hunter" || hunt.value.mode !== "idle" ? x.value : runner(Date.now() + 650));
+		/** where he will be at that hour, if he is on his way to the next wall */
+		const runner = (time: number) => {
+			const way = run.current;
+			return !way || time >= way.end ? spot.current : way.from + (way.to - way.from) * Math.max(0, (time - way.start) / (way.end - way.start));
+		};
 		// Its death comes by the clock, as before; an arrow is loosed early enough to land exactly then.
 		for (let n = 0; n < hp; n++) {
 			const land = dieAfter + n * 720, flight = Math.min(650, land);
@@ -169,7 +179,7 @@ export function Greed({ bow, fireMount,galloping,disarm, aim, combat, contact, k
 				}
 				const step = huntStep(h, dt, {
 					seen, rider, ready: !busy && Date.now() >= heroSafe.value, hunter: kind === "hunter",
-					home: endAt + half, lo: Math.min(nearPortal, farWall), hi: Math.max(nearPortal, farWall),
+					home: endAt + half, late: Math.abs(endAt + half - h.x) > 28 && stage === "attack" ? RAID_RUN : undefined, lo: Math.min(nearPortal, farWall), hi: Math.max(nearPortal, farWall),
 				});
 				h = step.hunt;
 				hunt.value = h;
@@ -232,10 +242,12 @@ export function Greed({ bow, fireMount,galloping,disarm, aim, combat, contact, k
 			const centre=x.value+MONSTER_SIZE/2;
 			const duel=clash(c.front,c.side,centre,kind,now);
 			const dir=c.side==="west"?-1:1;
-			const spear=c.pikes && Math.abs(centre-c.gate-dir*4)<3;
+			// through the wall: the spearman stands close behind it, so only the foremost is in his reach
+			const past=(centre-c.gate)*dir;
+			const spear=c.pikes && !c.down && past>-1 && past<3.6;
 			const fire=fireMount&&heroX&&Math.abs(heroX.value-centre)<5&&galloping?.value;
    if(!duel && !spear && !fire) return;
-			const from=duel ? squadPosition(c.front.assault!,now) : c.gate+dir*4;
+			const from=duel ? squadPosition(c.front.assault!,now) : c.gate-dir*2.2;
 			const weapon=fire?"fire":duel?.weapon ?? "spear";
 			// an arrow is loosed ahead of a walker, where it will be when the arrow gets there
 			const walk=current.current.stage==="walk" ? (endAt-startAt)/(Math.max(1,strideTime-delay)/1000) : 0;
@@ -292,12 +304,16 @@ export function Greed({ bow, fireMount,galloping,disarm, aim, combat, contact, k
 		struck.current = hits;
 	}, [hits]);
 	const eff: GreedStage = fallen && stage !== "away" ? "die" : stage;
-	const sheet = eff === "attack" ? GREED.attack : eff === "die" ? GREED.die : GREED.walk;
+	const sheet = eff === "attack" ? running ? GREED.walk : GREED.attack : eff === "die" ? GREED.die : GREED.walk;
 	useEffect(()=>{
     if(!aim || eff!=="attack" || flying) return;
+    if(running){
+      const tick=setInterval(()=>aim(startAt+delay,x.value+MONSTER_SIZE/2),250);
+      return ()=>{clearInterval(tick);aim(startAt+delay);};
+    }
     aim(startAt+delay,endAt+MONSTER_SIZE/2);
     return ()=>aim(startAt+delay);
-  },[aim,eff,flying,startAt,endAt,delay]);
+  },[aim,eff,flying,startAt,endAt,delay,running,x]);
 	// the archers follow a man who has left his spot
 	useEffect(() => {
 		if (!aim || !pose) return;
@@ -329,6 +345,10 @@ export function Greed({ bow, fireMount,galloping,disarm, aim, combat, contact, k
 			return;
 		}
 		if (eff !== "walk" && eff !== "attack") cancelAnimation(x);
+		if (eff !== "attack") {
+			stood.current = run.current = undefined;
+			if (running) setRunning(false);
+		}
 		const stage = eff;
 		if (stage === "away") {
 			hunt.value = freshHunt(startAt + MONSTER_SIZE / 2, endAt > startAt ? 1 : -1);
@@ -344,8 +364,20 @@ export function Greed({ bow, fireMount,galloping,disarm, aim, combat, contact, k
 		} else if (stage === "attack") {
 			fade.value = 1;
 			frame.value = 0;
-			const breach = fade.value > .5 && Math.abs(x.value - endAt) < 28 && Math.abs(x.value - endAt) > 5;
-			x.value = breach ? withTiming(endAt, {duration: 950, easing: Easing.linear}) : endAt;
+			const way = Math.abs(x.value - endAt), breach = fade.value > .5 && way > 5;
+			if (stood.current !== undefined && Math.abs(stood.current - endAt) >= 28 && !flying) {
+				if (!running) { setRunning(true); return; }
+				stood.current = endAt;
+				const ms = way / RAID_RUN * 1000;
+				run.current = { from: x.value, to: endAt, start: Date.now() + BREAK_MS, end: Date.now() + BREAK_MS + ms };
+				frame.value = withRepeat(withTiming(sheet.frames - 0.51, { duration: sheet.frames * 70, easing: Easing.linear }), -1, false);
+				x.value = withDelay(BREAK_MS, withTiming(endAt, { duration: ms, easing: Easing.linear }));
+				const there = setTimeout(() => { run.current = undefined; setRunning(false); }, BREAK_MS + ms + 30);
+				return () => clearTimeout(there);
+			}
+			stood.current = endAt;
+			if (running) setRunning(false);
+			x.value = breach && way < 28 ? withTiming(endAt, {duration: 950, easing: Easing.linear}) : endAt;
 			if (flying) x.value = withDelay(420, withTiming(startAt, { duration: 8500, easing: Easing.linear }));
 			frame.value = withRepeat(withTiming(sheet.frames - 0.51, { duration: sheet.frames * 100, easing: Easing.linear }), -1, false);
 		} else {
@@ -353,7 +385,7 @@ export function Greed({ bow, fireMount,galloping,disarm, aim, combat, contact, k
 			frame.value = withTiming(sheet.frames - 0.51, { duration: sheet.frames * 110, easing: Easing.linear });
 			fade.value = withDelay(sheet.frames * 100, withTiming(0, { duration: 500 }));
 		}
-	}, [quiet, eff, startAt, endAt, delay, elapsed, strideTime, flying, sheet.frames, x, frame, fade]);
+	}, [quiet, eff, startAt, endAt, delay, elapsed, strideTime, flying, sheet.frames, x, frame, fade, running]);
 	const style = useAnimatedStyle(() => ({
 		opacity: fade.value,
 		transform: [{ translateX: (x.value + recoil.value) * scale },
