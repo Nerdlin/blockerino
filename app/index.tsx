@@ -37,6 +37,7 @@ import { getActiveGame, clearActiveGame, SavedGameState } from "@/constants/Stor
 import ContinueGameModal from "@/components/ContinueGameModal";
 import { shouldPauseMusicForAppState, soundManager, useSoundSettings } from "@/constants/Sound";
 import AchievementToastHost from "@/components/AchievementToast";
+import ChatToastHost from "@/components/ChatToastHost";
 import CelebrationHost from "@/components/CelebrationHost";
 import SeasonPassHost from "@/components/SeasonPassHost";
 import SeasonRewardsHost from "@/components/SeasonRewardsHost";
@@ -372,6 +373,7 @@ function AppContent({ bootLanguage }: { bootLanguage: Language }) {
 			<DailyRewardHost />
 			<NotificationsHost />
 			<AchievementToastHost />
+			<ChatToastHost />
 			<CelebrationHost />
 			<PlayerProfileHost />
 			<InviteModeHost />

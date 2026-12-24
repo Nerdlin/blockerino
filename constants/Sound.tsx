@@ -55,6 +55,9 @@ function releasePlayer(player: AudioPlayer) {
 
 // Атомы для хранения состояния звука
 export const musicVolumeAtom = atom(0.5);
+// behind the switch as a whole: a build without the Siege does not carry its synthesizer
+const siegeAudio = process.env.EXPO_PUBLIC_SIEGE === "1" ? (require("@/siege-engine/audio") as typeof import("@/siege-engine/audio")).siegeAudio : null;
+
 export const sfxVolumeAtom = atom(0.7);
 const soundReadyAtom = atom(false);
 export const musicEnabledAtom = atom(true);
@@ -99,6 +102,7 @@ export type SoundType =
   | 'siegeHorn'
   | 'buttonHover'
   | 'achievement'
+  | 'chatPing'
   | 'chessMove'
   | 'chessCapture'
   | 'chessCheck'
@@ -215,6 +219,7 @@ const SFX_RESOURCES = {
   invalidPlacement: require('../assets/sounds/invalid-placement.mp3'),
   buttonHover: require('../assets/sounds/button-hover.mp3'),
   achievement: require('../assets/sounds/achievement-unlock.mp3'),
+  chatPing: require('../assets/sounds/notification.wav'),
   chessMove: require('../assets/sounds/chess/chess-move.mp3'),
   chessCapture: require('../assets/sounds/chess/chess-capture.mp3'),
   chessCheck: require('../assets/sounds/chess/chess-check.mp3'),
@@ -629,6 +634,17 @@ export function mapSfxForPack(type: SoundType, sfxPackId: string): SfxAssetKey {
 
 export function hasSfxAssetsForPack(sfxPackId: string): boolean {
   return sfxPackId === 'sfx_classic' || Object.prototype.hasOwnProperty.call(SFX_PACK_ASSETS, sfxPackId);
+}
+
+/**
+ * Our songs average about -17 dB and play at half volume by default; the chess, card and board effects were recorded
+ * at -9 to -13 dB and the bought packs about 7 dB hotter than the classic effects, so they are turned down.
+ * A message is news, not an event of the game: a little quieter than the rest.
+ */
+export function sfxGain(type: SoundType, assetKey: string): number {
+  if (type === 'chatPing') return 0.75;
+  if (/^(chess|card|shot|ship|tic[XO]|checkers)/.test(type)) return 0.6;
+  return assetKey === type ? 1 : 0.7;
 }
 
 // Статичные импорты звуков вместо динамических
@@ -1314,7 +1330,8 @@ export function useSoundSettings(options: { manageMusicPlayback?: boolean } = {}
 
   const playSfx = async (type: SoundType) => {
     if (ready && sfxEnabled && sfxVolume > 0) {
-      await soundManager.playSfx(mapSfxForPack(type, sfxPackId), sfxVolume * getSfxVolumeMultiplier(sfxPackId), sfxPackId);
+      const asset = mapSfxForPack(type, sfxPackId);
+      await soundManager.playSfx(asset, sfxVolume * getSfxVolumeMultiplier(sfxPackId) * sfxGain(type, asset), sfxPackId);
     }
   };
 
@@ -1322,7 +1339,8 @@ export function useSoundSettings(options: { manageMusicPlayback?: boolean } = {}
   const playComboSound = async (comboCount: number) => {
     if (ready && sfxEnabled && sfxVolume > 0) {
       const soundType = soundManager.getComboSound(comboCount);
-      await soundManager.playSfx(mapSfxForPack(soundType, sfxPackId), sfxVolume * getSfxVolumeMultiplier(sfxPackId), sfxPackId);
+      const asset = mapSfxForPack(soundType, sfxPackId);
+      await soundManager.playSfx(asset, sfxVolume * getSfxVolumeMultiplier(sfxPackId) * sfxGain(soundType, asset), sfxPackId);
     }
   };
 
@@ -1354,6 +1372,11 @@ export function useSoundSettings(options: { manageMusicPlayback?: boolean } = {}
       void soundManager.playMusic(musicVolume * getMusicVolumeMultiplier(musicPackId), musicPackId);
     }
   }, [manageMusicPlayback, ready, shopLoaded, musicEnabled, musicPackId, musicVolume]);
+
+  // The Siege makes its own sounds; they follow the same switch and the same slider.
+  useEffect(() => {
+    if (manageMusicPlayback && ready) siegeAudio?.setVolume(sfxEnabled ? sfxVolume : 0);
+  }, [manageMusicPlayback, ready, sfxEnabled, sfxVolume]);
 
   // The music is paused while the app is in the background (see app/index.tsx); start it again on return.
   const resumeRef = useRef({ musicEnabled, musicVolume, musicPackId });
