@@ -50,6 +50,7 @@ export default function CampHeroShop({ camp, width, onChoose }: { camp: CampStat
 									{slot === "mount" || slot === "legend" ? <View style={{height:42*pixel,justifyContent:"flex-end"}}><HeroPreview wear={{ ...camp.hero, ...(slot === "legend" ? {} : { legend: "none" }), [slot]: item }} pixel={pixel} /></View> : <HeroPreview wear={{ ...camp.hero, legend: "none", [slot]: item }} pixel={riderPixel} crop={RIDER} />}
 									<Text style={[styles.name, { color: currentTheme.textPrimary, fontSize: fitFontSize(t(`camp.hero.item.${slot}.${item}`), cardWidth - 8, 10) }]} numberOfLines={1}>{t(`camp.hero.item.${slot}.${item}`)}</Text>
 									{stats && <Text style={[styles.note, { color: currentTheme.textSecondary, textAlign: "center" }]}>{t("camp.hero.stats", { speed: stats.speed, sprint: stats.sprint, rest: stats.rest })}</Text>}
+									{stats && <Text testID={`camp-hero-power-${item}`} style={[styles.note, styles.power]}>{t(`camp.hero.power.${item}`)}</Text>}
 									<View style={[styles.chip, { backgroundColor: worn ? COLOR : owned ? "rgba(255,255,255,0.12)" : "#B8860B" }]}>
 										<Text style={[styles.state, { color: worn ? "#0B0B14" : "#FFFFFF" }]} numberOfLines={1}>{stateText}</Text>
 									</View>
@@ -69,6 +70,7 @@ const styles = StyleSheet.create({
 	stage: { alignSelf: "center", padding: 8, borderRadius: 12, borderWidth: 2, backgroundColor: "rgba(0,0,0,0.35)" },
 	card: { padding: 8, gap: 6, borderRadius: 12, borderWidth: 2, backgroundColor: "rgba(255,255,255,0.04)" },
 	note: { fontFamily: "Silkscreen", fontSize: 9 },
+	power: { color: "#F0CF86", textAlign: "center", lineHeight: 12, paddingHorizontal: 4 },
 	title: { fontFamily: "SilkscreenBold", fontSize: 12 },
 	row: { justifyContent: "center", flexDirection: "row", flexWrap: "wrap", gap: 8 },
 	item: { alignItems: "center", gap: 4, paddingVertical: 6, borderRadius: 10, borderWidth: 2, backgroundColor: "rgba(0,0,0,0.25)" },

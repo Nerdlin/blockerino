@@ -410,6 +410,7 @@ test("every blow and beast of the scene has its sound", () => {
 	const events: SiegeFx[] = [
 		{ t: "stoneThrow", x: 0, toX: 8, flightMs: 700 }, { t: "stoneHit", x: 0 }, { t: "spit", x: 0 }, { t: "grab", x: 0, row: 18 }, { t: "wingBeat", x: 0, dir: 1 },
 		{ t: "horn", x: 200 }, { t: "splash", x: 0 }, { t: "spearBreak", x: 0 }, { t: "bolt", x: 0, toX: 20, flightMs: 600 }, { t: "caveBlast", x: 200, dir: -1 }, { t: "collapse", x: 0, w: 8 }, { t: "graze", x: 0 },
+		{ t: "aegis", x: 0 }, { t: "breath", x: 0, toX: 20, ms: 500 }, { t: "pounce", x: 0, dir: 1 },
 	];
 	const warn = jest.spyOn(console, "warn");
 	for (const e of events) {

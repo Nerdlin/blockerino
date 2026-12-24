@@ -1,4 +1,5 @@
 import { siegeTag } from "@/siege-engine/tag";
+import { BREATH_BITE_MS, BREATH_BURNS, burnsAt, GLOOM_LAG, GLOOM_PACE, GLOOM_REACH, pounce, POUNCE_DAMAGE, POUNCE_REACH, small } from "@/constants/MountPowers";
 import { BOLT_DAMAGE, boltReaches, FoesContext, SweepContext } from "@/constants/CampFoes";
 import { blessing, portalX, type Attacker, type Front } from "@/constants/CampFront";
 import { SAFE_MS, WINDUP_MS, freshHunt, huntStep, landingFor, sees, vault, type Attack, type Hunt } from "@/constants/HeroHit";
@@ -25,7 +26,7 @@ export type GreedStage = "away" | "walk" | "attack" | "die";
  * One of the creatures that come out of the dark at the walls: it walks in, hits the wall and is struck down, with its own sheet for each
  * (greed-walk, greed-attack, greed-death). `stage` is set from outside so a whole raid moves together.
  */
-export function Greed({ bow, fireMount,galloping,disarm, spat = false, aim, combat, contact, kind = "raider", burning = false, elapsed = 0, quiet, stage, scale, startAt, endAt, delay, dieAfter, heroX, strike, manual, pickup }: { /** the nearest archer of this flank, who is seen to kill it; without one the blow is shown where it falls */ bow?: { x: number; row: number }; fireMount?:boolean;galloping?:SharedValue<number>;/** a blow lands at `x`; `high` is one that reaches the men on the walls */ disarm?:(x:number,high:boolean)=>void; /** the brute has just spat it out */ spat?: boolean; aim?:(id:number,at?:number)=>void; combat?: {front:Front; side:"west"|"east"; hit?:(side:"west"|"east")=>void; gate:number; pikes:boolean; night?:number; down?:boolean; /** how high the top of the wall is */ deck?: number}; contact?: Contact; kind?: Attacker; burning?: boolean; elapsed?: number; quiet: boolean; manual?: SharedValue<number>; pickup?: () => void; strike?: number; /** the monarch: a creature he stands next to in the fight is cut down by him */ heroX?: SharedValue<number>; stage: GreedStage; scale: number; startAt: number; endAt: number; delay: number; /** ms into the attack when it is struck down */ dieAfter: number }) {
+export function Greed({ bow, mount,galloping,disarm, spat = false, aim, combat, contact, kind = "raider", burning = false, elapsed = 0, quiet, stage, scale, startAt, endAt, delay, dieAfter, heroX, strike, manual, pickup }: { /** the nearest archer of this flank, who is seen to kill it; without one the blow is shown where it falls */ bow?: { x: number; row: number }; /** what the rider sits on */ mount?:string;galloping?:SharedValue<number>;/** a blow lands at `x`; `high` is one that reaches the men on the walls */ disarm?:(x:number,high:boolean)=>void; /** the brute has just spat it out */ spat?: boolean; aim?:(id:number,at?:number)=>void; combat?: {front:Front; side:"west"|"east"; hit?:(side:"west"|"east")=>void; gate:number; pikes:boolean; night?:number; down?:boolean; /** how high the top of the wall is */ deck?: number}; contact?: Contact; kind?: Attacker; burning?: boolean; elapsed?: number; quiet: boolean; manual?: SharedValue<number>; pickup?: () => void; strike?: number; /** the monarch: a creature he stands next to in the fight is cut down by him */ heroX?: SharedValue<number>; stage: GreedStage; scale: number; startAt: number; endAt: number; delay: number; /** ms into the attack when it is struck down */ dieAfter: number }) {
 	const [fallen, setFallen] = React.useState(false);
 	const [hits, setHits] = React.useState(0);
 	const hp = kind === "brute" ? 3 : kind === "mask" ? 2 : 1;
@@ -35,6 +36,9 @@ export function Greed({ bow, fireMount,galloping,disarm, spat = false, aim, comb
 	const recoil = useSharedValue(0);
 	/** cells the griffin's wings have thrown him from where he would be */
 	const blown = useSharedValue(0);
+	/** cells the dark of the bone horse has held him back */
+	const dragged = useSharedValue(0);
+	const chilled = mount === "bone" && small(kind);
 	const dirX = endAt > startAt ? 1 : -1;
 	const half = MONSTER_SIZE / 2;
 	// he has seen the rider and goes for him (constants/HeroHit.ts)
@@ -172,15 +176,17 @@ export function Greed({ bow, fireMount,galloping,disarm, spat = false, aim, comb
 		let h = hunt.value;
 		const open = (stage === "walk" || stage === "attack") && fade.value > .6;
 		if (hunting && open) {
-			const centre = h.mode === "idle" ? x.value + half : h.x;
+			const centre = h.mode === "idle" ? x.value + half + dragged.value : h.x;
 			const rider = heroX!.value;
+			const held = chilled && Math.abs(centre - rider) < GLOOM_REACH;
 			const seen = !away && !!manual!.value && sees({ rider, raider: centre, portal, gate, down, night, hunter: kind === "hunter" });
 			if (seen || h.mode !== "idle") {
 				if (h.mode === "idle") {
 					cancelAnimation(x);
 					h = freshHunt(centre, face.value);
+					dragged.value = 0;
 				}
-				const step = huntStep(h, dt, {
+				const step = huntStep(h, held ? dt * GLOOM_PACE : dt, {
 					seen, rider, ready: !busy && Date.now() >= heroSafe.value, hunter: kind === "hunter",
 					home: endAt + half, late: Math.abs(endAt + half - h.x) > 28 && stage === "attack" ? RAID_RUN : undefined, lo: Math.min(nearPortal, farWall), hi: Math.max(nearPortal, farWall), wall: deck ? { x: gate, deck } : undefined,
 				});
@@ -191,7 +197,7 @@ export function Greed({ bow, fireMount,galloping,disarm, spat = false, aim, comb
 				face.value = h.face;
 				// the sheet follows what he does: a rear back to be read, then the lunge
 				frame.value = h.mode === "wind" ? 1 + Math.min(2, Math.floor(h.t / WINDUP_MS * 3)) : h.mode === "lunge" ? 4 : h.mode === "back" ? 6
-					: quiet ? 0 : Math.floor(now.timestamp / 100) % GREED.walk.frames;
+					: quiet ? 0 : Math.floor(now.timestamp / (held ? 190 : 100)) % GREED.walk.frames;
 				if (step.hit) {
 					heroSafe.value = Date.now() + SAFE_MS;
 					runOnJS(strikeRider)(h.x);
@@ -217,6 +223,10 @@ export function Greed({ bow, fireMount,galloping,disarm, spat = false, aim, comb
 			runOnJS(setPose)(null);
 			runOnJS(setWarn)(false);
 		}
+		// in the dark of the bone horse he falls behind the clock of the raid, and runs to catch up once he is out of it
+		if (chilled && heroX && stage === "walk" && !fallen && Math.abs(x.value + half + dragged.value - heroX.value) < GLOOM_REACH)
+			dragged.value = -dirX * Math.min(GLOOM_LAG, Math.abs(dragged.value) + Math.abs(endAt - startAt) / strideTime * dt * (1 - GLOOM_PACE));
+		else if (dragged.value) dragged.value = Math.sign(dragged.value) * Math.max(0, Math.abs(dragged.value) - RAID_RUN * .4 * dt / 1000);
 		// he looks where he goes; standing, he looks at the wall
 		const dx = x.value - after.value;
 		after.value = x.value;
@@ -239,10 +249,29 @@ export function Greed({ bow, fireMount,galloping,disarm, spat = false, aim, comb
 	const sweep = React.useContext(SweepContext);
 	const swept = useRef(sweep?.id);
 	const fallBack = useRef<ReturnType<typeof setTimeout>[]>([]);
-	useEffect(() => () => fallBack.current.forEach(clearTimeout), []);
+	const scorch = useRef<ReturnType<typeof setInterval>[]>([]);
+	useEffect(() => () => { fallBack.current.forEach(clearTimeout); scorch.current.forEach(clearInterval); }, []);
 	useEffect(() => {
 		if (!sweep || swept.current === sweep.id) return;
 		swept.current = sweep.id;
+		if (sweep.kind === "fire") {
+			// whoever stands in the strip burns, and whoever walks into it while the ground is alight
+			const lit = Date.now();
+			let bitten = 0;
+			const burn = setInterval(() => {
+				const now = Date.now(), man = current.current;
+				if (now - lit > sweep.ms + BREATH_BURNS) { clearInterval(burn); return; }
+				if (man.fallen || (man.stage !== "walk" && man.stage !== "attack") || fade.value < .5 || now - bitten < BREATH_BITE_MS) return;
+				const at = x.value + half + blown.value + dragged.value;
+				if (!burnsAt(sweep, at, now - lit)) return;
+				bitten = now;
+				scorched.current = true;
+				if (man.hits + 1 >= hp) { setDropX(at); setFallen(true); clearInterval(burn); }
+				else setHits(n => n + 1);
+			}, 90);
+			scorch.current.push(burn);
+			return;
+		}
 		if (fallen || gone || (stage !== "walk" && stage !== "attack") || fade.value < .5) return;
 		const at = x.value + half;
 		if (sweep.kind === "bolt") {
@@ -287,10 +316,12 @@ export function Greed({ bow, fireMount,galloping,disarm, spat = false, aim, comb
 			// through the wall: the spearman stands close behind it, so only the foremost is in his reach
 			const past=(centre-c.gate)*dir;
 			const spear=c.pikes && !c.down && past>-1 && past<3.6;
-			const fire=fireMount&&heroX&&Math.abs(heroX.value-centre)<5&&galloping?.value;
-   if(!duel && !spear && !fire) return;
+			const fire=mount==="fire"&&heroX&&Math.abs(heroX.value-centre)<5&&galloping?.value;
+			const seen=centre+dragged.value;
+			const bite=mount==="wolf"&&heroX&&small(kind)&&Math.abs(heroX.value-seen)<POUNCE_REACH&&galloping?.value&&pounce(seen,seen<heroX.value?-1:1);
+			if(!duel && !spear && !fire && !bite) return;
 			const from=duel ? squadPosition(c.front.assault!,now) : c.gate-dir*2.2;
-			const weapon=fire?"fire":duel?.weapon ?? "spear";
+			const weapon=bite?"bite":fire?"fire":duel?.weapon ?? "spear";
 			// an arrow is loosed ahead of a walker, where it will be when the arrow gets there
 			const walk=current.current.stage==="walk" ? (endAt-startAt)/(Math.max(1,strideTime-delay)/1000) : 0;
 			const at=weapon==="arrow" ? leadTarget(centre,walk,650,Math.min(startAt,endAt),Math.max(startAt,endAt)+MONSTER_SIZE/2) : centre;
@@ -306,7 +337,7 @@ export function Greed({ bow, fireMount,galloping,disarm, spat = false, aim, comb
 		if(!exchange) return;
 		const impact=setTimeout(()=>{
 			if (current.current.fallen || current.current.stage==="die" || current.current.stage==="away") return;
-			const damage=exchange.weapon==="blade" && battle.current?.front.assault?.squad?.knight ? (blessing(battle.current.front,"charge")?5:3) : exchange.weapon==="spear"?2:1;
+			const damage=exchange.weapon==="blade" && battle.current?.front.assault?.squad?.knight ? (blessing(battle.current.front,"charge")?5:3) : exchange.weapon==="spear"?2:exchange.weapon==="bite"?POUNCE_DAMAGE:1;
 			if(current.current.hits+damage>=hp) {
 				setDropX(x.value+MONSTER_SIZE/2);
 				setFallen(true);
@@ -320,7 +351,8 @@ export function Greed({ bow, fireMount,galloping,disarm, spat = false, aim, comb
 		if (handled.current === strike) return;
 		handled.current = strike;
 		if (!heroX || fallen || (stage !== "walk" && stage !== "attack") || fade.value < 0.5) return;
-		const centre = x.value + MONSTER_SIZE / 2;
+		// where he is seen, not where the clock of the raid has him
+		const centre = x.value + blown.value + dragged.value + MONSTER_SIZE / 2;
 		if (Math.abs(heroX.value - centre) <= 7) {
 			if (hits + 1 < hp) {
 				setHits(n => n + 1);
@@ -336,7 +368,7 @@ export function Greed({ bow, fireMount,galloping,disarm, spat = false, aim, comb
 	const alive = !!heroX && !fallen && (stage === "walk" || stage === "attack");
 	useEffect(() => {
 		if (!foes || !alive) return;
-		foes.set(foeKey, () => (fade.value < .5 ? null : x.value + blown.value + MONSTER_SIZE / 2));
+		foes.set(foeKey, () => (fade.value < .5 ? null : x.value + blown.value + dragged.value + MONSTER_SIZE / 2));
 		return () => { foes.delete(foeKey); };
 	}, [foes, foeKey, alive, fade, x]);
 	const struck = useRef(0);
@@ -394,7 +426,7 @@ export function Greed({ bow, fireMount,galloping,disarm, spat = false, aim, comb
 		const stage = eff;
 		if (stage === "away") {
 			hunt.value = freshHunt(startAt + MONSTER_SIZE / 2, endAt > startAt ? 1 : -1);
-			blown.value = 0;
+			blown.value = dragged.value = 0;
 			x.value = startAt;
 			fade.value = 0;
 			frame.value = 0;
@@ -430,7 +462,7 @@ export function Greed({ bow, fireMount,galloping,disarm, spat = false, aim, comb
 	}, [quiet, eff, startAt, endAt, delay, elapsed, strideTime, sheet.frames, x, frame, fade, running]);
 	const style = useAnimatedStyle(() => ({
 		opacity: fade.value,
-		transform: [{ translateX: (x.value + recoil.value + blown.value) * scale },
+		transform: [{ translateX: (x.value + recoil.value + blown.value + dragged.value) * scale },
 			{ translateY: -(deck && eff !== "die" ? Math.max(lift.value, vault(x.value + half, gate, deck)) : lift.value) * scale },
 			// a mirror image at once, never squashed on the way round
 			{ scaleX: face.value < 0 ? -1 : 1 }],

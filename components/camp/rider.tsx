@@ -18,8 +18,6 @@ import { heroBlink, heroKnock } from "./HeroLoot";
 const FLAP_MS = 620;
 /** the walking frame lies so many pixels inside the wider one of the beat */
 const FLAP_AT = [12, 20] as const;
-// the built hero's crown is the top of the king's clothes: without it his own head shows
-const BARE_KING = require("../../assets/camp/people-hero_outfit_king_bare.png");
 // sheet pixels: the hair that covers a legend's clipped head
 const HAIR = [[34, 13, 5, 1, "#2A1620"], [33, 14, 7, 1, "#7A4430"], [32, 15, 9, 1, "#5C3128"]] as const;
 
@@ -36,7 +34,9 @@ export function Rider({ eating = false, flap = 0, guide, uncrowned, passenger, q
 		return () => { clearTimeout(rest); setBeating(false); };
 	}, [flap, quiet]);
 	const wings = beating && !quiet ? PEOPLE[sprite[0] + "_flap"] : undefined;
-	const layers = sprite.map((name) => ({ ...PEOPLE[name], ppc: riderPpc(sprite[0]) }));
+	// the built hero's crown is the top of the king's clothes: without it his own head shows
+	const worn = sprite.map((name) => uncrowned && name === "hero_outfit_king" ? "hero_outfit_king_bare" : name);
+	const layers = worn.map((name) => ({ ...PEOPLE[name], ppc: riderPpc(sprite[0]) }));
 	const sheet = layers[0];
 	const meal = eating ? PEOPLE[sprite[0].replace(/^hero_(mount_)?/, "hero_graze_")] : undefined;
 	const bite = useSharedValue(3);
@@ -54,8 +54,9 @@ export function Rider({ eating = false, flap = 0, guide, uncrowned, passenger, q
 		if (wings) flapFrame.value = withTiming(wings.frames - .01, { duration: FLAP_MS, easing: Easing.linear });
 		return () => cancelAnimation(flapFrame);
 	}, [!!wings, flapFrame]);
-	// a legend (the monarch as drawn) has a gallop sheet of its own: a trot shows the walk, a gallop swaps to it
-	const run = layers.length === 1 ? PEOPLE[`${sprite[0]}_run`] : undefined;
+	// a trot shows the walk, a gallop swaps to the sheets of the gallop: the mount and all he wears have their own
+	const gallops = worn.map((name) => PEOPLE[`${name}_run`]);
+	const run = gallops.every(Boolean) ? gallops[0] : undefined;
 	const frame = useSharedValue(0);
 	const runFrame = useSharedValue(0);
 	const last = useSharedValue(0);
@@ -112,26 +113,30 @@ export function Rider({ eating = false, flap = 0, guide, uncrowned, passenger, q
 			<Animated.View {...siegeTag({ siege: "hero-walk" })} style={walkStyle}>
 				{layers.map((layer, i) => (
 					<View key={i} style={i === 0 ? undefined : [styles.layer,{top: saddleOffset(sprite[0])*scale/ppc}]}>
-						<SheetView full sheet={uncrowned && sprite[i] === "hero_outfit_king" ? { ...layer, src: BARE_KING } : layer} scale={scale} frame={frame} />
+						<SheetView full sheet={layer} scale={scale} frame={frame} />
 					</View>
 				))}
 			</Animated.View>
 			{wings && <View testID="hero-flap" {...siegeTag({ siege: "hero-flap" })} style={styles.layer}>
 				{layers.map((layer, i) => (
 					<View key={i} style={i === 0 ? { marginLeft: -FLAP_AT[0] * scale / ppc, marginTop: -FLAP_AT[1] * scale / ppc } : [styles.layer,{top: saddleOffset(sprite[0])*scale/ppc}]}>
-						<SheetView full sheet={!i ? { ...wings, ppc } : uncrowned && sprite[i] === "hero_outfit_king" ? { ...layer, src: BARE_KING } : layer} scale={scale} frame={i ? saddle : flapFrame} />
+						<SheetView full sheet={!i ? { ...wings, ppc } : layer} scale={scale} frame={i ? saddle : flapFrame} />
 					</View>
 				))}
 			</View>}
 			{meal && <Animated.View testID="hero-graze" {...siegeTag({ siege: "hero-graze" })} style={[styles.layer, mealStyle]}>
 				{layers.map((layer, i) => (
 					<View key={i} style={i === 0 ? undefined : [styles.layer,{top: saddleOffset(sprite[0])*scale/ppc}]}>
-						<SheetView full sheet={!i ? { ...meal, ppc } : uncrowned && sprite[i] === "hero_outfit_king" ? { ...layer, src: BARE_KING } : layer} scale={scale} frame={i ? saddle : bite} />
+						<SheetView full sheet={!i ? { ...meal, ppc } : layer} scale={scale} frame={i ? saddle : bite} />
 					</View>
 				))}
 			</Animated.View>}
 			{run && <Animated.View {...siegeTag({ siege: "hero-run" })} style={[styles.layer, runStyle]}>
-				<SheetView full sheet={{...run,ppc}} scale={scale} frame={runFrame} />
+				{gallops.map((layer, i) => (
+					<View key={i} style={i === 0 ? undefined : [styles.layer,{top: saddleOffset(sprite[0])*scale/ppc}]}>
+						<SheetView full sheet={{...layer,ppc}} scale={scale} frame={runFrame} />
+					</View>
+				))}
 			</Animated.View>}
 			{silver && <Animated.View {...siegeTag({ siege: "hero-idle" })} style={[styles.layer, idleStyle]}>
 				<SheetView full sheet={{ ...sheet, src: require("../../assets/kingdom/monarch-idle.png") }} scale={scale} frame={idleFrame} />

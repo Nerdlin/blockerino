@@ -45,6 +45,9 @@ void main() {
 	float deep = thicket(p.x);
 	sky *= 1.0 - uDusk.x * deep;
 	vec3 lit = world.rgb * (uAmbient * (1.0 - shade) * (1.0 - uDusk.y * deep) + lamps);
+	// a white coat right under a lamp keeps its folds and its hue: what a lamp would burn out is held back
+	float top = max(max(lit.r, lit.g), lit.b);
+	if (strength > 0.0 && top > 0.75) lit *= mix(1.0, (0.75 + 0.25 * (1.0 - exp((0.75 - top) * 1.6))) / top, min(1.0, strength * 2.0));
 	vec3 c = lit + sky * (1.0 - world.a) + air;
 	if (deep > 0.0 && p.y < uGround) {
 		// slanting shafts that slowly open and close, brighter between the trunks than over them

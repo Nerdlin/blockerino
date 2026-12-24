@@ -93,7 +93,7 @@ export function keepFor(levels: Record<string, number>): { src: ImageSourcePropT
 /** Where the walls stand, in cells relative to CORE_X: the left one ends 2 cells before the old scene, the right one starts 66 cells in. */
 export const TOWER_SCALE = 0.72;
 export const WALL_SCALE = 0.60;
-export const WALL_DECK = [0, 30, 39, 46, 55, 63, 71] as const;
+export { WALL_DECK } from "./BuildingArt";
 export function siegeWeather(night: number) {
 	const season = siegeSeason(night);
 	return season === "winter" ? "snow" : season === "summer" || night % 2 ? "clear" : "rain";
@@ -125,7 +125,7 @@ export const WORLD_PROPS: readonly WorldProp[] = [
 	{ src: K("shed"), until: "mill", x: FARM_X + 15+8-0.75*SIZE.house(2), w: 96/64*SIZE.house(2), h: SIZE.house(2), from: 15 },
 	{ src: K("farm"), motion: "field", x: FARM_X + 12, w: 19, h: 40 / P, from: 15 },
 	{ src: K("scythe"), x: FARM_X + 32.95-0.4*SIZE.stand, w: 32/40*SIZE.stand, h: SIZE.stand },
-	{ src: K("flag"), motion: "wind", x: FARM_X + 9.7-0.25*SIZE.banner(3), w: 32/64*SIZE.banner(3), h: SIZE.banner(3) },
+	{ src: K("flag"), motion: "wind", x: FARM_X - 2.7-0.25*SIZE.banner(3), w: 32/64*SIZE.banner(3), h: SIZE.banner(3) },
 	wood("bush-berry", FARM_X + 39.7),
 		// the right side, past the second wall (which stands at CORE_X + 65)
 	{ src: K("hammer"), x: VILLAGE_OFFSET + 162+2.6666666666666665-0.4*SIZE.stand, w: 32/40*SIZE.stand, h: SIZE.stand },

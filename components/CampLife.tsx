@@ -1,6 +1,6 @@
 import type { Season } from "@/siege-engine/scenery";
 import { siegeTag, useSiegeEngineOn } from "@/siege-engine/tag";
-import { SIZE, towerFloor, wallStretch } from "@/constants/SceneScale";
+import { riderPpc, SIZE, towerFloor } from "@/constants/SceneScale";
 import { LOAF_MS, blessing, shopStands, passenger as riderGuide, islandOf, beastHere, beastOf, wildHere, type Front, type Station, freshFront, type Assault, type Stray } from "@/constants/CampFront";
 import { CUT_MS, BUILD_MS, farmhands, frontier, plots, sheltered } from "@/constants/Frontier";
 import React, { useEffect } from "react";
@@ -23,6 +23,7 @@ import { Merchant } from "./camp/Merchant";
 import { BreadRun } from "./camp/Bakery";
 import { Ballista } from "./camp/Ballista";
 import { Zzz, Recruit, Recruitee, Harvester, Knocker, trainingMs, Walker, WallArcher, WinterBush, ForestDeer, PlotFarmer, Refugee, refugeeX, RosterContext, type Loss, type Roster, WorkCrew, Mate, Meadow, Wildlife, Hunt, FelledTree, Neglect } from "./camp/people";
+import { MountPowers } from "./camp/MountPowers";
 import { Rider } from "./camp/rider";
 import { CoinDrop, Wages, WAGES_MOST } from "./camp/drops";
 import { emitFx } from "@/siege-engine/fx";
@@ -31,6 +32,7 @@ import { Falling, type Talons } from "./camp/Floater";
 import { pickPrey, type Prey } from "@/constants/Floater";
 import { CampDayContext, type Convoy } from "./camp/military";
 import type { Sweep } from "@/constants/CampFoes";
+import { covered, HARES_A_DAY, type Aegis } from "@/constants/MountPowers";
 import { BarrelStack, Catapult } from "./camp/Catapult";
 
 const nobody: Stray[] = [];
@@ -174,7 +176,7 @@ export default function CampLife({ wide = false, towerReady = true, towerLook = 
  * The life of the whole wide camp (CampScene `wide`), in world cells: vagrants and recruiting at the stands outside the walls,
  * farmers in the field, archers on both walls, monsters pouring out of both portals, and the hero riding the length of it all.
  */
-export function CampWorldLife({ eating = false, flap = 0, trader, pour, convoy, loose, dusk = false, fell, stubborn, shot: volley, engineHit, engineReady, towerLook="classic", clashHit, rob, repair, westWear = 0, eastWear = 0, westDown, eastDown, contact, night = 1, blood = false, season = "summer", burning = false, front = freshFront, tier = 0, stations, passenger, blessed, trained, assault, recruits = [], fallen, daylight = true, harvest = false, rifts, hasEngine = false, crew, skyRows = 0, quiet = false, manual, pickup, camp, scale, threat = 0, hero, heroX, gallop, stage = "away", side = "left", payment, sites = [], strike, swinging }: { /** the mount has its head down in the grass */ eating?: boolean; /** changes with every beat of the griffin's wings */ flap?: number;
+export function CampWorldLife({ aegis = null, breath = null, eating = false, flap = 0, trader, pour, convoy, loose, dusk = false, fell, stubborn, shot: volley, engineHit, engineReady, towerLook="classic", clashHit, rob, repair, westWear = 0, eastWear = 0, westDown, eastDown, contact, night = 1, blood = false, season = "summer", burning = false, front = freshFront, tier = 0, stations, passenger, blessed, trained, assault, recruits = [], fallen, daylight = true, harvest = false, rifts, hasEngine = false, crew, skyRows = 0, quiet = false, manual, pickup, camp, scale, threat = 0, hero, heroX, gallop, stage = "away", side = "left", payment, sites = [], strike, swinging }: { /** the golden shield is up */ aegis?: Aegis | null; /** the crocodile has breathed fire */ breath?: Sweep | null; /** the mount has its head down in the grass */ eating?: boolean; /** changes with every beat of the griffin's wings */ flap?: number;
 	/** the merchant has come to the fire, or left it */ trader?: (here: boolean) => void; /** he has poured out his cart */ pour?: () => void; /** how the bomb on the road is told of (camp/military.tsx) */ convoy?: Convoy; /** the ballista has loosed a bolt */ loose?: (sweep: Sweep) => void;
 	/** the night is a few seconds away: whoever is outside the walls runs for them */ dusk?: boolean;
 	/** a wall that was lost this night: how long the raiders run to the next one */ fell?: Partial<Record<"west" | "east", number>>; /** the walls that cannot be held tonight */ stubborn?: Partial<Record<"west" | "east", boolean>>;
@@ -184,7 +186,7 @@ export function CampWorldLife({ eating = false, flap = 0, trader, pour, convoy, 
 	const look: FolkLook = folkLookFor(chosen, camp.earned);
 	const folk = (role: FolkRole): PeopleSheet => FOLK[look][role];
 	const wallLevel = camp.levels.wall;
-	const wallRows = (WALL_DECK[wallLevel] ?? 0) * wallStretch(wallLevel) / 6;
+	const wallRows = (WALL_DECK[wallLevel] ?? 0) / 6;
 	const line = frontier(wallLevel, front.land?.built);
 	const { west: leftWall, east: rightWall } = line;
 	/** where the people of each side hide: behind the outermost whole wall, and by the keep once there is none */
@@ -282,6 +284,8 @@ export function CampWorldLife({ eating = false, flap = 0, trader, pour, convoy, 
  };
  const spawn=(key:string,from:number)=>born.current?back.current[key]??from:undefined;
  const disarm=(at:number,high:boolean)=>{
+  // the golden shield takes it
+  if(covered(aegis,at,Date.now()))return;
   const hit=(key:string,x:number,tool:Stand)=>{
    if(!gone[key]&&Math.abs(at-x)<2.5)setFleeing(prev=>prev[key]?prev:{...prev,[key]:{x,tool,since:Date.now()}});
   };
@@ -330,7 +334,7 @@ export function CampWorldLife({ eating = false, flap = 0, trader, pour, convoy, 
 			return prey;
 		},
 		take: prey => {
-			if (gone[prey.key]) return false;
+			if (gone[prey.key] || covered(aegis, prey.x, Date.now())) return false;
 			setLifted(prev => ({ ...prev, [prey.key]: prey }));
 			return true;
 		},
@@ -357,7 +361,16 @@ export function CampWorldLife({ eating = false, flap = 0, trader, pour, convoy, 
 	const [marked, setMarked] = React.useState<number>();
 	const [spent, setSpent] = React.useState<number>();
 	/** the clearing whose hare is being shot at is empty for the time */
-	const out = (x: number) => !asleep && !quiet && !(hunting && spots[shot] === x);
+	const [bag2, setBag] = React.useState<{ day: number; at: number[] }>({ day: today, at: [] });
+	const bitten = bag2.day === today ? bag2.at : [];
+	const out = (x: number) => !asleep && !quiet && !(hunting && spots[shot] === x) && !bitten.includes(x);
+	const wolf = !!pickup && !quiet && hero?.legend === "none" && hero.mount === "wolf";
+	/** what he brings down on the run leaves its coin, so many hares a day */
+	const preyAt = (home: number) => wolf && bitten.length < HARES_A_DAY && heroX ? { heroX, gallop, caught: (x: number) => {
+		setBag(was => ({ day: today, at: [...(was.day === today ? was.at : []), home] }));
+		setSpilled(prev => [...prev.slice(-3), { id: Date.now(), x }]);
+	} } : undefined;
+	const deerPrey = React.useMemo(() => wolf && heroX && marked !== today ? { heroX, gallop, caught: () => { setMarked(today); setSpent(today); } } : undefined, [wolf, heroX, gallop, marked, today]);
 	const deer = marked === today && spent !== today && !asleep;
 	const errand = deer ? FARM_X + 10 : hunting ? spots[shot] + 11 : undefined;
 	const [atMark, setAtMark] = React.useState<number>();
@@ -395,8 +408,9 @@ export function CampWorldLife({ eating = false, flap = 0, trader, pour, convoy, 
 	const wildMount = islandOf(front).mount;
  const animal = PEOPLE["hero_mount_" + wildMount];
  const beast = PEOPLE["hero_mount_"+beastOf(front)];
- const wild = beast && {...beast,ppc:54/SIZE.mount};
- const local = animal && {...animal,ppc:(wildMount==="wolf"?43:54)/SIZE.mount};
+ // the size he will have under the saddle
+ const wild = beast && {...beast,ppc:riderPpc("hero_mount_"+beastOf(front))};
+ const local = animal && {...animal,ppc:riderPpc("hero_mount_"+wildMount)};
 	const gunnerBack = (key: string) => back.current[key];
 	const hunterKey = bowSlots > 1 ? "hunter" : "west";
 	const inner = borders(wallLevel);
@@ -405,7 +419,7 @@ export function CampWorldLife({ eating = false, flap = 0, trader, pour, convoy, 
 	const mountUp = hero?.legend === "none" ? hero.mount : "";
 	const sleepers = asleep && !front.sailing ? [...(recruits.length < 2 ? [SITE.hearth + 2.5] : []), ...(recruits.length === 0 || recruits.length === 2 ? [SITE.hearth - 2.5] : []), ...strays.map(s => s.x)] : [];
 	const economy = <>
-  {pour&&<Merchant front={front} day={!asleep} season={season} sheet={folk("villager")} pour={pour} present={trader} {...drops}/>}
+  {pour&&<Merchant front={front} day={!asleep} season={season} pour={pour} present={trader} {...drops}/>}
   {!!front.loaves?.length&&<BreadRun loaves={front.loaves} scale={scale} quiet={quiet} sheet={folk("poor")}/>}
   {sleepers.map((x,i)=><Zzz key={"zzz"+i} x={x} scale={scale} quiet={quiet}/>)}
   {trained&&camp.levels.tower>0&&loose&&[SITE.tower+.4,...plots.flatMap(({type,x},i)=>type==="tower"&&(front.land?.built??0)&(1<<i)?[x+.4]:[])].map((x,i)=>
@@ -422,11 +436,11 @@ export function CampWorldLife({ eating = false, flap = 0, trader, pour, convoy, 
 			{(Object.keys(STANDS) as Stand[]).map(id => <Neglect key={id} x={STANDS[id].x} w={3} h={SIZE.stand} scale={scale} amount={decay} />)}
 			{workshop && <Neglect x={SITE.workshop} w={8} h={5} scale={scale} amount={decay} />}
 		</>}
-		{!winter && warrens.map(x => <Meadow key={"warren" + x} since={0} x={x} scale={scale} season={season} dens={DEN} hare={out(x)} />)}
+		{!winter && warrens.map(x => <Meadow key={"warren" + x} since={0} x={x} scale={scale} season={season} dens={DEN} hare={out(x)} prey={preyAt(x)} />)}
 		{felled.map(i => <FelledTree key={island + "-" + i} {...drops} index={i} island={island} season={season} over={() => setFelled(list => list.filter(j => j !== i))} />)}
 		{plots.map(({type,x},i)=>{
 			if(!((front.land?.built??0)&(1<<i)))return ((front.land?.cleared??0)&(1<<i))&&!winter?
-    <Meadow key={x} since={front.regrowth?.[i]??0} x={x} scale={scale} season={season} hare={out(x)}/>:null;
+    <Meadow key={x} since={front.regrowth?.[i]??0} x={x} scale={scale} season={season} hare={out(x)} prey={preyAt(x)}/>:null;
 			const west=i<3;
 			if(type==="farm") return gone["farm"+i]?null:<React.Fragment key={x}>
 				{!quiet && Array.from({ length: farmhands(front.land, i) }, (_, hand) => <PlotFarmer key={hand} index={i} hand={hand} x={x} manor={!!((front.land?.manor ?? 0) & (1 << i))} night={asleep} shelter={west ? refuge.west : refuge.east} from={spawn("farm" + i, STANDS.scythe.x)} sheet={folk("farmer")} scale={scale} />)}
@@ -445,7 +459,7 @@ export function CampWorldLife({ eating = false, flap = 0, trader, pour, convoy, 
 			<View testID="wild-beast" {...siegeTag({ siegeGlow: "yes" })} style={[styles.actor, { left: (SITE.firstChest - wild.w / wild.ppc / 2) * scale, top: (GROUND - wild.h / wild.ppc) * scale }]}>
 				<SheetView full sheet={wild} scale={scale} frame={still}/>
 			</View>}
-		{archers > 0 && daylight && !winter && <ForestDeer lure={mountUp === "stag"} key={today} start={born.current ? 150 : 171} loose={roused} onMarked={() => setMarked(today)} {...drops} />}
+		{archers > 0 && daylight && !winter && <ForestDeer lure={mountUp === "stag"} prey={deerPrey} key={today} start={born.current ? 150 : 171} loose={roused} onMarked={() => setMarked(today)} {...drops} />}
 		{winter && camp.earned >= 15 && <WinterBush picked={quiet ? harvest : berries} scale={scale} />}
 		{winter && harvest && (quiet || berries) && <CoinDrop {...drops} x={FARM_X + 16} />}
 		{recruits.map((time, i) => !(i === 0 && onWall) && <Recruitee key={time} time={time} index={i} post={posts[i]} home={bedtime(6 + i)}
@@ -534,6 +548,7 @@ export function CampWorldLife({ eating = false, flap = 0, trader, pour, convoy, 
 				return <Walker key={id} testID={"camp-worker-" + id} who={level ? standWho[id] : undefined} x={standX[id]} sheet={folk(level ? role : "villager")} scale={scale}
 					to={asleep ? bedtime(i) : level ? x - 11 : x - 4.5} roam={asleep ? 0 : level ? 3 : 2.5} speed={asleep ? FOLK_RUN : 6} roamSpeed={1.4} />;
 			})}
+			{hero && heroX && mountUp && <MountPowers mount={mountUp} dark={!daylight || stage !== "away"} walls={{ west: leftWall, east: rightWall }} deck={wallRows} {...{ aegis, breath, heroX, gallop, front, scale, quiet }} />}
 			{hero && <Rider eating={eating} flap={flap} guide={riderGuide(front)} uncrowned={front.chase?.crown} passenger={passenger} sprite={heroSheets(hero)} scale={scale} x={heroX} gallop={gallop} fighting={!!swinging} />}
 		</View>
 		</RosterContext.Provider>

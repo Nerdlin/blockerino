@@ -48,12 +48,15 @@ const walkers = [...sheets.filter((s) => /_(mount|legend)_/.test(s)), "kingdom/m
 
 describe("the hero's sheets", () => {
 	it.each(sheets)("has no stray pixels: %s", (file) => {
+		// a race is a head and two hands: they hold on to the sleeves of whatever he wears
+		const clothes = file.includes("hero_body_") ? HERO_ITEMS.outfit.map((outfit) => framesOf(`camp/people-hero_outfit_${outfit}.png`)) : [];
 		framesOf(file).forEach((frame, k) => {
 			const all = pieces(frame);
+			const beside = (x: number, y: number) => clothes.length > 0 && clothes.every((outfit) => outfit[k].on(x, y));
 			for (const piece of all.filter((p) => p.length < 6)) {
 				const own = new Set(piece.map(([x, y]) => y * frame.size + x));
 				const near = piece.some(([x, y]) => {
-					for (let u = x - 2; u <= x + 2; u++) for (let v = y - 2; v <= y + 2; v++) if (frame.on(u, v) && !own.has(v * frame.size + u)) return true;
+					for (let u = x - 2; u <= x + 2; u++) for (let v = y - 2; v <= y + 2; v++) if ((frame.on(u, v) && !own.has(v * frame.size + u)) || beside(u, v)) return true;
 					return false;
 				});
 				expect([k, piece[0], near]).toEqual([k, piece[0], true]);

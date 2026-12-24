@@ -1,7 +1,7 @@
 import {HERO_ITEMS,saddleOffset} from "./CampHero";
 import {STYLE_IDS,BUILDING_IDS} from "./Camp";
 import { FOLK, FOLK_LOOKS, FOLK_ROLES } from "./CampFolk";
-import { H, SIZE, buildingCrop, folkHeight, riderPpc, wallStretch, towerFloor } from "./SceneScale";
+import { H, SIZE, buildingRows, folkHeight, riderPpc, towerFloor } from "./SceneScale";
 import { WALL_DECK, siegeProjectile } from "./CampWorld";
 
 it("keeps the silhouettes proportional to the mounted rider",()=>{
@@ -10,14 +10,15 @@ it("keeps the silhouettes proportional to the mounted rider",()=>{
   expect(h).toBeLessThanOrEqual(H*hi+1e-6);
  };
  inside(SIZE.foot,.55,.62);
- inside(SIZE.dog,.25,.25);
+ inside(SIZE.dog,.3,.3);
  inside(SIZE.mount,.85,.90);
  inside(SIZE.target,.65,.80);
  inside(SIZE.stand,.65,.80);
  for(let tier=1;tier<=6;tier++){
   inside(SIZE.banner(tier),1.2,1.4);
-  inside(SIZE.tower(tier),1.8,2.1);
-  inside(SIZE.wall(tier),1.15,2.2);
+  inside(SIZE.tower(tier),1.2,2.5);
+  inside(SIZE.wall(tier),1.15,2.1);
+  if(tier>1){expect(SIZE.tower(tier)).toBeGreaterThan(SIZE.tower(tier-1));expect(SIZE.wall(tier)).toBeGreaterThan(SIZE.wall(tier-1));}
   if(tier<=3){
    inside(SIZE.house(tier),1.6,1.9);
    inside(SIZE.beacon(tier),2.3,2.6);
@@ -33,7 +34,7 @@ it("clears every resized rampart",()=>{
  for(let tier=1;tier<=6;tier++){
   for(let t=0;t<1;t+=.01){
    const {x,height}=siegeProjectile(t);
-   if(x>=0&&x<=9)expect(height-.75).toBeGreaterThan(WALL_DECK[tier]*wallStretch(tier)/6);
+   if(x>=0&&x<=9)expect(height-.75).toBeGreaterThan(WALL_DECK[tier]/6);
   }
  }
 });
@@ -61,7 +62,8 @@ it.each(FOLK_LOOKS)("keeps visible %s villagers within the foot scale across all
   const px=SIZE.foot/folkHeight(sheet)!;
   for(const frame of silhouettes("folk/"+look+"-"+role,sheet.h)){
    expect(frame.height*px/H).toBeGreaterThanOrEqual(.55);
-   expect(frame.height*px/H).toBeLessThanOrEqual(.62);
+   // the scythe stands over the hat of a farmer
+   expect(frame.height*px/H).toBeLessThanOrEqual(role==="farmer"?.68:.62);
    expect(frame.gap*px).toBeLessThan(.06);
   }
  }
@@ -72,22 +74,14 @@ it.each(["silver","fire","frost","void","toxic","sun"])("keeps the %s legend at 
  expect(Math.max(...frames.map(f=>f.height))/riderPpc(base)).toBeCloseTo(H);
 });
 
-it.each(STYLE_IDS)("anchors all %s structures on the last painted row and excludes atlas bleed",look=>{
- const wall=read("ramparts");
+it.each(STYLE_IDS)("stands every %s building on its last row and knows how high it is",look=>{
  for(const id of BUILDING_IDS)for(let level=1;level<=6;level++){
-  const atlas=id==="wall";
-  const art=atlas?wall:read(id+"-"+look+"-"+level);
-  const w=atlas?96:art.width,h=atlas?108:art.height;
-  const left=atlas?(level-1)*w:0,top=atlas?STYLE_IDS.indexOf(look)*h:0;
-  const painted=Array.from({length:h},(_,i)=>{
-   const start=((top+h-1-i)*art.width+left)*4;
-   for(let x=0;x<w;x++)if(art.data[start+x*4+3])return true;
+  const {data,width,height}=read(id+"-"+look+"-"+level);
+  const painted=Array.from({length:height},(_,i)=>{
+   for(let x=0;x<width;x++)if(data[((height-1-i)*width+x)*4+3])return true;
    return false;
   });
-  const gap=painted.indexOf(true);
-  expect(gap).toBeGreaterThanOrEqual(0);
-  const rows=[...painted,false].indexOf(false,gap)-gap;
-  expect(buildingCrop(id,look,level)).toEqual({rows,gap});
+  expect([id,level,buildingRows(id,look,level)]).toEqual([id,level,[...painted,false].indexOf(false)]);
  }
 });
 

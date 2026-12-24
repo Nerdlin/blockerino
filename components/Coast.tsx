@@ -1,4 +1,4 @@
-import { SIZE } from "@/constants/SceneScale";
+import { riderPpc, SIZE } from "@/constants/SceneScale";
 import React,{useEffect,useState} from "react";
 import {View,Image,Pressable,Text} from "react-native";
 import {useAtom} from "jotai";
@@ -18,15 +18,17 @@ import {HUD_TONES,HudLink,PixelFrame} from "./camp/PixelHud";
 import {siegeTag} from "@/siege-engine/tag";
 
 // (u, v, width, height); the height ends on the last painted row, so a picture stands on the ground and not above it
-const art=[ [2,64,41,70],[58,62,44,72],[107,64,40,70],[153,60,43,74],
- [8,47,37,81],[49,70,53,58],[105,101,45,27],[152,95,47,33] ];
+// the four hermits, the beacon, the gate, the dog, the boar, the keeper of the gems
+const art=[ [12,57,65,127],[86,61,80,122],[168,54,56,130],[231,57,60,127],
+ [8,47,37,81],[49,70,53,58],[8,96,102,72],[152,95,47,33],[304,58,65,125] ];
+const KEEPERS={src:require("../scripts/art/siege/keepers.png"),w:384,h:216},COAST={src:require("../scripts/art/siege/coast.png"),w:200,h:200},DOGS={src:require("../assets/camp/dog.png"),w:944,h:168};
 const pos={position:"absolute"} as const;
 export const guideIds:Guide[]=["watch","baker","groom","guard"];
 export function CoastArt({id,h,x=0,y=0,flip=false}:{id:number;h:number;x?:number;y?:number;flip?:boolean}){
- const [u,v,w,height]=art[id],k=h/height;
+ const [u,v,w,height]=art[id],k=h/height,from=id<4||id===8?KEEPERS:id===6?DOGS:COAST;
  return <View {...siegeTag(id===4?{siege:"back",siegeLight:"beacon"}:{})} style={{...pos,top:y-h,left:x-w*k/2,width:w*k,height:h,overflow:"hidden",transform:[{scaleX:flip?-1:1}]}}>
-  <Image source={id<4?require("../scripts/art/siege/keepers.png"):require("../scripts/art/siege/coast.png")}
-   style={[{...pos,left:-u*k,top:-v*k,width:200*k,height:200*k},{imageRendering:"pixelated"} as object]}/>
+  <Image source={from.src} resizeMode="stretch"
+   style={[{...pos,left:-u*k,top:-v*k,width:from.w*k,height:from.h*k},{imageRendering:"pixelated"} as object]}/>
  </View>;
 }
 /** The stable, and in it whoever would be led out next. */
@@ -34,7 +36,8 @@ function StableHouse({front:f,scale:s,season}:{front:Front;scale:number;season:S
  const still=useSharedValue(0);
  const list=stabled(f),waits=list[(list.indexOf(f.steed??"chestnut")+1)%list.length];
  const beast=list.length>1?PEOPLE["hero_mount_"+waits]:undefined;
- const ppc=beast?beast.w/(SIZE.mount*1.15):1;
+ // the size he has under the saddle
+ const ppc=riderPpc("hero_mount_"+waits);
  return <>
   <Spot name="stable" testID="camp-stable" x={SITE.stable} season={season} scale={s} tag={siegeTag({siege:"build",siegeLight:"torch"})}/>
   {beast&&<View testID={"stable-"+waits} {...siegeTag({siege:"units"})} style={{...pos,left:(SITE.stable-beast.w/ppc/2)*s,top:(24-beast.h/ppc)*s}}><SheetView full sheet={{...beast,ppc}} scale={s} frame={still}/></View>}
@@ -116,6 +119,11 @@ export function CoastActions({trader,horn,offer,heroX,busy,hire,jump,west,east,o
   {near(SITE.stable)&&trained(f,"groom")&&mounts.length>1&&sale(SITE.stable,t("camp.hero.item.mount."+next),a=>({...a,steed:next,mounted:true}))}
   {near(hornAt({west,east},side))&&trained(f,"guard")&&f.squads?.some(s=>(f.horn??s.side)!==side)&&sale(hornAt({west,east},side),ru?"Рог сбора":"Rally horn",a=>{horn?.(side);return {...a,horn:side};})}
  </View>;
+ // who would be led out, and what he is good for
+ const choice=near(SITE.stable)&&trained(f,"groom")&&mounts.length>1&&<PixelFrame testID="stable-power" tone="find" pointerEvents="none" style={{...pos,top:"20%",alignSelf:"center",maxWidth:"72%",paddingHorizontal:12,paddingVertical:7}}>
+  <Text style={{fontFamily:"SilkscreenBold",fontSize:12,textAlign:"center",color:HUD_TONES.find.text}}>{t("camp.hero.item.mount."+next)}</Text>
+  <Text style={{fontFamily:"Silkscreen",fontSize:10,lineHeight:14,textAlign:"center",color:"#E4DAF0"}}>{t("camp.hero.power."+next)}</Text>
+ </PixelFrame>;
  const [first]=offers;
- return <>{rows}{first&&offer(first[0],first[1],()=>void act(first[2],false))}</>;
+ return <>{choice}{rows}{first&&offer(first[0],first[1],()=>void act(first[2],false))}</>;
 }

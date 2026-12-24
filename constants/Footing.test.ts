@@ -35,7 +35,8 @@ it("knows every building at every level", () => {
 it.each(["camp-start.png", ...buildings])("%s stands on the ground", name => {
 	const { gap, share } = foot(path.join(CAMP, name));
 	expect(gap).toBeLessThanOrEqual(1);
-	expect(share).toBeGreaterThan(0.7);
+	// a ring of stones is round and a wooden tower stands on four legs, the hind ones a little higher
+	expect(share).toBeGreaterThan(/^fire-|^tower-\w+-[12]/.test(name) ? 0.55 : 0.7);
 });
 
 it.each([1, 2, 3, 4, 5, 6].map(n => `keep-${n}.png`))("%s stands on its whole foot", name => {

@@ -34,7 +34,11 @@ export type SiegeFx =
 	/** the heavy ballista looses its bolt */ | { t: "bolt"; x: number; toX: number; flightMs: number }
 	/** the shock wave out of a cave mouth, mostly towards `dir` */ | { t: "caveBlast"; x: number; dir: 1 | -1 }
 	/** rocks fall and close the mouth, `w` cells wide */ | { t: "collapse"; x: number; w: number }
-	/** a beast crops the grass */ | { t: "graze"; x: number };
+	/** a beast crops the grass */ | { t: "graze"; x: number }
+	/** the golden shield goes up */ | { t: "aegis"; x: number }
+	/** a jet of fire along the ground */ | { t: "breath"; x: number; toX: number; ms: number }
+	/** the wolf leaps at somebody */ | { t: "pounce"; x: number; dir: 1 | -1 }
+	/** sparks from under the hooves of the fire horse, going `dir` */ | { t: "hoofFire"; x: number; dir: 1 | -1 };
 
 type Handler = (e: SiegeFx) => void;
 const handlers = new Set<Handler>();

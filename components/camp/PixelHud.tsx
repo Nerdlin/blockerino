@@ -104,6 +104,7 @@ export const HUD_GLYPHS = {
 	horn: glyph([".......cc", "......cbc", "......cbc", ".....cbbc", "dd..cbbc.", "d.ccbbc..", ".cbbbc...", ".cbcc....", "..cc....."], "#2A1C28", "#C9A05E", "#F6E2AE", "#8C5228"),
 	bread: glyph([".........", ".........", "..aaaaa..", ".acbcbca.", "abcbcbcba", "abbbbbbba", "addddddda", ".aaaaaaa.", "........."], "#5A3018", "#D28B45", "#F7CE85", "#A9662F"),
 	wing: glyph([".......cc", "....ccccc", "..cccccbb", ".ccccbbb.", "ccbbbb...", "cbbcb....", "cb.......", "b........", "........."], "#2A1C28", "#A9B8C8", "#F2F6FA"),
+	shield: glyph(["aaaaaaaaa", "acccbbbba", "accbbbdba", "acbbdbbba", "acbdddbba", ".abbdbba.", ".abbdbba.", "..abbba..", "...aaa..."], "#8A4B16", "#F4B73B", "#FFE58A", "#FFF6C8"),
 	bow: glyph(["..dd.....", "..c.dd...", "..c...d..", "..c....d.", "bbbbbbbdb", "..c....d.", "..c...d..", "..c.dd...", "..dd....."], "#2A1C28", "#F2F6FA", "#C9B083", "#A9662F"),
 	arrow: glyph(["....ccccc", ".....bbcc", "......dbc", ".....d.bc", "....d...c", "...d.....", "b.d......", ".d.......", ".bb......"], "#2A1C28", "#A9B8C8", "#F2F6FA", "#A9662F"),
 	dog: glyph([".........", ".a.......", "aba.....a", "cbb.....a", "ccbbbbbb.", "..bbbbbb.", "..bddddb.", "..b.b.b.b", "..a.a.a.a"], "#3A2230", "#B5773F", "#2A1C28", "#E3B978"),

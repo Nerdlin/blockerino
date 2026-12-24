@@ -33,7 +33,7 @@ export const SITE = {
 	bomb: CORE_X + 46.2,
 	tower: CORE_X + 52.5,
 	banner: CORE_X + 59,
-	bakery: CORE_X + 63,
+	bakery: CORE_X + 67,
 	// past the east gate: the stands, the range, the caravan and the second ring
 	range: VILLAGE_OFFSET + 182.4,
 	caravan: VILLAGE_OFFSET + 194.8,

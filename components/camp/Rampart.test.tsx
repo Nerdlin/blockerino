@@ -1,7 +1,8 @@
 import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
 import { emitFx, onFx, type SiegeFx } from "@/siege-engine/fx";
-import { Rampart, rubble, standing, wallStage } from "./Rampart";
+import { WALL_DECK, WALL_ROWS } from "@/constants/BuildingArt";
+import { Rampart, rampartWidth, rubble, standing, wallStage } from "./Rampart";
 
 const count = (tree: TestRenderer.ReactTestRenderer, testID: string) => tree.root.findAll(n => n.props?.testID === testID && typeof n.type === "string").length;
 
@@ -13,12 +14,14 @@ it("has a picture for every stage on every level and look, the heap as wide as t
 			expect(hi).toBeGreaterThan(lo);
 		}
 		// while anybody is on it the deck is there: only a lost wall has no floor for the archers
-		const deck = [30, 39, 46, 55, 63, 71][level - 1], near = standing(level, 4);
+		const deck = WALL_DECK[level], near = standing(level, 4);
 		expect(Math.max(...near.map(p => p[1])) - near[near.length - 1][0]).toBeGreaterThan(60);
 		expect(near[near.length - 1][3]).toBeGreaterThanOrEqual(deck);
 		expect(standing(level, 5)).toHaveLength(0);
 		const heap = rubble(level);
-		const reach = [50, 60, 68, 78, 86, 96][level - 1];
+		// a stone or two may roll past the inner face
+		const reach = rampartWidth(level) * 6 + 6;
+		expect(deck).toBeLessThan(WALL_ROWS[level] - 6);
 		expect(Math.min(...heap.map(b => b.x))).toBeGreaterThanOrEqual(0);
 		expect(Math.max(...heap.map(b => b.x + b.w))).toBeLessThanOrEqual(reach);
 		expect(Math.max(...heap.map(b => b.x + b.w))).toBeGreaterThan(reach * .8);
@@ -27,12 +30,12 @@ it("has a picture for every stage on every level and look, the heap as wide as t
 	}
 });
 
-it("keeps the struck face and the ground where they are whatever the level shrinks to", async () => {
-	for (const [level, k] of [[1, 1], [6, .7]] as const) for (const right of [false, true]) {
+it("keeps the struck face and the ground where they are whatever the level", async () => {
+	for (const level of [1, 6]) for (const right of [false, true]) {
 		let tree!: TestRenderer.ReactTestRenderer;
 		await act(async () => { tree = TestRenderer.create(<Rampart level={level} look="classic" scale={10} left={100} right={right} />); });
 		const style = Object.assign({}, ...[tree.root.findAll(n => n.props?.testID === "rampart" && typeof n.type === "string")[0].props.style].flat(2));
-		expect(style.width).toBeCloseTo(160 * k);
+		expect(style.width).toBeCloseTo(160);
 		// the east wall is mirrored: its struck face is the right side of the box
 		expect(right ? style.left + style.width : style.left).toBeCloseTo(right ? 1160 : 1000);
 		expect(style.top + style.height).toBeCloseTo(240);
