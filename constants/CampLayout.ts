@@ -5,7 +5,10 @@ import { CORE_X, FARM_X, KEEP_X, TENT_X, VILLAGE_OFFSET } from "./CampWorld";
 export const SITE = {
 	// the ship lies out on open water, west of the island's end; the lighthouse stands on the shore behind her
 	pier: -26,
+	bell: -8,
 	beacon: -1,
+	// where the ship is built, in the wood between the western portal and the outer wall
+	stocks: 98,
 	outerWestWall: 119,
 	forestChest: 138,
 	westTower: 148,
@@ -35,9 +38,12 @@ export const SITE = {
 	eastTower: 443.5,
 	hermit: 451.2,
 	outerEastWall: 462,
+	// the first coins of a campaign, on the road to the vagrants (first island only)
+	firstChest: 473.5,
 	hearth: TENT_X - 5.2,
 	tent: TENT_X + 4.9,
 	gemChest: 526,
+	mine: 548,
 } as const;
 /** Where a hermit who has moved into the village stands. */
 export const GUIDE_HOME = { watch: SITE.tower + 3, guard: SITE.tower + 3, baker: SITE.bakery - 2.6, groom: SITE.stable - 2.8 } as const;
@@ -63,3 +69,24 @@ export function voyageX(age: number, inset = 0) {
 	// slowly at first, gathering way
 	return SITE.pier + 7 + inset - VOYAGE_CELLS * u * u;
 }
+
+/** She comes in from the west, lies to, and the rider goes ashore. */
+export const DOCK_MS = 4200;
+export const LANDING_MS = 6400;
+/** Where the rider steps onto the grass, cells from the pier. */
+export const ASHORE = 32;
+/** Where the rider on her deck is, `age` ms after she came into sight. */
+export function landingX(age: number, inset = 0) {
+	"worklet";
+	const u = 1 - Math.max(0, Math.min(1, age / DOCK_MS));
+	// slower and slower, the last cells on the rope
+	return SITE.pier + 7 + inset - VOYAGE_CELLS * u * u;
+}
+/** The way of the finished ship from the stocks to the pier, 0..1: a heavy start, then the slope takes her. */
+export function launchX(u: number, inset = 0) {
+	"worklet";
+	const t = Math.max(0, Math.min(1, u));
+	return SITE.stocks + (SITE.pier + inset - SITE.stocks) * t * t * (3 - 2 * t);
+}
+/** From the bell to the last of the crew on deck. */
+export const CREW_MS = 7000;

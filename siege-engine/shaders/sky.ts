@@ -10,6 +10,13 @@ uniform float uTime, uStars, uHorizon, uDay;
 uniform vec4 uScroll;    // clouds and mountains, hills, far forest, middle forest
 uniform vec4 uShore;     // where the far and the middle forest begin, over how much they rise, sea or none
 uniform vec3 uWater;
+// the island (SIEGE_CONFIG.biomes)
+uniform vec4 uCloud;     // more or fewer, height in the sky, how fast they thin out, how long
+uniform vec4 uCloudTone; // below, above, how solid, unused
+uniform vec4 uAir;       // haze on mountains, hills, far forest, middle forest
+uniform vec4 uLift;      // mountains up, hills up, far forest down, middle forest down
+uniform vec4 uGrove;     // colour of the far forests and how much of it
+uniform float uShade;    // their brightness
 
 vec4 strip(sampler2D t, float x, float y, float base, float row) {
 	// two rows of 128 pixels in a 1024x256 picture, standing on "base"
@@ -23,6 +30,11 @@ vec4 wood(float u, vec2 p, float base, float row, float edge) {
 	if (f <= 0.0) return vec4(0.0);
 	f = clamp(f + (noise(vec2(u * 0.075, row * 9.0)) - 0.5) * 2.6 * f * (1.0 - f), 0.0, 1.0);
 	return strip(uForest, u, p.y - floor((1.0 - f) * 100.0), base, row);
+}
+// the forest takes the colour of the island and keeps its own light and shade
+vec3 grove(vec3 c) {
+	const vec3 LUM = vec3(0.3, 0.55, 0.15);
+	return mix(c, uGrove.rgb * (dot(c, LUM) / max(0.05, dot(uGrove.rgb, LUM))), uGrove.a) * uShade;
 }
 /** The open sea off the end of the island, out to a horizon a little above the waterline. */
 vec3 openSea(vec2 p, float horizon) {
@@ -61,30 +73,34 @@ void main() {
 	}
 
 	// clouds: long, flat below, lit on the side of the disc
-	vec2 q = vec2((p.x + uScroll.x + uTime * 1.6) * 0.0115, p.y * 0.052);
-	float cloud = fbm(q) - 0.10 - abs(h - 0.42) * 0.36;
-	float puff = smoothstep(0.40, 0.56, cloud);
-	float under = smoothstep(0.40, 0.56, fbm(q + vec2(0.0, 0.17)) - 0.10 - abs(h - 0.42) * 0.36);
-	vec3 bright = mix(uLow, vec3(1.0), 0.45 * uDay) * (0.55 + 0.5 * uDay) + uSun * halo * 0.5;
-	vec3 shade = mix(uMid, uHaze, 0.5);
-	c = mix(c, mix(bright, shade, under * 0.75), stepped(puff, 4.0, p) * (0.24 + 0.5 * uDay));
+	vec2 q = vec2((p.x + uScroll.x + uTime * 1.6) * 0.0115 * uCloud.w, p.y * 0.052);
+	float thin = 0.10 - uCloud.x + abs(h - uCloud.y) * uCloud.z;
+	float puff = smoothstep(0.40, 0.56, fbm(q) - thin);
+	float under = smoothstep(0.40, 0.56, fbm(q + vec2(0.0, 0.17)) - thin);
+	vec3 bright = mix(uLow, vec3(1.0), 0.45 * uDay) * (0.55 + 0.5 * uDay) * uCloudTone.y + uSun * halo * 0.5;
+	vec3 shade = mix(uMid, uHaze, 0.5) * uCloudTone.x;
+	c = mix(c, mix(bright, shade, under * 0.75), min(1.0, stepped(puff, 4.0, p) * (0.24 + 0.5 * uDay) * uCloudTone.z));
 
 	vec3 dim = uAmbient;
-	vec4 m = strip(uMountains, p.x + uScroll.x * 2.0, p.y, uHorizon + 4.0, 0.0);
-	c = mix(c, mix(m.rgb * dim, uHaze, 0.70), m.a);
-	m = strip(uMountains, p.x + uScroll.y + 300.0, p.y, uHorizon + 12.0, 1.0);
-	c = mix(c, mix(m.rgb * dim, uHaze, 0.52), m.a);
+	vec4 m = strip(uMountains, p.x + uScroll.x * 2.0, p.y, uHorizon + 4.0 - uLift.x, 0.0);
+	// the haze gathers at the foot of the far land, so each plane stands clear of the one behind
+	float foot = smoothstep(uHorizon - 70.0, uHorizon, p.y) * 0.24;
+	// by night dark rock is lost against a dark sky: it takes more of the air
+	vec2 air = mix(max(uAir.xy, vec2(0.74, 0.56)), uAir.xy, uDay);
+	c = mix(c, mix(m.rgb * dim, uHaze, stepped(air.x + foot, 14.0, p)), m.a);
+	m = strip(uMountains, p.x + uScroll.y + 300.0, p.y, uHorizon + 12.0 - uLift.y, 1.0);
+	c = mix(c, mix(m.rgb * dim, uHaze, stepped(air.y + foot, 14.0, p)), m.a);
 	float sea = 0.0;
 	if (uShore.w > 0.5 && p.y >= uHorizon - 5.0 && p.x < uShore.x + uShore.z + bayer(p) * 24.0) {
 		c = openSea(p, uHorizon - 5.0);
 		sea = 1.0;
 	}
-	m = wood(p.x + uScroll.z, p, uHorizon + 8.0, 0.0, uShore.x);
-	c = mix(c, mix(m.rgb * dim, uHaze, 0.60), m.a);
+	m = wood(p.x + uScroll.z, p, uHorizon + 8.0 + uLift.z, 0.0, uShore.x);
+	c = mix(c, mix(grove(m.rgb) * dim, uHaze, uAir.z), m.a);
 	// mist lies between the rows
 	float mist = smoothstep(uHorizon - 46.0, uHorizon + 6.0, p.y) * (0.45 + 0.4 * fbm(vec2((p.x + uScroll.z + uTime * 3.0) * 0.02, p.y * 0.05)));
 	c = mix(c, uHaze * 1.08, stepped(mist, 7.0, p) * 0.55 * (1.0 - 0.65 * sea));
-	m = wood(p.x + uScroll.w + 470.0, p, uHorizon + 16.0, 1.0, uShore.y);
-	c = mix(c, mix(m.rgb * dim, uHaze, 0.38), m.a);
+	m = wood(p.x + uScroll.w + 470.0, p, uHorizon + 16.0 + uLift.w, 1.0, uShore.y);
+	c = mix(c, mix(grove(m.rgb) * dim, uHaze, uAir.w), m.a);
 	finalColor = vec4(c, 1.0);
 }`;

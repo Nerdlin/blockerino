@@ -3,7 +3,7 @@ import {ActionButton} from "./camp/ActionButton";
 import {Image,View,Text,Pressable,Platform} from "react-native";
 import {useSharedValue} from "react-native-reanimated";
 import {useAtom} from "jotai";
-import {frontAtom,freshFront} from "@/constants/CampFront";
+import {frontAtom,ISLANDS,islandNumber,lostFront} from "@/constants/CampFront";
 import {FUSE,HALL,FUSE_SPOT,SHOT_FLIGHT,raidStep,settleRaid,lineOf,nestsOf,heartOf,incubatorOpen,SEA,type Brood} from "@/constants/CaveRaid";
 import {CaveHall,PlainHall,PlainWater,PlainFire,FallingStones,cavePlates} from "./camp/CaveArt";
 import {emitFx} from "@/siege-engine/fx";
@@ -141,11 +141,12 @@ export default function CaveTunnel(props:Props){
     if(now-ending<650)return;
     clearInterval(timer);
     if(next.phase==="caught"){
-     setFront({...freshFront,defeated:true});
+     setFront(lostFront);
      void latest.current.defeat?.();
     }else{
      setFront(f=>f.tunnel?{...f,tunnel:undefined,detonated:true,escapedAt:now}:f);
-     void latest.current.finish().catch(()=>false);
+     // the heart of the last island is the one the account is rewarded for
+     if(islandNumber(front.island)===ISLANDS.length)void latest.current.finish().catch(()=>false);
     }
    }
   },40);

@@ -44,11 +44,50 @@ export const WOOD: readonly Tree[] = GROVES.flat();
 /** The tree on each plot of constants/Frontier.ts until it is cut down. */
 export const PLOT_TREES: readonly Plant[] = ["willow", "oak-broad", "pine-old-b", "oak-gnarled", "leaning", "twin"];
 
-/** The same tree on another island: its other build, looking the other way. */
-export function kinOf(plant: Plant, island: number): Plant {
-	if (!(island % 2)) return plant;
-	const kin = (plant.endsWith("-b") ? plant.slice(0, -2) : plant + "-b") as Plant;
-	return kin in PLANTS ? kin : plant;
+// Each island has its own wood: the quarry hills broadleaf, the pine ridge conifers, the iron thicket gnarled and dead
+// trees, the last crown dark firs and dead wood. A tree is changed for one of about its size or smaller, so it does not grow
+// into a building, and the tables are chosen so that neighbours of the front row still differ.
+type Kin = Partial<Record<Plant, Plant>>;
+const KIN: Record<number, Kin> = {
+	2: {
+		"fir-tall": "maple", "twin": "oak-broad-b", "pine-high": "maple-b", "fir-broad": "blossom", "oak-broad": "oak-gnarled-b", "fir-lean": "birch", "snag": "pine-old-b",
+		"pine-old": "oak-broad-b", "fir-tall-b": "birch-b", "oak-gnarled": "blossom", "fir-broad-b": "sapling-birch", "birch-b": "maple-b", "maple": "birch-twin",
+		"birch-twin": "pine-old-b", "birch": "birch-b", "blossom": "sapling-oak", "maple-b": "maple-slim", "oak-broad-b": "oak-broad", "pine-old-b": "maple-slim",
+		"snag-b": "blossom", "willow": "sapling-birch", "sapling-fir": "sapling-oak",
+	},
+	3: {
+		"twin": "pine-old", "fir-broad": "fir-broad-b", "oak-broad": "pine-old-b", "snag": "birch-b", "fir-tall-b": "birch", "oak-gnarled": "fir-tall-b",
+		"maple": "pine-high", "birch-twin": "birch-b", "maple-slim": "fir-tall-b", "leaning": "fir-broad", "blossom": "sapling-fir", "maple-b": "fir-broad-b",
+		"oak-gnarled-b": "fir-broad", "oak-broad-b": "fir-lean", "pine-old-b": "birch", "willow": "fir-broad-b", "sapling-oak": "sapling-fir",
+	},
+	4: {
+		"fir-tall": "snag-b", "fir-broad": "snag", "oak-broad": "oak-gnarled", "fir-lean": "snag-b", "snag": "pine-old-b", "pine-old": "twin",
+		"oak-gnarled": "oak-gnarled-b", "fir-broad-b": "snag", "birch-b": "fir-lean", "maple": "pine-high", "birch-twin": "fir-lean", "maple-slim": "fir-tall-b",
+		"birch": "pine-high", "blossom": "sapling-fir", "maple-b": "snag", "oak-gnarled-b": "oak-gnarled", "oak-broad-b": "pine-old", "pine-old-b": "fir-lean",
+		"snag-b": "sapling-birch", "willow": "sapling-birch", "sapling-oak": "sapling-fir",
+	},
+	5: {
+		"fir-broad": "pine-old-b", "oak-broad": "fir-tall-b", "fir-lean": "fir-broad-b", "snag": "snag-b", "pine-old": "twin", "fir-tall-b": "fir-lean",
+		"oak-gnarled": "oak-gnarled-b", "birch-b": "snag-b", "maple": "pine-high", "birch-twin": "snag", "maple-slim": "fir-tall-b", "leaning": "fir-broad-b",
+		"birch": "fir-lean", "blossom": "sapling-fir", "maple-b": "fir-tall-b", "oak-broad-b": "pine-old-b", "pine-old-b": "fir-lean", "willow": "snag-b",
+		"sapling-oak": "sapling-fir",
+	},
+};
+/** The tree that grows on island `island` (1..5) where `plant` grows on the first. */
+export const kinOf = (plant: Plant, island: number): Plant => KIN[island]?.[plant] ?? plant;
+
+/** Bushes and flowers of the first island, and what lies or grows there on the others. */
+const GROUND: Record<number, { every: number; plants: readonly Plant[] }> = {
+	2: { every: 2, plants: ["boulder", "stones", "boulder-tall", "boulder", "stump"] },
+	3: { every: 2, plants: ["juniper", "fern", "juniper", "boulder", "fern-small"] },
+	4: { every: 2, plants: ["stump", "boulder-tall", "log", "grass-low", "stones"] },
+	5: { every: 2, plants: ["stump", "mushrooms-pale", "stones", "log", "boulder-tall"] },
+};
+/** The `i`th thing of the undergrowth on an island: some of the green gives way. Reeds and what is not green stay. */
+export function groundKin(plant: Plant, i: number, island: number): Plant {
+	const to = GROUND[island];
+	if (!to || i % to.every || !/^(bush|fern|flowers|grass|juniper)/.test(plant)) return plant;
+	return to.plants[(i / to.every) % to.plants.length];
 }
 
 /** The two thickets, cells: from the portal to the outer wall in the west, from the vagrants to the portal in the east. */
@@ -84,3 +123,24 @@ export const BACKDROP: readonly Backdrop[] = (() => {
 	}
 	return out;
 })();
+
+const grown = new Map<number, readonly Backdrop[]>([[1, BACKDROP]]);
+/** The middle layer of an island: the same places, its own kinds, and still no kind twice among neighbours. */
+export function backdropOf(island: number): readonly Backdrop[] {
+	if (!KIN[island]) return BACKDROP;
+	let out = grown.get(island);
+	if (!out) {
+		const kinds = [...new Set(BACKDROP.map((b) => kinOf(b.plant, island)))], last: Plant[] = [];
+		grown.set(island, (out = BACKDROP.map((b, i) => {
+			let plant = kinOf(b.plant, island);
+			if (last.includes(plant)) {
+				const free = kinds.filter((k) => !last.includes(k) && PLANTS[k][2] <= PLANTS[plant][2] + 12);
+				plant = free.length ? free[i % free.length] : b.plant;
+			}
+			last.push(plant);
+			if (last.length > 3) last.shift();
+			return { ...b, plant };
+		})));
+	}
+	return out;
+}

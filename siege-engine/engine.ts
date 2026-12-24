@@ -6,6 +6,7 @@ import { LAYERS, SIEGE_CONFIG, type LayerId } from "./config";
 import { Mirror, type Lamp, type Shot } from "./mirror";
 import { Particles, type Speck } from "./particles";
 import { GRASS_BENDS, grass, mountains, veil, type Season } from "./scenery";
+import { groundKin } from "@/constants/Wildwood";
 import { dawnFrame } from "@/constants/DawnCounter";
 import { CANOPYS, PLANTS } from "@/constants/ForestArt";
 import { UNDERGROWTH } from "@/constants/Undergrowth";
@@ -18,7 +19,7 @@ import { LIGHT } from "./shaders/light";
 import { SKY } from "./shaders/sky";
 import { WATER } from "./shaders/water";
 import { forestEdge, treeKeep } from "./shore";
-import { blendLook, cameraTarget, clampCamera, fixedSteps, flicker, heroAt, heroPlaced, heroStep, isSpent, leadStep, lookOf, nightFactor, phaseFor, shakeOffset, shakeStep, shouldDraw, springStep, windAt, type Gait, type HeroMotion, type Look, type PhaseId, type Spring } from "./sim";
+import { biomeIndex, biomeOf, blendLook, cameraTarget, clampCamera, fixedSteps, flicker, heroAt, heroPlaced, heroStep, isSpent, leadStep, lookOf, nightFactor, phaseFor, rgb, shakeOffset, shakeStep, shouldDraw, springStep, windAt, type Gait, type HeroMotion, type Look, type PhaseId, type Spring } from "./sim";
 import { onFx, emitFx, type HoofGait, type SiegeFx } from "./fx";
 import { beats, siegeAudio, surfaceAt } from "./audio";
 import type { SiegeWorld } from "./state";
@@ -80,6 +81,8 @@ const STIFF = /^(boulder|stones|log|stump|mushrooms)/;
 
 export type EngineStats = { frame: number; items: number; lamps: number; nodes: number; textures: number; phase: PhaseId; hero: HeroMotion; camera: number };
 
+/** One colour laid over another, as a sprite's tint. */
+const times = (a: number, b: number) => (b === 0xffffff ? a : ((((a >> 16) * (b >> 16)) / 255) << 16) | (((((a >> 8) & 255) * ((b >> 8) & 255)) / 255) << 8) | (((a & 255) * (b & 255)) / 255));
 const darker = (c: number, by: number) => (by === 1 ? c : (Math.round((c >> 16) * by) << 16) | (Math.round(((c >> 8) & 255) * by) << 8) | Math.round((c & 255) * by));
 
 export class SiegeEngine {
@@ -114,6 +117,8 @@ export class SiegeEngine {
 	/** the season the far forest is drawn for */
 	private forest: Season | null = null;
 	private forestArt: Texture | null = null;
+	/** the island whose mountains are loaded */
+	private ridges: { island: number; texture: Texture };
 	private placed = false;
 	private time = 0;
 	private rest = 0;
@@ -147,8 +152,10 @@ export class SiegeEngine {
 		const target = () => RenderTexture.create({ width: VW, height: VH, resolution: 1, antialias: false, scaleMode: "nearest" });
 		this.targets = { sky: target(), world: target(), lit: target(), wet: target() };
 		const L = SIEGE_CONFIG.light;
+		const island = biomeIndex(state.island);
+		this.ridges = { island, texture: mountains(island) };
 		this.passes = {
-			sky: new Pass("siege-sky", SKY, { uTop: v3(), uMid: v3(), uLow: v3(), uHaze: v3(), uSun: v3(), uAmbient: v3(), uDisc: v4(), uTime: f(), uStars: f(), uHorizon: f(180), uDay: f(1), uScroll: v4(), uShore: v4(), uWater: v3() }, { uMountains: mountains(), uForest: Texture.EMPTY }),
+			sky: new Pass("siege-sky", SKY, { uTop: v3(), uMid: v3(), uLow: v3(), uHaze: v3(), uSun: v3(), uAmbient: v3(), uDisc: v4(), uTime: f(), uStars: f(), uHorizon: f(180), uDay: f(1), uScroll: v4(), uShore: v4(), uWater: v3(), uCloud: v4(), uCloudTone: v4(), uAir: v4(), uLift: v4(), uGrove: v4(), uShade: f(1) }, { uMountains: this.ridges.texture, uForest: Texture.EMPTY }),
 			light: new Pass("siege-light", LIGHT, { uAmbient: v3(), uLamps: v4(L.max), uColors: v4(L.max), uCount: f(), uRelief: f(L.relief), uSteps: f(L.steps), uGround: f(), uShadow: f(L.contactShadow), uWood: v4(), uDusk: v4(), uShaft: v3(), uTime: f(), uCamera: f() }, { uSky: this.targets.sky, uWorld: this.targets.world }),
 			blast: new Pass("siege-blast", BLAST, { uTime: f(), uFront: f(), uGround: f(), uTop: f(), uCamera: f() }, {}),
 			water: new Pass("siege-water", WATER, { uDeep: v3(), uGlint: v3(), uTime: f(), uLine: f(), uBottom: f(VH), uCamera: f(), uShore: f(), uWave: v4(), uWave2: v4(), uMix: v4() }, { uScene: this.targets.lit }),
@@ -224,6 +231,7 @@ export class SiegeEngine {
 		const s = this.state;
 		if (s.sound) this.hear(elapsed);
 		this.trees();
+		this.land();
 		if (s.still) {
 			this.shake = 0;
 			this.hero = heroPlaced(this.hero, s.hero.value, s.castOff !== undefined && Date.now() >= s.castOff - 500 ? -1 : this.mirror.facing);
@@ -234,7 +242,7 @@ export class SiegeEngine {
 			this.heroWas = this.hero.x;
 			this.age(0);
 			this.phase = phaseFor({ ...s.day, age: this.stageAge });
-			this.look = lookOf(this.phase, s.season);
+			this.look = lookOf(this.phase, s.season, s.island);
 			this.settleDisc(99);
 			this.camera = { x: this.aim(), v: 0 };
 			this.cameraWas = this.camera.x;
@@ -312,7 +320,7 @@ export class SiegeEngine {
 			this.camera = { x: this.aim(), v: 0 };
 			this.lead = { x: this.camera.x - this.hero.x, v: 0 };
 			this.phase = phaseFor({ ...s.day, age: this.stageAge });
-			this.look = lookOf(this.phase, s.season);
+			this.look = lookOf(this.phase, s.season, s.island);
 			this.placed = true;
 			this.settleDisc(99);
 		}
@@ -331,7 +339,7 @@ export class SiegeEngine {
 		if (this.spent && this.hero.gait === "idle") this.hero.bob = Math.round(Math.abs(Math.sin((this.time * Math.PI) / 0.7)));
 		this.follow(dt, snapped);
 		this.phase = phaseFor({ ...s.day, age: this.stageAge });
-		this.look = blendLook(this.look, lookOf(this.phase, s.season), Math.min(1, C.phaseSpeed * dt * 2));
+		this.look = blendLook(this.look, lookOf(this.phase, s.season, s.island), Math.min(1, C.phaseSpeed * dt * 2));
 		this.settleDisc(dt);
 		const left = this.camera.x * CELL - VW / 2;
 		this.particles.step({
@@ -378,6 +386,16 @@ export class SiegeEngine {
 		old?.destroy(true);
 		this.dirty = true;
 	}
+	/** The far land of the island: after a voyage the new mountains take the place of the old, which are let go. */
+	private land() {
+		const island = biomeIndex(this.state.island);
+		if (this.ridges.island === island) return;
+		const old = this.ridges.texture;
+		this.ridges = { island, texture: mountains(island) };
+		this.passes.sky.mesh.shader!.resources.uMountains = this.ridges.texture.source;
+		old.destroy(true);
+		this.dirty = true;
+	}
 	/** the sheets of scripts/forest-art.py */
 	art: { far: Record<Season, string>; plants: Record<Season, string> } | null = null;
 
@@ -408,6 +426,7 @@ export class SiegeEngine {
 		// the column of the screen where the island ends; far left of it when there is no sea
 		const toe = shore === undefined ? -100000 : Math.round(shore * CELL) - left;
 		const horizon = ground - 4;
+		const biome = biomeOf(s.island), { clouds: cloud } = biome;
 		if (!s.day.cave) {
 			this.passes.sky.set({
 				uTop: look.top, uMid: look.mid, uLow: look.low, uHaze: look.haze, uSun: look.sun, uAmbient: look.ambient, uTime: this.time, uStars: look.stars, uHorizon: horizon, uDay: look.day,
@@ -415,6 +434,8 @@ export class SiegeEngine {
 				uScroll: [Math.floor(left * par.clouds), Math.floor(left * par.hills), Math.floor(left * par.farForest), Math.floor(left * par.midForest)],
 				uShore: shore === undefined ? [-100000, -100000, 120, 0] : [forestEdge(shore, middle, par.farForest), forestEdge(shore, middle, par.midForest), 120, 1],
 				uWater: look.water,
+				uCloud: [cloud.cover, cloud.height, cloud.spread, cloud.stretch], uCloudTone: [cloud.dark, cloud.bright, cloud.alpha, 0],
+				uAir: biome.air, uLift: [...biome.lift, ...biome.sink], uGrove: [...rgb(biome.wood[0]), biome.wood[1]], uShade: biome.wood[2],
 			});
 			this.renderer.render({ container: this.passes.sky.mesh, target: this.targets.sky, clear: true });
 		} else this.renderer.render({ container: this.empty, target: this.targets.sky, clear: true, clearColor: [look.top[0], look.top[1], look.top[2], 1] });
@@ -441,7 +462,8 @@ export class SiegeEngine {
 				sprite.position.set(item.x + item.w * (1 - keep) / 2 + (item.flip ? item.w * keep : 0), item.y + item.h * (1 - keep));
 			}
 			const id = LAYERS[item.layer];
-			sprite.tint = s.day.cave ? item.tint : darker(item.tint, C.depth[id] * (id === "back" || id === "forest" ? 1 - C.woods.trees * this.thick(item.x + item.w / 2) : 1));
+			const behind = id === "back" || id === "forest";
+			sprite.tint = s.day.cave ? item.tint : darker(behind ? times(item.tint, biome.leaf) : item.tint, C.depth[id] * (behind ? 1 - C.woods.trees * this.thick(item.x + item.w / 2) : 1));
 			sprite.alpha = item.alpha;
 		}
 		if (!s.day.cave) this.meadow(left, ground + shake, gust, heroX);
@@ -549,6 +571,7 @@ export class SiegeEngine {
 		let art = this.grass.get(s.season);
 		if (!art) this.grass.set(s.season, (art = grass(s.season)));
 		const [west, east] = s.village;
+		const tint = biomeOf(s.island).grass;
 		for (const { x, kind } of this.tufts) {
 			const at = Math.round(x) - left;
 			if (at < -18 || at > VW) continue;
@@ -562,7 +585,7 @@ export class SiegeEngine {
 			const sprite = this.layers.front.next(art[kind][GRASS_BENDS.indexOf(bend)]);
 			sprite.position.set(at, ground - 10);
 			sprite.scale.set(1);
-			sprite.tint = 0xffffff;
+			sprite.tint = tint;
 			sprite.alpha = 1;
 		}
 	}
@@ -583,18 +606,21 @@ export class SiegeEngine {
 		if (!sheet) return;
 		const [west, east] = s.village;
 		const land = (s.shore ?? -99) + 7;
-		for (const g of UNDERGROWTH) {
-			const [u, v, w, h] = PLANTS[g.plant];
+		const island = biomeIndex(s.island), leaf = biomeOf(island).leaf;
+		for (const [i, g] of UNDERGROWTH.entries()) {
+			const plant = g.shore ? g.plant : groundKin(g.plant, i, island);
+			const [u, v, w, h] = PLANTS[plant];
 			const x = Math.round(g.x * CELL - w / 2) - left;
 			if (x > VW + 4) break;
 			if (x < -w - 4 || g.x < land || (g.x > west - 3 && g.x < east + 3) || (g.shore && g.x < s.pier + 22)) continue;
-			const soft = !STIFF.test(g.plant);
+			const soft = !STIFF.test(plant);
 			const bend = s.still || !soft ? 0 : Math.max(-2, Math.min(2, Math.round(windAt(this.time, g.x * CELL, g.seed) * C.wind.bushPixels * gust * (h < 13 ? 1 : 1.3))));
 			const texture = this.baker.get(sheet, { x: u, y: v, w, h }, w, h, bend, false, 1, 0, g.shore ? C.air.rich.bank : C.air.rich.back);
 			if (!texture) continue;
 			const sprite = this.layers[g.shore ? "bank" : "back"].next(texture);
 			const tint = g.shore ? 0.94 : 0.9 * (1 - C.woods.trees * 0.7 * this.thick(x + w / 2));
 			this.stand(sprite, x - (texture.width - w) / 2, (g.shore ? line + 1 : ground + 1) - h, g.flip, tint);
+			sprite.tint = times(sprite.tint as number, leaf);
 		}
 		this.roof(sheet, left, gust, "forest", C.woods.roofBack, 0.62);
 		this.roof(sheet, left, gust, "bank", C.woods.roof, 0.8);

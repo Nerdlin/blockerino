@@ -67,6 +67,10 @@ export const KEEPS = [[10, 74 / 56], [9.8, 124 / 69], [14, 111 / 88], [17, 107 /
 export const KEEP_X = CORE_X + 12.5;
 /** The camp of the first day (scripts/camp-start.py): the king's tent and a hearth, `fire` cells from its left edge. */
 export const START = { src: require("../assets/camp/camp-start.png") as ImageSourcePropType, w: 82 / 6, h: 58 / 6, fire: 14 / 6 };
+/** The cold hearth before the king's tent. The first coins of a campaign light it. */
+export const HEARTH_X = KEEP_X - START.w / 2 + START.fire;
+/** Coins in the chest on the road to the vagrants. */
+export const STARTER_CHEST = 7;
 /** The keep at the middle of the camp: a hut, a house or a castle with a lit gate, by how much has been built. Size in cells. */
 export function keepFor(levels: Record<string, number>): { src: ImageSourcePropType; w: number; h: number } {
 	const built = Object.values(levels).reduce((a, b) => a + b, 0);
@@ -201,8 +205,10 @@ export function canCollectDrop(manual: number, rider: number, coin: number, elap
 	"worklet";
 	return manual === 1 && elapsed >= 450 && elapsed < 4200 && Math.abs(rider - coin) <= 3.5;
 }
-export function standAt(x: number): Stand | null {
+/** `cold`: nobody has lit the fire yet, and it is bought at the hearth itself as well as at the scythe. */
+export function standAt(x: number, cold = false): Stand | null {
 	"worklet";
+	if (cold && Math.abs(x - HEARTH_X) < 4.5) return "scythe";
 	if (Math.abs(x - STANDS.scythe.x) < 3.6) return "scythe";
 	if (Math.abs(x - STANDS.hammer.x) < 3.6) return "hammer";
 	if (Math.abs(x - STANDS.bow.x) < 3.6) return "bow";

@@ -13,8 +13,12 @@ test.each([0,1,2,3])("beacon %i protects the ship and slows decay",beacon=>{
  expect(f.land?.built).toBe(64-2**(3-beacon));
  expect(gems(f)).toBe(10);
  const reopened=act(f,"crystal");
- expect(gems(reopened)).toBe(11);
- expect(gems(loop(reopened))).toBe(11);
+ // the chests of the first island hold coins
+ expect(gems(reopened)).toBe(10);
+ expect(gems(loop(reopened))).toBe(10);
+ const second=act(cleared(reopened),"sail");
+ expect(gems(act(second,"crystal"))).toBe(11);
+ expect(gems(loop(act(second,"crystal")))).toBe(11);
 });
 test("each teacher and shrine unlocks only once",()=>{
  let f=cleared(freshFront);

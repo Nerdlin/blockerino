@@ -2,7 +2,7 @@ import { RIFT_EAST, RIFT_WEST, WORLD_W } from "./CampWorld";
 import { plots } from "./Frontier";
 import { FOREST_SHEET, PLANTS, type Plant } from "./ForestArt";
 import { KEPT, UNDERGROWTH } from "./Undergrowth";
-import { BACKDROP, GROVES, PLOT_TREES, WOOD, kinOf, plantSize, seenFrom, thicket } from "./Wildwood";
+import { BACKDROP, GROVES, PLOT_TREES, WOOD, backdropOf, groundKin, kinOf, plantSize, seenFrom, thicket } from "./Wildwood";
 
 const kind = (plant: Plant) => plant.replace(/-b$/, "");
 
@@ -55,13 +55,50 @@ it("leaves the places of business free of undergrowth", () => {
 	expect(UNDERGROWTH.map((g) => g.x)).toEqual(UNDERGROWTH.map((g) => g.x).sort((a, b) => a - b));
 });
 
-it("has another build of a tree for another island, and every plant within its sheet", () => {
+it("keeps the first island as planted, and gives the others their own trees of no greater size", () => {
+	for (const tree of WOOD) expect(kinOf(tree.plant, 1)).toBe(tree.plant);
 	expect(kinOf("birch", 0)).toBe("birch");
-	expect(kinOf("birch", 1)).toBe("birch-b");
-	expect(kinOf("birch-b", 1)).toBe("birch");
-	expect(kinOf("twin", 1)).toBe("twin");
+	const woods = [1, 2, 3, 4, 5].map((island) => WOOD.map((t) => kinOf(t.plant, island)).join());
+	expect(new Set(woods).size).toBe(5);
+	for (const island of [2, 3, 4, 5]) for (const plant of Object.keys(PLANTS) as Plant[]) {
+		const to = kinOf(plant, island);
+		expect(to in PLANTS).toBe(true);
+		expect(PLANTS[to][2]).toBeLessThanOrEqual(PLANTS[plant][2] + 12);
+		expect(PLANTS[to][3]).toBeLessThanOrEqual(PLANTS[plant][3] + 12);
+	}
 	for (const [x, y, w, h] of Object.values(PLANTS)) {
 		expect(x + w).toBeLessThanOrEqual(FOREST_SHEET[0]);
 		expect(y + h).toBeLessThanOrEqual(FOREST_SHEET[1]);
 	}
+});
+
+it("still keeps a kind from standing beside itself on every island", () => {
+	for (const island of [2, 3, 4, 5]) {
+		const front = WOOD.map((t) => kinOf(t.plant, island));
+		const clashes = front.filter((plant, i) => front.slice(Math.max(0, i - 3), i).includes(plant));
+		// the iron thicket has few kinds to choose from
+		expect([island, clashes.length <= (island === 4 ? 2 : 0)]).toEqual([island, true]);
+		const back = backdropOf(island);
+		expect(back.map((b) => b.x)).toEqual(BACKDROP.map((b) => b.x));
+		const twice = back.filter((b, i) => back.slice(Math.max(0, i - 3), i).some((near) => near.plant === b.plant));
+		expect(twice.length).toBeLessThan(back.length * 0.02);
+	}
+	expect(backdropOf(1)).toBe(BACKDROP);
+	expect(backdropOf(3)).toBe(backdropOf(3));
+});
+
+it("has conifers on the pine ridge and broad leaves in the quarry hills", () => {
+	const share = (island: number, kinds: RegExp) => backdropOf(island).filter((b) => kinds.test(b.plant)).length / BACKDROP.length;
+	expect(share(3, /fir|pine/)).toBeGreaterThan(0.7);
+	expect(share(2, /birch|maple|oak|blossom/)).toBeGreaterThan(0.8);
+	expect(share(4, /snag|gnarled|twin|pine-old/)).toBeGreaterThan(0.3);
+});
+
+it("lets stones and dead wood take the place of some green on the far islands", () => {
+	for (const island of [1, 2, 3, 4, 5]) UNDERGROWTH.forEach((g, i) => {
+		const to = groundKin(g.plant, i, island);
+		expect(plantSize(to).h).toBeLessThan(10);
+		if (island === 1 || /reeds|sedge|boulder|log|stump/.test(g.plant)) expect(to).toBe(g.plant);
+	});
+	expect(UNDERGROWTH.filter((g, i) => groundKin(g.plant, i, 2) !== g.plant).length).toBeGreaterThan(10);
 });

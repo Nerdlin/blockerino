@@ -1,5 +1,7 @@
 import type { Texture } from "pixi.js";
 import { textureOf } from "./baker";
+import { SIEGE_CONFIG } from "./config";
+import { biomeIndex, biomeOf } from "./sim";
 
 // Pictures the renderer draws for itself: mountains and grass (the forest comes from scripts/forest-art.py). Everything is seeded, so the land never changes.
 
@@ -7,7 +9,8 @@ const seeded = (seed: number) => () => {
 	seed = (seed * 1664525 + 1013904223) >>> 0;
 	return seed / 4294967296;
 };
-const W = 1024, ROW = 128;
+export const MOUNTAIN_SIZE = [1024, 128] as const;
+const [W, ROW] = MOUNTAIN_SIZE;
 const sheet = (w: number, h: number) => {
 	const canvas = document.createElement("canvas");
 	canvas.width = w;
@@ -23,36 +26,218 @@ function ridge(random: () => number, octaves: [number, number][]) {
 	}, 0);
 }
 
-export function mountains(): Texture {
-	const [canvas, ctx] = sheet(W, ROW * 2);
-	const picture = ctx.createImageData(W, ROW * 2);
-	const paint = (row: number, seed: number, base: number, peaks: [count: number, height: number, slope: number], octaves: [number, number][], tones: number[][], snow: number) => {
-		const random = seeded(seed);
-		// real peaks: the highest of many tents at every point, roughened by noise
-		const tents = Array.from({ length: peaks[0] }, (_, i) => ({ x: ((i + random() * 0.8) * W) / peaks[0], h: peaks[1] * (0.45 + random() * 0.55), left: peaks[2] * (0.75 + random() * 0.6), right: peaks[2] * (0.75 + random() * 0.6) }));
-		const rough = ridge(random, octaves);
-		const top = (x: number) => tents.reduce((most, t) => {
-			const away = ((((x - t.x + W / 2) % W) + W) % W) - W / 2;
-			return Math.max(most, t.h - Math.abs(away) * (away < 0 ? t.left : t.right));
-		}, 0) + rough(x);
-		const facet = ridge(random, [[128, 7], [57, 9]]);
-		for (let x = 0; x < W; x++) {
-			const h = Math.round(base + top(x));
-			for (let y = Math.max(0, ROW - h); y < ROW; y++) {
-				const down = y - (ROW - h);
-				// a face turned to the left catches the light; the border between faces runs down the slope
-				const slope = top(x + 5 + facet(x + down) * 0.4) - top(x - 5);
-				const cut = facet(x + down * 0.9) - 8 + slope * 0.9;
-				let tone = cut > 2.5 ? 0 : cut > -2 ? 1 : 2;
-				if ((x + y) % 2 && Math.abs(cut) < 1.2) tone = Math.min(2, tone + 1);
-				let c = tones[tone];
-				if (h > snow && down < (h - snow) * 0.55 + facet(x * 3) * 0.7) c = tone === 2 ? [150, 170, 205] : [226, 234, 244];
-				picture.data.set([c[0], c[1], c[2], 255], ((y + row * ROW) * W + x) * 4);
-			}
+type Rock = (typeof SIEGE_CONFIG.biomes.list)[number]["rock"];
+/** One row of far land as a mask, ${W} by ${ROW}: 1 where there is rock (or wood, or wall). Everything wraps round at the ends. */
+function carve(random: () => number) {
+	const mask = new Uint8Array(W * ROW);
+	const put = (x: number, up: number, value = 1) => {
+		if (up >= 0 && up < ROW) mask[(ROW - 1 - Math.floor(up)) * W + (((Math.round(x) % W) + W) % W)] = value;
+	};
+	const column = (x: number, height: number) => { for (let up = 0; up < height; up++) put(x, up); };
+	const between = (lo: number, hi: number) => lo + random() * (hi - lo);
+	/** the highest of the shapes at every column */
+	const land = (height: (x: number) => number) => { for (let x = 0; x < W; x++) column(x, height(x)); };
+	const away = (x: number, at: number) => Math.abs(((((x - at + W / 2) % W) + W) % W) - W / 2);
+	/** places spread evenly along the strip, each a little out of step */
+	const spread = (count: number) => Array.from({ length: count }, (_, i) => ((i + random() * 0.8) * W) / count);
+	const tallest = <T,>(things: T[], of: (thing: T, x: number) => number) => (x: number) => things.reduce((most, t) => Math.max(most, of(t, x)), 0);
+	const ellipse = (at: number, up: number, rx: number, ry: number, value: number, half = false) => {
+		for (let dy = half ? 0 : -ry; dy <= ry; dy++) for (let dx = -rx; dx <= rx; dx++) if ((dx / rx) ** 2 + (dy / ry) ** 2 <= 1) put(at + dx, up + dy, value);
+	};
+	/** a leafless tree: a trunk and a few boughs going up and out */
+	const snag = (at: number, up: number, h: number) => {
+		for (let y = -3; y < h; y++) { put(at, up + y); if (y < h * 0.45) put(at + 1, up + y); }
+		for (let b = 0; b < 4; b++) {
+			const side = b % 2 ? 1 : -1, root = h * between(0.35, 0.85), reach = between(3, 7);
+			for (let k = 1; k <= reach; k++) { put(at + side * k, up + root + k * 0.8); if (k < 3) put(at + side * k, up + root + k * 0.8 - 1); }
 		}
 	};
-	paint(0, 41, 20, [9, 84, 0.72], [[23, 9], [61, 7], [170, 4]], [[132, 144, 166], [104, 116, 142], [80, 90, 118]], 74);
-	paint(1, 97, 22, [15, 38, 0.42], [[37, 8], [90, 5]], [[104, 126, 122], [82, 104, 106], [62, 82, 90]], 999);
+	/** a fir: a point on stepped skirts */
+	const fir = (at: number, up: number, h: number) => {
+		for (let y = -4; y < h; y++) {
+			const half = y < 0 ? 1 : Math.floor(((h - y) / h) * h * 0.26 + ((h - y) % 4) * 0.5);
+			for (let dx = -half; dx <= half; dx++) put(at + dx, up + y);
+		}
+	};
+	return { mask, put, column, between, land, away, spread, tallest, ellipse, snag, fir };
+}
+type Carver = ReturnType<typeof carve>;
+
+// the five lands: the far mountains, then the nearer hills
+const SHAPES: ((c: Carver, random: () => number) => void)[][] = [
+	[ // green shore: broad round hills, and lower ones with the crowns of a wood along them
+		(c, random) => {
+			const domes = c.spread(8).map((x) => ({ x, h: c.between(48, 92), r: c.between(80, 150) })), rough = ridge(random, [[31, 5], [90, 2]]);
+			const top = c.tallest(domes, (d, x) => d.h * (1 - Math.min(1, c.away(x, d.x) / d.r) ** 2) ** 1.3);
+			c.land((x) => 12 + top(x) + rough(x));
+		},
+		(c, random) => {
+			const domes = c.spread(13).map((x) => ({ x, h: c.between(22, 46), r: c.between(45, 80) }));
+			const top = c.tallest(domes, (d, x) => d.h * (1 - Math.min(1, c.away(x, d.x) / d.r) ** 2));
+			c.land((x) => 12 + top(x));
+			for (let x = 0; x < W; x += 3 + Math.floor(random() * 4)) { const r = Math.floor(c.between(2, 5)); c.ellipse(x, 10 + top(x), r, r, 1); }
+		},
+	],
+	[ // quarry hills: flat-topped mountains cut into benches, and two arches the weather has left
+		(c, random) => {
+			const mesas = c.spread(6).map((x) => ({ x, h: c.between(42, 90), flat: c.between(16, 48), slope: c.between(1.1, 2.4) }));
+			const mass = c.tallest(mesas, (m, x) => Math.min(m.h, m.h - (c.away(x, m.x) - m.flat) * m.slope));
+			// the land is low round the arches, so they stand against the sky
+			const top = (x: number) => Math.min(mass(x), 34 + Math.max(0, Math.min(c.away(x, 262), c.away(x, 748)) - 58) * 1.6);
+			const rough = ridge(random, [[57, 4], [170, 2]]);
+			// benches: flat shelves with a short steep face between them
+			const facet = ridge(random, [[140, 9], [61, 7]]);
+			c.land((x) => { const h = top(x), bench = Math.floor(h / 13); return 12 + bench * 13 + Math.min(1, (h / 13 - bench) * 2.6) * 13 + rough(x) * 0.6; });
+			// a blunt lintel on two uneven legs; the opening is squarer at the top than a bridge made by hand
+			for (const [at, wide, high] of [[262, 40, 100], [748, 32, 84]] as const) {
+				const inner = wide * 0.6, open = high - 34;
+				for (let dx = -wide; dx <= wide; dx++) {
+					const crown = high - Math.floor(((Math.abs(dx) / wide) ** 4 * 26 + facet(at + dx) * 0.5) / 5) * 5 - (dx > 6 ? 5 : 0);
+					const hole = Math.abs(dx - 4) < inner ? open * (1 - (Math.abs(dx - 4) / inner) ** 4 * 0.4) + facet(at - dx) * 0.4 - 4 : 0;
+					for (let up = 0; up < ROW; up++) if (up < crown) c.put(at + dx, up, up >= 16 && up < hole ? 0 : 1);
+					for (let up = crown; up < high + 8; up++) c.put(at + dx, up, 0);
+				}
+			}
+		},
+		(c, random) => {
+			const mesas = c.spread(9).map((x) => ({ x, h: c.between(18, 46), flat: c.between(18, 46), slope: c.between(0.9, 1.8) }));
+			const top = c.tallest(mesas, (m, x) => Math.min(m.h, m.h - (c.away(x, m.x) - m.flat) * m.slope));
+			c.land((x) => 12 + Math.floor(top(x) / 7) * 7);
+			// boulders lying on the benches
+			for (const x of c.spread(34)) { const r = Math.floor(c.between(2, 7)); c.ellipse(x, 11 + Math.floor(top(x) / 7) * 7, r + Math.floor(random() * 3), r, 1); }
+		},
+	],
+	[ // pine ridge: sharp high peaks, and a ridge bristling with firs
+		(c, random) => {
+			const tent = (h: number) => (x: number) => ({ x, h, left: c.between(0.9, 1.7), right: c.between(0.9, 1.7) });
+			// great peaks, and shoulders between them
+			const peaks = [...c.spread(7).map((x) => tent(c.between(62, 108))(x)), ...c.spread(13).map((x) => tent(c.between(36, 66))(x))];
+			const top = c.tallest(peaks, (t, x) => t.h - c.away(x, t.x) * ((((x - t.x + W) % W) < W / 2) ? t.right : t.left));
+			const rough = ridge(random, [[37, 11], [101, 8], [211, 4]]);
+			c.land((x) => 10 + top(x) + rough(x));
+		},
+		(c, random) => {
+			const swell = ridge(random, [[9, 30], [27, 8]]);
+			c.land((x) => 8 + swell(x));
+			for (let x = 0; x < W; x += 4 + Math.floor(random() * 6)) c.fir(x, 7 + swell(x), Math.floor(c.between(9, random() < 0.15 ? 30 : 19)));
+		},
+	],
+	[ // iron thicket: jagged crags, and a ridge of dead wood
+		(c, random) => {
+			const crags = c.spread(19).map((x, i) => ({ x, h: i % 3 === 0 ? c.between(68, 104) : c.between(28, 66), left: c.between(1.4, 4), right: c.between(1.4, 4) }));
+			const top = c.tallest(crags, (t, x) => t.h - c.away(x, t.x) * ((((x - t.x + W) % W) < W / 2) ? t.right : t.left));
+			const teeth = ridge(random, [[93, 11], [257, 7]]);
+			c.land((x) => 12 + Math.max(top(x), 14) + teeth(x) - 6);
+			// the tallest are cloven: a narrow cleft splits the summit in two uneven teeth
+			for (const t of crags.filter((_, i) => i % 3 === 0)) for (let k = 0; k < 22; k++) {
+				const up = Math.floor(top(t.x) + 8) - k;
+				for (let dx = -Math.floor((22 - k) / 7); dx <= Math.floor((22 - k) / 9); dx++) c.put(t.x + 3 + dx + k * 0.12, up, 0);
+			}
+		},
+		(c, random) => {
+			const teeth = ridge(random, [[19, 20], [67, 10], [181, 5]]);
+			c.land((x) => 8 + teeth(x));
+			for (let x = 3; x < W; x += 9 + Math.floor(random() * 16)) c.snag(x, 6 + teeth(x), Math.floor(c.between(11, 27)));
+		},
+	],
+	[ // last crown: needles of rock and the broken towers of an old kingdom
+		(c, random) => {
+			const rough = ridge(random, [[23, 14], [80, 6]]);
+			c.land((x) => 14 + rough(x));
+			for (const x of c.spread(9)) {
+				const h = c.between(48, 100), half = c.between(5, 10);
+				for (let dx = -half * 2; dx <= half * 2; dx++) c.column(x + dx, h * Math.max(0, 1 - Math.abs(dx) / (half * 2)) ** 1.9 + 16);
+			}
+			/** a tower with a broken crown, a collar and dark windows */
+			const tower = (at: number, half: number, h: number) => {
+				for (let dx = -half; dx <= half; dx++) c.column(at + dx, h - Math.floor(random() * 4) * 3 - (dx > 0 ? dx : 0));
+				for (let dx = -half - 2; dx <= half + 2; dx++) for (let up = h - 20; up < h - 16; up++) c.put(at + dx, up);
+				for (let up = h - 32; up > 30; up -= 17) for (let y = 0; y < 6; y++) { c.put(at - 2, up + y, 0); c.put(at - 1, up + y, 0); }
+			};
+			tower(150, 8, 108);
+			tower(214, 6, 80);
+			tower(520, 10, 98);
+			tower(668, 5, 112);
+			tower(890, 9, 88);
+			// what is left of a bridge between two of them
+			for (let x = 156; x < 214; x++) for (let up = 56; up < 64; up++) if (x < 186 || x > 197 || up > 61 + (x % 3)) c.put(x, up);
+			for (let x = 156; x < 210; x += 1) c.put(x, 64);
+		},
+		(c, random) => {
+			const rough = ridge(random, [[17, 18], [71, 6]]);
+			c.land((x) => 10 + rough(x));
+			// broken walls with their teeth
+			for (const x of c.spread(7)) {
+				const long = Math.floor(c.between(18, 46)), h = c.between(26, 40);
+				for (let dx = 0; dx < long; dx++) c.column(x + dx, h - (dx % 6 < 3 ? 0 : 3) - (dx > long * 0.6 ? (dx - long * 0.6) * 0.9 : 0));
+				for (let dx = 5; dx < long * 0.6; dx += 9) for (let up = h - 13; up < h - 8; up++) c.put(x + dx, up, 0);
+			}
+			for (const x of c.spread(5)) {
+				const h = c.between(44, 60);
+				for (let dx = -4; dx <= 4; dx++) c.column(x + 60 + dx, h - Math.floor(random() * 3) * 3);
+				for (let up = h - 15; up < h - 9; up++) c.put(x + 60, up, 0);
+			}
+			for (let x = 9; x < W; x += 24 + Math.floor(random() * 40)) c.snag(x, 8 + rough(x), Math.floor(c.between(14, 26)));
+		},
+	],
+];
+
+const channels = (n: number) => [n >> 16, (n >> 8) & 255, n & 255];
+/**
+ * The mountains of an island as raw pixels, two rows of ${ROW}: the far ones and the nearer hills. A face turned to the left
+ * catches the light; the second colour of the island is its snow, its strata, its rust or its lit stone.
+ */
+export function mountainPixels(island: number): Uint8ClampedArray {
+	const n = biomeIndex(island), rock: Rock = biomeOf(n).rock;
+	const pixels = new Uint8ClampedArray(W * ROW * 2 * 4);
+	for (let row = 0; row < 2; row++) {
+		const random = seeded(41 + row * 56 + n * 977);
+		const c = carve(random);
+		SHAPES[n - 1][row](c, random);
+		const { mask } = c;
+		const tones = (row ? rock.near : rock.far).map(channels);
+		const second = channels(row ? rock.nearSecond : rock.farSecond);
+		const solid = (x: number, y: number) => y >= 0 && mask[y * W + ((x + W) % W)] === 1;
+		const tops = Array.from({ length: W }, (_, x) => { let y = 0; while (y < ROW - 1 && !solid(x, y)) y++; return ROW - y; });
+		const top = (x: number) => tops[((Math.floor(x) % W) + W) % W];
+		const facet = ridge(random, [[128, 7], [57, 9]]);
+		for (let x = 0; x < W; x++) for (let y = 0, down = 0; y < ROW; y++) {
+			if (!solid(x, y)) { down = 0; continue; }
+			const up = ROW - 1 - y;
+			// the border between a lit and a shaded face runs down the slope
+			const slope = top(x + 5 + facet(x + down) * 0.4) - top(x - 5);
+			const cut = facet(x + down * 0.9) - 8 + Math.max(-14, Math.min(14, slope)) * 0.8;
+			let tone = cut > 2.5 ? 0 : cut > -2 ? 1 : 2;
+			if ((x + y) % 2 && Math.abs(cut) < 1.2) tone = Math.min(2, tone + 1);
+			// the edge of a wall or a needle against the sky
+			if (!solid(x - 1, y) || !solid(x - 2, y)) tone = 0;
+			else if (!solid(x + 1, y) || !solid(x + 2, y)) tone = 2;
+			// the last rows are drawn again and again below the strip: one flat tone, or they comb into stripes
+			if (up < 4) tone = 1;
+			let colour = tones[tone];
+			const h = tops[x];
+			if (up < 4) colour = tones[1];
+			else if (n === 1 && down < 2 && tone < 2) colour = second;
+			// benches: bands of another stone, and a lit lip on every shelf
+			else if (n === 2 && (down < 2 || (up + Math.floor(facet(x) * 0.3)) % 19 < 4)) colour = down < 2 ? tones[0] : second;
+			// snow on the heights, ragged below
+			else if (n === 3 && !row && h > 56 && down < (h - 52) * 0.55 + facet(x * 3) * 1.1 - 6) colour = tone === 2 ? channels(0xa4bcdc) : second;
+			else if (n === 3 && row && down < 2 && tone === 0) colour = second;
+			// rust runs down the crags in streaks
+			else if (n === 4 && tone < 2 && facet(x * 9) + facet(x * 4 + up * 0.3) > 19) colour = second;
+			// the last light on the western faces
+			else if (n === 5 && tone === 0 && down < 14 + facet(x * 2) && (!solid(x - 1, y) || (x + y) % 2 === 0)) colour = second;
+			pixels.set([colour[0], colour[1], colour[2], 255], ((y + row * ROW) * W + x) * 4);
+			down++;
+		}
+	}
+	return pixels;
+}
+
+export function mountains(island = 1): Texture {
+	const [canvas, ctx] = sheet(W, ROW * 2);
+	const picture = ctx.createImageData(W, ROW * 2);
+	picture.data.set(mountainPixels(island));
 	ctx.putImageData(picture, 0, 0);
 	return textureOf(canvas, true);
 }

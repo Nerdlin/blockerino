@@ -1,7 +1,7 @@
 import { CONVOY_MS, enterTunnel, raidValid } from "./CaveRaid";
 import { settlePlot } from "./Frontier";
 import type { createStore } from "jotai";
-import { frontAtom, freshFront, finishSword, resolveAssault, advanceExpedition, type Front } from "./CampFront";
+import { frontAtom, freshFront, lostFront, finishSword, resolveAssault, advanceExpedition, settleLaunch, SHIP_COINS, type Front } from "./CampFront";
 import { RIFT_HP, WORLD_W } from "./CampWorld";
 
 type Storage = {
@@ -15,8 +15,8 @@ const location = (n: number) => Number.isFinite(n) && n >= 0 && n <= WORLD_W;
 
 const validList = (items: string[] | undefined, allowed: string[]) => items === undefined ||
  (Array.isArray(items) && new Set(items).size === items.length && items.every(item => allowed.includes(item)));
-const validCoast = (c: Pick<Front,"land"|"beacon"|"chests"|"gates"|"regrowth">) =>
- integer(c.beacon ?? 0,3) && integer(c.gates ?? 0,3) && integer(c.chests ?? 0,3) &&
+const validCoast = (c: Pick<Front,"land"|"beacon"|"chests"|"gates"|"regrowth"|"mine">) =>
+ integer(c.beacon ?? 0,3) && integer(c.gates ?? 0,3) && integer(c.chests ?? 0,7) && integer(c.mine ?? 0,10) &&
  (!c.land || (integer(c.land.cleared,63) && integer(c.land.built,63) && !(c.land.built & ~c.land.cleared))) &&
  (!c.regrowth || (Array.isArray(c.regrowth) && c.regrowth.length === 6 && c.regrowth.every(t => integer(t))));
 
@@ -31,12 +31,13 @@ export function restoreFront(raw: string | null, now: number): Front {
 	try {
 		const { front, marching, resetAt } = JSON.parse(raw) as {front: Front; marching?: number; resetAt: number};
 		if (!integer(resetAt) || (resetAt && resetAt <= now)) return freshFront;
-		if (front.defeated) return { ...freshFront, defeated: true };
+		if (front.defeated) return lostFront(front);
 		if (!integer(front.hp.west, RIFT_HP) || !integer(front.hp.east, RIFT_HP) || !front.fallen) return freshFront;
 		if (!integer(front.days ?? 0) || !integer(front.island ?? 1) || front.island === 0 ||
-			!integer(front.proceeds ?? 0) || !integer(front.vault ?? 0) || !integer(front.chests ?? 0, 3) ||
+			!integer(front.proceeds ?? 0) || !integer(front.vault ?? 0) || !integer(front.chests ?? 0, 7) || !integer(front.ship ?? 0, SHIP_COINS) ||
+			!integer(front.tech ?? 0, 2) || !integer(front.hailed ?? 0, 2) || !integer(front.course ?? 1, 5) ||
 			!integer(front.bankedGems ?? 0)) return freshFront;
-		for (const t of [front.sailing, front.bomb, front.fallen.west, front.fallen.east, front.chase?.start]) {
+		for (const t of [front.shipAt, front.launch, front.bell, front.landed, front.sailing, front.bomb, front.fallen.west, front.fallen.east, front.chase?.start]) {
 			if (t !== undefined && !integer(t)) return freshFront;
 		}
 		if (front.chase && (!location(front.chase.x) || !location(front.chase.portal) || !integer(front.chase.start))) return freshFront;
@@ -46,7 +47,7 @@ export function restoreFront(raw: string | null, now: number): Front {
    (front.passenger !== undefined && !keepers.includes(front.passenger)) ||
    !validList(front.blessings,["speed","harvest","shield","charge"]) ||
    !validList(front.mounts,mounts) || (front.steed !== undefined && !mounts.includes(front.steed)) ||
-   Object.entries(front.coasts ?? {}).some(([id,c]) => !/^[1-5]$/.test(id) || !integer(c.day) || !validCoast(c) || c.land?.job)) return freshFront;
+   Object.entries(front.coasts ?? {}).some(([id,c]) => !/^[1-5]$/.test(id) || !integer(c.day) || !validCoast(c) || (c.hp && (!integer(c.hp.west, RIFT_HP) || !integer(c.hp.east, RIFT_HP))) || c.land?.job)) return freshFront;
   const land = front.land;
 		if (land && (!integer(land.cleared,63) || !integer(land.built,63) || (land.built & ~land.cleared) ||
 			(land.job && (!integer(land.job.index,5) || !integer(land.job.due))))) return freshFront;
@@ -66,7 +67,7 @@ export function restoreFront(raw: string | null, now: number): Front {
 		}
 		// Preserve a chase even if the thief already escaped. The foreground scene
 		// runs the normal loss transaction with both wallets when it mounts.
-		let result = settlePlot(resolveAssault(finishSword(front, now), now), now);
+		let result = settleLaunch(settlePlot(resolveAssault(finishSword(front, now), now), now), now);
 		if (result.tunnel && !raidValid(result.tunnel)) result = { ...result, tunnel: enterTunnel() };
 		if (result.bomb && now >= result.bomb + CONVOY_MS && !result.chase)
 			result = { ...result, bomb: undefined, tunnel: result.tunnel ?? enterTunnel() };

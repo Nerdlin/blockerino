@@ -92,144 +92,494 @@ def limb(d, points, widths, fill):
 
 # ---------------------------------------------------------------- the back of the hall
 
-def column(d, rnd, x, w, top, base, tones):
-	face, lit, shade, cap, joint = tones
-	a, b = max(2, w // 4), max(2, w // 3)
-	tilt = rnd.choice([-3, -2, 2, 3])
-	d.polygon([(x, top + max(0, tilt)), (x + w, top + max(0, -tilt)), (x + w, base), (x, base)], fill=face)
-	d.rectangle([x, top + max(0, tilt) + 1, x + a - 1, base], fill=lit)
-	d.rectangle([x + w - b + 1, top + max(0, -tilt) + 1, x + w, base], fill=shade)
-	# the broken top, a slanted facet that catches what light there is
-	d.polygon([(x, top + max(0, tilt)), (x + w, top + max(0, -tilt)), (x + w - b, top + max(0, -tilt) + 4), (x + a, top + max(0, tilt) + 3)], fill=cap)
-	y = top + rnd.randint(9, 26)
-	while y < base - 4:
-		d.line([(x, y), (x + a, y + 1), (x + w - b, y + 1), (x + w, y)], fill=joint)
-		if rnd.random() < 0.4:
-			d.line([(x + a, y + 2), (x + w - b, y + 2)], fill=cap)
-		y += rnd.randint(14, 34)
-	d.line([(x, top + max(0, tilt)), (x, base)], fill=joint)
+# Three planes, drawn by the grid pixel. Widths differ, so their repeats never line up. In the middle and near ones the
+# alpha byte also says what a pixel is, for siege-engine/shaders/caveBack.ts: all of them are as good as opaque.
+FAR, MID, NEAR = (1280, 208), (960, 200), (832, 112)
+ROCKY, WET, VEIN, GLOW = 255, 254, 253, 252
+# the near plate holds the vault in its top rows and the floor under them
+VAULT = 64
+BAYER = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16 - 15 / 32
+
+
+def grain(w, h):
+	return np.mgrid[0:h, 0:w]
+
+
+def cloud(w, h, sx, sy, seed):
+	"""Smooth value noise, 0..1, that wraps along x."""
+	nx, ny = max(1, round(w / sx)), int(h / sy) + 3
+	lattice = np.random.RandomState(seed).rand(ny, nx)
+	ys, xs = grain(w, h)
+	fx, fy = xs * nx / w, ys / sy
+	ix, iy = fx.astype(int), fy.astype(int)
+	tx, ty = fx - ix, fy - iy
+	tx, ty = tx * tx * (3 - 2 * tx), ty * ty * (3 - 2 * ty)
+	a = lattice[iy, ix % nx] * (1 - tx) + lattice[iy, (ix + 1) % nx] * tx
+	b = lattice[iy + 1, ix % nx] * (1 - tx) + lattice[iy + 1, (ix + 1) % nx] * tx
+	return a * (1 - ty) + b * ty
+
+
+def steps(t, soft=0.5):
+	"""A whole step of a ramp, dithered only close to where one step meets the next."""
+	ys, xs = grain(t.shape[1], t.shape[0])
+	return np.floor(t + 0.5 + BAYER[ys % 4, xs % 4] * soft).astype(int)
+
+
+def ramp(t, colours, soft=0.5):
+	c = np.array(colours, float)
+	return c[np.clip(steps(t * (len(c) - 1), soft), 0, len(c) - 1)]
+
+
+def across(w, xs, cx):
+	return (xs - cx + w / 2) % w - w / 2
+
+
+def shifted(m, dx, dy):
+	"""The mask moved by (dx, dy), wrapping along x only."""
+	out = np.roll(m, dx, axis=1)
+	out = np.roll(out, dy, axis=0)
+	if dy > 0:
+		out[:dy] = m[:1]
+	elif dy < 0:
+		out[dy:] = m[-1:]
+	return out
+
+
+def curve(y, points, i):
+	return np.interp(y, [p[0] for p in points], [p[i] for p in points])
 
 
 def far_plate():
-	W, H = 640, 200
-	rnd = random.Random(11)
-	art = blank(W, H)
-	d = ImageDraw.Draw(art)
-	faint = [(24, 17, 40), (31, 23, 50), (18, 13, 32), (38, 29, 60), (13, 9, 24)]
-	near = [(34, 25, 55), (46, 34, 70), (25, 18, 42), (58, 44, 86), (16, 11, 29)]
-	# a low unbroken row of far stubs, then groups that stand proud of it
-	x = -4
-	while x < W:
-		w = rnd.randint(7, 11)
-		column(d, rnd, x, w, H - rnd.randint(22, 52), H, faint)
-		x += w + 1
-	for centre, tall, spread in [(56, 150, 40), (186, 96, 30), (300, 184, 46), (438, 118, 36), (552, 166, 42)]:
-		x = centre - spread
-		while x < centre + spread:
-			w = rnd.randint(8, 13)
-			k = 1 - abs(x + w / 2 - centre) / (spread * 1.25)
-			top = H - int(tall * (0.35 + 0.65 * k) * rnd.uniform(0.82, 1.08))
-			for wrap in (-W, 0, W):
-				column(d, random.Random(int(x) * 7 + centre), int(x) + wrap, w, max(2, top), H, near if k > 0.25 else faint)
-			x += w + rnd.choice([1, 1, 2])
-	art = speckle(art, (42, 31, 64), 0.035, 3)
-	art = speckle(art, (17, 12, 30), 0.05, 4)
-	save(art, "cave-back-far")
+	"""Vaults and arches too big to see whole, chasms between them, all sinking into a lilac haze."""
+	W, H = FAR
+	ys, xs = grain(W, H)
+	warp = (cloud(W, H, 34, 26, 1) - 0.5) * 9 + (cloud(W, H, 11, 9, 2) - 0.5) * 4
+	lift = (cloud(W, H, 27, 31, 3) - 0.5) * 9 + (cloud(W, H, 9, 12, 4) - 0.5) * 4
+	x, y = xs + warp, ys + lift
+
+	# the air itself, deepest of all: dark overhead, pale behind the middle of the hall, thick and dim below
+	stops = [0, 40, 84, 128, 158, 184, 208]
+	air = np.stack([np.interp(ys, stops, [c[i] for c in
+		[(9, 6, 20), (16, 11, 34), (34, 23, 62), (58, 39, 94), (60, 40, 92), (34, 23, 60), (20, 14, 39)]]) for i in range(3)], -1)
+	# pale banks of it, where the hall goes on and on
+	bank = np.zeros((H, W))
+	for cx, cy, rx, ry, k in [(175, 118, 130, 60, 1.0), (585, 128, 170, 55, 0.8), (880, 140, 80, 40, 1.1), (1115, 100, 120, 70, 0.9)]:
+		bank += k * np.exp(-((across(W, xs, cx) / rx) ** 2 + ((ys - cy) / ry) ** 2) * 1.6)
+	bank *= 0.65 + 0.7 * cloud(W, H, 90, 26, 5)
+	t = steps(np.clip(bank, 0, 1.2) * 6, 0.6)[..., None] / 6
+	col = air + t * np.array([30, 22, 40])
+
+	def paint(mask, dark, near, far, rimlight=True):
+		"""A plane of rock: it takes the dark's colour by `near` overhead and by `far` down in the haze."""
+		nonlocal col
+		k = np.interp(ys, [0, 70, 120, 165, 208], [near, near, (near + far) / 2, far, far * 0.8])
+		k = steps(k * 16, 0.5) / 16
+		# broad facets and crevices running down the stone
+		face = cloud(W, H, 22, 48, 11) * 0.65 + cloud(W, H, 7, 26, 12) * 0.35
+		k = np.clip(k + np.where(face > 0.60, -0.09, 0) + np.where(face < 0.37, 0.08, 0), 0, 1)[..., None]
+		rock = col * (1 - k) + np.array(dark) * k
+		col = np.where(mask[..., None], rock, col)
+		if rimlight:
+			# the haze catches the underside and the left flank of what stands before it
+			edge = mask & ~(shifted(mask, 1, 0) & shifted(mask, 0, -1))
+			col = np.where((edge & (ys > 24))[..., None], col * 0.72 + (air + t * np.array([30, 22, 40])) * 0.28 + 3, col)
+
+	def opening(cx, hw, apex, power=2.4):
+		d = np.abs(across(W, x, cx)) / hw
+		return (d < 1) & (y > apex + (H + 30 - apex) * d ** power)
+
+	def hole(cx, cy, rx, ry):
+		return (across(W, x, cx) / rx) ** 2 + ((y - cy) / ry) ** 2 < 1
+
+	# the farthest things: spires and one thin arch seen through the openings
+	spires = np.zeros((H, W), bool)
+	rnd = random.Random(7)
+	for cx in [70, 128, 150, 232, 505, 540, 632, 868, 905, 1060, 1150, 1182]:
+		tall, hw = rnd.randint(36, 96), rnd.randint(7, 17)
+		up = np.clip((y - (H - tall)) / tall, 0, 1)
+		spires |= (y > H - tall) & (np.abs(across(W, x, cx)) < 1.5 + hw * up ** 1.6)
+	bow = 84 + 0.0042 * across(W, x, 600) ** 2
+	spires |= (np.abs(across(W, x, 600)) < 150) & (y > bow) & (y < bow + 11 + np.abs(across(W, x, 600)) * 0.09)
+	paint(spires, (26, 17, 52), 0.55, 0.28, False)
+
+	# a colonnade far off, small with distance: piers of different heights under pointed arches, some of them fallen
+	arcade = np.zeros((H, W), bool)
+
+	def gallery(left, bays, bay, deck, thick, fallen):
+		"""One tier of little arches on their piers; the far end of it has come down."""
+		nonlocal arcade
+		for n in range(bays + 1):
+			drop = rnd.choice([0, 0, 0, 30]) if fallen else 0
+			arcade |= (np.abs(across(W, x, left + n * bay)) < thick + np.clip((y - 180) / 9, 0, 5)) & (y > deck + drop)
+		u = across(W, x, left + bays * bay / 2)
+		span = ((x - left) % bay) / bay * 2 - 1
+		top = (np.abs(u) < bays * bay / 2 + thick + 1) & (y > deck - 5) & (y < deck + 3 + (bay * 0.62) * np.abs(span) ** 1.7)
+		if fallen:
+			top &= ~((np.abs(u - bay * 0.7) < bay * 0.45) & (y < deck + 20))
+		arcade |= top
+
+	gallery(96, 4, 40, 114, 4, True)
+	# two tiers, one on the other, the upper one finer
+	gallery(512, 4, 36, 140, 4, False)
+	gallery(530, 6, 18, 116, 2, True)
+	gallery(806, 2, 62, 104, 5, False)
+	gallery(1080, 6, 17, 138, 2, True)
+	paint(arcade, (30, 20, 58), 0.56, 0.32, False)
+
+	# a wall pierced by great pointed arches: (centre, half width, apex, how far down they spring)
+	arches = [(170, 112, 34, 82), (578, 142, 40, 92), (884, 62, 82, 52), (1116, 108, 22, 88)]
+
+	def arch(cx, hw, apex, rise, grow=0):
+		t = np.clip((y - (apex - grow)) / (rise + grow), 0, 1)
+		# two arcs that meet in a point, then jambs that stand almost straight
+		return (y > apex - grow) & (np.abs(across(W, x, cx)) < (hw + grow) * np.sqrt(t * (2 - t)) + np.clip(y - apex - rise, 0, None) * 0.07)
+
+	holes = np.zeros((H, W), bool)
+	for a in arches:
+		holes |= arch(*a)
+	holes |= hole(392, 66, 13, 30) | hole(424, 104, 7, 14) | hole(983, 58, 17, 24)
+	paint(~holes, (21, 14, 44), 0.72, 0.36)
+	# each is turned in two orders of stone, on capitals, and the piers below are bundles of shafts
+	for cx, hw, apex, rise in arches:
+		spring = apex + rise
+		for grow, width, add in [(0, 7, 11), (12, 3, 7)]:
+			ring = arch(cx, hw, apex, rise, grow + width) & ~arch(cx, hw, apex, rise, grow) & ~holes & (ys < spring)
+			angle = np.arctan2(y - spring, across(W, x, cx))
+			joint = (np.abs(angle * (hw + 10)) % 15) < 1.2
+			col = np.where((ring & ~joint)[..., None], col + add * np.clip((190 - ys) / 90, 0, 1)[..., None], col)
+			col = np.where((ring & joint)[..., None], col * 0.82, col)
+		for side in (-1, 1):
+			u = across(W, xs, cx) * side - hw
+			for off, wide, add in [(3, 3, 9), (11, 2, 6), (21, 1, 4)]:
+				k = np.clip((182 - ys) / 70, 0, 1)[..., None]
+				shaft = (u >= off) & (u < off + wide) & (ys > spring) & ~holes
+				col = np.where(shaft[..., None], col + add * k, col)
+				col = np.where((shaft & (shifted(shaft, -1, 0) == False))[..., None], col * (1 - 0.16 * k), col)
+			capital = (u > -3) & (u < 27) & (ys >= spring - 2) & (ys < spring + 4) & ~holes
+			col = np.where(capital[..., None], col + np.array([11, 8, 16]), col)
+			col = np.where((capital & (ys >= spring + 2))[..., None], col * 0.72, col)
+
+	# nearer: buttresses thick as towers, a bridge over a chasm, the roots of the roof
+	mass = np.zeros((H, W), bool)
+	for cx, pts in [
+			(352, [(0, 74), (30, 40), (86, 27), (140, 33), (208, 62)]),
+			(752, [(0, 46), (36, 21), (104, 15), (160, 26), (208, 40)]),
+			(1262, [(0, 108), (40, 62), (92, 44), (150, 58), (208, 90)])]:
+		lean = (y - 100) * (0.10 if cx == 752 else -0.05)
+		mass |= np.abs(across(W, x, cx) - lean) < curve(y, [(p[0], p[1]) for p in pts], 1)
+	span = across(W, x, 552) / 200
+	deck = 112 - 16 * np.clip(1 - span ** 2, 0, 1) + span * 9
+	mass |= (np.abs(span) < 1.02) & (y > deck) & (y < deck + 9 + 36 * np.abs(span) ** 4)
+	roof = 8 + 30 * cloud(W, H, 116, 400, 21) ** 2
+	for cx, hw, down in [(60, 40, 54), (250, 22, 30), (478, 30, 62), (520, 12, 40), (660, 46, 34), (820, 26, 74), (990, 58, 46), (1044, 14, 68)]:
+		d = np.clip(1 - np.abs(across(W, x, cx)) / hw, 0, 1)
+		roof = np.maximum(roof, 14 + down * d ** 1.7)
+	mass |= y < roof
+	paint(mass, (15, 10, 32), 0.90, 0.50)
+	for cx, lean, pts in [(352, -0.05, [(0, 74), (30, 40), (86, 27), (140, 33), (208, 62)]), (752, 0.10, [(0, 46), (36, 21), (104, 15), (160, 26), (208, 40)]),
+			(1262, -0.05, [(0, 108), (40, 62), (92, 44), (150, 58), (208, 90)])]:
+		u = (across(W, x, cx) - (y - 100) * lean) / curve(y, pts, 1)
+		k = np.clip((180 - ys) / 90, 0, 1)
+		for at_, wide, add in [(-0.72, 0.16, 9), (-0.22, 0.12, 5), (0.34, 0.10, 3)]:
+			col = col + np.where((u > at_) & (u < at_ + wide), add * k, 0)[..., None]
+			col = col * np.where((u >= at_ + wide) & (u < at_ + wide + 0.14), 1 - 0.2 * k, 1)[..., None]
+		for level in (58, 118):
+			on = (np.abs(u) < 1.0) & (ys >= level + (np.abs(u) * 4).astype(int))
+			col = col + np.where(on & (ys < level + 2 + (np.abs(u) * 4).astype(int)), 8 * k, 0)[..., None]
+			col = col * np.where(on & (ys >= level + 2 + (np.abs(u) * 4).astype(int)) & (ys < level + 7 + (np.abs(u) * 4).astype(int)), 1 - 0.18 * k, 1)[..., None]
+
+	# broken stone along the floor of the chasm, half drowned in the haze
+	floor = 186 - 22 * cloud(W, H, 60, 400, 31) - 9 * cloud(W, H, 17, 400, 32)
+	paint(ys > floor, (24, 16, 46), 0.62, 0.62)
+	# a thread of water falling into the chasm, barely seen
+	for fx, top, end in [(486, 78, 172), (890, 100, 180)]:
+		k = np.clip(1 - np.abs(ys - (top + end) / 2) / ((end - top) / 2), 0, 1) * (0.5 + 0.5 * cloud(W, H, 4, 7, 33))
+		k = (steps(k * 4, 0.8) / 4 * 0.3 * (across(W, xs, fx) == 0))[..., None]
+		col = col * (1 - k) + np.array([130, 112, 180]) * k
+	# the plate meets the dark of the roof
+	top = steps(np.clip(ys / 22, 0, 1) * 5, 0.8)[..., None] / 5
+	col = np.array([9, 6, 20]) * (1 - top) + col * top
+	out = np.dstack([np.clip(col, 0, 255), np.full((H, W), 255)]).astype(np.uint8)
+	save(Image.fromarray(out), "cave-back-far")
 
 
-def node(d, rnd, x, y, r):
-	"""A small violet flower that glows in the wall."""
-	d.ellipse([x - r - 2, y - r - 2, x + r + 2, y + r + 2], fill=(38, 17, 62, 255))
-	for i in range(5):
-		a = i * 1.2566 + rnd.random() * 0.5
-		cx, cy = x + math.cos(a) * r, y + math.sin(a) * r
-		d.rectangle([int(cx) - 1, int(cy) - 1, int(cx), int(cy)], fill=(118, 52, 178, 255))
-		d.point([(int(cx), int(cy) - 1)], fill=(176, 100, 234, 255))
-	d.rectangle([x - 1, y - 1, x, y], fill=(206, 146, 250, 255))
+STONE = [(9, 5, 17), (14, 9, 26), (22, 14, 39), (33, 22, 56), (49, 32, 79), (66, 45, 100)]
+FOOT = (38, 26, 66)
+CAPS = {"violet": [(92, 40, 140), (158, 86, 226), (222, 176, 255)], "magenta": [(116, 18, 84), (214, 46, 140), (255, 156, 208)],
+	"teal": [(14, 84, 92), (34, 168, 158), (150, 244, 222)]}
+
+
+class Plane:
+	"""Colour and kind of every pixel of a plane that lets the farther ones through."""
+
+	def __init__(self, w, h):
+		self.w, self.h = w, h
+		self.col = np.zeros((h, w, 3))
+		self.a = np.zeros((h, w), int)
+
+	def dot(self, x, y, colour, kind=ROCKY):
+		x, y = int(x) % self.w, int(y)
+		if 0 <= y < self.h:
+			self.col[y, x] = colour
+			self.a[y, x] = kind
+
+	def put(self, mask, colour, kind=ROCKY):
+		self.col[mask] = colour[mask] if np.ndim(colour) == 3 else colour
+		self.a[mask] = kind
+
+	def save(self):
+		return np.dstack([np.clip(self.col, 0, 255), self.a]).astype(np.uint8)
+
+
+def rock(plane, pts, seed, tones=STONE, rimlight=(78, 54, 128), rough=1.0, lit=1.0):
+	"""A round mass of dripstone: (y, centre, half width) from its top to its foot."""
+	W, H = plane.w, plane.h
+	ys, xs = grain(W, H)
+	y = ys + (cloud(W, H, 13, 9, seed) - 0.5) * 7 * rough
+	cx = curve(ys, pts, 1)
+	hw = curve(ys, pts, 2) * (1 + (cloud(W, H, 400, 13, seed + 1) - 0.5) * 0.34 * rough)
+	hw = hw + (cloud(W, H, 7, 6, seed + 2) - 0.5) * 5 * rough
+	d = across(W, xs, cx)
+	mask = (np.abs(d) < hw) & (y >= pts[0][0]) & (y <= pts[-1][0])
+	u = np.clip(d / np.maximum(hw, 1), -1, 1)
+	# a cylinder lit from the left and front, fluted where the water ran down it
+	light = -0.42 * u + 0.62 * np.sqrt(1 - u * u)
+	flute = np.sin(np.arcsin(u) * 6.5 + cloud(W, H, 23, 62, seed + 3) * 9)
+	shelf = cloud(W, H, 30, 7, seed + 4)
+	t = 0.04 + 0.56 * light * lit + 0.19 * flute * np.sqrt(1 - u * u * 0.8) + np.where(shelf > 0.67, 0.14, 0) - np.where(shelf < 0.3, 0.12, 0)
+	col = ramp(np.clip(t, 0, 1), tones, 0.45)
+	# the far air shows round the right flank and, thinly, the left one
+	col[mask & ~shifted(mask, -1, 0)] = rimlight
+	col[mask & ~shifted(mask, 1, 0)] = tones[-2]
+	plane.put(mask, col)
+	# water stands on every shoulder and runs down some ridges
+	lip = mask & ~shifted(mask, 0, 1) & (ys > 1)
+	plane.put(lip, np.array(rimlight) * 1.12, WET)
+	plane.put(shifted(lip, 0, 1) & mask, np.array(tones[1], float), ROCKY)
+	seep = mask & (flute > 0.93) & (cloud(W, H, 3, 8, seed + 5) > 0.64) & (u < 0.55)
+	plane.put(seep, np.array(tones[-1]) * 1.06, WET)
+	return mask
+
+
+def root(plane, points, thick, seed, glow=None, on=None):
+	"""A root winding along the points, with a vein of light in some stretches of it."""
+	rnd = random.Random(seed)
+	pts = []
+	for (x0, y0), (x1, y1) in zip(points, points[1:]):
+		n = int(max(abs(x1 - x0), abs(y1 - y0))) + 1
+		pts += [(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n) for i in range(n)]
+	wave = rnd.random() * 6
+	core, run = [], 0
+	for i, (x, y) in enumerate(pts):
+		t = i / max(1, len(pts) - 1)
+		x += math.sin(i * 0.13 + wave) * 2.4 + math.sin(i * 0.41) * 0.8
+		y += math.sin(i * 0.09 + wave * 2) * 2.0
+		r = max(0.5, thick * (1 - 0.55 * t) * (0.75 + 0.3 * math.sin(i * 0.071 + wave) + 0.18 * math.sin(i * 0.33)) / 2)
+		for oy in range(-int(r + 1), int(r + 2)):
+			for ox in range(-int(r + 1), int(r + 2)):
+				if ox * ox + oy * oy <= r * r + 0.3:
+					shade = (50, 26, 70) if oy < -r + 1.2 else (10, 5, 18) if oy > r - 1.2 else (24, 12, 38)
+					plane.dot(x + ox, y + oy, shade)
+		core.append((x, y))
+		# rootlets
+		if thick > 2 and rnd.random() < 0.035:
+			dx, long = rnd.choice([-1, 1]), rnd.randint(4, 13)
+			for k in range(long):
+				plane.dot(x + dx * (k // 3), y + k, (30, 15, 46) if k < long - 3 else (50, 26, 70))
+	if glow is None:
+		return
+	i = rnd.randint(2, 14)
+	while i < len(core):
+		n = rnd.randint(9, 26)
+		for j, (x, y) in enumerate(core[i:i + n]):
+			plane.dot(x, y, glow[1] if n * 0.25 < j < n * 0.75 else glow[0], VEIN)
+		i += n + rnd.randint(8, 30)
+
+
+def fungi(plane, x, y, tone, seed, count=5, spread=9):
+	"""A clutch of little lamps on their stalks, and what they light round themselves."""
+	rnd = random.Random(seed)
+	W, H = plane.w, plane.h
+	ys, xs = grain(W, H)
+	d = np.hypot(across(W, xs, x), (ys - (y - 3)) * 1.25)
+	halo = steps(np.clip(1 - d / (spread * 1.7), 0, 1) * 4, 0.8) / 4 * 0.42
+	m = (plane.a == ROCKY) | (plane.a == WET)
+	plane.col[m] = (plane.col * (1 - halo[..., None]) + np.array(CAPS[tone][0]) * halo[..., None])[m]
+	dim, mid, hot = CAPS[tone]
+	for i in range(count):
+		cx = x + rnd.randint(-spread, spread)
+		tall = rnd.randint(1, 3) + (3 if i == 0 else 0)
+		wide = 2 if i == 0 else rnd.choice([1, 1, 2])
+		foot = y + rnd.randint(-1, 2)
+		for k in range(tall):
+			plane.dot(cx, foot - k, dim, GLOW)
+		top = foot - tall
+		for ox in range(-wide, wide + 1):
+			plane.dot(cx + ox, top, mid, GLOW)
+			if abs(ox) < wide:
+				plane.dot(cx + ox, top - 1, mid, GLOW)
+		plane.dot(cx - (wide > 1), top - 1, hot, GLOW)
+
+
+def mist(plane, height, most):
+	"""The foot of the plane goes under in the haze, so that whoever stands on the ledge is seen against it."""
+	ys, xs = grain(plane.w, plane.h)
+	t = np.clip((ys - (plane.h - height)) / (height * 0.7), 0, 1)
+	k = (steps(t * 6, 0.6) / 6 * most)[..., None]
+	m = (plane.a == ROCKY) | (plane.a == WET)
+	plane.col[m] = (plane.col * (1 - k) + np.array(FOOT) * k)[m]
+	plane.a[(plane.a == WET) & (t > 0.35)] = ROCKY
 
 
 def mid_plate():
-	"""Rock that grows out of the floor and hangs from the vault, eaten into honeycomb in patches."""
-	W, H = 720, 200
-	rnd = random.Random(23)
-	art = blank(W, H)
-	nodes = []
-	# outline of each mass as (x, y) corners, and where its honeycomb is: (x, y, rows)
-	masses = [
-		([(0, 200), (10, 168), (30, 160), (38, 118), (24, 96), (40, 74), (78, 68), (104, 86), (112, 112), (90, 132), (96, 160), (130, 172), (150, 200)], [(68, 98, 4), (64, 170, 2)]),
-		([(186, 0), (306, 0), (296, 24), (280, 36), (284, 64), (262, 82), (240, 74), (232, 48), (210, 36), (206, 14)], [(256, 44, 3)]),
-		([(330, 200), (346, 176), (372, 170), (368, 140), (386, 112), (420, 104), (444, 116), (452, 142), (438, 160), (470, 166), (494, 188), (504, 200)], [(412, 138, 4), (462, 186, 2)]),
-		([(548, 0), (640, 0), (634, 30), (610, 44), (616, 92), (600, 104), (586, 90), (590, 50), (562, 34)], [(604, 22, 2)]),
-		([(590, 200), (612, 174), (640, 166), (650, 132), (674, 122), (700, 138), (694, 168), (720, 184), (736, 200)], [(672, 152, 3)]),
-	]
-	ys, xs = np.mgrid[0:H, 0:W]
-	for n, (corners, combs) in enumerate(masses):
-		# ragged: every edge broken into short crooked pieces
-		pts = []
-		for (x0, y0), (x1, y1) in zip(corners, corners[1:] + corners[:1]):
-			steps = max(1, int(math.hypot(x1 - x0, y1 - y0) / 9))
-			for i in range(steps):
-				j = 0 if i == 0 else 4
-				pts.append((x0 + (x1 - x0) * i / steps + rnd.randint(-j, j), y0 + (y1 - y0) * i / steps + rnd.randint(-j, j)))
-		for wrap in (-W, 0, W):
-			layer = blank(W, H)
-			d = ImageDraw.Draw(layer)
-			d.polygon([(x + wrap, y) for x, y in pts], fill=(29, 20, 43, 255))
-			if not solid(layer).any():
-				continue
-			px = np.array(layer)
-			# streaks running down the stone, darker towards its foot
-			streak = hsh((xs - wrap) // 3 + n * 7, (ys + (xs - wrap) // 3 * 5) // 17)
-			m = px[..., 3] > 0
-			px[m & (streak < 0.2)] = (23, 16, 35, 255)
-			px[m & (streak > 0.86)] = (36, 25, 52, 255)
-			layer = Image.fromarray(px)
-			d = ImageDraw.Draw(layer)
-			for k, (hx, hy, rows) in enumerate(combs):
-				cells = random.Random(n * 10 + k)
-				for row in range(rows):
-					for col in range(rows + 1):
-						if cells.random() < 0.18:
-							continue
-						x = hx + wrap + (col - rows / 2) * 11 + (row % 2) * 5.5 + cells.randint(-1, 1)
-						y = hy + (row - rows / 2) * 10 + cells.randint(-1, 1)
-						r = cells.choice([3, 4, 4, 5])
-						d.ellipse([x - r, y - r, x + r, y + r], fill=(47, 33, 67, 255))
-						d.ellipse([x - r, y - r - 1, x + r, y + r - 2], fill=(20, 13, 31, 255))
-						d.ellipse([x - r + 2, y - r + 1, x + r - 1, y + r - 3], fill=(10, 6, 18, 255))
-						# a flower in two or three of the holes of a patch
-						if wrap == 0 and (row * 3 + col + n) % 6 == 2:
-							nodes.append((x, y - 1, 4 if (row + col) % 3 == 0 else 3))
-			layer = rim(layer, (56, 40, 79), chance=0.85, seed=n)
-			layer = rim(layer, (44, 30, 63), dx=1, dy=0, chance=0.7, seed=n + 9)
-			art.alpha_composite(outline(layer, (10, 6, 19)))
-	d = ImageDraw.Draw(art)
-	for x, y, r in nodes:
-		node(d, rnd, int(x) % W, int(y), r)
-	save(art, "cave-back-mid")
+	"""Columns, stalactites reaching for stalagmites and the roots that hold them: none like its neighbour."""
+	W, H = MID
+	p = Plane(W, H)
+	# a great waisted column with a thin one in its shadow
+	rock(p, [(0, 112, 17), (40, 116, 8), (96, 110, 6), (150, 118, 10), (200, 122, 18)], 40, lit=0.7)
+	rock(p, [(0, 62, 62), (16, 66, 38), (42, 70, 23), (92, 67, 17), (118, 71, 24), (130, 68, 19), (168, 66, 33), (200, 62, 56)], 10)
+	# a pair that has not met yet, and their small kin
+	rock(p, [(0, 262, 44), (22, 258, 25), (30, 259, 29), (58, 254, 12), (92, 257, 7), (112, 256, 0)], 50)
+	rock(p, [(0, 292, 12), (26, 291, 6), (54, 290, 0)], 52)
+	rock(p, [(134, 262, 0), (146, 263, 7), (170, 260, 13), (180, 262, 22), (200, 262, 38)], 60)
+	rock(p, [(162, 292, 0), (184, 294, 9), (200, 296, 17)], 62)
+	# one drip that did meet, thin as a wrist
+	rock(p, [(0, 505, 26), (18, 500, 9), (62, 497, 4), (96, 501, 6), (108, 498, 3), (150, 503, 7), (184, 500, 14), (200, 500, 30)], 70)
+	# a single long tooth over the open stretch
+	rock(p, [(0, 650, 34), (14, 646, 17), (46, 650, 12), (54, 649, 14), (96, 646, 4), (128, 647, 0)], 80)
+	rock(p, [(152, 678, 0), (166, 676, 10), (200, 680, 27)], 82)
+	# the thick leaning trunk of stone
+	rock(p, [(0, 846, 58), (20, 836, 39), (52, 826, 31), (70, 822, 37), (80, 820, 28), (136, 806, 30), (158, 806, 44), (200, 798, 68)], 90)
+	rock(p, [(70, 884, 0), (88, 882, 6), (120, 880, 9), (160, 878, 14), (200, 884, 26)], 92, lit=0.7)
+	rock(p, [(0, 930, 15), (24, 928, 8), (44, 929, 0)], 94)
+
+	# roots: round the columns, then slung from one to the next
+	pink, violet, teal = [(96, 26, 98), (176, 52, 146)], [(70, 34, 116), (128, 72, 188)], [(18, 82, 96), (42, 150, 148)]
+	root(p, [(34, 4), (58, 26), (86, 44), (80, 56)], 7, 1, pink)
+	root(p, [(50, 70), (68, 86), (90, 100), (84, 112)], 5, 2, pink)
+	root(p, [(46, 124), (66, 138), (96, 150), (108, 170), (132, 196)], 8, 3, violet)
+	root(p, [(94, 14), (140, 46), (190, 58), (232, 44), (246, 24)], 7, 4, violet)
+	root(p, [(280, 22), (316, 50), (336, 45)], 5, 5)
+	root(p, [(494, 14), (462, 24), (444, 44), (420, 40), (414, 58)], 6, 15, violet)
+	root(p, [(508, 60), (494, 80), (505, 104), (495, 124), (508, 150), (490, 178), (466, 200)], 4, 6, teal)
+	root(p, [(622, 6), (640, 36), (660, 52), (652, 74)], 4, 7, pink)
+	root(p, [(878, 8), (846, 28), (806, 50), (814, 66)], 8, 8, violet)
+	root(p, [(850, 74), (822, 96), (786, 112), (792, 128)], 6, 9, violet)
+	root(p, [(836, 140), (810, 158), (770, 170), (744, 188), (730, 200)], 9, 10, pink)
+	root(p, [(786, 40), (752, 70), (722, 74), (712, 92)], 5, 11)
+	# loose ends hanging
+	for n, (x, y, n_long) in enumerate([(154, 50, 34), (186, 57, 20), (430, 38, 22), (720, 80, 24)]):
+		root(p, [(x, y), (x + 3, y + n_long * 0.5), (x - 2, y + n_long)], 2, 30 + n, teal if n == 3 else None)
+
+	mist(p, 68, 0.82)
+	fungi(p, 92, 171, "magenta", 1, 6)
+	fungi(p, 57, 44, "violet", 2, 3, 6)
+	fungi(p, 248, 24, "violet", 3, 4, 8)
+	fungi(p, 268, 176, "violet", 4, 4, 7)
+	fungi(p, 503, 186, "teal", 5, 5, 9)
+	fungi(p, 660, 55, "magenta", 6, 3, 5)
+	fungi(p, 818, 78, "violet", 7, 6, 10)
+	fungi(p, 786, 166, "magenta", 8, 4, 8)
+	fungi(p, 826, 138, "teal", 9, 3, 4)
+	save(Image.fromarray(p.save()), "cave-back-mid")
 
 
 def near_plate():
-	"""Low broken column stumps along the back of the ledge."""
-	W, H = 512, 64
+	"""Overhead, what is left of a built vault and its teeth; underfoot, the broken masonry along the back of the ledge."""
+	W, H = NEAR
+	p = Plane(W, H)
+	ys, xs = grain(W, H)
 	rnd = random.Random(31)
-	art = blank(W, H)
-	d = ImageDraw.Draw(art)
-	tones = [(19, 13, 33), (30, 21, 48), (13, 9, 24), (45, 31, 66), (9, 6, 18)]
-	for start, count, tall in [(14, 5, 40), (96, 3, 24), (170, 6, 56), (268, 2, 18), (322, 4, 34), (420, 7, 48)]:
-		x = start
-		for i in range(count):
-			w = rnd.randint(7, 12)
-			top = H - int(tall * rnd.uniform(0.4, 1.0))
-			column(d, rnd, x, w, top, H, tones)
-			x += w + 1
-		# fallen pieces at the foot
-		for _ in range(count):
-			bx, bw, bh = start + rnd.randint(-10, count * 11), rnd.randint(4, 12), rnd.randint(3, 7)
-			d.polygon([(bx, H), (bx + 2, H - bh), (bx + bw - 2, H - bh + 1), (bx + bw, H)], fill=tones[1])
-			d.line([(bx + 2, H - bh), (bx + bw - 2, H - bh + 1)], fill=tones[3])
-	art = outline(art, (8, 5, 16))
-	save(art, "cave-back-near")
+	dark = [(6, 3, 12), (10, 6, 19), (15, 10, 28), (21, 14, 37)]
+	wet = (52, 36, 82)
+
+	# the vault
+	edge = 3 + 15 * cloud(W, H, 70, 400, 41) + 5 * cloud(W, H, 15, 400, 42)
+	for cx, hw, down in [(36, 16, 30), (58, 7, 17), (178, 30, 22), (196, 8, 42), (318, 11, 27), (452, 44, 18), (540, 9, 34), (556, 20, 20), (668, 6, 46), (744, 34, 28), (806, 8, 22)]:
+		d = np.clip(1 - np.abs(across(W, xs + (cloud(W, H, 9, 7, 43) - 0.5) * 5, cx)) / hw, 0, 1)
+		edge = np.maximum(edge, 8 + down * d ** 1.6)
+	hang = ys < np.minimum(edge, VAULT - 2)
+	col = ramp(np.clip(cloud(W, H, 9, 22, 44) * 1.6 - 0.45, 0, 1), dark[:3], 0.4)
+	p.put(hang, col)
+	p.put(hang & ~shifted(hang, 1, 0), np.array(dark[3], float))
+	p.put(hang & ~shifted(hang, 0, -1), np.array(wet) * 0.9, WET)
+
+	def block(x, y, w, h, tilt=0.0, tone=2, limit=None):
+		"""A dressed stone, chipped, with a wet upper edge."""
+		u = across(W, xs, x)
+		v = ys - y - u * tilt
+		m = (np.abs(u) <= w / 2) & (v >= 0) & (v <= h)
+		if limit is not None:
+			m &= limit
+		cut = [rnd.randint(0, 3) for _ in range(4)]
+		for k, (sx, sy) in enumerate([(-1, 0), (1, 0), (-1, 1), (1, 1)]):
+			m &= ~((w / 2 - u * sx) + np.abs(v - sy * h) < cut[k])
+		if not m.any():
+			return
+		p.put(m, np.array(dark[tone], float))
+		p.put(m & (cloud(W, H, 4, 3, int(x * 7 + y) % 997) > 0.68), np.array(dark[tone - 1], float))
+		p.put(m & ~shifted(m, -1, 0), np.array(dark[0], float))
+		p.put(m & ~shifted(m, 0, -1), np.array(dark[0], float))
+		p.put(m & ~shifted(m, 0, 1), np.array(wet if tone > 2 else dark[3], float), WET)
+
+	# broken arches: a turned band of stones that springs from a corbel, the wall above it gone ragged
+	for cx, side, rad, sweep in [(96, 1, 66, 1.05), (420, -1, 54, 0.85), (640, 1, 46, 0.7)]:
+		u = across(W, xs, cx) * side
+		cy = 4 + rad
+		r = np.hypot(u - rad * 0.9, ys - cy)
+		angle = np.arctan2(cy - ys, rad * 0.9 - u)  # 0 at the springing, a quarter turn at the crown
+		ragged = (cloud(W, H, 6, 5, cx) - 0.5) * 0.22
+		on = (angle > 0.05) & (angle + ragged < sweep) & (ys < VAULT - 2)
+		band = on & (r >= rad) & (r < rad + 9)
+		above = on & (r >= rad + 9) & (r < rad + 19 + ragged * 34) & (angle + ragged * 2 < sweep - 0.18)
+		joint = ((angle * rad) % 10) < 1.2
+		p.put(above, np.array(dark[1], float))
+		p.put(above & (((ys % 6) == 0) | (((xs + (ys // 6) * 7) % 15) == 0)), np.array(dark[0], float))
+		p.put(band, np.array(dark[3], float))
+		p.put(band & (r > rad + 6), np.array(dark[2], float))
+		p.put(band & joint, np.array(dark[0], float))
+		p.put(band & (r < rad + 1.2), np.array(wet, float), WET)
+		# the corbel it stands on
+		for k, half in enumerate((9, 7, 4)):
+			p.put((np.abs(u + 3) < half) & (ys >= cy - rad * 0.05 - 1 + k * 4) & (ys < cy - rad * 0.05 + 3 + k * 4) & (ys < VAULT - 2), np.array(dark[3 - k], float))
+
+	for x, long in [(130, 30), (137, 17), (420, 36), (615, 24), (700, 40), (262, 21)]:
+		root(p, [(x, 4), (x + 4, long * 0.6), (x - 1, long + 8)], 2, x)
+
+	# the floor: stumps of walls in courses, fallen blocks and rubble, with long bare stretches between
+	def wall(x, heights, seed):
+		"""Courses of dressed stone, broken off at a different height every few paces."""
+		r = random.Random(seed)
+		top = H - 3 - np.array(heights)[np.clip(((across(W, xs, x) + len(heights) * 6.5) // 13).astype(int), 0, len(heights) - 1)]
+		body = (np.abs(across(W, xs, x)) <= len(heights) * 6.5) & (ys >= top + (cloud(W, H, 5, 4, seed) - 0.5) * 5)
+		for row in range(6):
+			left = x - len(heights) * 7 - r.randint(0, 9)
+			while left < x + len(heights) * 7:
+				wide = r.randint(9, 18)
+				block(left + wide / 2, H - 3 - (row + 1) * 7, wide - 1, 6, 0, r.choice([1, 2, 2, 2]), body)
+				left += wide
+
+	wall(62, [6, 35, 35, 20, 20, 7], 1)
+	wall(262, [7, 14, 7], 2)
+	wall(404, [7, 14, 14, 21, 28, 14, 14, 7], 3)
+	wall(612, [14, 21], 4)
+	wall(734, [7, 7, 14, 6], 5)
+	for x, y, w, h, tilt in [(130, 99, 17, 9, 0.35), (152, 104, 11, 7, -0.2), (292, 102, 21, 9, -0.3), (486, 101, 15, 10, 0.5), (505, 106, 10, 5, 0.0),
+			(660, 100, 22, 8, 0.22), (790, 98, 12, 12, -0.45)]:
+		block(x, y, w, h, tilt, 3)
+	for _ in range(90):
+		x = rnd.choice([40, 130, 250, 300, 400, 488, 600, 660, 730, 795]) + rnd.randint(-26, 26)
+		w, h = rnd.randint(3, 8), rnd.randint(2, 4)
+		block(x, H - h - rnd.randint(1, 3), w, h, rnd.uniform(-0.3, 0.3), rnd.choice([1, 2, 2, 3]))
+	ground = ys >= H - 3
+	p.put(ground, np.array(dark[1], float))
+	# all of it sinks a little into the air low down
+	low = (steps(np.clip((ys - (H - 30)) / 26, 0, 1) * 4, 0.6) / 4 * 0.42)[..., None] * ((ys >= VAULT) & (p.a > 0))[..., None]
+	p.col = p.col * (1 - low) + np.array(FOOT) * low
+	fungi(p, 100, H - 4, "violet", 11, 3, 6)
+	fungi(p, 471, H - 5, "magenta", 12, 4, 7)
+	fungi(p, 724, H - 11, "teal", 13, 3, 6)
+	save(Image.fromarray(p.save()), "cave-back-near")
 
 
 def ledge():
@@ -834,8 +1184,8 @@ def card():
 		layer.paste(im, (x, y))
 		out.alpha_composite(layer)
 
-	over(frame("cave-back-far", 640), -100, H - 200)
-	over(frame("cave-back-mid", 720), -330, H - 200)
+	over(frame("cave-back-far", FAR[0]), -100, H - FAR[1])
+	over(frame("cave-back-mid", MID[0]), -20, H - MID[1])
 	for x in (-38, 70):
 		over(frame("cave-incubator", 128), x, foot - 114)
 		over(frame("cave-core", 30, 1), x + 49, foot - 77)

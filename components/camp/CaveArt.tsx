@@ -23,15 +23,19 @@ const ART = {
 	stone1: { src: require("../../assets/camp/cave-stone-1.png"), w: 14, h: 13, frames: 2 },
 	stone2: { src: require("../../assets/camp/cave-stone-2.png"), w: 21, h: 20, frames: 2 },
 };
+// the back planes: `from`, `rows` cut the part out of a picture; `sink` puts its foot under the ground, null hangs it from the top
+const NEAR = require("../../assets/camp/cave-back-near.png");
 const PLATES = [
-	{ src: require("../../assets/camp/cave-back-far.png"), w: 640, h: 200, share: .25, shift: 0, sink: 0 },
-	{ src: require("../../assets/camp/cave-back-mid.png"), w: 720, h: 200, share: .45, shift: 260, sink: 4 },
-	{ src: require("../../assets/camp/cave-back-near.png"), w: 512, h: 64, share: .75, shift: 90, sink: 6 },
+	{ src: require("../../assets/camp/cave-back-far.png"), w: 1280, h: 208, from: 0, rows: 208, share: .2, shift: 40, sink: 6 },
+	{ src: require("../../assets/camp/cave-back-mid.png"), w: 960, h: 200, from: 0, rows: 200, share: .45, shift: 20, sink: 4 },
+	// the floor of the near picture, then the vault in its top rows
+	{ src: NEAR, w: 832, h: 112, from: 64, rows: 48, share: .75, shift: 90, sink: 6 },
+	{ src: NEAR, w: 832, h: 112, from: 0, rows: 64, share: .6, shift: 300, sink: null },
 ];
 const uri = (source: ImageSourcePropType) => typeof source === "string" ? source
 	: Image.resolveAssetSource?.(source as number)?.uri ?? (source as { uri?: string }).uri ?? "";
 /** The back planes for the renderer, far, middle and near. */
-export const cavePlates = () => PLATES.map(p => uri(p.src)) as [string, string, string];
+export const cavePlates = () => PLATES.slice(0, 3).map(p => uri(p.src)) as [string, string, string];
 
 /**
  * One frame of a picture, its foot at (`x`, `foot`) in cells. A picture is drawn six of its pixels to a cell.
@@ -52,8 +56,11 @@ export function PlainHall({ camera, ground, scale, width }: { camera: number; gr
 	const u = scale / 6;
 	return <>{PLATES.map((p, n) => {
 		const from = -((((Math.floor(camera * 6 * p.share) + p.shift) % p.w) + p.w) % p.w);
+		const top = p.sink === null ? 0 : (ground * 6 - p.rows + p.sink) * u;
 		return Array.from({ length: Math.ceil((width / u) / p.w) + 1 }, (_, i) =>
-			<Image key={n + ":" + i} source={p.src} resizeMode="stretch" style={[abs, pixel, { left: (from + i * p.w) * u, top: (ground * 6 - p.h + p.sink) * u, width: p.w * u + 1, height: p.h * u }]} />);
+			<View key={n + ":" + i} style={[abs, { left: (from + i * p.w) * u, top, width: p.w * u + 1, height: p.rows * u, overflow: "hidden" }]}>
+				<Image source={p.src} resizeMode="stretch" style={[abs, pixel, { top: -p.from * u, width: p.w * u + 1, height: p.h * u }]} />
+			</View>);
 	})}</>;
 }
 

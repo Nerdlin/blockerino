@@ -5,7 +5,7 @@ import { queueCrownLoss, settleCrownLoss } from "./CrownLoss";
 import { supabase } from "./Supabase";
 import { getAccountSession } from "./AccountSession";
 import { siegeEventAt } from "./SiegeEvent";
-import { DISTRICT_COST, nextCost, buildDistrict, type District, breakHeart, settleCave, type BuildingId, type CampState, type StyleId, buyHero, buyStyle, wearHero, earnStones, emptyCamp, normalizeCamp, stonesForRun, potOn, type ScenePot, FIRST_RUN_BONUS, SCENE_POT_MAX, SCENE_POT_PER_NIGHT, upgradeBuilding, wearStyle, type UpgradeResult } from "./Camp";
+import { STARTER_COINS, campBare, DISTRICT_COST, nextCost, buildDistrict, type District, breakHeart, settleCave, type BuildingId, type CampState, type StyleId, buyHero, buyStyle, wearHero, earnStones, emptyCamp, normalizeCamp, stonesForRun, potOn, type ScenePot, FIRST_RUN_BONUS, SCENE_POT_MAX, SCENE_POT_PER_NIGHT, upgradeBuilding, wearStyle, type UpgradeResult } from "./Camp";
 import type { HeroSlot } from "./CampHero";
 import { buildDistrictOnServer, breakHeartOnServer, addServerStones, buyHeroOnServer, wearHeroOnServer, buyServerStones, buyStyleOnServer, fetchServerCamp, importServerCamp, upgradeOnServer, wearStyleOnServer, type ServerCamp } from "./CampApi";
 
@@ -229,6 +229,32 @@ export function collectRaidCoin(own = false): Promise<CampView> {
 		const camp = earnStones(await loadCamp(), 1);
 		await saveCamp(camp);
 		return signedIn ? syncNow() : { camp, meta: DEFAULT_META };
+	});
+}
+
+/**
+ * The purse of a new campaign. A bare camp gets it, and has then earned something: it is never paid twice. For a signed-in
+ * player it is queued like any other coins, so a loss without a connection starts with a full purse too.
+ */
+async function fillPurse(): Promise<CampState> {
+	const bare = await loadCamp();
+	if (!campBare(bare)) return bare;
+	if (await isSignedIn()) await addPending(STARTER_COINS);
+	const camp = earnStones(bare, STARTER_COINS);
+	await saveCamp(camp);
+	return camp;
+}
+
+/** Called when the Siege opens. What the server knows comes first: a camp that is empty on this device may be old there. */
+export function startCampaign(): Promise<CampView> {
+	return serialize(async () => {
+		const view = await syncNow();
+		if (view.meta.resetPending || !campBare(view.camp)) return view;
+		const signedIn = await isSignedIn();
+		// signed in without an answer: the server may have a camp, and nothing is given on a guess
+		if (signedIn && (await fetchServerCamp()).kind === "error") return view;
+		const camp = await fillPurse();
+		return signedIn ? syncNow() : { ...view, camp };
 	});
 }
 
@@ -487,7 +513,7 @@ export function loseCamp() {
 			await queueCrownLoss(owner);
 			await settleCrownLoss();
 		}
-		return camp;
+		return fillPurse();
 	});
 }
 
@@ -506,7 +532,7 @@ export function useCamp() {
 		let alive = true;
 		void loadScenePot().then((left) => alive && setPot(left));
 		void loadCamp().then((camp) => alive && setView((current) => current ?? { camp, meta: DEFAULT_META }));
-		void syncCamp().then((synced) => alive && setView(synced));
+		void startCampaign().then((synced) => alive && setView(synced));
 		return () => {
 			alive = false;
 		};

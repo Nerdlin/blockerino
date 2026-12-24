@@ -22,6 +22,9 @@ export const BUILDING_COSTS: Record<BuildingId, readonly number[]> = {
 	flag: [3, 8, 16, 30, 50, 75],
 };
 
+/** What a new campaign starts with, the first one and any after a lost crown. */
+export const STARTER_COINS = 10;
+
 export interface CampState {
 	districts?: Districts;
 	caveHits?: number;
@@ -164,6 +167,9 @@ export function buildDistrict(camp: CampState, id: District) {
 export function villagePower(camp: Pick<CampState, "levels" | "districts">) {
 	return BUILDING_IDS.reduce((n, id) => n + camp.levels[id], 0) + DISTRICTS.reduce((n, id) => n + (camp.districts?.[id] ?? 0), 0);
 }
+/** Nothing earned, nothing built: the camp of a campaign that is about to begin. */
+export const campBare = (camp: Pick<CampState, "stones" | "earned" | "levels">) =>
+	!camp.stones && !camp.earned && BUILDING_IDS.every((id) => !camp.levels[id]);
 export const caveOpen = (camp: Pick<CampState, "levels" | "districts">) => villagePower(camp) >= 16;
 export const caveActive = (camp: CampState, now = Date.now()) => (camp.caveUntil ?? 0) > now;
 export const caveWinCoins = (camp: CampState, outcome: string) => outcome === "win" && caveActive(camp) ? 25 : 0;

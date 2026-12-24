@@ -84,14 +84,40 @@ const DAY: Record<PhaseId, number> = { dawn: 0.6, day: 1, dusk: 0.45, night: 0, 
 export const rgb = (n: number): [number, number, number] => [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
 
 const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
-export function lookOf(id: PhaseId, season?: Season): Look {
+/** The island as the renderer knows it: a whole number from 1 to the number of biomes, 1 for anything else. */
+export function biomeIndex(island?: number): number {
+	const n = Math.floor(island ?? 1);
+	return n >= 1 && n <= SIEGE_CONFIG.biomes.list.length ? n : 1;
+}
+export const biomeOf = (island?: number) => SIEGE_CONFIG.biomes.list[biomeIndex(island) - 1];
+const luminance = (c: readonly number[]) => 0.3 * c[0] + 0.55 * c[1] + 0.15 * c[2];
+/** Moves the hue of `c` towards `to` and keeps how bright it is, so a night stays a night; `gain` then makes it lighter or darker. */
+export function hueTowards(c: readonly number[], to: number, amount: number, gain = 1): [number, number, number] {
+	const t = rgb(to), k = luminance(c) / Math.max(0.01, luminance(t));
+	return [0, 1, 2].map((i) => clamp01((c[i] + (t[i] * k - c[i]) * amount) * gain)) as [number, number, number];
+}
+export function lookOf(id: PhaseId, season?: Season, island?: number): Look {
 	const p = SIEGE_CONFIG.phases[id];
 	const ambient = rgb(p.ambient), haze = rgb(p.haze);
 	const warm = clamp01((ambient[0] - ambient[2] - 0.1) / 0.25);
 	// underground there is no season
 	const tone = season && id !== "cave" ? SIEGE_CONFIG.seasons[season] : undefined;
 	if (tone) for (let i = 0; i < 3; i++) { ambient[i] *= tone[i]; haze[i] *= tone[i]; }
-	return { top: rgb(p.top), mid: rgb(p.mid), low: rgb(p.low), ambient, haze, tint: rgb(p.tint), sun: rgb(p.sun), water: rgb(p.water), stars: p.stars, fog: p.fog, day: DAY[id], warm };
+	const look: Look = { top: rgb(p.top), mid: rgb(p.mid), low: rgb(p.low), ambient, haze, tint: rgb(p.tint), sun: rgb(p.sun), water: rgb(p.water), stars: p.stars, fog: p.fog, day: DAY[id], warm };
+	return id === "cave" ? look : biomeLook(look, SIEGE_CONFIG.biomes.strength[id], biomeOf(island));
+}
+function biomeLook(look: Look, strength: number, biome: (typeof SIEGE_CONFIG.biomes.list)[number]): Look {
+	for (const key of ["top", "mid", "low", "haze", "water"] as const) {
+		const [to, amount, gain] = biome.sky[key];
+		// darker or lighter only while there is daylight to take from
+		look[key] = hueTowards(look[key], to, amount * strength, 1 + (gain - 1) * look.day);
+	}
+	for (const [key, by] of [["ambient", biome.ambient], ["sun", biome.sun], ["tint", biome.grade]] as const) {
+		const m = rgb(by);
+		look[key] = look[key].map((n, i) => n * (1 + (m[i] - 1) * strength)) as [number, number, number];
+	}
+	look.fog *= 1 + (biome.fog - 1) * strength;
+	return look;
 }
 const quarters = (n: number) => Math.round(clamp01(n) * 4) / 4;
 /** How much the dark asks for people to be lifted out of it, in quarters so the baked pictures stay few. */

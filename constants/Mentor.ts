@@ -1,0 +1,33 @@
+import type { BuildingId } from "./Camp";
+import type { Front } from "./CampFront";
+import { SITE } from "./CampLayout";
+import { HEARTH_X, STANDS, TENT_X } from "./CampWorld";
+
+// The spirit of the old king meets the rider on the first island and leads him through the first purchases of a campaign:
+// the fire, the coins on the road, the first vagrant, the bow and the hammer. He leaves when the wall stands, and never
+// comes to a rider who knows all this already.
+
+export type Lesson = "fire" | "purse" | "recruit" | "bow" | "wall";
+export const LESSONS: readonly Lesson[] = ["fire", "purse", "recruit", "bow", "wall"];
+/** Where each lesson is taken, in cells of the world. */
+export const LESSON_X: Record<Lesson, number> = { fire: HEARTH_X, purse: SITE.firstChest, recruit: TENT_X - 8, bow: STANDS.bow.x, wall: STANDS.hammer.x };
+
+/** Days after which a rider has seen enough, and coins earned that only an old camp has. */
+const DAYS = 8, EARNED = 80;
+
+/** What he teaches now; "bye" is his farewell, null is nobody there. */
+export function lesson(front: Front, levels: Record<BuildingId, number>, earned: number): Lesson | "bye" | null {
+	if (front.taught || (front.island ?? 1) > 1 || front.defeated || (front.days ?? 0) >= DAYS || earned >= EARNED) return null;
+	const left: Record<Lesson, boolean> = {
+		fire: !levels.fire, purse: !((front.chests ?? 0) & 4), recruit: !front.recruits?.length, bow: !levels.tower, wall: !levels.wall,
+	};
+	return LESSONS.find((id) => left[id]) ?? "bye";
+}
+
+/** He keeps ahead of the rider on the way, and waits over the place once it is near. */
+export function ghostSpot(rider: number, target: number): { x: number; leads: boolean } {
+	"worklet";
+	const way = target - rider;
+	const leads = Math.abs(way) > 13;
+	return { x: leads ? rider + Math.sign(way) * 9 : target + (way > 0 ? 3.4 : -3.4), leads };
+}
