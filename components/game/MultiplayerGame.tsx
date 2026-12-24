@@ -46,7 +46,7 @@ import { useLeaderboardPerk } from '@/constants/LeaderboardPerks';
 import { recordLocalMatchHistory } from '@/constants/MatchHistory';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ScorePopup } from './ScorePopup';
-import { useSoundSettings } from '@/constants/Sound';
+import { soundManager, useSoundSettings } from '@/constants/Sound';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { shopStateAtom } from '@/constants/Shop';
 import { remotePieceSkin } from '@/constants/RemoteSkin';
@@ -729,6 +729,7 @@ export default function MultiplayerGame({ roomId, myRole, opponentName, gameMode
         const isGameComplete = (isGameOver && opponentIsGameOver) || opponentDisconnected;
         if (isGameComplete) {
             eloUpdatedRef.current = true;
+            soundManager.duckMusic();
             const persistentName = getPersistentPlayerName();
             if (isActivePlayerRole(myRole)) {
                 if (opponentDisconnected) {
@@ -1152,7 +1153,7 @@ export default function MultiplayerGame({ roomId, myRole, opponentName, gameMode
                             {opponentEmotes.map(e => (
                                 <FloatingEmote
                                     key={e.id}
-                                    text={e.text}
+                                    text={e.text === "Oops" ? t("mp.emote.Oops") : e.text}
                                     onComplete={() => {
                                         if (myRole === 'player1') {
                                             setP2Emotes(prev => prev.filter(x => x.id !== e.id));
@@ -1354,7 +1355,7 @@ export default function MultiplayerGame({ roomId, myRole, opponentName, gameMode
 								/>
 							</DndProvider>
                             <View style={styles.emoteButtonsRow}>
-                                <StylizedButton text="Oops" onClick={() => sendEmote("Oops")} backgroundColor="rgba(0,0,0,0.4)" style={styles.emoteBtn} textStyle={styles.emoteBtnText} />
+                                <StylizedButton text={t("mp.emote.Oops")} onClick={() => sendEmote("Oops")} backgroundColor="rgba(0,0,0,0.4)" style={styles.emoteBtn} textStyle={styles.emoteBtnText} />
                                 <StylizedButton text="OMG" onClick={() => sendEmote("OMG")} backgroundColor="rgba(0,0,0,0.4)" style={styles.emoteBtn} textStyle={styles.emoteBtnText} />
                                 <StylizedButton text="EZ" onClick={() => sendEmote("EZ")} backgroundColor="rgba(0,0,0,0.4)" style={styles.emoteBtn} textStyle={styles.emoteBtnText} />
                                 <StylizedButton text="GG" onClick={() => sendEmote("GG")} backgroundColor="rgba(0,0,0,0.4)" style={styles.emoteBtn} textStyle={styles.emoteBtnText} />

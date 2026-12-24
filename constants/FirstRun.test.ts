@@ -12,7 +12,7 @@ jest.mock("@react-native-async-storage/async-storage", () => ({
 }));
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { markFirstRunDone, shouldRunFirstRun } from "./FirstRun";
+import { isNewcomer, markFirstRunDone, markGameFinished, shouldRunFirstRun } from "./FirstRun";
 
 beforeEach(() => {
 	mockStore.clear();
@@ -42,5 +42,25 @@ describe("first run", () => {
 	it("does not trap the player when storage fails", async () => {
 		(AsyncStorage.getItem as jest.Mock).mockRejectedValueOnce(new Error("storage"));
 		expect(await shouldRunFirstRun()).toBe(false);
+	});
+});
+
+describe("the mark for a newcomer", () => {
+	it("stays until a game was finished", async () => {
+		expect(await isNewcomer()).toBe(true);
+		// the first try was started and left
+		await markFirstRunDone();
+		mockStore.set("HIGH_SCORES", '["a"]');
+		expect(await isNewcomer()).toBe(true);
+		await markGameFinished();
+		expect(await isNewcomer()).toBe(false);
+	});
+
+	it("never shows to someone who played before the mark existed", async () => {
+		mockStore.set("HIGH_SCORES", '["a","b"]');
+		expect(await isNewcomer()).toBe(false);
+		mockStore.clear();
+		mockStore.set("GAME_RECORDS_V1", '{"chess":{"wins":1}}');
+		expect(await isNewcomer()).toBe(false);
 	});
 });

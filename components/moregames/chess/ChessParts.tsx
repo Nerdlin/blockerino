@@ -13,6 +13,7 @@ import Animated, {
 	ZoomIn,
 	ZoomOut,
 } from "react-native-reanimated";
+import { useLanguage } from "@/constants/Localization";
 import { useTheme } from "@/constants/Theme";
 import { BotLook } from "@/constants/chess/BotSprites";
 import { TrackedPiece, livePieces, trackPieces } from "@/constants/chess/PieceTracker";
@@ -237,6 +238,7 @@ export function ChessBoard({
 /** The four choices when a pawn reaches the last rank. */
 export function PromotionPicker({ color, cosmetics, label, onPick }: { color: "w" | "b"; cosmetics: ExtraGameCosmetics; label: string; onPick: (piece: "q" | "r" | "b" | "n") => void }) {
 	const { currentTheme } = useTheme();
+	const { t } = useLanguage();
 	const palette = CHESS_PIECE_COLORS[cosmetics.chessPieces];
 	return (
 		<Animated.View entering={ZoomIn.duration(160)} style={local.promotion}>
@@ -247,7 +249,7 @@ export function PromotionPicker({ color, cosmetics, label, onPick }: { color: "w
 						key={piece}
 						testID={`chess-promote-${piece}`}
 						accessibilityRole="button"
-						accessibilityLabel={piece}
+						accessibilityLabel={t(`chess.piece.${piece}`)}
 						onPress={() => onPick(piece)}
 						style={[local.promotionButton, { borderColor: currentTheme.accent }]}
 					>

@@ -1,5 +1,6 @@
 import { createAudioPlayer, AudioPlayer, setAudioModeAsync } from 'expo-audio';
 import { playlistForPack, songUrl } from './MusicCatalog';
+import type { MusicScene } from './MusicScene';
 import { isDiscordActivityRuntime } from './DiscordEnvironment';
 import { resolveMusicSource } from './MusicCache';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -507,16 +508,36 @@ export const MUSIC_PLAYLIST: MusicTrackKey[] = [
   'cc0Stage1', 'cc0Stage2', 'cc0Relaxed', 'cc0Storytime', 'cc0SpaceUpbeat',
   'cc0Sports3', 'cc0SportsFinal', 'cc0Action6', 'cc0Action7', 'cc0Action9',
 ];
+/** The fast songs belong to the block games; the menu does without them. */
+const ACTION_SONGS: MusicTrackKey[] = ['cc0Action6', 'cc0Action7', 'cc0Action9'];
+/** Songs to think to: the fewest and softest beats of the ten. For the board games and the camp. */
+const CALM_SONGS: MusicTrackKey[] = ['cc0Relaxed', 'cc0Storytime', 'cc0SpaceUpbeat', 'cc0Stage1'];
+const SCENE_SONGS: Record<MusicScene, MusicTrackKey[]> = {
+  action: MUSIC_PLAYLIST,
+  menu: MUSIC_PLAYLIST.filter((song) => !ACTION_SONGS.includes(song)),
+  board: CALM_SONGS,
+  siege: CALM_SONGS,
+};
+/** The Siege has a voice of its own (wind, fire, the horn): the songs step back behind it. */
+const SCENE_GAIN: Record<MusicScene, number> = { menu: 1, action: 1, board: 1, siege: 0.5 };
+/** The music at the end of a game, so the result is heard. */
+const DUCK_GAIN = 0.5;
+const DUCK_MS = 1600;
+const GAME_END_SOUNDS: ReadonlySet<SoundType> = new Set<SoundType>(['gameOver', 'chessWin', 'chessLose', 'chessDraw']);
+
 /** Every music pack plays songs: its own playlist, one song after another. */
 export function isPlaylistPack(musicPackId: string): boolean {
   return musicPackId.length > 0;
 }
 
-/** The songs of a pack: the songs inside the app for the default music, the pack's website songs otherwise. */
-export function playlistForMusicPack(musicPackId: string): MusicTrackKey[] {
-  if (musicPackId === 'music_classic' || !musicPackId.startsWith('music_')) return MUSIC_PLAYLIST;
+const isDefaultPack = (musicPackId: string) => musicPackId === 'music_classic' || !musicPackId.startsWith('music_');
+
+/** The songs of a pack: the songs inside the app for the default music (which of them, the screen decides), the pack's
+ * website songs otherwise: a player who chose a pack hears it everywhere. */
+export function playlistForMusicPack(musicPackId: string, scene: MusicScene = 'action'): MusicTrackKey[] {
+  if (isDefaultPack(musicPackId)) return SCENE_SONGS[scene];
   const songs = playlistForPack(musicPackId);
-  return songs.length > 0 ? songs.map((song) => `remote:${song.id}` as MusicTrackKey) : MUSIC_PLAYLIST;
+  return songs.length > 0 ? songs.map((song) => `remote:${song.id}` as MusicTrackKey) : SCENE_SONGS[scene];
 }
 
 /** The next song of a playlist: a random one that is not the one that just played. */
@@ -736,6 +757,12 @@ export class SoundManager {
   private musicLoopTimer: ReturnType<typeof setInterval> | null = null;
   private musicLooping = false;
   private currentMusicVolume = 1;
+  private scene: MusicScene = 'menu';
+  private ducked = false;
+  private duckTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The share of the player's own volume that plays now: the screen's level and the hush at the end of a game. */
+  private mix = 1;
+  private mixRequestId = 0;
   private webAudioUnlocked = Platform.OS !== 'web';
   private webAudioUnlockListening = false;
   private pendingWebMusic: { volume?: number; musicPackId: string } | null = null;
@@ -852,7 +879,7 @@ export class SoundManager {
       return;
     }
 
-    if (this.playlistMode && this.playlist.includes(this.currentMusicKey)) {
+    if (this.playlistMode) {
       const duration = Number(music.duration) || 0;
       const currentTime = Number(music.currentTime) || 0;
       if (music.loop) music.loop = false;
@@ -865,7 +892,7 @@ export class SoundManager {
         const giveUpAfter = music.isLoaded ? MUSIC_STALL_CHECKS * 3 : REMOTE_LOAD_CHECKS;
         if (this.currentMusicKey.startsWith('remote:') && currentTime === 0 && this.musicStalledChecks >= giveUpAfter) {
           this.musicStalledChecks = 0;
-          this.playlist = MUSIC_PLAYLIST;
+          this.playlist = SCENE_SONGS[this.scene];
           this.playlistPack = null;
           await this.advancePlaylist();
           return;
@@ -890,7 +917,7 @@ export class SoundManager {
             await music.seekTo(0);
             if (requestId !== this.musicRequestId || !this.musicPlaying) return;
           }
-          music.volume = this.currentMusicVolume;
+          music.volume = this.level();
           music.play();
         } catch (error) {
           console.log('Music restart failed:', error);
@@ -916,14 +943,14 @@ export class SoundManager {
   // Start quietly even when the first PCM sample is loud. A delayed load must not
   // consume the fade before the player starts producing audio.
   private startTrack(player: AudioPlayer, requestId: number) {
-    player.volume = this.currentMusicVolume * 0.08;
+    player.volume = this.level() * 0.08;
     player.play();
     const ramp = async () => {
       for (let step = 1, polls = 0; step <= 6; polls++) {
         await delay(16);
         if (requestId !== this.musicRequestId || !this.musicPlaying) return;
         if (!player.playing && polls < 60) continue;
-        player.volume = this.currentMusicVolume * (step++ / 6);
+        player.volume = this.level() * (step++ / 6);
       }
     };
     void ramp().catch(error => console.log('Music fade failed:', error));
@@ -941,7 +968,7 @@ export class SoundManager {
       if (requestId !== this.musicRequestId || !this.musicPlaying) return;
       if (!next && nextKey.startsWith('remote:')) {
         // not saved and offline: continue with the songs inside the app
-        this.playlist = MUSIC_PLAYLIST;
+        this.playlist = SCENE_SONGS[this.scene];
         this.playlistPack = null;
         nextKey = nextPlaylistTrack(previousKey, Math.random, this.playlist);
         next = await this.getOrLoadMusic(nextKey);
@@ -954,7 +981,7 @@ export class SoundManager {
       }
       this.currentMusicKey = nextKey;
       next.loop = false;
-      next.volume = this.currentMusicVolume;
+      next.volume = this.level();
       try { next.setPlaybackRate(this.musicRate, 'high'); } catch {}
       await next.seekTo(0);
       if (requestId !== this.musicRequestId || !this.musicPlaying) return;
@@ -978,7 +1005,7 @@ export class SoundManager {
     }
 
     this.musicLooping = true;
-    const targetVolume = this.currentMusicVolume;
+    const targetVolume = this.level();
 
     try {
       for (let step = 1; step <= SOFT_LOOP_FADE_STEPS; step += 1) {
@@ -998,7 +1025,7 @@ export class SoundManager {
         await delay(SOFT_LOOP_FADE_STEP_MS);
       }
 
-      if (requestId === this.musicRequestId && this.musicPlaying) music.volume = this.currentMusicVolume;
+      if (requestId === this.musicRequestId && this.musicPlaying) music.volume = this.level();
     } catch (error) {
       console.log('Soft music loop failed:', error);
     } finally {
@@ -1167,7 +1194,7 @@ export class SoundManager {
       const packChanged = playlist && this.playlistPack !== musicPackId;
       if (packChanged) {
         this.playlistPack = musicPackId;
-        this.playlist = playlistForMusicPack(musicPackId);
+        this.playlist = playlistForMusicPack(musicPackId, this.scene);
       }
       // A new pack always starts one of its songs, never the song that is playing now: some packs share a song,
       // and keeping it made a pack change sound as if nothing happened. The same pack (volume change, return from
@@ -1181,7 +1208,7 @@ export class SoundManager {
       if (requestId !== this.musicRequestId) return;
       if (!nextMusic && musicKey.startsWith('remote:')) {
         // a pack song that is neither saved on the device nor reachable: the songs inside the app play instead
-        this.playlist = MUSIC_PLAYLIST;
+        this.playlist = SCENE_SONGS[this.scene];
         this.playlistPack = null;
         musicKey = nextPlaylistTrack(this.currentMusicKey, Math.random, this.playlist);
         nextMusic = await this.getOrLoadMusic(musicKey);
@@ -1205,7 +1232,7 @@ export class SoundManager {
       }
 
       this.currentMusicVolume = volume ?? 1;
-      nextMusic.volume = this.currentMusicVolume;
+      nextMusic.volume = this.level();
       if (!this.musicPlaying) {
         this.startTrack(nextMusic, requestId);
         this.musicPlaying = true;
@@ -1218,6 +1245,60 @@ export class SoundManager {
       }
       console.error('Error playing background music:', error);
     }
+  }
+
+  private level() {
+    return this.currentMusicVolume * this.mix;
+  }
+
+  /** Moves the level smoothly to `target`; a newer move takes over from where this one is. */
+  private async glide(target: number, ms: number) {
+    const id = ++this.mixRequestId;
+    const from = this.mix;
+    const steps = Math.max(1, Math.round(ms / 40));
+    for (let step = 1; step <= steps; step += 1) {
+      await delay(40);
+      if (id !== this.mixRequestId) return false;
+      this.mix = from + (target - from) * (step / steps);
+      const music = this.musicTracks.get(this.currentMusicKey);
+      if (music && this.musicPlaying && !this.musicLooping) music.volume = this.level();
+    }
+    return true;
+  }
+
+  private targetMix() {
+    return SCENE_GAIN[this.scene] * (this.ducked ? DUCK_GAIN : 1);
+  }
+
+  /** Another screen: its level, and with the default music its songs. A song that fits both plays on. */
+  async setScene(scene: MusicScene) {
+    if (this.scene === scene) return;
+    this.scene = scene;
+    if (this.playlistPack === null || isDefaultPack(this.playlistPack)) this.playlist = SCENE_SONGS[scene];
+    if (!this.musicPlaying) {
+      this.mixRequestId += 1;
+      this.mix = this.targetMix();
+      return;
+    }
+    if (this.playlist.includes(this.currentMusicKey)) {
+      await this.glide(this.targetMix(), 600);
+      return;
+    }
+    if (!(await this.glide(0, 600))) return;
+    this.mix = this.targetMix();
+    if (this.musicPlaying) await this.advancePlaylist();
+  }
+
+  /** The game is over: the music steps back for a moment, so the result is heard, and returns. */
+  duckMusic() {
+    if (this.duckTimer) clearTimeout(this.duckTimer);
+    this.ducked = true;
+    void this.glide(this.targetMix(), 120);
+    this.duckTimer = setTimeout(() => {
+      this.duckTimer = null;
+      this.ducked = false;
+      void this.glide(this.targetMix(), 600);
+    }, DUCK_MS);
   }
 
   /** Plays the music faster or slower (1 = normal); used for the "board is almost full" signal. */
@@ -1278,7 +1359,7 @@ export class SoundManager {
       const musicKey: MusicTrackKey = this.currentMusicKey;
       const music = this.musicTracks.get(musicKey);
       if (music) {
-        music.volume = volume;
+        music.volume = this.level();
       }
     } catch (error) {
       console.error('Error updating background music volume:', error);
@@ -1330,6 +1411,7 @@ export function useSoundSettings(options: { manageMusicPlayback?: boolean } = {}
 
   const playSfx = async (type: SoundType) => {
     if (ready && sfxEnabled && sfxVolume > 0) {
+      if (GAME_END_SOUNDS.has(type)) soundManager.duckMusic();
       const asset = mapSfxForPack(type, sfxPackId);
       await soundManager.playSfx(asset, sfxVolume * getSfxVolumeMultiplier(sfxPackId) * sfxGain(type, asset), sfxPackId);
     }

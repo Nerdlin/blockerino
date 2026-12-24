@@ -990,7 +990,7 @@ function SurfaceScene({
 				label={t("camp.plot." + (land.cleared & (1<<plot) ? plots[plot].type : "cut"))+" · 1 🪙"} price={1} affordable={shop.coins>=1}
 				sound={shop.sound} width={width} destination={(skyRows+19)*scale} animate={animate} pay={()=>void develop()}/>}
 			{interactive && !plotAvailable && canSwing && !purchasable && !atTent && (
-				<Pressable testID="camp-strike" accessibilityRole="button" accessibilityLabel="Strike" onPress={swing}
+				<Pressable testID="camp-strike" accessibilityRole="button" accessibilityLabel={t("camp.strike")} onPress={swing}
 					style={{ position: "absolute", bottom: pad ? 4 : 5, ...(pad ? { right: 6 } : { alignSelf: "center" as const }), width: pad ? 68 : 46, height: pad ? 68 : 44, borderRadius: 34, alignItems: "center", justifyContent: "center", backgroundColor: swinging ? "#9B4836" : "#201B2A", borderWidth: 1, borderColor: "#FFAD74" }}>
 					<Text style={{ fontSize: pad ? 32 : 22, color: "#FFF2CA" }}>⚔</Text>
 				</Pressable>
@@ -1035,6 +1035,7 @@ function Camera({ west, pad, waterMotion, depth, skyRows, scale, view, animate, 
 
 /** A button you hold to ride the monarch that way; the scene itself takes no touches, so the page still scrolls over it. */
 function SteerButton({ side, steer, pad = false }: { side: "left" | "right"; steer: (dir: number) => void; pad?: boolean }) {
+	const { t } = useLanguage();
 	const d = side === "left" ? -1 : 1;
 	const size = pad ? 68 : 40;
 	// away from the very edge, where the phone listens for its own "back" gesture
@@ -1042,7 +1043,7 @@ function SteerButton({ side, steer, pad = false }: { side: "left" | "right"; ste
 	return (
 		<Pressable
 			accessibilityRole="button"
-			accessibilityLabel={side === "left" ? "Ride left" : "Ride right"}
+			accessibilityLabel={t(side === "left" ? "camp.rideLeft" : "camp.rideRight")}
 			onPressIn={() => steer(d)}
 			onPressOut={() => steer(0)}
 			style={({ pressed }) => ({ position: "absolute", ...place, width: size, height: size, borderRadius: size / 2, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.45)", borderWidth: 1, borderColor: "rgba(255,255,255,0.35)", opacity: pressed ? 1 : 0.8 })}

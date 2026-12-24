@@ -19,6 +19,7 @@ import { GameModeType } from '@/hooks/useAppState';
 import { track } from '@/constants/Analytics';
 import { setCrashScreen } from '@/constants/CrashReports';
 import { firstRunCoachAtom, shouldRunFirstRun } from '@/constants/FirstRun';
+import { musicSceneOf } from '@/constants/MusicScene';
 import React, { Suspense, lazy, useState, useEffect } from "react";
 import BackgroundSceneLayer from "@/components/BackgroundScene";
 import NightSky from "@/components/NightSky";
@@ -222,6 +223,10 @@ function AppContent({ bootLanguage }: { bootLanguage: Language }) {
 			setMultiplayerConnectionReady(false);
 		}
 	}, [currentAppState]);
+
+	// calm songs over the boards, fast ones in the block games, a quieter level in the Siege
+	const musicScene = musicSceneOf(appState);
+	useEffect(() => { void soundManager.setScene(musicScene); }, [musicScene]);
 
 	// A brand-new player skips the menu and starts in Classic with a short hint (see constants/FirstRun.ts).
 	// Anything that already opened a screen, such as an invite link, wins over this.

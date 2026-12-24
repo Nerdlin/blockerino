@@ -24,6 +24,7 @@ import { SIEGE_ENABLED } from "@/constants/SiegeFlag";
 import WinterEventCard from "./WinterEventCard";
 import { fitMainMenu } from "@/constants/MenuFit";
 import SnowOverlay from "./SnowOverlay";
+import { isNewcomer } from "@/constants/FirstRun";
 import { isWinterEventActive } from "@/constants/WinterEvent";
 import { badgeLabel, badgeTotal, useProfileBadge } from "@/constants/ProfileBadge";
 import { claimableTiers, useSeasonPass } from "@/constants/SeasonPass";
@@ -101,6 +102,14 @@ export default function MainMenu() {
 		appendAppState(mode);
 	};
 	
+	// a newcomer who came back to the menu without finishing a game: which of the buttons is the first one
+	const [newcomer, setNewcomer] = useState(false);
+	useEffect(() => {
+		let alive = true;
+		void isNewcomer().then((value) => alive && setNewcomer(value));
+		return () => { alive = false; };
+	}, []);
+
 	const profileCount = badgeTotal(profileBadge);
 
 	return <View style={styles.container}>
@@ -185,6 +194,7 @@ export default function MainMenu() {
 			backgroundColor={cssColors.brightNiceRed}
 			title={t("mainmenu.classicTitle")}
 			flavorText={t("mainmenu.classicFlavor")}
+			tag={newcomer ? t("mainmenu.startHere") : undefined}
 			idleBounce={true}
 		/>
 		<MainButton
@@ -283,6 +293,7 @@ function MainButton({
 	backgroundColor,
 	title,
 	flavorText,
+	tag,
 	idleBounce,
 	idleBounceRotate,
 	onClick,
@@ -292,6 +303,8 @@ function MainButton({
 	backgroundColor: string;
 	title: string;
 	flavorText?: string;
+	/** A small mark on the button's upper edge. */
+	tag?: string;
 	idleBounce?: boolean;
 	idleBounceRotate?: boolean;
 	onClick?: () => void;
@@ -410,6 +423,7 @@ function MainButton({
 						{flavorText}
 					</Text>
 				)}
+				{tag && <View style={styles.startTag}><Text style={styles.startTagText} numberOfLines={1}>{tag}</Text></View>}
 			</Animated.View>
 		</Pressable>
 	);
@@ -448,6 +462,18 @@ const styles = StyleSheet.create({
 		borderRadius: 8,
 		borderWidth: 2
 	},
+	startTag: {
+		position: "absolute",
+		top: -18,
+		right: 10,
+		height: 20,
+		paddingHorizontal: 8,
+		justifyContent: "center",
+		backgroundColor: "#FFD700",
+		borderWidth: 2,
+		borderColor: "#1C1626",
+	},
+	startTagText: { fontFamily: "Silkscreen", fontSize: 11, color: "#1C1626" },
 	buttonPressable: {
 		width: "80%",
 		height: 56,

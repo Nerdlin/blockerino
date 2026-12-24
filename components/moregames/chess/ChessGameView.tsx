@@ -167,11 +167,11 @@ export function ChessGameView({
 			{statusText ? <Text style={[local.notice, { color: currentTheme.textSecondary }]}>{statusText}</Text> : null}
 
 			<View style={local.stepRow}>
-				<Pressable testID="chess-step-back" accessibilityRole="button" accessibilityLabel="back" onPress={() => setViewPly(Math.max(0, shownPly - 1))} disabled={shownPly === 0} style={local.step}>
+				<Pressable testID="chess-step-back" accessibilityRole="button" accessibilityLabel={t("chess.stepBack")} onPress={() => setViewPly(Math.max(0, shownPly - 1))} disabled={shownPly === 0} style={local.step}>
 					<Text style={[local.stepText, { color: shownPly === 0 ? currentTheme.textSecondary : currentTheme.textPrimary }]}>{"<"}</Text>
 				</Pressable>
 				<View style={{ flex: 1 }}><MoveStrip history={state.history} viewPly={shownPly} /></View>
-				<Pressable testID="chess-step-forward" accessibilityRole="button" accessibilityLabel="forward" onPress={() => setViewPly(shownPly + 1 >= plies ? null : shownPly + 1)} disabled={live} style={local.step}>
+				<Pressable testID="chess-step-forward" accessibilityRole="button" accessibilityLabel={t("chess.stepForward")} onPress={() => setViewPly(shownPly + 1 >= plies ? null : shownPly + 1)} disabled={live} style={local.step}>
 					<Text style={[local.stepText, { color: live ? currentTheme.textSecondary : currentTheme.textPrimary }]}>{">"}</Text>
 				</Pressable>
 			</View>

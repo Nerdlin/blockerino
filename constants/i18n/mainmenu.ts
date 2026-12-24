@@ -12,6 +12,7 @@ export const mainmenu: ScreenDictionary = {
 
 		"mainmenu.classicTitle": "Classic 8x8",
 		"mainmenu.classicFlavor": "classic line clearing",
+		"mainmenu.startHere": "Start here",
 
 		"mainmenu.chaosTitle": "Chaos !?",
 		"mainmenu.chaosFlavor": "10x10, 5 piece hand!?",
@@ -42,6 +43,7 @@ export const mainmenu: ScreenDictionary = {
 
 		"mainmenu.classicTitle": "Классика 8x8",
 		"mainmenu.classicFlavor": "классические линии",
+		"mainmenu.startHere": "Начни здесь",
 
 		"mainmenu.chaosTitle": "Хаос !?",
 		"mainmenu.chaosFlavor": "10x10, 5 фигур!?",

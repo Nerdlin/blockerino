@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Text } from "react-native";
 import Animated, { FadeIn, FadeOut, ZoomIn } from "react-native-reanimated";
+import { useLanguage } from "@/constants/Localization";
 import { useTheme } from "@/constants/Theme";
 import { IconName } from "@/constants/chess/PixelIcons";
 import { PixelIcon } from "./PixelIcon";
@@ -17,9 +18,10 @@ export interface MenuItem {
  */
 export function ChessMenuSheet({ items, onClose }: { items: MenuItem[]; onClose: () => void }) {
 	const { currentTheme } = useTheme();
+	const { t } = useLanguage();
 	return (
 		<Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(120)} style={local.overlay} testID="chess-menu">
-			<Pressable accessibilityLabel="close menu" onPress={onClose} style={StyleSheet.absoluteFill} />
+			<Pressable accessibilityLabel={t("chess.closeMenu")} onPress={onClose} style={StyleSheet.absoluteFill} />
 			<Animated.View entering={ZoomIn.duration(170)} style={[local.card, { borderColor: currentTheme.accent }]}>
 				{items.map((item, index) => (
 					<Pressable

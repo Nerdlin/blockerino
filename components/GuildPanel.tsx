@@ -205,7 +205,7 @@ function CreateGuild({ onDone, onCancel }: { onDone: () => void; onCancel: () =>
 			<TextInput style={[styles.field, { color: L.text }]} value={tag} onChangeText={(value) => setTag(value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} placeholder={t("guild.tagPlaceholder")} placeholderTextColor={L.placeholder} maxLength={4} autoCapitalize="characters" accessibilityLabel={t("guild.tagPlaceholder")} />
 			<View style={styles.emblemRow}>
 				{GUILD_EMBLEMS.map((item) => (
-					<Pressable key={item.id} onPress={() => setEmblem(item.id)} accessibilityRole="button" accessibilityLabel={item.id} style={[styles.emblemButton, emblem === item.id && styles.emblemOn]}>
+					<Pressable key={item.id} onPress={() => setEmblem(item.id)} accessibilityRole="button" accessibilityLabel={t(`guild.emblem.${item.id}`)} style={[styles.emblemButton, emblem === item.id && styles.emblemOn]}>
 						<PixelEmoji emoji={item.emoji} size={24} />
 					</Pressable>
 				))}

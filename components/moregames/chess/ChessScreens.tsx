@@ -239,7 +239,7 @@ export function ChessResultCard({
 	return (
 		<Animated.View testID="chess-result" entering={onClose ? ZoomIn.springify().damping(13) : FadeIn} style={[local.result, onClose && local.resultOverlay, { borderColor: tone }]}>
 			{onClose ? (
-				<Pressable testID="chess-result-close" accessibilityRole="button" accessibilityLabel="close" onPress={onClose} style={local.close}>
+				<Pressable testID="chess-result-close" accessibilityRole="button" accessibilityLabel={t("chess.close")} onPress={onClose} style={local.close}>
 					<Text style={[local.closeText, { color: currentTheme.textSecondary }]}>X</Text>
 				</Pressable>
 			) : null}
