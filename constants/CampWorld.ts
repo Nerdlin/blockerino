@@ -247,6 +247,8 @@ const mounts: Record<string, { speed: number; sprint: number; rest: number }> = 
 	wolf: { speed: 14, sprint: 7, rest: 3 },
 	fire: { speed: 16, sprint: 6, rest: 5 },
 	crocodile: { speed: 10, sprint: 16, rest: 3 },
+	stag: { speed: 13, sprint: 9, rest: 3 },
+	griffin: { speed: 13, sprint: 10, rest: 4 },
 };
 export function mountStats(id: string) {
 	return mounts[id] ?? mounts.chestnut;
@@ -258,6 +260,34 @@ export function coast(velocity: number, target: number, dt: number) {
 	const braking = Math.abs(target) < Math.abs(velocity) && Math.abs(velocity) > 7;
 	const step = Math.max(0, Math.min(dt, 0.064)) * (braking ? 26 : 52);
 	return velocity + Math.min(step, Math.max(-step, target - velocity));
+}
+
+/** Stopped on the grass he lowers his head at once, and is fresh again in this many seconds. */
+export const GRAZE_AFTER = 0.35, GRAZE_S = 1.5;
+/** A tired horse eats where there is grass; in the snow there is none, but a griffin finds mice in it. */
+export const canGraze = (mount: string, winter: boolean) => !winter || mount === "griffin";
+/** Where grass grows for him: on the open glades (Wildwood.ts), not on the road of the village nor by the water. */
+export function onGrass(x: number, glades: readonly { x: number; half: number; open: number }[], [west, east]: readonly [number, number]) {
+	"worklet";
+	if (x > west && x < east) return false;
+	for (const glade of glades) if (glade.open > .4 && Math.abs(x - glade.x) < glade.half) return true;
+	return false;
+}
+
+// ---- the wings of the griffin ---------------------------------------------------------------------------------------
+
+/** How far a beat of them reaches, how far it throws whoever stands there, how long the flight is, and the rest before the next. */
+export const GUST_REACH = 18, GUST_CELLS = 11, GUST_MS = 420, GUST_REST_MS = 6000;
+/** What it takes out of him. */
+export const GUST_STAMINA = .3;
+export type Gust = { at: number; x: number };
+/** Where a raider at `x` lands, or null when it does not reach him. He is never thrown behind his own portal. */
+export function gustLanding(x: number, gust: Pick<Gust, "x">, portal: number): number | null {
+	"worklet";
+	const d = x - gust.x;
+	if (Math.abs(d) > GUST_REACH) return null;
+	const to = x + (d < 0 || (d === 0 && portal < x) ? -1 : 1) * GUST_CELLS * (1.25 - .5 * Math.abs(d) / GUST_REACH);
+	return portal < gust.x ? Math.max(portal, to) : Math.min(portal, to);
 }
 
 export function rideStep(prev: RideState, riding: boolean, seconds: number, sprint = true, stats = mounts.chestnut): RideState {

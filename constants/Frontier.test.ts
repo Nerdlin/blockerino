@@ -17,7 +17,13 @@ it("clears and builds each parcel once, persisting work and extending both flank
 		expect(cleared.land?.built).toBe(front.land?.built??0);
 		const build=orderPlot(cleared,i,40100);
 		front=restoreFront(encodeFront(build),90000);
-		expect(orderPlot(front,i,12345)).toBe(front);
+		// only a farm can be built upon once more
+		if(plot.type!=="farm")expect(orderPlot(front,i,12345)).toBe(front);
+		else {
+			front=restoreFront(encodeFront(orderPlot(front,i,90100)),140000);
+			expect(front.land?.manor!&(1<<i)).toBeTruthy();
+			expect(orderPlot(front,i,140100)).toBe(front);
+		}
 	}
 	expect(front.land?.built).toBe(63);
 	expect(frontier(6,front.land?.built)).toEqual({west:115,east:466});

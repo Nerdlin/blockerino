@@ -33,9 +33,9 @@ function page(): AudioHost {
 const MAX_VOICES = 24;
 const PER_ID = 4;
 /** fewer of these at once */
-const CAPS: Partial<Record<SiegeFx["t"], number>> = { hammer: 3, treeFall: 2, raise: 2, chest: 2, nightFalls: 1, caveOpen: 1, caveBreak: 2, ooze: 2 };
+const CAPS: Partial<Record<SiegeFx["t"], number>> = { hammer: 3, treeFall: 2, raise: 2, chest: 2, nightFalls: 1, caveOpen: 1, caveBreak: 2, ooze: 2, stoneThrow: 2, stoneHit: 3, spit: 2, grab: 2, wingBeat: 2, horn: 1, splash: 2, spearBreak: 2, bolt: 2, caveBlast: 1, collapse: 1, graze: 2 };
 /** seconds that must pass before the same kind sounds again */
-const GAPS: Partial<Record<SiegeFx["t"], number>> = { coinBounce: 0.04, coinSlot: 0.04, coinPick: 0.04, purse: 0.05, arrowLoose: 0.09, arrowHit: 0.09, hammer: 0.06, spark: 0.1, raise: 0.2, treeFall: 0.3, wallBlow: 0.08, shake: 0.12, chest: 0.3, caveOpen: 0.5, caveBreak: 0.3, ooze: 0.5 };
+const GAPS: Partial<Record<SiegeFx["t"], number>> = { coinBounce: 0.04, coinSlot: 0.04, coinPick: 0.04, purse: 0.05, arrowLoose: 0.09, arrowHit: 0.09, hammer: 0.06, spark: 0.1, raise: 0.2, treeFall: 0.3, wallBlow: 0.08, shake: 0.12, chest: 0.3, caveOpen: 0.5, caveBreak: 0.3, ooze: 0.5, stoneThrow: 0.15, stoneHit: 0.1, spit: 0.3, grab: 0.2, wingBeat: 0.25, horn: 2.5, splash: 0.4, spearBreak: 0.12, bolt: 0.15, caveBlast: 0.8, collapse: 0.8, graze: 0.35 };
 const UNLOCK = ["pointerdown", "keydown", "touchend"];
 const AMBIENCE_BUS = 0.5;
 /** how far ahead the sparks, drops and crickets are laid out; the scene reports ten times a second */
@@ -322,6 +322,33 @@ export function createDirector(host?: AudioHost) {
 				break;
 			}
 			case "ooze": play(e.t, place(e.x), synth.ooze); break;
+			case "stoneThrow": play(e.t, place(e.x), synth.stoneThrow); break;
+			case "stoneHit": play(e.t, place(e.x), synth.stoneHit); break;
+			case "spit": play(e.t, place(e.x), synth.spit); break;
+			case "grab": play(e.t, place(e.x), synth.grab); break;
+			case "wingBeat": play(e.t, place(e.x), synth.wingBeat); break;
+			// a horn carries: it is heard across the whole island
+			case "horn": play(e.t, { level: Math.max(0.35, distanceGain(e.x - camera)), pan: panOf(e.x - camera) }, synth.warHorn); break;
+			case "splash": play(e.t, place(e.x), synth.splash); break;
+			case "spearBreak": play(e.t, place(e.x), synth.spearBreak); break;
+			case "bolt": {
+				const flight = Math.max(0.2, Math.min(1, e.flightMs / 1000));
+				const to = place(e.toX);
+				play(e.t, { ...place(e.x), toLevel: to.level, toPan: to.pan, over: flight }, (k, t) => synth.bolt(k, t, flight));
+				break;
+			}
+			case "caveBlast":
+			case "collapse": {
+				let made: GainNode | undefined;
+				const recipe = e.t === "caveBlast" ? synth.caveBlast : synth.collapse;
+				play(e.t, { level: Math.max(0.25, distanceGain(e.x - camera)), pan: panOf(e.x - camera) }, (k, t) => {
+					made = k.out as GainNode;
+					recipe(k, t);
+				});
+				made?.connect(echo());
+				break;
+			}
+			case "graze": play(e.t, place(e.x), synth.graze); break;
 			case "nightFalls": {
 				// a scene mounted again says it again: one call for one night
 				if (e.night === night) return;

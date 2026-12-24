@@ -1,5 +1,6 @@
 import React, {useEffect,useRef,useState} from "react";
 import {ActionButton} from "./camp/ActionButton";
+import {HudStrip,PixelFrame} from "./camp/PixelHud";
 import {Image,View,Text,Pressable,Platform} from "react-native";
 import {useSharedValue} from "react-native-reanimated";
 import {useAtom} from "jotai";
@@ -213,11 +214,11 @@ export default function CaveTunnel(props:Props){
    escape||fuse?<ActionButton key={r.phase} testID="cave-action" icon={escape?"horse":"flame"} tone="fight" big={width>600} label={label}
     onPressIn={()=>{input.current[escape?"left":"hold"]=true;}} onPressOut={()=>{input.current={left:false,hold:false};}}
     title={t(escape?"camp.act.flee":"camp.act.light")+(escape?"  "+Math.ceil(r.x):"")} detail={label}>
-    {fuse&&<View style={{...abs,left:0,bottom:0,height:4,width:Math.min(100,(r.lit??0)/FUSE*100)+"%" as any,backgroundColor:"#ffaa45"}}/>}
+    {fuse&&<HudStrip color="#ffaa45" fill={{width:Math.min(100,(r.lit??0)/FUSE*100)+"%"}}/>}
    </ActionButton>
   // what goes on by itself is told in words, not on a button
-  :<View testID="cave-task" pointerEvents="none" style={{...abs,bottom:12,alignSelf:"center",paddingHorizontal:10,paddingVertical:3,borderRadius:4,backgroundColor:"#120e2299"}}>
-    <Text style={{color:"#ffe1a5",fontSize:12}}>{label}{combat&&nests.length>1?"  "+(r.nest+1)+"/"+nests.length:""}</Text>
-   </View>}
+  :<PixelFrame testID="cave-task" pointerEvents="none" style={{...abs,bottom:12,alignSelf:"center",maxWidth:"86%",paddingHorizontal:12,paddingVertical:7}}>
+    <Text style={{color:"#ffe1a5",fontFamily:"Silkscreen",fontSize:10,textAlign:"center"}}>{label}{combat&&nests.length>1?"  "+(r.nest+1)+"/"+nests.length:""}</Text>
+   </PixelFrame>}
  </View>;
 }

@@ -13,6 +13,7 @@ import { Knocker, useWalk, Walker } from "./people";
 import { GROUND, PIXELATED, SheetView } from "./parts";
 import { Scaffold } from "./Raise";
 import { Sprite, SpriteLoop } from "./Sprite";
+import { Spot } from "./Spot";
 
 type Change = (next: (front: Front) => Front) => void;
 
@@ -98,10 +99,15 @@ export function Bell({ front, scale, quiet }: { front: Front; scale: number; qui
 		const still = setTimeout(() => ring(false), left);
 		return () => clearTimeout(still);
 	}, [front.bell, quiet]);
-	const k = scale / 7.5;
-	return <View testID="ship-bell" pointerEvents="none" {...siegeTag({ siege: "back", siegeGlow: "yes" })} style={{ position: "absolute", left: x * scale - 13 * k, top: GROUND * scale - 46 * k }}>
-		{ringing ? <SpriteLoop name="bell" from={1} count={4} ms={130} k={k} /> : <Sprite name="bell" k={k} />}
-	</View>;
+	const [side, swing] = useState(1);
+	useEffect(() => {
+		if (!ringing) { swing(1); return; }
+		// left, middle, right and back again, a stroke at either end
+		let n = 0;
+		const beat = setInterval(() => { n++; swing([1, 0, 1, 2][n % 4]); }, 170);
+		return () => clearInterval(beat);
+	}, [ringing]);
+	return <Spot name="redbell" testID="ship-bell" x={x} frame={side} scale={scale} tag={siegeTag({ siege: "back", siegeGlow: "yes" })} />;
 }
 
 /** The mine of the island: boarded up until it is paid for, then at work for good. */

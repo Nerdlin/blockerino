@@ -4,6 +4,7 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming, type Sh
 import { useLanguage } from "@/constants/Localization";
 import { onGlass } from "@/siege-engine/phone/shell";
 import { ActionButton } from "./camp/ActionButton";
+import { HudStrip } from "./camp/PixelHud";
 
 // Only animate a small pool, even when the final upgrade costs a hundred coins.
 const POOL = 6;
@@ -159,7 +160,7 @@ export default function CampPayment({ flag, big, label, price, animate, width, d
 				label={label + ", " + price} onPressIn={() => start("touch")} onPressOut={() => cancel("touch")}
 				title={count !== null ? `${count} / ${price}` : !affordable ? t("camp.act.need", { n: price }) : hasty ? t("camp.act.hold") : flag ? t("camp.act.assault", { n: price }) : t("camp.act.pay", { n: price })}
 				detail={label + (onGlass() ? "" : flag ? " [S/F]" : " [S]")}>
-				{animate && <Animated.View testID="camp-hold-progress" style={[{ position: "absolute", bottom: 0, left: 0, height: 4, backgroundColor: "#FFD469" }, fill]} />}
+				{animate && <HudStrip testID="camp-hold-progress" fill={fill} />}
 			</ActionButton>
 		</>
 	);

@@ -1,6 +1,7 @@
 import { atom } from "jotai";
 import { carrying, chaseEnd, chaseLoses, strikeThief, thiefAt, type Chase } from "./HeroHit";
 import { SITE } from "./CampLayout";
+import { merchantGone } from "./MerchantWood";
 import { STARTER_CHEST, WORLD_W, CORE_X, RIFT_EAST, RIFT_WEST, RIFT_HP, hitRift, type Flank, type RiftHealth, type Stand } from "./CampWorld";
 
 // Measure against the same viewport as clientX on web, including after a resize.
@@ -28,7 +29,7 @@ export type Front = {
  coasts?:Record<number,Coast>; credited?:number; wreck?:boolean; decay?:number;
  beacon?:number; gates?:number; dog?:boolean; steed?:string; mounts?:string[];
  guides?:Guide[]; passenger?:Guide; blessings?:Blessing[];
- bread?:number; horn?:Flank; boarDay?:number; grazed?:number; regrowth?:number[];
+ horn?:Flank; boarDay?:number; grazed?:number; regrowth?:number[];
 	/** the ship on the stocks: coins paid so far (SHIP_COINS in all) and when the last stage was ordered */
 	ship?: number; shipAt?: number;
 	/** when she began to roll down to the water */ launch?: number;
@@ -41,6 +42,10 @@ export type Front = {
 	/** the old king has nothing left to teach */ taught?: boolean;
 	/** which of the first coins on the glade are in the purse already, a bit for each (CampLayout.ts, STREWN) */ gathered?: number;
 	/** which of the two celebrations have been shown: 1 the last cave, 2 all five */ hailed?: number;
+	/** the merchant of the first two islands: the day he was last given a coin for tomorrow, and the day his goods were poured out */ trade?: number; traded?: number;
+	/** the loaves on the shelf of the bakery: when each was put there. The smell brings a vagrant to every one of them */ loaves?: number[];
+	/** how far the bomb has been rolled, cells of the world */ convoy?: number;
+	/** the pier of this shore lies broken: coins its repair still asks for */ pier?: number;
 
 	land?: import("./Frontier").Clearing;
 	island?: number;
@@ -122,7 +127,8 @@ export const HERMIT_X = SITE.hermit;
 export const SHRINE_X = SITE.shrine;
 export const PIER_X = SITE.pier;
 export type Landmark = "mount" | "treasure" | "crystal" | "purse" | "vault" | "sage" | "tower" | "shrine" | "stocks" | "bell" | "boat" | "mine" | "heart";
-export function landmark(x: number, inset = 0): Landmark | null {
+/** `afloat`: the ship lies at the pier, and the keeper of the gems waits beside its bell. */
+export function landmark(x: number, inset = 0, afloat = false): Landmark | null {
 	"worklet";
 	if (Math.abs(x - SITE.forestChest) < 3.2) return "treasure";
 	if (Math.abs(x - SITE.gemChest) < 6) return "crystal";
@@ -131,7 +137,7 @@ export function landmark(x: number, inset = 0): Landmark | null {
 	if (Math.abs(x - SITE.stocks) < 9) return "stocks";
 	if (Math.abs(x - SITE.mine) < 7) return "mine";
 	if (Math.abs(x - SITE.bell - inset) < 4) return "bell";
-	if (Math.abs(x - CORE_X - 18) < 3) return "vault";
+	if (Math.abs(x - (afloat ? SITE.keeper + inset : CORE_X + 18)) < 3) return "vault";
 	if (Math.abs(x - HERMIT_X) < 4) return "sage";
 	if (Math.abs(x - SHRINE_X) < 5) return "shrine";
 	if (Math.abs(x - PIER_X - inset) < 10) return "boat";
@@ -142,8 +148,11 @@ export function landmark(x: number, inset = 0): Landmark | null {
 
 /** The beast of this island still runs free: from the second island on, until it is won over once. */
 export const wildHere = (front: Front) => (front.island ?? 1) > 1 && !front.mounted && !front.mounts?.includes(islandOf(front).mount);
+/** Two more beasts live deep in the eastern wood: a stag on the second island, a griffin on the third. */
+export const beastOf = (front: Pick<Front, "island">) => ([undefined, "stag", "griffin"] as const)[islandNumber(front.island) - 1];
+export const beastHere = (front: Front) => { const beast = beastOf(front); return !!beast && !front.mounts?.includes(beast); };
 /** Does a place here ask for a gem the rider has not got? */
-export const wantsGem = (front: Front, spot: Landmark | null) => gems(front) < 1 && (spot === "mount" ? wildHere(front)
+export const wantsGem = (front: Front, spot: Landmark | null) => gems(front) < 1 && (spot === "mount" ? wildHere(front) : spot === "purse" ? beastHere(front)
 	: spot === "sage" ? !passenger(front) && !trained(front, islandOf(front).sage) && front.hermit !== "riding" : spot === "shrine" && !blessing(front, islandOf(front).shrine));
 export function expeditionAction(front: Front, spot: Landmark | null, tower: number, ready: boolean) {
 	if (front.sailing || front.forging) return null;
@@ -151,7 +160,7 @@ export function expeditionAction(front: Front, spot: Landmark | null, tower: num
 		case "treasure": return (front.chests ?? 0) & 1 ? null : "treasure";
 		case "crystal": return (front.chests ?? 0) & 2 ? null : "crystal";
 		case "mount": return wildHere(front) && gems(front) > 0 ? "mount" : null;
-		case "purse": return (front.island ?? 1) > 1 || (front.chests ?? 0) & 4 ? null : "purse";
+		case "purse": return (front.island ?? 1) > 1 ? (beastHere(front) && gems(front) > 0 ? "beast" : null) : (front.chests ?? 0) & 4 ? null : "purse";
 		case "vault": return front.vault || gems(front) > 0 ? "vault" : null;
 		case "sage": return !passenger(front) && !trained(front,islandOf(front).sage) && gems(front) > 0 ? "sage" : null;
 		case "tower": return tower && front.hermit === "riding" && passenger(front)!=="groom" ? "tower" : null;
@@ -160,7 +169,7 @@ export function expeditionAction(front: Front, spot: Landmark | null, tower: num
 		case "heart": return !front.hp.east && ready && islandNumber(front.island) === ISLANDS.length ? "heart" : null;
 		case "stocks": return front.boat || front.launch || (front.ship ?? 0) >= SHIP_COINS ? null : "ship";
 		case "mine": return mineOf(front) && (front.mine ?? 0) < mineOf(front)!.coins ? "mine" : null;
-		case "bell": case "boat": return !front.boat || front.assault || front.land?.job ? null : front.bell ? "sail" : spot === "bell" ? "bell" : null;
+		case "bell": case "boat": return front.pier ? "pier" : !front.boat || front.assault || front.land?.job ? null : front.bell ? "sail" : spot === "bell" ? "bell" : null;
 		default: return null;
 	}
 }
@@ -173,6 +182,8 @@ export function advanceExpedition(front: Front, action: ReturnType<typeof expedi
 		case "sage": return !expeditionAction(front,"sage",0,false) ? front : { ...front,guides:guides(front),passenger:islandOf(front).sage, hermit: "riding" };
 		case "tower": return front.hermit === "riding" ? { ...front, guides:[...guides(front),passenger(front)!],passenger:undefined, hermit: "tower" } : front;
 		case "shrine": return !expeditionAction(front,"shrine",0,false) ? front : { ...front, blessings:[...blessings(front),islandOf(front).shrine], blessed: true };
+		case "beast": return !expeditionAction(front, "purse", 0, false) ? front : { ...front, tamed: (front.tamed ?? 0) + 1, steed: beastOf(front), mounts: Array.from(new Set([...(front.mounts ?? ["chestnut"]), beastOf(front)!])) };
+		case "pier": return front.pier ? { ...front, pier: front.pier - 1 || undefined } : front;
 		case "purse": return { ...front, chests: (front.chests ?? 0) | 4 };
 		case "ship": {
 			if (front.boat || shipBusy(front, now)) return front;
@@ -226,6 +237,67 @@ export function settleLaunch(front: Front, now: number): Front {
 	return front.launch !== undefined && now >= front.launch + LAUNCH_MS ? { ...front, launch: undefined, ship: undefined, shipAt: undefined, boat: true, wreck: false } : front;
 }
 
+/** Coins for a broken pier: the first clears the wreckage, the second lays the new planks. */
+export const PIER_COINS = 2;
+
+// ---- the merchant ---------------------------------------------------------------------------------------------------
+// He camps in the western wood of the first two islands. Every morning he comes to the fire of the village with his donkey;
+// whoever gave him a coin the day before gets a heap of them, and he asks for the next one. The trees round his camp hide it.
+
+/** What a coin given to him is worth the next morning, and what he brings on the very first one. */
+export const TRADE_COINS = 5, TRADE_GIFT = 2;
+export const merchantHere = (front: Pick<Front, "island" | "land">) => islandNumber(front.island) <= 2 && !merchantGone(front.land);
+/** What he has in his cart this morning. */
+export function goodsOf(front: Front): number {
+	const today = front.days ?? 0;
+	if (!merchantHere(front) || front.traded === today) return 0;
+	return front.trade !== undefined ? front.trade < today ? TRADE_COINS : 0 : front.traded === undefined ? TRADE_GIFT : 0;
+}
+/** He pours out his cart; the coin that was in it is spent. */
+export const pourGoods = (front: Front): Front => ({ ...front, traded: front.days ?? 0, trade: undefined });
+export const wantsTrade = (front: Front) => merchantHere(front) && front.trade === undefined;
+export const payTrade = (front: Front): Front => wantsTrade(front) ? { ...front, trade: front.days ?? 0 } : front;
+
+// ---- the bakery -----------------------------------------------------------------------------------------------------
+
+export const LOAVES_MOST = 3;
+/** From the oven until a vagrant from the far end of the island has reached the shelf. */
+export const LOAF_MS = 14000;
+const shortOf = (front: Front) => front.squads?.findIndex(s => s !== front.assault?.squad && s.archers < 4) ?? -1;
+/** Is there work for so many more people? */
+const places = (front: Front) => Math.max(0, 3 - (front.recruits?.length ?? 0)) + (front.strays?.length ?? 0)
+	+ (front.squads ?? []).reduce((n, s) => n + (s === front.assault?.squad ? 0 : 4 - s.archers), 0);
+export const canBake = (front: Front) => trained(front, "baker") && (front.loaves?.length ?? 0) < Math.min(LOAVES_MOST, places(front));
+export const bake = (front: Front, now: number): Front => canBake(front) ? { ...front, loaves: [...(front.loaves ?? []), now] } : front;
+/** Whoever has reached the bakery by now eats his loaf and stays: as a recruit, in the place of one who is missed, or as an archer. */
+export function eatLoaves(front: Front, now: number): Front {
+	const loaves = front.loaves ?? [], left = loaves.filter(t => t + LOAF_MS > now);
+	let next = front;
+	for (const baked of loaves) if (!left.includes(baked)) {
+		const at = shortOf(next);
+		// he sets out for his place from the shelf, at the hour he came to it
+		if ((next.recruits?.length ?? 0) < 3) next = { ...next, recruits: [...(next.recruits ?? []), baked + LOAF_MS] };
+		else if (next.strays?.length) next = { ...next, strays: next.strays.slice(1) };
+		else if (at >= 0) next = { ...next, squads: next.squads!.map((s, i) => i === at ? { ...s, archers: s.archers + 1 } : s) };
+	}
+	return left.length === loaves.length ? front : { ...next, loaves: left.length ? left : undefined };
+}
+
+// ---- the bomb on the road -------------------------------------------------------------------------------------------
+
+export const BOMB_FROM = SITE.bomb;
+/** Two men push it, cells a second; without the rider close by they stop and wait for him. */
+export const BOMB_SPEED = 9, CONVOY_REACH = 24;
+export const bombTarget = (front: Front) => portalX(front, "east") - 4;
+export const convoyWaits = (x: number, rider: number) => {
+	"worklet";
+	return Math.abs(rider - x) > CONVOY_REACH;
+};
+export function convoyStep(x: number, target: number, rider: number, ms: number): number {
+	"worklet";
+	return convoyWaits(x, rider) ? x : Math.min(target, x + BOMB_SPEED * ms / 1000);
+}
+
 // ---- the mines ------------------------------------------------------------------------------------------------------
 
 export type Mine = { tech: 1 | 2; coins: number };
@@ -271,12 +343,14 @@ export function triumph(front: Front): 0 | 1 | 2 {
 	const due = caves.every((c) => c.cave) ? 2 : caves[ISLANDS.length - 1].cave ? 1 : 0;
 	return due > (front.hailed ?? 0) ? due : 0;
 }
+/** One mount for each island, the stag and the griffin. */
+export const MOUNTS_ALL = ISLANDS.length + 2;
 /** The campaign in numbers, for the end of it. */
 export function campaignStats(front: Front) {
 	const islands = chart(front);
 	return {
 		days: (front.days ?? 0) + 1, caves: cavesDown(front), portals: 10 - islands.reduce((n, c) => n + c.portals, 0), beacons: islands.filter((c) => c.beacon > 0).length,
-		guides: guides(front).length, shrines: blessings(front).length, mounts: Math.min(5, new Set(["chestnut", ...(front.mounts ?? [])]).size),
+		guides: guides(front).length, shrines: blessings(front).length, mounts: Math.min(MOUNTS_ALL, new Set(["chestnut", ...(front.mounts ?? [])]).size),
 	};
 }
 export const guides=(f:Front):Guide[]=>f.guides??(f.hermit==="tower"?[islandOf(f).sage]:[]);
@@ -295,6 +369,7 @@ function crossSea(f:Front):Front{
  const decay=prior?decayAfter(prior,day):0;
  const land=prior?.land && {...prior.land};
  if(land)for(let n=0;n<decay;n++)land.built&=land.built-1;
+ if(land?.manor)land.manor&=land.built;
  // a portal that was hit but not broken has healed since
  const left=prior?prior.hp??{east:0,west:0}:freshFront.hp;
  const hp={west:left.west&&RIFT_HP,east:left.east&&RIFT_HP};
@@ -304,6 +379,8 @@ function crossSea(f:Front):Front{
   boat:!!prior&&!!protection,wreck:!!prior&&!protection,...(prior&&!protection?{ship:SHIP_COINS/2}:{}),
   credited:prior?earnedHere({island,chests:prior.chests,hp}):0,
   gates:prior?.gates,chests:prior?.chests,engine:prior?.engine&&!decay,barrels:decay?undefined:prior?.barrels,detonated:prior?.cave,mine:prior?.mine,
+  // nobody has looked after the pier of a new shore, nor of one left alone for long
+  ...(!prior||decay?{pier:PIER_COINS}:{}),
   dog:f.dog,tamed:f.tamed,mounts:f.mounts,steed:f.steed,blessings:blessings(f),guides:guides(f),passenger:passenger(f),
   pikes:f.pikes,deposit:f.deposit,caravan:f.caravan,proceeds:f.proceeds,vault:f.vault,squads:f.squads,
   bankedGems:(f.bankedGems??0)+earnedHere(f)-(f.credited??0),
@@ -394,7 +471,7 @@ export function purchaseAt(front: Front, slot: Station, tier: number, flag: numb
 			return { ...front, forging: { index, start: now } };
 		}
 		case "barrel": return { ...front, barrels: (front.barrels ?? 0) + 1 };
-		case "bomb": return { ...front, bomb: now };
+		case "bomb": return { ...front, bomb: now, convoy: BOMB_FROM };
 		default: return orderAssault(front, now, side, origin, teamFor(front, side).sort((a,b) => b.armour - a.armour)[0]);
 	}
 }

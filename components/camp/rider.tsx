@@ -5,14 +5,19 @@ import React, { useEffect } from "react";
 import { View } from "react-native";
 import { Sage } from "../CampExpedition";
 import Svg, { Rect } from "react-native-svg";
-import Animated, { Easing, cancelAnimation, useAnimatedStyle, useFrameCallback, useSharedValue, withRepeat, withTiming, type SharedValue } from "react-native-reanimated";
+import Animated, { Easing, cancelAnimation, useAnimatedStyle, useFrameCallback, useSharedValue, withRepeat, withSequence, withTiming, type SharedValue } from "react-native-reanimated";
 import { saddleOffset } from "@/constants/CampHero";
 import { PEOPLE } from "@/constants/CampPeople";
 import { WATER_TOP } from "@/constants/CampArt";
 import { CORE_X } from "@/constants/CampWorld";
 import { GROUND, SheetView, styles } from "./parts";
+import { emitFx } from "@/siege-engine/fx";
 import { heroBlink, heroKnock } from "./HeroLoot";
 
+/** one beat of the griffin's wings */
+const FLAP_MS = 620;
+/** the walking frame lies so many pixels inside the wider one of the beat */
+const FLAP_AT = [12, 20] as const;
 // the built hero's crown is the top of the king's clothes: without it his own head shows
 const BARE_KING = require("../../assets/camp/people-hero_outfit_king_bare.png");
 // sheet pixels: the hair that covers a legend's clipped head
@@ -22,9 +27,33 @@ const HAIR = [[34, 13, 5, 1, "#2A1620"], [33, 14, 7, 1, "#7A4430"], [32, 15, 9, 
  * The monarch riding the camp: his place is `x` (cells), driven from outside so the camera can follow him as it does in Kingdom Two Crowns.
  * He faces the way he goes and his gait follows the ground covered.
  */
-export function Rider({ guide, uncrowned, passenger, quiet = false, sprite, scale, x, gallop, fighting }: { guide?:Guide; uncrowned?: boolean; passenger?: boolean; quiet?: boolean; sprite: string[]; scale: number; x: SharedValue<number>; gallop: SharedValue<number>; fighting: boolean }) {
+export function Rider({ eating = false, flap = 0, guide, uncrowned, passenger, quiet = false, sprite, scale, x, gallop, fighting }: { /** the mount has its head down in the grass */ eating?: boolean; /** the griffin beats his wings: changes with every beat */ flap?: number; guide?:Guide; uncrowned?: boolean; passenger?: boolean; quiet?: boolean; sprite: string[]; scale: number; x: SharedValue<number>; gallop: SharedValue<number>; fighting: boolean }) {
+	const [beating, setBeating] = React.useState(false);
+	useEffect(() => {
+		if (!flap || quiet) return;
+		setBeating(true);
+		const rest = setTimeout(() => setBeating(false), FLAP_MS);
+		return () => { clearTimeout(rest); setBeating(false); };
+	}, [flap, quiet]);
+	const wings = beating && !quiet ? PEOPLE[sprite[0] + "_flap"] : undefined;
 	const layers = sprite.map((name) => ({ ...PEOPLE[name], ppc: riderPpc(sprite[0]) }));
 	const sheet = layers[0];
+	const meal = eating ? PEOPLE[sprite[0].replace(/^hero_(mount_)?/, "hero_graze_")] : undefined;
+	const bite = useSharedValue(3);
+	useEffect(() => {
+		if (!meal || quiet) { bite.value = 3; return; }
+		// the head goes down once, then he chews
+		bite.value = 0;
+		bite.value = withSequence(withTiming(2.99, { duration: 390, easing: Easing.linear }), withRepeat(withSequence(withTiming(3, { duration: 0 }), withTiming(7.99, { duration: 750, easing: Easing.linear })), -1, false));
+		const crop = setInterval(() => emitFx({ t: "graze", x: x.value + dir.value * 3 }), 620);
+		return () => { clearInterval(crop); cancelAnimation(bite); };
+	}, [!!meal, quiet, bite]);
+	const flapFrame = useSharedValue(0);
+	useEffect(() => {
+		flapFrame.value = 0;
+		if (wings) flapFrame.value = withTiming(wings.frames - .01, { duration: FLAP_MS, easing: Easing.linear });
+		return () => cancelAnimation(flapFrame);
+	}, [!!wings, flapFrame]);
 	// a legend (the monarch as drawn) has a gallop sheet of its own: a trot shows the walk, a gallop swaps to it
 	const run = layers.length === 1 ? PEOPLE[`${sprite[0]}_run`] : undefined;
 	const frame = useSharedValue(0);
@@ -63,9 +92,11 @@ export function Rider({ guide, uncrowned, passenger, quiet = false, sprite, scal
 	const walkStyle = useAnimatedStyle(() => ({
 		transformOrigin: "50% 100%",
 		transform: [{ scaleY: moving.value || silver ? 1 : 1 + 0.014 * Math.sin(idleFrame.value * 2 * Math.PI / 7.49) }],
-		opacity: (silver && !moving.value) || (run && moving.value && gallop.value > 0) ? 0 : 1 }));
+		opacity: wings || ((silver || meal) && !moving.value) || (run && moving.value && gallop.value > 0) ? 0 : 1 }));
 	const runStyle = useAnimatedStyle(() => ({ opacity: moving.value && gallop.value > 0 ? 1 : 0 }));
-	const idleStyle = useAnimatedStyle(() => ({ opacity: moving.value ? 0 : 1 }));
+	const idleStyle = useAnimatedStyle(() => ({ opacity: moving.value || meal ? 0 : 1 }));
+	const mealStyle = useAnimatedStyle(() => ({ opacity: moving.value ? 0 : 1 }));
+	const saddle = useSharedValue(0);
 	const ppc = sheet.ppc ?? 6;
 	const w = sheet.w / ppc;
 	const h = sheet.h / ppc;
@@ -85,6 +116,20 @@ export function Rider({ guide, uncrowned, passenger, quiet = false, sprite, scal
 					</View>
 				))}
 			</Animated.View>
+			{wings && <View testID="hero-flap" {...siegeTag({ siege: "hero-flap" })} style={styles.layer}>
+				{layers.map((layer, i) => (
+					<View key={i} style={i === 0 ? { marginLeft: -FLAP_AT[0] * scale / ppc, marginTop: -FLAP_AT[1] * scale / ppc } : [styles.layer,{top: saddleOffset(sprite[0])*scale/ppc}]}>
+						<SheetView full sheet={!i ? { ...wings, ppc } : uncrowned && sprite[i] === "hero_outfit_king" ? { ...layer, src: BARE_KING } : layer} scale={scale} frame={i ? saddle : flapFrame} />
+					</View>
+				))}
+			</View>}
+			{meal && <Animated.View testID="hero-graze" {...siegeTag({ siege: "hero-graze" })} style={[styles.layer, mealStyle]}>
+				{layers.map((layer, i) => (
+					<View key={i} style={i === 0 ? undefined : [styles.layer,{top: saddleOffset(sprite[0])*scale/ppc}]}>
+						<SheetView full sheet={!i ? { ...meal, ppc } : uncrowned && sprite[i] === "hero_outfit_king" ? { ...layer, src: BARE_KING } : layer} scale={scale} frame={i ? saddle : bite} />
+					</View>
+				))}
+			</Animated.View>}
 			{run && <Animated.View {...siegeTag({ siege: "hero-run" })} style={[styles.layer, runStyle]}>
 				<SheetView full sheet={{...run,ppc}} scale={scale} frame={runFrame} />
 			</Animated.View>}

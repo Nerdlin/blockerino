@@ -13,12 +13,15 @@ export function Disc({night,blood,scale}:{night:boolean;blood:boolean;scale:numb
 }
 /** Stones and foam where the island ends (scripts/shore-art.py), in cells. */
 const ROCKS={w:12,h:4};
-export function Shore({scale:s,pier,west,east,paved=true,snow,season}:{/** the quay of dressed stone: a camp of wood and canvas stands on the bare earth */ paved?:boolean;scale:number;pier:number;west:number;east:number;snow:boolean;season:Season}){
+/** half of the broken piece of the pier ("brokenpier" in constants/SpotArt.ts), in cells */
+const PIER_GAP=31/6-.1;
+export function Shore({scale:s,pier,west,east,paved=true,broken=false,snow,season}:{/** the middle of the pier has fallen in: its remains are drawn by the scene */ broken?:boolean;/** the quay of dressed stone: a camp of wood and canvas stands on the bare earth */ paved?:boolean;scale:number;pier:number;west:number;east:number;snow:boolean;season:Season}){
  const engine=useSiegeEngineOn();
- const strip=(x:number,end:number,w:number,src:number,top=23.55)=>{
+ /** `from`: where its first tile would lie, for a strip that begins in the middle of one */
+ const strip=(x:number,end:number,w:number,src:number,top=23.55,from=x)=>{
   if(end<=x)return null;
   return <View style={{...abs,left:Math.floor(x*s),width:Math.ceil((end-x)*s)+1,top:top*s,height:(27-top)*s,overflow:"hidden"}}>
-   {Array.from({length:Math.ceil((end-x)/w)},(_,i)=><Image key={i} source={src} resizeMode="stretch" style={[pixel,{...abs,left:Math.floor(i*w*s),width:Math.ceil(w*s)+1,height:"100%"}]}/>)}
+   {Array.from({length:Math.ceil((end-from)/w)},(_,i)=><Image key={i} source={src} resizeMode="stretch" style={[pixel,{...abs,left:Math.floor((i*w+from-x)*s),width:Math.ceil(w*s)+1,height:"100%"}]}/>)}
   </View>;
  };
  const turf=LOAM[snow?"winter":season] as number;
@@ -32,7 +35,8 @@ export function Shore({scale:s,pier,west,east,paved=true,snow,season}:{/** the q
   {/* the renderer draws the open sea itself; the plain scene gets two bands of it */}
   {!engine&&<View testID="camp-sea" style={{...abs,left:(CAMERA_WEST+pier-SITE.pier)*s,width:(land-CAMERA_WEST-pier+SITE.pier)*s,top:25.4*s,height:1.6*s,backgroundColor:"#2e5672",borderTopWidth:1,borderTopColor:"#9fc4d8"}}/>}
   {/* the bank rises in front of the jetty's last piles */}
-  {strip(pier-9,land+1,16,require("../assets/camp/jetty.png"),24)}
+  {strip(pier-9,broken?pier-PIER_GAP:land+1,16,require("../assets/camp/jetty.png"),24)}
+  {broken&&strip(pier+PIER_GAP,land+1,16,require("../assets/camp/jetty.png"),24,pier-9)}
   {steps.map(({x,top})=><View key={x} testID="camp-shore-step" style={{...abs,left:Math.floor(x*s),width:Math.ceil(s)+1,top:top*s,height:(27-top)*s,overflow:"hidden"}}>
    <Image source={turf} resizeMode="stretch" style={[pixel,{...abs,left:-((x-toe)*5%30)*s,top:0,width:TURF_W*s,height:3.5*s}]}/>
   </View>)}

@@ -4,6 +4,7 @@ import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming
 import { chart, type ChartIsland, type Front } from "@/constants/CampFront";
 import { CAMPAIGN } from "@/constants/CampaignArt";
 import { useLanguage } from "@/constants/Localization";
+import { PixelButton, PixelFrame } from "./camp/PixelHud";
 import { Sprite } from "./camp/Sprite";
 
 // The chart of the five islands. It lies over the scene once the bell has called the crew aboard: what is known of every
@@ -51,20 +52,23 @@ export default function CampMap({ front, width, height, quiet, sail, close }: { 
 			<Animated.View pointerEvents="none" style={[{ position: "absolute", left: 0, top: 0 }, ship]}><Sprite name="marks" frame={MARK.ship} k={k} flip={x1 > x0} /></Animated.View>
 		</Animated.View>
 		<View style={{ height: foot, width: "100%", maxWidth: 760, paddingHorizontal: 8, flexDirection: "row", alignItems: "center", gap: 8 }}>
-			<View style={{ flex: 1 }}>
+			<PixelFrame style={{ flex: 1, minHeight: big ? 66 : 52, justifyContent: "center", paddingHorizontal: big ? 14 : 10, paddingVertical: 6 }}>
 				<Text numberOfLines={1} style={{ color: "#FFE08A", fontFamily: "SilkscreenBold", fontSize: big ? 16 : 11 }}>{goal.id}. {goal.visited || goal.open ? t("camp.island." + goal.id) : t("camp.map.unknown")}</Text>
-				<Text numberOfLines={big ? 2 : 3} style={{ color: "#D9CFE6", fontSize: big ? 13 : 10, lineHeight: big ? 17 : 12 }}>{describe(goal, t)}</Text>
-			</View>
-			{goal.open && <Pressable testID="map-sail" accessibilityRole="button" disabled={going} onPress={go}
-				style={({ pressed }) => ({ minHeight: 44, justifyContent: "center", paddingHorizontal: big ? 18 : 10, borderRadius: 8, borderWidth: 1.5, borderColor: "#FFD469", backgroundColor: pressed || going ? "#67401F" : "#3A2418" })}>
-				<Text style={{ color: "#FFE08A", fontFamily: "SilkscreenBold", fontSize: big ? 16 : 11 }}>{t("camp.map.sail")}</Text>
-			</Pressable>}
-			<Pressable testID="map-close" accessibilityRole="button" accessibilityLabel={t("camp.map.close")} disabled={going} onPress={close}
-				style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: 8, borderWidth: 1, borderColor: "#7E7391", backgroundColor: "#221928" }}>
-				<Text style={{ color: "#D9CFE6", fontFamily: "SilkscreenBold", fontSize: 16 }}>X</Text>
-			</Pressable>
+				<Text numberOfLines={big ? 2 : 3} style={{ color: "#D9CFE6", fontFamily: "Silkscreen", fontSize: big ? 11 : 8, lineHeight: big ? 15 : 10 }}>{describe(goal, t)}</Text>
+			</PixelFrame>
+			{goal.open && <PixelButton testID="map-sail" tone="gold" icon="sail" size={44} text={t("camp.map.sail")} label={t("camp.map.sail")} disabled={going} active={going} onPress={go} />}
+			<PixelButton testID="map-close" icon="close" size={44} label={t("camp.map.close")} disabled={going} onPress={close} />
 		</View>
 	</View>;
+}
+
+/** The chosen island is taken in four pixel corners, as a chart maker marks a place. */
+function Brackets({ u }: { u: number }) {
+	const arm = 6 * u;
+	return <>{(["top", "bottom"] as const).map((v) => (["left", "right"] as const).map((h) => <React.Fragment key={v + h}>
+		<View style={{ position: "absolute", [v]: 0, [h]: u, width: arm, height: u, backgroundColor: "#9B3B2E" }} />
+		<View style={{ position: "absolute", [v]: u, [h]: 0, width: u, height: arm, backgroundColor: "#9B3B2E" }} />
+	</React.Fragment>))}</>;
 }
 
 /** What the rider knows of an island, or what waits for him there. */
@@ -84,7 +88,7 @@ function Isle({ c, k, chosen, press, name }: { c: ChartIsland; k: number; chosen
 	const marks = c.visited ? [c.cave ? MARK.blown : MARK.cave, c.beacon ? MARK.light : MARK.noLight, ...(c.decay ? [MARK.ruin] : [])] : [];
 	return <Pressable testID={"map-island-" + c.id} accessibilityRole="button" accessibilityLabel={name} accessibilityState={{ selected: chosen }} onPress={press}
 		style={{ position: "absolute", left: (x - 36) * k, top: (y - 30) * k, width: 72 * k, height: 60 * k }}>
-		{chosen && <View style={{ position: "absolute", left: 4 * k, top: 0, right: 4 * k, bottom: 4 * k, borderWidth: Math.max(1, k), borderColor: "#9B3B2E", borderRadius: 6 * k, borderStyle: "dashed" }} />}
+		{chosen && <Brackets u={Math.max(1, Math.round(2 * k))} />}
 		<View style={{ opacity: known ? 1 : .32 }}><Sprite name="islands" frame={c.id - 1} k={k} /></View>
 		{c.here && <View style={{ position: "absolute", left: 26 * k, top: -6 * k }}><Sprite name="marks" frame={MARK.crown} k={k} /></View>}
 		{!known && <View style={{ position: "absolute", left: 26 * k, top: 18 * k }}><Sprite name="marks" frame={MARK.fog} k={k} /></View>}

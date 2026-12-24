@@ -12,7 +12,7 @@ import { dawnFrame } from "@/constants/DawnCounter";
 import { CANOPYS, PLANTS } from "@/constants/ForestArt";
 import { UNDERGROWTH } from "@/constants/Undergrowth";
 import { ATMOSPHERE } from "./shaders/atmosphere";
-import { BLAST } from "./shaders/blast";
+import { BLAST, BURST } from "./shaders/blast";
 import { CAVE_BACK, CAVE_LAMPS } from "./shaders/caveBack";
 import { CAVE_WATER } from "./shaders/caveWater";
 import { VERTEX } from "./shaders/common";
@@ -22,6 +22,8 @@ import { WATER } from "./shaders/water";
 import { forestEdge, openAt, thickAt, treeStands } from "./shore";
 import { biomeIndex, biomeOf, blendLook, cameraTarget, clampCamera, fixedSteps, flicker, heroAt, heroPlaced, heroStep, isSpent, leadStep, lookOf, nightFactor, phaseFor, rgb, shakeOffset, shakeStep, shouldDraw, springStep, windAt, type Gait, type HeroMotion, type Look, type PhaseId, type Spring } from "./sim";
 import { onFx, emitFx, type HoofGait, type SiegeFx } from "./fx";
+import { BLAST_SECONDS, Effects, type EffectStage, type EffectStep } from "./effects";
+import { TORCH, torchArt, type TorchArt } from "./torch";
 import { beats, siegeAudio, surfaceAt } from "./audio";
 import type { SiegeWorld } from "./state";
 
@@ -128,8 +130,17 @@ export class SiegeEngine {
 	private baker = new Baker();
 	private mirror: Mirror;
 	private particles = new Particles();
+	private effects = new Effects();
+	private torchArt: TorchArt | null = null;
+	/** the torch in the rider's hand: where its flame burns on the screen, and how much of it there is */
+	private torch = { x: 0, y: 0, way: 1 as 1 | -1, lit: 0 };
+	private flame = new Pool();
+	/** what the effects are told at every step, filled anew */
+	private weatherNow: EffectStep = { dt: 0, time: 0, left: 0, width: VW, height: VH, line: null, wind: 0, rain: false, night: false, chimneys: [], chimneyCount: 0 };
+	/** seconds to the next spark off the torch */
+	private sputter = 0;
 	private targets: Record<"sky" | "world" | "lit" | "wet", RenderTexture>;
-	private passes: Record<"sky" | "light" | "water" | "air" | "blast" | "caveBack" | "caveWater", Pass>;
+	private passes: Record<"sky" | "light" | "water" | "air" | "blast" | "burst" | "caveBack" | "caveWater", Pass>;
 	private columns = new Columns();
 	private world = new Container();
 	private layers: Record<LayerId, Pool>;
@@ -187,6 +198,7 @@ export class SiegeEngine {
 
 	private constructor(private renderer: WebGLRenderer, host: HTMLElement, public state: SiegeWorld) {
 		this.mirror = new Mirror(host, this.baker);
+		this.weatherNow.chimneys = this.mirror.smokes;
 		const { gl } = renderer;
 		(renderer.state as unknown as { blendModesMap: Record<string, number[]> }).blendModesMap[ATOP] = [gl.DST_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE];
 		const target = () => RenderTexture.create({ width: VW, height: VH, resolution: 1, antialias: false, scaleMode: "nearest" });
@@ -198,8 +210,9 @@ export class SiegeEngine {
 			sky: new Pass("siege-sky", SKY, { uTop: v3(), uMid: v3(), uLow: v3(), uHaze: v3(), uSun: v3(), uAmbient: v3(), uDisc: v4(), uTime: f(), uStars: f(), uHorizon: f(180), uDay: f(1), uScroll: v4(), uShore: v4(), uWater: v3(), uCloud: v4(), uCloudTone: v4(), uAir: v4(), uLift: v4(), uGrove: v4(), uShade: f(1), uWall: v4() }, { uColumns: this.columns, uMountains: this.ridges.texture, uForest: Texture.EMPTY }),
 			light: new Pass("siege-light", LIGHT, { uAmbient: v3(), uLamps: v4(L.max), uColors: v4(L.max), uCount: f(), uRelief: f(L.relief), uSteps: f(L.steps), uGround: f(), uShadow: f(L.contactShadow), uDusk: v4(), uShaft: v3(), uTime: f(), uCamera: f() }, { uSky: this.targets.sky, uWorld: this.targets.world, uColumns: this.columns }),
 			blast: new Pass("siege-blast", BLAST, { uTime: f(), uFront: f(), uGround: f(), uTop: f(), uCamera: f() }, {}),
-			water: new Pass("siege-water", WATER, { uDeep: v3(), uGlint: v3(), uTime: f(), uLine: f(), uBottom: f(VH), uCamera: f(), uShore: f(), uMirror: v4(), uDash: v4(), uMix: v4() }, { uScene: this.targets.lit }),
+			water: new Pass("siege-water", WATER, { uDeep: v3(), uGlint: v3(), uTime: f(), uLine: f(), uBottom: f(VH), uCamera: f(), uShore: f(), uMirror: v4(), uDash: v4(), uMix: v4(), uTorch: v4() }, { uScene: this.targets.lit }),
 			air: new Pass("siege-atmosphere", ATMOSPHERE, { uHaze: v3(), uTint: v3(), uFog: v4(), uFogMove: v4(), uDusk: v4(), uTime: f(), uCamera: f(), uGround: f(), uLine: f(), uVignette: f(), uBottom: f(VH), uWidth: f(VW) }, { uScene: this.targets.wet, uColumns: this.columns }),
+			burst: new Pass("siege-burst", BURST, { uAge: f(), uGround: f(), uCamera: f(), uMouth: v4() }, {}),
 			// the hall and the water under the eastern portal
 			caveBack: new Pass("siege-cave-back", CAVE_BACK, { uTime: f(), uCamera: f(), uGround: f(), uLamps: v4(CAVE_LAMPS), uColors: v4(CAVE_LAMPS), uCount: f() }, { uFar: Texture.EMPTY, uMid: Texture.EMPTY, uNear: Texture.EMPTY }),
 			caveWater: new Pass("siege-cave-water", CAVE_WATER, { uTime: f(), uLine: f(), uBottom: f(VH), uCamera: f(), uLamps: v4(CAVE_LAMPS), uColors: v4(CAVE_LAMPS), uCount: f() }, { uScene: this.targets.lit }),
@@ -228,6 +241,8 @@ export class SiegeEngine {
 	/** What happened in the scene, shown: a shake, sparks off a coin or a hammer. */
 	private react(e: SiegeFx) {
 		if (this.state.still) return;
+		const shaken = this.effects.handle(e, this.stageNow());
+		if (shaken) this.shake = Math.max(this.shake, shaken);
 		if (e.t === "shake") this.shake = Math.max(this.shake, e.px);
 		else if (e.t === "coinSlot") this.particles.burst(e.x * CELL, e.row * CELL, 5);
 		else if (e.t === "coinPick") this.particles.burst(e.x * CELL, this.state.ground * CELL - 6, 5);
@@ -235,6 +250,11 @@ export class SiegeEngine {
 		else if (e.t === "spark") this.particles.sparkle(e.x * CELL, this.state.ground * CELL);
 		else if (e.t === "raise") this.particles.cloud(e.x * CELL, this.state.ground * CELL, e.w * CELL);
 		else if (e.t === "treeFall") this.particles.foliage(e.x * CELL, this.state.ground * CELL, e.h * CELL, e.way, this.state.season);
+	}
+
+	private stageNow(): EffectStage {
+		const s = this.state;
+		return { ground: Math.round(s.ground * CELL), line: s.water === null || s.day.cave ? null : Math.round(s.water * CELL), season: s.season, snow: s.season === "winter" || s.weather === "snow" };
 	}
 
 	start() {
@@ -292,6 +312,9 @@ export class SiegeEngine {
 			this.cameraWas = this.camera.x;
 			this.lead = { x: this.camera.x - this.hero.x, v: 0 };
 			this.draw(1);
+			// the chimneys are known only once the scene has been read: their quiet wisps go into a second drawing
+			this.effects.calm(this.mirror.smokes, this.mirror.chimneys, this.drawnLeft);
+			if (this.mirror.chimneys) this.draw(1);
 			return;
 		}
 		const { steps, rest } = fixedSteps(this.rest, elapsed);
@@ -411,8 +434,19 @@ export class SiegeEngine {
 			breath: this.spent ? { x: this.hero.x * CELL, way: this.hero.way, moving: this.hero.gait !== "idle" } : undefined,
 			blood: this.phase === "blood",
 		});
+		const n = this.weatherNow;
+		n.dt = dt; n.time = this.time; n.left = left; n.height = s.height; n.wind = windAt(this.time, left);
+		n.line = s.water === null || s.day.cave ? null : Math.round(s.water * CELL);
+		n.rain = s.weather === "rain"; n.night = this.look.day < 0.45;
+		n.chimneyCount = this.mirror.chimneys;
+		this.effects.step(n);
+		if (this.torch.lit > 0.3 && (this.sputter -= dt) <= 0) {
+			this.sputter = 0.08 + Math.random() * 0.3;
+			this.effects.ember(this.torch.x + this.drawnLeft, this.torch.y - 6);
+		}
 	}
 	private drawnLeft = 0;
+	private shakeNow = 0;
 	/** the front of the fire in the cave: the rules move it 25 times a second, the picture glides after it */
 	private wave: number | null = null;
 
@@ -472,6 +506,7 @@ export class SiegeEngine {
 		const gust = (s.weather === "clear" ? 1 : C.wind.stormBoost) * C.wind.strength;
 		// sparks, dust and grass shake with the sprites; the sky and the water stay
 		const shake = s.still ? 0 : shakeOffset(this.shake, this.time);
+		this.shakeNow = shake;
 		const { on, amount } = this.gold;
 		const shot: Shot = {
 			glow: on ? { at: (on.lit ?? [on.x]).map((x) => x * CELL - left), step: Math.round(amount * C.glow.steps), mark: !!on.mark } : null,
@@ -543,6 +578,7 @@ export class SiegeEngine {
 			sprite.tint = s.day.cave ? item.tint : darker(behind ? times(item.tint, biome.leaf) : item.tint, C.depth[id] * (behind ? 1 - C.woods.trees * this.thick(item.x + item.w / 2) : 1));
 			sprite.alpha = item.alpha * shown;
 		}
+		this.hold(look, left, ground, heroX);
 		if (!s.day.cave) this.meadow(left, ground + shake, gust, heroX);
 		if (!s.day.cave) this.undergrowth(left, ground + shake, line + shake, gust);
 		for (const id of LAYERS) this.layers[id].end();
@@ -559,8 +595,12 @@ export class SiegeEngine {
 			sheet.tint = hex(look.haze.map((c, i) => c / Math.max(0.25, look.ambient[i])));
 		}
 		this.dust.box.y = this.glow.box.y = shake;
-		const air = this.particles.air;
-		this.specks(this.dust, s.still ? [] : air.dust, left);
+		const air = this.particles.air, fx = this.effects;
+		this.dust.begin();
+		if (!s.still) this.specks(this.dust, air.dust, left);
+		if (!s.still) this.specks(this.dust, fx.dust, left);
+		this.specks(this.dust, fx.smoke, left);
+		this.dust.end();
 		this.renderer.render({ container: this.world, target: this.targets.world, clear: true, clearColor: [0, 0, 0, 0] });
 
 		// 3. night and lamps
@@ -571,11 +611,20 @@ export class SiegeEngine {
 		const beam = (C.woods.moonShafts + (C.woods.shafts - C.woods.moonShafts) * look.day) * (s.weather === "clear" ? 1 : 0.35);
 		this.passes.light.set({ uAmbient: look.ambient, uGround: ground, uDusk: dusk, uShaft: look.sun.map((c) => c * beam), uTime: s.still ? 0 : this.time, uCamera: left });
 		this.renderer.render({ container: this.passes.light.mesh, target: this.targets.lit, clear: true });
-		this.specks(this.glow, s.still ? [] : air.glow, left);
+		this.glow.begin();
+		if (!s.still) this.specks(this.glow, air.glow, left);
+		if (!s.still) this.specks(this.glow, fx.glow, left);
+		this.glow.end();
 		this.renderer.render({ container: this.glow.box, target: this.targets.lit, clear: false });
+		this.burn();
 		if (s.wave) {
 			this.passes.blast.set({ uTime: this.time, uFront: this.front0(left), uGround: ground + shake, uTop: 0, uCamera: left });
 			this.renderer.render({ container: this.passes.blast.mesh, target: this.targets.lit, clear: false });
+		}
+		const burst = fx.blast;
+		if (burst.on) {
+			this.passes.burst.set({ uAge: burst.age, uGround: ground + shake, uCamera: left, uMouth: [burst.x - left, burst.y + shake, burst.dir, BLAST_SECONDS] });
+			this.renderer.render({ container: this.passes.burst.mesh, target: this.targets.lit, clear: false });
 		}
 
 		this.morning();
@@ -586,9 +635,17 @@ export class SiegeEngine {
 		else this.passes.water.set({
 			uDeep: look.water, uGlint: [0, 1, 2].map((i) => look.low[i] * 0.4 + look.sun[i] * 0.3 + (0.12 + 0.2 * look.day)), uTime: this.time, uLine: line, uBottom: s.height, uCamera: left, uShore: toe,
 			uMirror: [W.slip, W.slipRate, W.squash, W.darker], uDash: [W.dashes, W.dashLight, W.dashRate, W.dashDrift], uMix: [W.mixNear, W.mixFar, W.dashNear, W.dashFar],
+			uTorch: [this.torch.x, this.torch.lit * (1 - 0.5 * look.day), 0, 0],
 		});
 		this.renderer.render({ container: this.passes[s.day.cave ? "caveWater" : "water"].mesh, target: this.targets.wet, clear: true });
-		this.specks(this.front, s.still ? [] : air.front, left);
+		this.front.begin();
+		// what is on the water takes the colour of the hour, or it would shine in the night
+		const [r, g, b] = look.ambient;
+		const dim = (Math.round(Math.min(1, 0.35 + 0.65 * r) * 255) << 16) | (Math.round(Math.min(1, 0.35 + 0.65 * g) * 255) << 8) | Math.round(Math.min(1, 0.35 + 0.65 * b) * 255);
+		if (!s.still) this.specks(this.front, fx.water, left, dim);
+		if (!s.still) this.specks(this.front, fx.leap, left, dim);
+		if (!s.still) this.specks(this.front, air.front, left);
+		this.front.end();
 		this.renderer.render({ container: this.front.box, target: this.targets.wet, clear: false });
 
 		// 5. fog and one colour for everything, onto the canvas
@@ -628,18 +685,49 @@ export class SiegeEngine {
 		this.renderer.render({ container: this.numeral.box, target: this.targets.lit, clear: false });
 	}
 
-	private specks(pool: Pool, list: Speck[], left: number) {
-		pool.begin();
+	/** Adds to a pool between its `begin` and `end`. */
+	private specks(pool: Pool, list: Speck[], left: number, tint = 0xffffff) {
 		for (const p of list) {
 			const x = Math.round(p.x - left);
 			if (p.alpha <= 0.02 || x < -4 || x > VW + 4) continue;
 			const sprite = pool.next(Texture.WHITE);
 			sprite.position.set(x, Math.round(p.y));
 			sprite.scale.set(p.w / Texture.WHITE.width, p.h / Texture.WHITE.height);
-			sprite.tint = p.color;
+			sprite.tint = times(p.color, tint);
 			sprite.alpha = p.alpha;
 		}
-		pool.end();
+	}
+
+	/** As the day goes the rider takes a torch: the stick stands in his row, lit like the rest of him; not at sea or under the hill. */
+	private hold(look: Look, left: number, ground: number, heroX: number) {
+		const s = this.state, t = this.torch;
+		const sails = s.castOff !== undefined && Date.now() >= s.castOff - 500;
+		t.lit = s.day.cave || s.watch || sails || !this.mirror.mounted ? 0 : Math.max(0, Math.min(1, (0.55 - look.day) / 0.25));
+		if (!t.lit) return;
+		const h = this.hero, gait = s.still ? "idle" : h.gait;
+		// the arm gives a little with the gait, half a step behind the body
+		const sway = gait === "idle" ? 0 : Math.round(Math.sin(h.ridden * Math.PI * (gait === "gallop" ? 0.3 : 0.5)) * 0.8);
+		const fist = ground + this.shakeNow - TORCH.fist - Math.round(h.bob) + sway;
+		t.way = h.way;
+		t.x = VW / 2 + Math.round((heroX - this.middle) * CELL) + h.way * TORCH.reach;
+		t.y = fist - 9;
+		this.torchArt ??= torchArt();
+		const stick = this.layers.hero.next(this.torchArt.stick);
+		this.stand(stick, t.x - 2, fist - 8, false, 1);
+		stick.alpha = t.lit;
+	}
+
+	/** The flame shines by itself, so the water and the mist have it too. */
+	private burn() {
+		const t = this.torch;
+		if (!t.lit || !this.torchArt) return;
+		const still = this.state.still;
+		this.flame.begin();
+		const sprite = this.flame.next(this.torchArt.flames[still ? 0 : Math.floor(this.time * 9) % this.torchArt.flames.length]);
+		sprite.position.set(t.x - 4, t.y - 9);
+		sprite.alpha = t.lit;
+		this.flame.end();
+		this.renderer.render({ container: this.flame.box, target: this.targets.lit, clear: false });
 	}
 
 	/** Grass at the very front: it leans in the wind and parts before the horse. */
@@ -659,7 +747,7 @@ export class SiegeEngine {
 			if (paved && (s.paved === false ? kind < 5 || Math.round(x) % 4 === 0 : kind < 6 || Math.round(x) % 3)) continue;
 			const near = heroX - c - 1.4;
 			const push = Math.abs(near) < 2.6 && this.hero.gait !== "idle" ? -Math.sign(near) * 2 : 0;
-			const bend = s.still ? 0 : Math.max(-2, Math.min(2, Math.round(windAt(this.time, x, kind) * SIEGE_CONFIG.wind.grassPixels * gust * 0.8 + push)));
+			const bend = s.still ? 0 : Math.max(-2, Math.min(2, Math.round(windAt(this.time, x, kind) * SIEGE_CONFIG.wind.grassPixels * gust * 0.8 + push + this.effects.gustAt(x))));
 			const sprite = this.layers.front.next(art[kind][GRASS_BENDS.indexOf(bend)]);
 			sprite.position.set(at, ground - 10);
 			sprite.scale.set(1);
@@ -689,7 +777,7 @@ export class SiegeEngine {
 			if (x > VW + AHEAD) break;
 			if (x < -w - AHEAD || g.x < land || (g.x > west - 3 && g.x < east + 3) || (g.shore && g.x < s.pier + 22)) continue;
 			const soft = !STIFF.test(plant);
-			const bend = s.still || !soft ? 0 : Math.max(-2, Math.min(2, Math.round(windAt(this.time, g.x * CELL, g.seed) * C.wind.bushPixels * gust * (h < 13 ? 1 : 1.3))));
+			const bend = s.still || !soft ? 0 : Math.max(-2, Math.min(2, Math.round(windAt(this.time, g.x * CELL, g.seed) * C.wind.bushPixels * gust * (h < 13 ? 1 : 1.3) + this.effects.gustAt(g.x * CELL))));
 			const texture = this.baker.get(sheet, { x: u, y: v, w, h }, w, h, bend, false, 1, 0, g.shore ? C.air.rich.bank : C.air.rich.back);
 			if (!texture) continue;
 			const sprite = this.layers[g.shore ? "bank" : "back"].next(texture);
@@ -746,9 +834,11 @@ export class SiegeEngine {
 		const C = SIEGE_CONFIG.light, s = this.state;
 		const night = C.dayPower + (1 - C.dayPower) * (1 - look.day);
 		const list: { lamp: Lamp; far: number }[] = this.mirror.lamps.map((lamp) => ({ lamp, far: Math.abs(lamp.x - VW / 2) })).filter(({ far }) => far < VW / 2 + 160);
-		// the lantern on the saddle comes up as the day goes, not at a switch
-		const lantern = Math.max(0, Math.min(1, (0.55 - look.day) / 0.25));
-		if (!s.day.cave && !s.watch && lantern > 0) list.push({ lamp: { x: heroX * CELL - left, y: s.ground * CELL - 17, kind: "rider", color: [1, 0.8, 0.52], seed: 3, size: 1, power: lantern }, far: 0 });
+		// the torch comes up as the day goes, not at a switch; its light falls a little back, over the rider himself
+		const t = this.torch;
+		if (t.lit > 0) list.push({ lamp: { x: t.x - t.way * 5, y: t.y - 2, kind: "rider", color: [1, 0.72, 0.4], seed: 3, size: 1, power: t.lit }, far: 0 });
+		const burst = this.effects.blast;
+		if (burst.on) list.push({ lamp: { x: burst.x - left, y: burst.y, kind: "blast", color: burst.age < 0.3 ? [1, 0.82, 0.55] : [0.82, 0.44, 1], seed: 11, size: 1, power: Math.max(0, 1 - burst.age / BLAST_SECONDS) / Math.max(0.35, night) }, far: 0 });
 		const gold = this.gold;
 		if (gold.on && gold.amount > 0) for (const x of gold.on.lit ?? [gold.on.x]) list.push({ lamp: { x: x * CELL - left, y: s.ground * CELL - 12, kind: "glow", color: [1, 0.8, 0.36], seed: 1, size: 1, power: gold.amount * (0.55 + 0.45 * look.day) }, far: 1 });
 		// the fire lights the cave from its whole height
@@ -761,14 +851,19 @@ export class SiegeEngine {
 			const { lamp } = list[i];
 			const kind = C.kinds[lamp.kind];
 			// flames waver unevenly, windows and crystals breathe
-			const flame = lamp.kind === "fire" || lamp.kind === "torch" || lamp.kind === "cave" || lamp.kind === "forge";
+			const flame = lamp.kind === "fire" || lamp.kind === "torch" || lamp.kind === "cave" || lamp.kind === "forge" || lamp.kind === "rider";
 			const t = this.time * 7.5 + lamp.seed * 1.7;
-			const waver = flame ? flicker(this.time * 11 + lamp.seed) : 0.5 + 0.28 * Math.sin(t) + 0.22 * Math.sin(t * 2.37 + 1.1);
+			// carved stones breathe slowly, from blue to gold and back
+			const rune = lamp.kind === "rune";
+			const breath = rune ? 0.5 + 0.5 * Math.sin(this.time * 1.6 + lamp.seed) : 0;
+			const waver = flame ? flicker(this.time * 11 + lamp.seed) : rune ? breath : 0.5 + 0.28 * Math.sin(t) + 0.22 * Math.sin(t * 2.37 + 1.1);
 			const flick = s.still ? 1 : 1 - kind.flicker * waver;
 			// a small flame gives a small light
 			const size = lamp.kind === "torch" || lamp.kind === "fire" ? Math.max(0.6, Math.min(1.25, 0.55 + lamp.size / 34)) : 1;
 			spots.set([lamp.x, lamp.y, kind.radius * CELL * size * (0.94 + 0.06 * flick), kind.power * flick * night * (lamp.power ?? 1)], i * 4);
-			colors.set([...lamp.color, kind.halo], i * 4);
+			const warm = s.still ? 0.5 : 0.5 + 0.5 * Math.sin(this.time * 0.45 + lamp.seed * 0.3);
+			if (rune) colors.set([0.45 + 0.55 * warm, 0.62 + 0.2 * warm, 1 - 0.58 * warm, kind.halo], i * 4);
+			else colors.set([...lamp.color, kind.halo], i * 4);
 		}
 		this.passes.light.set({ uLamps: spots as never, uColors: colors as never, uCount: count });
 		this.near = { uLamps: spots.subarray(0, CAVE_LAMPS * 4) as never, uColors: colors.subarray(0, CAVE_LAMPS * 4) as never, uCount: Math.min(CAVE_LAMPS, count) };
@@ -821,6 +916,8 @@ export class SiegeEngine {
 		this.world.destroy({ children: true });
 		for (const t of Object.values(this.targets)) t.destroy(true);
 		this.forestArt?.destroy(true);
+		if (this.torchArt) for (const t of [this.torchArt.stick, ...this.torchArt.flames]) t.destroy(true);
+		this.flame.box.destroy({ children: true });
 		for (const t of this.plates.values()) t.destroy(true);
 		this.renderer.destroy({ removeView: false });
 		this.baker.destroy();

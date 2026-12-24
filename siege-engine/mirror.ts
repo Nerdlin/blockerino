@@ -1,6 +1,7 @@
 import { ID, around, boxOf, cut, invert, mul, parseColor, parseOrigin, parseTransform, upright, type Box, type M } from "./matrix";
 import { LAYERS, SIEGE_CONFIG, type LightKind } from "./config";
 import { FIELD_STEPS, SWAY, type Baker, type Crop } from "./baker";
+import { EFFECT_POOLS } from "./effects";
 import { richAt, strideFrame, windAt, type HeroMotion } from "./sim";
 import type { Texture } from "pixi.js";
 
@@ -13,7 +14,7 @@ type Node = {
 	x: number; y: number; w: number; h: number;
 	m: M; alpha: number; clip: boolean;
 	fill: ReturnType<typeof parseColor>; edge: ReturnType<typeof parseColor>; edgeWidth: number;
-	url?: string; tag?: string; light?: LightKind; wind?: string; glow?: boolean;
+	url?: string; tag?: string; light?: LightKind; wind?: string; glow?: boolean; smoke?: boolean;
 	/** its own for as long as it lives, so its flame wavers the same wherever the camera is */ seed: number;
 };
 export type Item = { layer: number; texture: Texture | null; x: number; y: number; w: number; h: number; flip: boolean; tilt: M | null; tint: number; alpha: number };
@@ -29,7 +30,7 @@ export type Shot = {
 	/** the golden light: where on the screen, how strong (0 and up in whole steps), only on what is tagged for it */
 	glow?: { at: number[]; step: number; mark: boolean } | null;
 };
-type Ctx = { layer: number; alpha: number; clips: { m: M; box: Box }[]; wind?: string; seed: number; light?: { kind: LightKind; done: boolean }; hero?: "hero-walk" | "hero-run" | "hero-idle"; forest: boolean; shade: number; glow?: boolean };
+type Ctx = { layer: number; alpha: number; clips: { m: M; box: Box }[]; wind?: string; seed: number; light?: { kind: LightKind; done: boolean }; hero?: "hero-walk" | "hero-run" | "hero-idle" | "hero-graze" | "hero-flap"; forest: boolean; shade: number; glow?: boolean };
 
 const UNITS = LAYERS.indexOf("units");
 /** the rows the buildings, the trees by the road and the stands are in */
@@ -45,12 +46,25 @@ export class Mirror {
 	private root: Node;
 	items: Item[] = [];
 	lamps: Lamp[] = [];
+	/** tops of the chimneys in view, screen pixels: the first `chimneys` places of the list */
+	readonly smokes = Array.from({ length: EFFECT_POOLS.chimneys }, () => ({ x: 0, y: 0 }));
+	chimneys = 0;
+	/** the rider was in the last reading */
+	mounted = false;
 	/** something moved since the last reading */
 	changed = true;
 	/** the way the rules want the rider to look while he stands */
 	facing: 1 | -1 | 0 = 0;
 	/** the rider is put together from layers (his mount has no gallop sheet) */
 	layered = false;
+	/** when the mount put its head down to eat, engine seconds */
+	private grazedFrom: number | null = null;
+	private grazing = false;
+	/** the same for the beat of the wings */
+	private flappedFrom: number | null = null;
+	private flapping = false;
+	private wide: number[] = [];
+	private high: number[] = [];
 	private made = 0;
 	private urls: string[] = [];
 	private dx: number[] = [];
@@ -69,7 +83,7 @@ export class Mirror {
 				else this.restyled.add(el);
 			}
 		});
-		this.observer.observe(host, { subtree: true, childList: true, attributes: true, attributeFilter: ["style", "class", "src", "d", "fill", "data-siege", "data-siege-light", "data-siege-wind", "data-siege-glow"] });
+		this.observer.observe(host, { subtree: true, childList: true, attributes: true, attributeFilter: ["style", "class", "src", "d", "fill", "data-siege", "data-siege-light", "data-siege-wind", "data-siege-glow", "data-siege-smoke"] });
 	}
 
 	private make(el: Element): Node {
@@ -139,6 +153,7 @@ export class Mirror {
 		node.light = el.dataset.siegeLight as LightKind | undefined;
 		node.wind = el.dataset.siegeWind;
 		node.glow = el.dataset.siegeGlow === "yes";
+		node.smoke = el.dataset.siegeSmoke === "chimney";
 	}
 
 	private flush() {
@@ -174,14 +189,21 @@ export class Mirror {
 		this.changed = false;
 		this.items = [];
 		this.lamps = [];
+		this.chimneys = 0;
+		this.mounted = false;
+		this.grazing = this.flapping = false;
 		const world: M = [shot.k, 0, 0, shot.k, -shot.camera, shot.top];
 		this.walk(this.root, world, { layer: LAYERS.indexOf("build"), alpha: 1, clips: [], seed: 0, forest: false, shade: 1 }, shot);
+		if (!this.grazing) this.grazedFrom = null;
+		if (!this.flapping) this.flappedFrom = null;
 	}
 
 	private walk(node: Node, parent: M, from: Ctx, shot: Shot) {
 		if (node.tag === "skip" || node.alpha <= 0.004 && !node.tag?.startsWith("hero-")) return;
 		let ctx = from;
 		let m = mul(parent, node.m);
+		if (node.tag === "rider") this.mounted = true;
+		if (node.smoke) this.chimney(mul(parent, node.m), node.w, shot);
 		if (node.tag || node.light || node.wind || node.glow) {
 			ctx = { ...ctx };
 			if (node.glow) ctx.glow = true;
@@ -208,15 +230,29 @@ export class Mirror {
 			}
 			if (node.tag?.startsWith("hero-")) {
 				ctx.hero = node.tag as Ctx["hero"];
-				const has = (name: string) => Array.from(node.el.parentElement?.children ?? []).some((c) => (c as HTMLElement).dataset.siege === name);
+				const pose = (name: string) => Array.from(node.el.parentElement?.children ?? []).find((c) => (c as HTMLElement).dataset.siege === name);
+				const has = (name: string) => !!pose(name);
+				// a pose met for the first time is still loading: until it has come he keeps the one he had, or he would be gone for a moment
+				const come = (name: string) => { const el = pose(name); return !!el && Array.from(el.querySelectorAll("img")).every((img) => this.baker.source(img.src)); };
 				const gait = shot.hero?.gait ?? "idle";
-				const show = gait === "idle" && has("hero-idle") ? "hero-idle" : gait === "gallop" && has("hero-run") ? "hero-run" : "hero-walk";
+				// a beat of the wings is seen whatever he is doing
+				const show = come("hero-flap") ? "hero-flap" : gait === "idle" && come("hero-graze") ? "hero-graze" : gait === "idle" && has("hero-idle") ? "hero-idle" : gait === "gallop" && has("hero-run") ? "hero-run" : "hero-walk";
 				if (node.tag !== show) return;
+				if (show === "hero-flap") {
+					this.flapping = true;
+					this.flappedFrom ??= shot.time;
+				}
+				if (show === "hero-graze") {
+					this.grazing = true;
+					this.grazedFrom ??= shot.time;
+				}
 				ctx.alpha = from.alpha;
 				if (node.tag === "hero-walk") {
 					this.layered = node.children.length > 1 && !has("hero-run");
 					if (node.children.length > 1 && this.stacked(node, m, ctx.alpha, ctx, shot)) return;
 				}
+				// the saddle and the outfit keep still over the sheet of the meal or of the wings
+				if ((node.tag === "hero-graze" || node.tag === "hero-flap") && node.children.length > 1 && this.stacked(node, m, ctx.alpha, ctx, shot)) return;
 			}
 		}
 		// trees further off are darker, never see-through
@@ -238,11 +274,28 @@ export class Mirror {
 		for (const child of node.children) this.walk(child, m, inner, shot);
 	}
 
+	/** The middle of the top edge of a box that smokes. */
+	private chimney(m: M, width: number, shot: Shot) {
+		const x = m[0] * (width / 2) + m[4], y = m[1] * (width / 2) + m[5];
+		if (x < -12 || x > shot.width + 12 || this.chimneys >= this.smokes.length) return;
+		const at = this.smokes[this.chimneys++];
+		at.x = Math.round(x);
+		at.y = Math.round(y);
+	}
+
 	/** Which frame of the hero's sheet goes with the distance ridden. */
 	private heroFrame(kind: Ctx["hero"], frames: number, shot: Shot, layered: boolean) {
 		const h = shot.hero!, C = SIEGE_CONFIG.hero;
 		if (kind === "hero-run") return strideFrame(h.ridden, C.strideRun, frames);
 		if (kind === "hero-idle") return Math.floor(shot.time * 6) % frames;
+		// once through, and the last frame stays until the element is gone
+		if (kind === "hero-flap") return Math.min(frames - 1, Math.floor((shot.time - (this.flappedFrom ?? shot.time)) / (0.62 / frames)));
+		if (kind === "hero-graze") {
+			// the head goes down once, then it crops the grass round and round
+			const age = shot.time - (this.grazedFrom ?? shot.time);
+			const frame = shot.still ? 3 : age < 0.39 ? Math.floor(age / 0.13) : 3 + (Math.floor((age - 0.39) / 0.15) % 5);
+			return Math.min(frames - 1, frame);
+		}
 		if (h.gait === "idle") return 0;
 		// without a gallop sheet the walk has to cover the gallop's stride
 		return strideFrame(h.ridden, h.gait !== "gallop" ? C.strideWalk : layered ? C.strideRun : C.strideRun * 0.62, frames);
@@ -253,7 +306,8 @@ export class Mirror {
 		if (!shot.hero) return false;
 		let frames = 0, fw = 0, fh = 0, k = 0, ready = true;
 		const { urls, dx, dy } = this;
-		urls.length = dx.length = dy.length = 0;
+		const { wide, high } = this;
+		urls.length = dx.length = dy.length = wide.length = high.length = 0;
 		for (const layer of node.children) {
 			const window = layer.children[0], strip = window?.children[0];
 			if (!window || strip?.kind !== "image" || !strip.url || !window.w) return false;
@@ -266,11 +320,13 @@ export class Mirror {
 				k = window.w / fw;
 			}
 			urls.push(strip.url);
+			wide.push(Math.round(window.w / k));
+			high.push(Math.round(window.h / k));
 			dx.push(Math.round((layer.m[4] + window.m[4]) / k));
 			dy.push(Math.round((layer.m[5] + window.m[5]) / k));
 		}
 		// nothing is shown until every layer has loaded: a head without a body is worse than a blink
-		const whole = ready && this.baker.stack(urls, dx, dy, fw, fh, this.heroFrame(ctx.hero, frames, shot, this.layered));
+		const whole = ready && this.baker.stack(urls, dx, dy, fw, fh, this.heroFrame(ctx.hero, frames, shot, this.layered), ctx.hero === "hero-graze" || ctx.hero === "hero-flap" ? 0 : undefined, wide, high);
 		if (whole) this.picture({ ...node, url: whole.url, w: whole.w * k, h: whole.h * k }, mul(m, [1, 0, 0, 1, whole.x * k, whole.y * k]), alpha, ctx, shot, false);
 		return true;
 	}

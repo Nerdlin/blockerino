@@ -130,6 +130,11 @@ describe("the raider who sees the rider", () => {
 		expect(sees({ ...sight, raider: 30, rider: 19 })).toBe(false);
 		expect(sees({ ...sight, raider: 180, rider: 159, hunter: true })).toBe(true);
 	});
+	it("a wall hides the rider from everybody but the hunter of crowns", () => {
+		expect(sees({ ...sight, raider: 180, rider: 230 })).toBe(false);
+		expect(sees({ ...sight, raider: 180, rider: 230, hunter: true })).toBe(true);
+		expect(sees({ ...sight, raider: 180, rider: 230, hunter: true, night: 2 })).toBe(false);
+	});
 	it("comes into the village through a fallen wall, though not on the first two nights", () => {
 		expect(sees({ ...sight, raider: 190, rider: 225, down: true })).toBe(true);
 		expect(sees({ ...sight, raider: 190, rider: 225, down: true, night: 2 })).toBe(false);
@@ -189,6 +194,27 @@ describe("the raider who sees the rider", () => {
 		}
 		expect(up).toBeGreaterThan(2);
 		expect(hits).toBe(1);
+	});
+	it("leaps over the wall, never through it and never resting on it, and comes down on the rider behind it", () => {
+		const wall = { x: 200, deck: 9 };
+		let h = freshHunt(185), hits = 0;
+		for (let t = 0; t < 9000 && !hits; t += 16) {
+			const was = h.x;
+			const step = huntStep(h, 16, { ...base, rider: 203, hunter: true, hi: 460, wall });
+			h = step.hunt;
+			hits += Number(step.hit);
+			if (Math.abs(h.x - 200) < 2 && h.mode !== "lunge") {
+				expect(h.lift).toBeGreaterThan(9);
+				expect(h.x).not.toBe(was);
+			}
+		}
+		expect(hits).toBe(1);
+		expect(h.x).toBeGreaterThan(202);
+	});
+	it("knocks the crown of a rider behind the wall down on his side of it", () => {
+		const land = landingFor(230, 233, 20, 200, false);
+		expect(land).toBeGreaterThan(202);
+		expect(Math.abs(land - 230)).toBeLessThan(6);
 	});
 	it("gives two raiders one blow between them when the second waits out the blinking", () => {
 		const first = huntStep({ mode: "lunge", t: 170, x: 101, face: -1, lift: 0, from: 102, to: 101 }, 16, base);

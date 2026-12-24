@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
 import { VOYAGE_MS } from "@/constants/CampLayout";
+import { PixelFrame, PixelIcon } from "./PixelHud";
 
 const DARK_MS = 700, LIGHT_MS = 1300, WORDS_MS = 6200;
 
@@ -31,10 +32,16 @@ export function Crossing({ sailing, landed, title, detail, big, quiet }: { saili
 	const text = useAnimatedStyle(() => ({ opacity: words.value, transform: [{ translateY: (1 - words.value) * 8 }] }));
 	return <>
 		<Animated.View testID="sea-veil" pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: "#080A14" }, dark]} />
-		{named && <Animated.View testID="island-name" pointerEvents="none" style={[{ position: "absolute", top: big ? "17%" : "22%", alignSelf: "center", alignItems: "center", paddingHorizontal: 16, paddingVertical: 6, backgroundColor: "#141B34B0", borderRadius: 8 }, text]}>
-			<Text style={{ color: "#FFE08A", fontFamily: "SilkscreenBold", fontSize: big ? 26 : 14, textAlign: "center" }}>{title}</Text>
-			<View style={{ height: 1, width: 80, backgroundColor: "#FFE08A88", marginVertical: 3 }} />
-			<Text style={{ color: "#E8E0F2", fontSize: big ? 13 : 10, textAlign: "center", maxWidth: big ? 520 : 260 }}>{detail}</Text>
+		{named && <Animated.View testID="island-name" pointerEvents="none" style={[{ position: "absolute", top: big ? "17%" : "22%", alignSelf: "center" }, text]}>
+			<PixelFrame style={{ alignItems: "center", paddingHorizontal: 18, paddingVertical: 9 }}>
+				<Text style={{ color: "#FFE08A", fontFamily: "SilkscreenBold", fontSize: big ? 26 : 14, textAlign: "center" }}>{title}</Text>
+				<View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginVertical: 3 }}>
+					<View style={{ height: 2, width: 36, backgroundColor: "#B39062" }} />
+					<PixelIcon name="star" size={9} />
+					<View style={{ height: 2, width: 36, backgroundColor: "#B39062" }} />
+				</View>
+				<Text style={{ color: "#E8E0F2", fontFamily: "Silkscreen", fontSize: big ? 12 : 9, textAlign: "center", maxWidth: big ? 520 : 260 }}>{detail}</Text>
+			</PixelFrame>
 		</Animated.View>}
 	</>;
 }

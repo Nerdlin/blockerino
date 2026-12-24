@@ -6,6 +6,7 @@ export const SITE = {
 	// the ship lies out on open water, west of the island's end; the lighthouse stands on the shore behind her
 	pier: -26,
 	bell: -8,
+	/** the keeper of the gems, once the ship is at the pier: beside its bell */ keeper: 5,
 	beacon: -1,
 	// where the ship is built, in the wood between the western portal and the outer wall
 	stocks: 94.8,
@@ -52,6 +53,8 @@ export const STREWN = [304.5, 318, 321.4, 324.8, 328.2, 331.6] as const;
 /** Where a hermit who has moved into the village stands. */
 /** the log the dog is caught under */
 export const DOG_X = 506;
+/** Where the merchant stops with his cart: on the road by the fire of the village, between the west gate and the treasury. */
+export const TRADE_X = CORE_X - 9;
 export const GUIDE_HOME = { watch: SITE.tower + 3, guard: SITE.tower + 3, baker: SITE.bakery - 2.6, groom: SITE.stable - 2.8 } as const;
 
 /** The west end of the island: the cell where the sloping shore meets the water. Open sea beyond; add the island's inset. */
