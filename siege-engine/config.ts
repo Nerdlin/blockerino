@@ -91,7 +91,7 @@ export const SIEGE_CONFIG = {
 	/** How quickly one look turns into another (share a second). */
 	phaseSpeed: 0.85,
 	/** Seconds of the daytime spent on the sunrise and, before the raid, on the golden sunset. */
-	dawnSeconds: 3.2, duskFrom: 7.5, duskIntoNight: 3.5,
+	dawnSeconds: 5, duskFrom: 32, duskIntoNight: 3.5,
 
 	/** The number of the day: its top edge (a share of the picture's height) and the share of the width it may take. */
 	dawn: { top: 0.135, room: 0.7 },

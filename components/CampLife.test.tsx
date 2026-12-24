@@ -1,4 +1,4 @@
-import { MARCH_MS } from "@/constants/CampWorld";
+import { DAY_MS, MARCH_MS } from "@/constants/CampWorld";
 import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
 import { getAnimatedStyle } from "react-native-reanimated";
@@ -207,7 +207,7 @@ describe("the camp above the board in Siege", () => {
 			await act(async () => { tree = TestRenderer.create(<CampScene {...props} />); });
 			const count = (testID: string) => tree.root.findAllByProps({ testID }).length;
 			expect(count("camp-invader-west")).toBe(0);
-			await act(async () => { jest.advanceTimersByTime(12000 + MARCH_MS); });
+			await act(async () => { jest.advanceTimersByTime(DAY_MS + MARCH_MS); });
 			expect(count("camp-invader-west")).toBeGreaterThan(0);
 			expect(count("camp-invader-east")).toBeGreaterThan(0);
 			expect(count("camp-strike")).toBeGreaterThan(0);
@@ -244,7 +244,7 @@ describe("the camp above the board in Siege", () => {
 			expect(hunt).toBeGreaterThan(0);
 			await act(async () => { jest.advanceTimersByTime(1400); });
 			expect(count("camp-drop")).toBe(2 * hunt);
-			await act(async () => { jest.advanceTimersByTime(4700); });
+			await act(async () => { jest.advanceTimersByTime(DAY_MS - 7300); });
 			expect(count("camp-drop")).toBe(0);
 		} finally {
 			await act(async () => tree?.unmount());
