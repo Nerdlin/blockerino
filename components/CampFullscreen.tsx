@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { useSetAtom } from "jotai";
 import { Modal, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
@@ -7,6 +8,7 @@ import { phoneCampBusy, phoneCampIdle } from "@/siege-engine/phone/PhoneCamp";
 import { useLanguage } from "@/constants/Localization";
 import type { BuildingId, CampStyles } from "@/constants/Camp";
 import { defaultHero, type HeroWear } from "@/constants/CampHero";
+import { COVER_MS, screenCoveredAtom } from "@/constants/ScreenCover";
 import { stagePlan } from "@/constants/StagePlan";
 
 type Props = { shop?: React.ComponentProps<typeof CampScene>["shop"]; onVisibility?: (open: boolean) => void; levels: Record<BuildingId, number>; earned: number; styles?: CampStyles; hero?: HeroWear };
@@ -32,6 +34,12 @@ export default function CampFullscreen({ levels, earned, styles: looks, hero, sh
 	const { t } = useLanguage();
 	const [open, show] = useState(false);
 	const [upright, setUpright] = useState(false);
+	const cover = useSetAtom(screenCoveredAtom);
+	useEffect(() => {
+		if (!open) return;
+		const timer = setTimeout(() => cover(true), COVER_MS);
+		return () => { clearTimeout(timer); cover(false); };
+	}, [open, cover]);
 	const insets = React.useContext(SafeAreaInsetsContext) ?? NO_INSETS;
 	const apply = (value: boolean) => { show(value); browserFullscreen(value); onVisibility?.(value); };
 	// on a phone a purchase may still be on its way to the scene: closing waits for it, so nothing paid is lost

@@ -36,6 +36,7 @@ import {
 } from "@/hooks/useAppState";
 import MainMenu from "@/components/MainMenu";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
+import { screenCoveredAtom } from "@/constants/ScreenCover";
 import { languageAtom, loadStoredLanguage, type Language } from "@/constants/Localization";
 import { PieceParticle } from "@/components/PieceParticle";
 import { useStillMotion } from "@/components/PixelLoop";
@@ -146,6 +147,7 @@ function AppContent({ bootLanguage }: { bootLanguage: Language }) {
 	const lightEffects = useEffectsProfile() === "light";
 	useHapticSettings(); // loads the saved vibration settings at start
 	const shopState = useAtomValue(shopStateAtom);
+	const covered = useAtomValue(screenCoveredAtom);
 
 	// Russian needs a Cyrillic-capable pixel face; map it onto the Silkscreen family
 	// names so every existing styled Text renders Cyrillic without per-component edits.
@@ -305,11 +307,11 @@ function AppContent({ bootLanguage }: { bootLanguage: Language }) {
 		<>
 		<StatusBar style="light" backgroundColor="#050510" translucent={false} />
 		<Animated.View entering={FadeIn} exiting={FadeOut} style={styles.container}>
-			<AnimatedBackground isGameplayActive={isGameplayActive} />
+			{!covered && <AnimatedBackground isGameplayActive={isGameplayActive} />}
 			{clientEffectsReady && isGameplayActive && <NightSky light={lightEffects} />}
-			{clientEffectsReady && !lightEffects && <BackgroundSceneLayer backgroundId={shopState.equipped.background} accent={getShopItem(shopState.equipped.background)?.accent ?? "#FFFFFF"} isGameplayActive={isGameplayActive} />}
+			{clientEffectsReady && !covered && !lightEffects && <BackgroundSceneLayer backgroundId={shopState.equipped.background} accent={getShopItem(shopState.equipped.background)?.accent ?? "#FFFFFF"} isGameplayActive={isGameplayActive} />}
 			{/* Decorative pieces look like extra playable pieces when they move next to the board. */}
-			{clientEffectsReady && !reducedMotion && !isGameplayActive && (
+			{clientEffectsReady && !covered && !reducedMotion && !isGameplayActive && (
 				<View testID="background-pieces" pointerEvents="none" style={styles.particleLayer}>
 					{[...Array(lightEffects ? Math.ceil(particleConfig.count / 2) : particleConfig.count)].map((_, i) => (
 						<PieceParticle

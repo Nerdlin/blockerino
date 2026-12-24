@@ -8,6 +8,12 @@ import type { PixelGlyph } from "@/constants/AchievementIcons";
 
 export type ActionIcon = "coin" | "swords" | "flame" | "chest" | "gem" | "ship" | "horse";
 
+/**
+ * For a button under a playing thumb. Left alone, the page waits 50 ms before it calls a touch a press, and a shorter tap is
+ * lost: here the finger is answered at once. One name for the page, the other for the phone.
+ */
+export const AT_ONCE: object = { delayPressIn: 0, unstable_pressDelay: 0 };
+
 const palette = (a: string, b: string, c: string, d: string) => ({ a, b, c, d });
 export const ACTION_GLYPHS: Record<ActionIcon, PixelGlyph> = {
 	coin: { palette: palette("#8A4B16", "#F4B73B", "#FFE58A", "#C97F22"), rows: ["..aaaaa..", ".accbbba.", "accbaabba", "acbabbdba", "abbabbdba", "abbabbdba", "abbbaadba", ".abbddda.", "..aaaaa.."] },
@@ -36,7 +42,7 @@ type Props = {
 export function ActionButton({ icon, title, detail, tone, label, active, big, place, testID, onPress, onPressIn, onPressOut, children }: Props) {
 	const c = TONES[tone];
 	return (
-		<Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} {...{ onPress, onPressIn, onPressOut }}
+		<Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} {...AT_ONCE} {...{ onPress, onPressIn, onPressOut }}
 			style={({ pressed }) => ({
 				position: "absolute", ...(place ?? { bottom: 5, alignSelf: "center" as const }), maxWidth: "72%", minHeight: big ? 56 : 44, flexDirection: "row", alignItems: "center", gap: 8,
 				paddingHorizontal: big ? 14 : 10, paddingVertical: 4, borderRadius: 8, borderWidth: 1.5, borderColor: c.edge, overflow: "hidden", backgroundColor: pressed || active ? c.down : c.back,

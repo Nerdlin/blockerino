@@ -22,13 +22,19 @@ export function sessionFromStoredValue(raw: string | null | undefined): Session 
 	return null;
 }
 
-async function readSavedSession(): Promise<Session | null> {
+/** Would supabase.auth.getSession() go to the server for a new token? It does so 90 s before the old one ends. */
+export function needsRefresh(session: Session | null, now = Date.now()): boolean {
+	return !!session && (session.expires_at ?? 0) * 1000 - now < 120_000;
+}
+
+/** Undefined when the storage cannot be asked. */
+async function readSavedSession(): Promise<Session | null | undefined> {
 	try {
 		const auth = supabase.auth as unknown as { storage?: { getItem(key: string): Promise<string | null> | string | null }; storageKey?: string };
-		if (!auth.storage || !auth.storageKey) return null;
+		if (!auth.storage || !auth.storageKey) return undefined;
 		return sessionFromStoredValue(await auth.storage.getItem(auth.storageKey));
 	} catch {
-		return null;
+		return undefined;
 	}
 }
 
@@ -36,9 +42,11 @@ async function readSavedSession(): Promise<Session | null> {
 export async function getAccountSession(): ReturnType<typeof supabase.auth.getSession> {
 	// Offline, supabase.auth.getSession() tries to refresh an expired token and waits ~30 s before giving up, which
 	// freezes every screen that asks who the player is. Use the saved session as it is instead.
-	if (!(await isOnline())) {
-		const saved = await readSavedSession();
-		if (saved) return { data: { session: isAnonymousSession(saved) ? null : saved }, error: null } as Awaited<ReturnType<typeof supabase.auth.getSession>>;
+	// A guest and a token that is still good need no server at all, and so no question about the network either: that
+	// question took up to two seconds of every purchase in the camp.
+	const saved = await readSavedSession();
+	if (saved === undefined || needsRefresh(saved)) {
+		if (!(await isOnline()) && saved) return { data: { session: isAnonymousSession(saved) ? null : saved }, error: null } as Awaited<ReturnType<typeof supabase.auth.getSession>>;
 	}
 	const result = await supabase.auth.getSession();
 	if (isAnonymousSession(result.data.session)) {
