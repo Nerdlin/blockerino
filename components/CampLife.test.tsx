@@ -85,16 +85,16 @@ describe("people and monsters of the camp", () => {
 });
 
 describe("the camp above the board in Siege", () => {
-	it("keeps the purse inside the board scene and replaces it with the fleeing thief on crown loss", async () => {
+	it("keeps the purse inside the board scene, and after a sortie shows the camp as it stands", async () => {
 		let tree!: TestRenderer.ReactTestRenderer;
 		const props = { nights: 1, movesToNight: 3, surge: 0, width: 350 };
 		await act(async () => { tree = TestRenderer.create(<SiegeCampStrip {...props} coins={12} />); });
 		await flush();
 		expect(tree.root.findByProps({ testID: "siege-camp-strip" }).findByProps({ testID: "siege-purse" })).toBeTruthy();
 		expect(tree.root.findAllByProps({ testID: "camp-fence" }).length).toBeGreaterThan(0);
-		await act(async () => tree.update(<SiegeCampStrip {...props} summary fallen />));
+		await act(async () => tree.update(<SiegeCampStrip {...props} summary />));
 		expect(tree.root.findAllByProps({ testID: "siege-purse" })).toHaveLength(0);
-		expect(tree.root.findByProps({ testID: "siege-crown-lost" })).toBeTruthy();
+		expect(tree.root.findAllByProps({ testID: "camp-fence" }).length).toBeGreaterThan(0);
 		await act(async () => tree.unmount());
 	});
 

@@ -3,7 +3,7 @@ import { BoardBlockType, type Board, type BoardBlock } from "@/constants/Board";
 // Siege: a Classic-style run on an 8x8 board where the NIGHT comes every few moves. A night pushes the whole board up
 // and fills the bottom with rubble rows (full but for a gap), so the board fills from below as well as from your pieces.
 // You survive a night by clearing lines faster than the rubble rises; after each night you pick one of three perks for
-// the rest of the run. An unguarded breach costs one coin or the crown. No legal move also ends the run. Score = nights survived.
+// the rest of the run. An unguarded breach costs one coin; without a coin it ends the run, and so does having no legal move. The camp stays whole. Score = nights survived.
 //
 // All of it is plain functions on a board and a small state object, so the game can call it from the UI thread.
 
@@ -287,7 +287,7 @@ export interface SiegeStep {
 	board: Board;
 	/** The number of the night that just fell, or null when this move brought none. */
 	night: number | null;
-	/** Only an unpaid breach costs the crown. */
+	/** Coins the raiders took in a breach; a breach that cannot be paid ends the run (`overflow`). */
 	stolen: number;
 	overflow: boolean;
 }
