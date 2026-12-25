@@ -77,7 +77,12 @@ const SiegeHub = siege ? lazyScreen(async () => ({ default: (await loadSiegePart
 const KingdomGame = siege ? lazyScreen(async () => ({ default: (await loadSiegeParts()).KingdomGame })) : null;
 const CaveRewardsHost = siege ? lazyScreen(async () => ({ default: (await loadSiegeParts()).CaveRewardsHost }), () => null) : null;
 // a Siege run starts with its panels at hand: a panel that came later would push the board under the player's finger
-const SiegeGame = lazyScreen(async () => { await loadSiegeParts(); return { default: Game }; });
+const LazySiegeGame = lazyScreen(async () => { await loadSiegeParts(); return { default: Game }; });
+/** The saved run it was opened with is kept until those panels are here: by then the app itself has let go of it. */
+function SiegeGame({ initialState }: { initialState?: SavedGameState }) {
+	const [saved] = useState(initialState);
+	return <LazySiegeGame gameMode={GameModeType.Siege} initialState={saved} />;
+}
 
 // Screens that open on demand are loaded when first needed, so the first page does not carry all of them.
 const MultiplayerGame = lazyScreen(() => import("@/components/game/MultiplayerGame"));
@@ -318,7 +323,7 @@ function AppContent({ bootLanguage }: { bootLanguage: Language }) {
 
 			{ isMainMenuVisible && <MainMenu></MainMenu> }
 			<Suspense fallback={null}>
-			{ gameMode === GameModeType.Siege ? <SiegeGame gameMode={gameMode} initialState={savedGameForCurrentMode || undefined} />
+			{ gameMode === GameModeType.Siege ? <SiegeGame initialState={savedGameForCurrentMode || undefined} />
 				: gameMode ? <Game gameMode={gameMode} initialState={savedGameForCurrentMode || undefined}></Game> : null }
 			{ appState.containsState(MenuStateType.HIGH_SCORES) && <ScreenLayer><HighScores></HighScores></ScreenLayer>}
 			{ appState.containsState(MenuStateType.ACHIEVEMENTS) && <ScreenLayer><AchievementsMenu /></ScreenLayer>}

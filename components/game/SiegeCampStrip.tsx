@@ -3,6 +3,8 @@ import React, { useEffect, useState } from "react";
 import Svg, { Path, Rect } from "react-native-svg";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
+import type { Strike } from "../camp/BoardBattle";
+import { SIEGE_STRIP_FROM } from "@/constants/Board";
 import SiegePurse from "../SiegePurse";
 import { caveOpen } from "@/constants/Camp";
 import CampScene from "../CampScene";
@@ -11,7 +13,6 @@ import { emptyCamp, type CampState } from "@/constants/Camp";
 import { loadCamp } from "@/constants/CampStore";
 import { threatOf } from "@/constants/CampLife";
 import { movesBetweenNights } from "@/constants/Siege";
-import { siegeEventAt } from "@/constants/SiegeEvent";
 import { useLanguage } from "@/constants/Localization";
 import { useReducedFx } from "../SkinFx";
 
@@ -51,7 +52,7 @@ function Raider({ crown, width, reduced }: { crown: boolean; width: number; redu
  * Your camp above the board in Siege: it darkens and monsters gather at the wall as the night nears, and when a night falls
  * they storm the wall while the screen flashes. Hidden on short screens, where the board needs the room.
  */
-function SiegeCampStrip({ activity, nights, movesToNight, surge, width, farms = 0, builders = 0, summary = false, fallen = false, stolen = 0, coins = 0 }: { activity?: VillageActivity; coins?: number; stolen?: number; fallen?: boolean; summary?: boolean; nights: number; movesToNight: number; surge: number; width: number; farms?: number; builders?: number }) {
+function SiegeCampStrip({ activity, strike, nightShift = 0, nights, movesToNight, surge, width, farms = 0, builders = 0, summary = false, fallen = false, stolen = 0, coins = 0 }: { activity?: VillageActivity; /** the last move that cleared lines */ strike?: Strike; /** moves the week and the castle add to a day */ nightShift?: number; coins?: number; stolen?: number; fallen?: boolean; summary?: boolean; nights: number; movesToNight: number; surge: number; width: number; farms?: number; builders?: number }) {
 	const { t } = useLanguage();
 	const { height } = useWindowDimensions();
 	const reduced = useReducedFx();
@@ -65,7 +66,7 @@ function SiegeCampStrip({ activity, nights, movesToNight, surge, width, farms = 
 		};
 	}, [fallen]);
 
-	const threat = threatOf(movesToNight, Math.max(movesBetweenNights(nights, siegeEventAt().nightShift), movesToNight));
+	const threat = threatOf(movesToNight, Math.max(movesBetweenNights(nights, nightShift), movesToNight));
 	const flash = useSharedValue(0);
 	const shake = useSharedValue(0);
 	const banner = useSharedValue(0);
@@ -84,11 +85,11 @@ function SiegeCampStrip({ activity, nights, movesToNight, surge, width, farms = 
 	const shakeStyle = useAnimatedStyle(() => ({ transform: [{ translateX: shake.value }] }));
 	const bannerStyle = useAnimatedStyle(() => ({ opacity: banner.value, transform: [{ scale: 0.8 + banner.value * 0.25 }] }));
 
-	if (height < 700 && !summary) return null;
+	if (height < SIEGE_STRIP_FROM && !summary) return null;
 	const sceneWidth = Math.min(width, summary ? 256 : 420);
 	return (
 		<Animated.View testID={summary ? "siege-camp-summary" : "siege-camp-strip"} style={[styles.wrapper, { width: sceneWidth }, shakeStyle]} pointerEvents="none">
-			<CampScene activity={summary ? undefined : activity} districts={camp.districts} cavern={caveOpen(camp) && !camp.caveUntil} lively={fallen ? false : undefined} levels={camp.levels} earned={camp.earned} styles={camp.styles} width={sceneWidth} worldScale={Math.min(4, sceneWidth / CAMP_GRID_W)} hero={camp.hero} threat={threat} surge={surge} rows={summary ? 34 : STRIP_ROWS} crew={{ farmers: farms, builders }} wide raids={false} />
+			<CampScene activity={summary ? undefined : activity} volley={summary ? undefined : strike} districts={camp.districts} cavern={caveOpen(camp) && !camp.caveUntil} lively={fallen ? false : undefined} levels={camp.levels} earned={camp.earned} styles={camp.styles} width={sceneWidth} worldScale={Math.min(4, sceneWidth / CAMP_GRID_W)} hero={camp.hero} threat={threat} surge={surge} rows={summary ? 34 : STRIP_ROWS} crew={{ farmers: farms, builders }} wide raids={false} />
 			{fallen && <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(17,9,34,0.45)" }]} />}
 			{/* the sky darkens as the night nears */}
 			<View style={[StyleSheet.absoluteFill, { backgroundColor: "#02030F", opacity: threat * 0.14 }]} />

@@ -1,6 +1,7 @@
 import { BoardBlockType, newEmptyBoard, type Board } from "@/constants/Board";
 import {
 	buyPerk,
+	perkPrice,
 	SIEGE_CALM_HANDS,
 	SIEGE_FIRST_NIGHT_MOVES,
 	SIEGE_MIN_NIGHT_MOVES,
@@ -335,5 +336,37 @@ describe("village orders on the board", () => {
 		const step = siegeAfterMove(siegeLines(charging, 1, 0), danger, false);
 		expect(step).toMatchObject({ shot: 3, stolen: 0, state: { charge: 0 } });
 		expect(danger[0][0].blockType).toBe(BoardBlockType.FILLED);
+	});
+});
+
+describe("what the camp gives a sortie", () => {
+	it("a shield of a stone wall holds until it is broken, an ordinary one for a night", () => {
+		const quiet = boardOf(EMPTY8), high = boardOf(["#.......", ...EMPTY8.slice(1)]);
+		const night = (state: object, board: Board) => siegeAfterMove({ ...initialSiegeState({ coins: 5 }), movesToNight: 1, wallNext: true, ...state }, board, false, walk(0.5));
+		expect(night({}, quiet).state.wallNext).toBe(false);
+		const kept = night({ sturdy: true }, quiet).state;
+		expect(kept).toMatchObject({ wallNext: true, sturdy: true, coins: 5 });
+		const broken = night({ sturdy: true }, high);
+		expect(broken.stolen).toBe(0);
+		expect(broken.state.wallNext).toBe(false);
+	});
+
+	it("the archers of the camp clear more rows", () => {
+		const board = boardOf([...EMPTY8.slice(4), "#######.", "######..", "#####...", "####...."]);
+		const left = (rows?: number) => shape(applyPerk(initialSiegeState({ archerRows: rows }), board, "archers").board).filter((row) => row.includes("#")).length;
+		expect([left(), left(3), left(4)]).toEqual([2, 1, 0]);
+	});
+
+	it("starts with the camp's purse, and what is hired again costs more each time, for this run only", () => {
+		const board = boardOf(["#######.", "######..", ...EMPTY8.slice(2)]);
+		let state = initialSiegeState({ coins: 100 });
+		const paid: number[] = [];
+		for (let i = 0; i < 4; i++) { const next = buyPerk(state, board, "archers")!; paid.push(state.coins - next.state.coins); state = next.state; }
+		expect(paid).toEqual([6, 9, 12, 15]);
+		// a night does not forget it, a new run does
+		expect(perkPrice(siegeAfterMove({ ...state, movesToNight: 1 }, boardOf(EMPTY8), false, walk(0.5)).state, "archers")).toBe(18);
+		expect(perkPrice(initialSiegeState(), "archers")).toBe(6);
+		// an order for the morning has its fixed price
+		expect(perkPrice({ bought: { bank: 3 } }, "bank")).toBe(3);
 	});
 });

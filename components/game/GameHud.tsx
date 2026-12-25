@@ -143,6 +143,8 @@ export const StatsGameHud = memo(function StatsGameHud({ score, combo, lastBroke
 	const { width, height } = useWindowDimensions();
 	const isMobile = width < 600 || height < 700;
 	const isShortScreen = height < 700;
+	// over the camp's strip the score stands on the line of the crown and the gear, and the bar passes under both
+	const headed = gameMode === GameModeType.Siege && isMobile && !isShortScreen;
 	
 	const modeConfig = gameMode ? getGameModeConfig(gameMode) : undefined;
 	const boardLength = modeConfig?.boardLength ?? 8;
@@ -180,8 +182,8 @@ export const StatsGameHud = memo(function StatsGameHud({ score, combo, lastBroke
 	});
 
 	return <>
-		<View style={[styles.hudContainer, isMobile && { height: isShortScreen ? 70 : 90 }]}>
-			<View style={[styles.scoreContainer, isMobile && { height: isShortScreen ? 28 : 38, marginTop: 2, marginBottom: 2 }]}>
+		<View style={[styles.hudContainer, isMobile && { height: isShortScreen ? 70 : 90 }, headed && [styles.headed, { width: gridWidth }]]}>
+			<View style={[styles.scoreContainer, isMobile && { height: isShortScreen ? 28 : 38, marginTop: 2, marginBottom: 2 }, headed && { height: 44, marginTop: 13, marginBottom: 4 }]}>
 				<Animated.Text style={[{
 					fontFamily: 'Silkscreen',
 					fontSize: isMobile ? (isShortScreen ? 24 : 32) : 50,
@@ -372,6 +374,7 @@ const styles = StyleSheet.create({
 		justifyContent: 'center',
 		alignItems: 'center',
 	},
+	headed: { height: 100, justifyContent: 'flex-start', alignSelf: 'center' },
 	recordLabel: {
 		position: 'absolute',
 		top: -12,

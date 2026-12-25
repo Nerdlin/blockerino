@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
 import { Board } from './Board';
 import { getDailyPuzzleKey, Hand } from './Hand';
+import type { SiegePerk, SiegeState } from './Siege';
 
 import { reportPlayGamesScore } from './PlayGamesSync';
 import { getAccountSession } from './AccountSession';
@@ -156,7 +157,11 @@ export interface SavedGameState {
     recyclesUsed?: number;
     dailyKey?: string;
     secondChancesUsed?: number;
+    /** A sortie of the Siege: the night it is in, a choice that waits for the player, and what it has earned so far. */
+    siege?: { state: SiegeState; offer?: SiegeOffer; haul: number; bonus: number };
 }
+
+export type SiegeOffer = { night: number; perks: SiegePerk[]; stolen?: number; proceeds?: number; shot?: number };
 
 let pendingActiveGameState: SavedGameState | null = null;
 let activeGameSaveTimer: ReturnType<typeof setTimeout> | null = null;

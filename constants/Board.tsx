@@ -1,7 +1,9 @@
 import { Color } from "./Color";
 import { getRandomPieceColor, PieceData } from "./Piece";
 import { Platform, useWindowDimensions } from 'react-native';
-import { useAppStateValue, MenuStateType } from "@/hooks/useAppState";
+import React from "react";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
+import { useAppStateValue, GameModeType, MenuStateType } from "@/hooks/useAppState";
 import { Hand, makeSeededPrng } from "./Hand";
 
 export interface GameSizeInput {
@@ -9,6 +11,8 @@ export interface GameSizeInput {
   height: number;
   boardLength: number;
   isMultiplayer?: boolean;
+  /** Height taken by panels that only this mode has above its board. */
+  extraHeight?: number;
 }
 
 // A dragged piece floats above the finger so the finger does not hide it. A mouse pointer hides nothing, and a piece
@@ -21,6 +25,7 @@ export function calculateGameSizes({
   height,
   boardLength,
   isMultiplayer = false,
+  extraHeight = 0,
 }: GameSizeInput) {
   const isMobile = width < 600 || height < 760;
   const horizontalPadding = isMobile ? 24 : 32;
@@ -30,7 +35,7 @@ export function calculateGameSizes({
   const reservedHeight = isMultiplayer
     ? (isMobile ? (boardLength === 10 ? 560 : 515) : 390)
     : (isMobile ? (boardLength === 10 ? 300 : 250) : 280);
-  const maxGridHeight = Math.max(160, height - reservedHeight);
+  const maxGridHeight = Math.max(160, height - reservedHeight - extraHeight);
   const calculatedBlockSizeHeight = Math.floor(maxGridHeight / boardLength);
 
   const isLargeScreen = width >= 900 && height >= 900;
@@ -71,16 +76,28 @@ export function calculateGameSizes({
   };
 }
 
+// The Siege has the strip of the camp, the line of the night and a taller head above the board. They count with the bars of the
+// system: without that the column was taller than a phone, and what stuck out at the top was the score.
+export const SIEGE_PANELS = { head: 10, strip: 122, night: 64 };
+/** Below this height there is no room for the strip of the camp. */
+export const SIEGE_STRIP_FROM = 700;
+/** What the usual reserve over and under a board has to spare. */
+const SPARE = 40;
+export const siegePanels = (height: number, bars = 0) => bars - SPARE + SIEGE_PANELS.night + (height < SIEGE_STRIP_FROM ? 0 : SIEGE_PANELS.head + SIEGE_PANELS.strip);
+
 export function useGameSizes(boardLength: number) {
   const { width, height } = useWindowDimensions();
   const appState = useAppStateValue();
   const isMultiplayer = Boolean(appState?.containsState(MenuStateType.MULTIPLAYER_GAME));
+  const insets = React.useContext(SafeAreaInsetsContext);
+  const isSiege = Boolean(appState?.containsState(GameModeType.Siege));
 
   return calculateGameSizes({
     width,
     height,
     boardLength,
     isMultiplayer,
+    extraHeight: isSiege ? siegePanels(height, (insets?.top ?? 0) + (insets?.bottom ?? 0)) : 0,
   });
 }
 
