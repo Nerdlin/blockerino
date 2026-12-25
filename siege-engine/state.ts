@@ -5,6 +5,7 @@ import type { Glade, Stand } from "@/constants/Wildwood";
 import type { Glow } from "@/constants/Glow";
 import type { Season } from "./scenery";
 import type { RideState } from "@/constants/CampWorld";
+import type { MonarchState } from "@/constants/Monarch";
 
 /** What the scene tells the renderer. Everything in world cells; the rules stay in React, the renderer only looks. */
 export type SiegeWorld = {
@@ -31,6 +32,8 @@ export type SiegeWorld = {
 	/** when the ship casts off (ms, as Date.now): from then on the rider stands on her deck */
 	castOff?: number;
 	hero: SharedValue<number>;
+	/** the second rider of a camp for two (docs/siege-coop-2.0-plan.md): nobody yet, and nothing is drawn for him */
+	peerMonarch?: MonarchState | null;
 	/** how much lower than on a horse he sits, virtual pixels: his torch goes down with him */
 	saddle?: number;
 	/** his strength and gait as the rules know them: a tired mount breathes hard */
