@@ -92,6 +92,24 @@ describe("messenger", () => {
 		await act(async () => tree.unmount());
 	});
 
+	it("puts a plate with the date over the first message of every day, also in a private chat", async () => {
+		const ago = (days: number, hour: number) => { const now = new Date(); return new Date(now.getFullYear(), now.getMonth(), now.getDate() - days, hour).toISOString(); };
+		const rows = [[1, 400, 9], [2, 1, 10], [3, 1, 11], [4, 0, 0]].map(([id, days, hour]) => ({ id, sender: "u2", name: "Bob", body: "line " + id, at: ago(days, hour), mine: id === 3 }));
+		chat.fetchChatHistory.mockImplementation(async (room: string) => (room === "dm-1" ? chat.parseMessages(rows) : []));
+		const tree = await mount();
+		await act(async () => { tabNamed(tree, "Chats").props.onPress(); });
+		await flush();
+		const row = tree.root.findAll((node) => typeof node.props?.onPress === "function" && node.findAll((inner) => (inner.type as unknown) === "Text" && inner.children.join("") === "see you in Versus").length > 0).pop();
+		await act(async () => { row?.props.onPress(); });
+		await flush();
+		const plates = tree.root.findAll((node) => (node.type as unknown) === "Text" && node.props.testID === "chat-day").map((node) => node.children.join(""));
+		// the list is drawn upside down: the newest first
+		expect(plates).toHaveLength(3);
+		expect(plates.slice(0, 2)).toEqual(["Today", "Yesterday"]);
+		expect(plates[2]).toMatch(/^\d+ [A-Z][a-z]+ \d{4}$/);
+		await act(async () => tree.unmount());
+	});
+
 	it("lists private and group chats with their unread count", async () => {
 		const tree = await mount();
 		await act(async () => { tabNamed(tree, "Chats").props.onPress(); });
