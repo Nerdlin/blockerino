@@ -56,7 +56,8 @@ export const columnX = (m: BoardMetrics, column: number) => column * m.col + (co
  * game with the friend is on, the lobby is gone and the board is as large as against the computer.
  */
 export function backgammonBoardWidth(width: number, height: number, lobby: boolean): number {
-	const windowH = width < 600 ? height : height * 0.8;
+	// the card of a big screen is 80% of the window, 760 at most: the lobby has to stand in it whole
+	const windowH = width < 600 ? height : lobby ? Math.min(height * 0.8, 760) : height * 0.8;
 	// without the lobby a short phone still has room to 400: the dice and buttons stay on the screen
 	const maxBoardH = Math.max(200, windowH - (lobby ? (width < 600 ? 610 : 510) : 400));
 	const maxDiameter = (maxBoardH - 6) / 11.7;

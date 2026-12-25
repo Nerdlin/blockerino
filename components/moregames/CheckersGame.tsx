@@ -14,7 +14,7 @@ import { applyMove, CheckersBoard, CheckersMove, CheckersState, gameResult, init
 import { BotPanel, useBotSettings } from "./BotPanel";
 import { HintButton } from "./HintButton";
 import { OnlineRole } from "./types";
-import { LocalDuoLine, OnlineRoomControls, isDuelRole, normalizeStoredPlayerName, roleLabel, useMiniGameRoom } from "./shared";
+import { LeaveGameButton, LocalDuoLine, OnlineRoomControls, isDuelRole, normalizeStoredPlayerName, roleLabel, useMiniGameRoom } from "./shared";
 import { styles } from "./styles";
 import { CHECKERS_SKINS, pixelTile, tone, type ExtraGameCosmetics } from "./cosmetics";
 import { useIncomingGameInvite } from "@/constants/GameInvite";
@@ -202,7 +202,7 @@ export function CheckersGame({ cosmetics, playerName, onRatingChange }: { cosmet
 		}
 		if (event === "system_left" && senderRole && roomRef.current.role) {
 			setOpponentName(normalizeStoredPlayerName(payload?.playerName || roleLabel(senderRole)));
-			setRemoteResult(t("moregames.leftYouWin", { name: roleLabel(senderRole) }));
+			setRemoteResult(t("moregames.leftYouWin"));
 			return;
 		}
 		if ((event === "sync" || event === "move") && isValidState(payload?.state)) {
@@ -230,6 +230,11 @@ export function CheckersGame({ cosmetics, playerName, onRatingChange }: { cosmet
 		setRemoteResult(null);
 		ratingSubmittedRef.current = null;
 		room.send("sync", { state: next });
+	};
+	/** Out of the room, back to an empty board: the game that was left is not played on. */
+	const leaveGame = () => {
+		room.disconnect();
+		reset();
 	};
 
 	// an accepted invitation from a friend: join their room right away
@@ -343,6 +348,7 @@ export function CheckersGame({ cosmetics, playerName, onRatingChange }: { cosmet
 		|| (result === "draw" ? t("moregames.draw")
 			: result ? ((online || botActive) ? t(result === mySide ? "checkers.youWin" : "checkers.youLose") : t(result === "w" ? "checkers.whiteWins" : "checkers.blackWins"))
 				: room.role && !opponentReady ? t("moregames.waitingOpponent")
+					: room.role && !room.isConnected ? t("moregames.noLink")
 					: botActive && state.turn === "b" ? t("bot.thinking")
 						: (online || botActive) ? t(myTurn ? "checkers.yourTurn" : "checkers.theirTurn")
 							: t(state.turn === "w" ? "checkers.turnWhite" : "checkers.turnBlack"));
@@ -413,7 +419,8 @@ export function CheckersGame({ cosmetics, playerName, onRatingChange }: { cosmet
 				{animation ? <MoveOverlay skin={skin} key={animation.id} animation={animation} cell={cell} flipped={flipped} onLeg={onLeg} onDone={onAnimationDone} /> : null}
 			</View>
 			<View style={{ flexDirection: "row", gap: 10, alignItems: "center", justifyContent: "center", flexWrap: "wrap" }}>
-				<StylizedButton text={gameFinished ? t(room.role ? "moregames.rematch" : "bot.newGame") : t("moregames.reset")} onClick={reset} backgroundColor={gameFinished ? "#16A34A" : currentTheme.buttonPrimary} style={styles.resetButton} textStyle={styles.smallButtonText} />
+				{room.role && <LeaveGameButton finished={gameFinished} onLeave={leaveGame} />}
+				{(!room.role || gameFinished) && <StylizedButton text={gameFinished ? t(room.role ? "moregames.rematch" : "bot.newGame") : t("moregames.reset")} onClick={reset} backgroundColor={gameFinished ? "#16A34A" : currentTheme.buttonPrimary} style={styles.resetButton} textStyle={styles.smallButtonText} />}
 				{!room.role && botActive && <HintButton disabled={gameFinished || state.turn !== "w"} onHint={showHint} />}
 				{/* the bot's pieces leave the board, so black has no move and white (the player) wins */}
 				{!room.role && botActive && !gameFinished && <AdminWinButton onWin={() => setState((current) => ({ ...current, turn: "b", board: current.board.map((cell) => (cell === "b" || cell === "B" ? null : cell)) }))} />}
@@ -423,7 +430,7 @@ export function CheckersGame({ cosmetics, playerName, onRatingChange }: { cosmet
 				<BotPanel compact vsBot={vsBot} onVsBotChange={(next) => { setVsBot(next); reset(); }} difficulty={difficulty} onDifficultyChange={(next) => { setDifficulty(next); reset(); }} />
 			)}
 			<View style={{ alignItems: "center", width: "100%" }}>
-				<Collapsible visible={Boolean(room.role) || (!vsBot && !localDuo)}>
+				<Collapsible visible={!room.role && !vsBot && !localDuo}>
 					<OnlineRoomControls inviteGame="checkers" inviteHostName={playerName}
 						roomCode={room.roomCode}
 						setRoomCode={room.setRoomCode}

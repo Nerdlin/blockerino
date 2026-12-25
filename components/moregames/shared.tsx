@@ -1,6 +1,6 @@
 import ShareRoomButton from "../ShareRoomButton";
 import { markOnlineRoom } from "@/constants/OutgoingInvite";
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, type ComponentProps } from "react";
 import { loadRealtimeBackend, realtime } from "@/constants/RoomSocket";
 import { useTheme } from "@/constants/Theme";
 import { useLanguage } from "@/constants/Localization";
@@ -11,6 +11,7 @@ import { InviteFriendsPanel } from "./InviteFriendsPanel";
 import type { InviteGame } from "@/constants/GameInvite";
 import type { JoinGame } from "@/constants/JoinLink";
 import { cssColors } from "@/constants/Color";
+import { gameAlert } from "@/constants/GameDialog";
 import { type UiGlyphName } from "@/constants/UiGlyphs";
 import UiIcon from "@/components/UiIcon";
 import { DuelRole, MoreGameCard, MoreGameId, OnlineRole, RatedMoreGameId, RoomStatus } from "./types";
@@ -510,6 +511,22 @@ export function LocalDuoLine({ onLobby }: { onLobby: () => void }) {
 			<StylizedButton text={t("moregames.toRooms")} onClick={onLobby} backgroundColor={cssColors.spaceGray} style={styles.leaveRoomButton} textStyle={styles.tinyButtonText} />
 		</View>
 	);
+}
+
+/**
+ * The way out of a game with somebody online, among the buttons of the board: with both players there the room needs no
+ * panel under the board. It stands where a solo game has "Reset", which online would wipe the other player's game too.
+ */
+export function LeaveGameButton({ finished, onLeave, style }: { finished: boolean; onLeave: () => void; style?: ComponentProps<typeof StylizedButton>["style"] }) {
+	const { t } = useLanguage();
+	const leave = () => {
+		if (finished) return onLeave();
+		gameAlert(t("moregames.leaveTitle"), t("moregames.leaveBody"), [
+			{ text: t("moregames.stay"), style: "cancel" },
+			{ text: t("common.leave"), style: "destructive", onPress: onLeave },
+		]);
+	};
+	return <StylizedButton text={t("common.leave")} onClick={leave} backgroundColor={cssColors.spaceGray} style={style ?? styles.resetButton} textStyle={styles.smallButtonText} />;
 }
 
 export function useIsMobile() {
