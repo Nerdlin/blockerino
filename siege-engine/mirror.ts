@@ -14,7 +14,7 @@ type Node = {
 	x: number; y: number; w: number; h: number;
 	m: M; alpha: number; clip: boolean;
 	fill: ReturnType<typeof parseColor>; edge: ReturnType<typeof parseColor>; edgeWidth: number;
-	url?: string; tag?: string; light?: LightKind; wind?: string; glow?: boolean; smoke?: boolean;
+	url?: string; tag?: string; light?: LightKind; wind?: string; glow?: boolean; cold?: boolean; smoke?: boolean;
 	/** its own for as long as it lives, so its flame wavers the same wherever the camera is */ seed: number;
 };
 export type Item = { layer: number; texture: Texture | null; x: number; y: number; w: number; h: number; flip: boolean; tilt: M | null; tint: number; alpha: number };
@@ -23,6 +23,7 @@ export type Shot = {
 	/** CSS pixels to virtual pixels */ k: number;
 	/** left edge of the view in the world, whole virtual pixels */ camera: number;
 	top: number; time: number; still: boolean; gust: number;
+	/** how deep the snow lies on the roofs, 0..3 */ snow: number;
 	/** how much people are lifted out of the dark, 0..1 */ night: number; /** the moon is red */ blood: boolean; /** warmth of the light, 0..1 */ warm: number;
 	/** where the rider and what he carries stand on the screen, whole pixels */ heroScreen: number;
 	hero: HeroMotion | null; /** where the rules have the rider, cells */ ruleX: number; forestShift: number;
@@ -30,9 +31,10 @@ export type Shot = {
 	/** the golden light: where on the screen, how strong (0 and up in whole steps), only on what is tagged for it */
 	glow?: { at: number[]; step: number; mark: boolean } | null;
 };
-type Ctx = { layer: number; alpha: number; clips: { m: M; box: Box }[]; wind?: string; seed: number; light?: { kind: LightKind; done: boolean }; hero?: "hero-walk" | "hero-run" | "hero-idle" | "hero-graze" | "hero-flap"; forest: boolean; shade: number; glow?: boolean };
+type Ctx = { layer: number; alpha: number; clips: { m: M; box: Box }[]; wind?: string; seed: number; light?: { kind: LightKind; done: boolean }; hero?: "hero-walk" | "hero-run" | "hero-idle" | "hero-graze" | "hero-flap"; forest: boolean; shade: number; glow?: boolean; cold?: boolean };
 
-const UNITS = LAYERS.indexOf("units");
+const FOES = SIEGE_CONFIG.selOut.enemies.files;
+const UNITS = LAYERS.indexOf("units"), BUILD = LAYERS.indexOf("build");
 /** the rows the buildings, the trees by the road and the stands are in */
 const STANDING = ["back", "build", "fire"].map((id) => LAYERS.indexOf(id as (typeof LAYERS)[number]));
 const snap = (v: number) => (Math.abs(v - Math.round(v)) < 0.05 ? Math.round(v) : v);
@@ -83,7 +85,7 @@ export class Mirror {
 				else this.restyled.add(el);
 			}
 		});
-		this.observer.observe(host, { subtree: true, childList: true, attributes: true, attributeFilter: ["style", "class", "src", "d", "fill", "data-siege", "data-siege-light", "data-siege-wind", "data-siege-glow", "data-siege-smoke"] });
+		this.observer.observe(host, { subtree: true, childList: true, attributes: true, attributeFilter: ["style", "class", "src", "d", "fill", "data-siege", "data-siege-light", "data-siege-wind", "data-siege-glow", "data-siege-cold", "data-siege-smoke"] });
 	}
 
 	private make(el: Element): Node {
@@ -153,6 +155,7 @@ export class Mirror {
 		node.light = el.dataset.siegeLight as LightKind | undefined;
 		node.wind = el.dataset.siegeWind;
 		node.glow = el.dataset.siegeGlow === "yes";
+		node.cold = el.dataset.siegeCold ? el.dataset.siegeCold === "yes" : undefined;
 		node.smoke = el.dataset.siegeSmoke === "chimney";
 	}
 
@@ -204,9 +207,10 @@ export class Mirror {
 		let m = mul(parent, node.m);
 		if (node.tag === "rider") this.mounted = true;
 		if (node.smoke) this.chimney(mul(parent, node.m), node.w, shot);
-		if (node.tag || node.light || node.wind || node.glow) {
+		if (node.tag || node.light || node.wind || node.glow || node.cold !== undefined) {
 			ctx = { ...ctx };
 			if (node.glow) ctx.glow = true;
+			if (node.cold !== undefined) ctx.cold = node.cold;
 			const layer = LAYERS.indexOf(node.tag as (typeof LAYERS)[number]);
 			if (layer >= 0) ctx.layer = layer;
 			if (node.tag === "forest") { ctx.forest = true; m = mul([1, 0, 0, 1, shot.forestShift, 0], m); }
@@ -386,7 +390,8 @@ export class Mirror {
 		const crop: Crop = { x: snap(part.x * sx), y: snap(part.y * sy), w: snap(part.w * sx), h: snap(part.h * sy) };
 		const N = SIEGE_CONFIG.moonlit, living = !!ctx.hero || ctx.layer === UNITS;
 		const base = ctx.hero ? SIEGE_CONFIG.hero.lift : 1;
-		let lift = living ? base + (N.lift - base) * shot.night : base;
+		const foe = living && !ctx.hero && FOES.test(url), dark = foe ? N.foe : N;
+		let lift = living ? base + (dark.lift - base) * shot.night : base;
 		const G = SIEGE_CONFIG.glow, gold = shot.glow ? shot.glow.step / G.steps : 0;
 		const warm = (color: number) => {
 			lift *= 1 + G.lift * gold;
@@ -421,8 +426,10 @@ export class Mirror {
 		{
 			const lit = this.golden(x, w, ctx, shot);
 			if (lit) tint = warm(tint);
-			const rim = lit ? G.rimAmount * gold : living && h >= N.minHeight ? N.rimAmount * shot.night : 0;
-			const texture = this.baker.get(url, crop, w, h, wind, field, lift, rim, rich, lit ? G.rim : shot.blood ? N.bloodRim : N.rim);
+			const rim = lit ? G.rimAmount * gold : living && h >= N.minHeight ? Math.max(dark.rimAmount * shot.night, ctx.hero || foe ? 0 : N.sun.amount * (1 - shot.night)) : 0;
+			// a building cut off by its scaffold has no roof yet: snow lies only on a top that is there
+			const snow = (ctx.cold ?? ctx.layer === BUILD) && w >= 9 && h >= 9 && !field ? shot.snow : 0;
+			const texture = this.baker.get(url, crop, w, h, wind, field, lift, rim, rich, lit ? G.rim : shot.night < 0.3 ? N.sun.rim : shot.blood ? dark.bloodRim : dark.rim, snow);
 			const pad = texture ? (texture.width - w) / 2 : 0;
 			if (texture) this.items.push({ layer: ctx.layer, texture, x: x - pad, y, w: texture.width, h, flip: m[0] < 0, tilt: null, tint, alpha });
 		}
@@ -441,7 +448,7 @@ export class Mirror {
 	private lamp(ctx: Ctx, node: Node, url: string, x: number, y: number, size: number) {
 		if (!ctx.light || ctx.light.done) return;
 		ctx.light.done = true;
-		const color = ctx.light.kind === "cave" || ctx.light.kind === "beacon" || ctx.light.kind === "door" ? [1, 0.78, 0.46] as [number, number, number] : this.baker.color(url) ?? WHITE;
+		const color = ctx.light.kind === "cave" || ctx.light.kind === "beacon" || ctx.light.kind === "door" || ctx.light.kind === "lantern" ? [1, 0.78, 0.46] as [number, number, number] : this.baker.color(url) ?? WHITE;
 		this.lamps.push({ x, y, kind: ctx.light.kind, color, seed: node.seed, size });
 	}
 

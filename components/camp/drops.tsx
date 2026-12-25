@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from "react";
 import { Image, View } from "react-native";
 import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useFrameCallback, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
 import { STREWN } from "@/constants/CampLayout";
-import { coinHeight, canCollectDrop } from "@/constants/CampWorld";
+import { coinHeight, canCollectDrop, DROP_MS } from "@/constants/CampWorld";
 import { emitFx } from "@/siege-engine/fx";
 import { siegeTag } from "@/siege-engine/tag";
 import { GROUND, PIXELATED, styles } from "./parts";
@@ -16,8 +16,8 @@ export function CoinArt({ size }: { size: number }) {
 		<Image source={SMALL} resizeMode="stretch" style={[{ position: "absolute", left: 0, top: 0, width: size * 4, height: size }, PIXELATED]} />
 	</View>;
 }
-/** four turns of a coin side by side: the small one of 7 pixels, the large one of 11 */
-const SMALL = require("../../assets/camp/purse-small.png"), LARGE = require("../../assets/camp/purse-coin.png");
+/** four turns of a coin side by side: the small one of 5 pixels, the large one of 7 */
+const SMALL = require("../../assets/camp/coin-tiny.png"), LARGE = require("../../assets/camp/purse-small.png");
 
 /** A coin that turns; `turn` counts quarter turns of the sheet. */
 export function SpinCoin({ size, turn, large = false }: { size: number; turn: SharedValue<number>; large?: boolean }) {
@@ -27,7 +27,7 @@ export function SpinCoin({ size, turn, large = false }: { size: number; turn: Sh
 	</View>;
 }
 
-const BIG = 11 / 6;
+const BIG = 7 / 6;
 
 /** One of them: large, turning, it lies there until the rider comes by and leaps after him into the purse. */
 function StrewnCoin({ x, order, scale, quiet, heroX, manual, take }: { x: number; order: number; scale: number; quiet: boolean; heroX: SharedValue<number>; manual: SharedValue<number>; take?: () => void }) {
@@ -63,8 +63,8 @@ function StrewnCoin({ x, order, scale, quiet, heroX, manual, take }: { x: number
 		<SpinCoin large size={BIG * scale} turn={turn} />
 		{/* a star of light on the rim */}
 		{!quiet && <Animated.View testID="coin-glint" style={[{ position: "absolute", left: 1 * p, top: 0 }, glint]}>
-			<View style={{ position: "absolute", left: 2 * p, top: 0, width: p, height: 5 * p, backgroundColor: "#FFFFFF" }} />
-			<View style={{ position: "absolute", left: 0, top: 2 * p, width: 5 * p, height: p, backgroundColor: "#FFFFFF" }} />
+			<View style={{ position: "absolute", left: p, top: 0, width: p, height: 3 * p, backgroundColor: "#FFFFFF" }} />
+			<View style={{ position: "absolute", left: 0, top: p, width: 3 * p, height: p, backgroundColor: "#FFFFFF" }} />
 		</Animated.View>}
 	</Animated.View>;
 }
@@ -76,7 +76,7 @@ export function StrewnCoins({ gathered, take, ...rest }: { gathered: number; tak
 }
 
 /** the width of a dropped coin, cells */
-const DROP = 7 / 6;
+const DROP = 5 / 6;
 
 /** When the coin of coinHeight meets the ground, and how hard each time. */
 export const COIN_BOUNCES: readonly (readonly [number, number])[] = [[450, 1], [675, .55], [788, .3]];
@@ -103,8 +103,16 @@ export function Wages({ x, coins, onPaid, ...drops }: Drops & { x: number; coins
 const WAGES_REACH = 9;
 export const WAGES_MOST = 6;
 
+/** What is left lying on the road when the one who had it is gone: the scene keeps it, or it would vanish with him. */
+export const LitterContext = React.createContext<((x: number) => void) | null>(null);
+export function Litter(drop: Drops & { x: number }) {
+	const leave = React.useContext(LitterContext), { x } = drop;
+	useEffect(() => { leave?.(x); }, []);
+	return leave ? null : <CoinDrop {...drop} />;
+}
+
 /** Only a player steering in the foreground hub can collect a drop. */
-export function CoinDrop({ quiet, scale, x, from, onLost, heroX, manual, pickup }: { quiet: boolean; scale: number; x: number; /** who throws it, when it does not fall straight down */ from?: number; /** nobody took it */ onLost?: () => void; heroX?: SharedValue<number>; manual?: SharedValue<number>; pickup?: () => void }) {
+export function CoinDrop({ life = DROP_MS, quiet, scale, x, from, onLost, heroX, manual, pickup }: { /** ms until it is gone */ life?: number; quiet: boolean; scale: number; x: number; /** who throws it, when it does not fall straight down */ from?: number; /** nobody took it */ onLost?: () => void; heroX?: SharedValue<number>; manual?: SharedValue<number>; pickup?: () => void }) {
 	const elapsed = useSharedValue(0);
 	const taken = useSharedValue(false);
 	const fly = useSharedValue(0);
@@ -113,17 +121,17 @@ export function CoinDrop({ quiet, scale, x, from, onLost, heroX, manual, pickup 
 		if (quiet) {
 			// Reduced motion can complete withTiming immediately. Keep the pickup window real.
 			elapsed.value = 450;
-			const expire = setTimeout(() => { elapsed.value = 4200; }, 3750);
+			const expire = setTimeout(() => { elapsed.value = life; }, life - 450);
 			return () => clearTimeout(expire);
 		}
-		elapsed.value = withTiming(4200, { duration: 4200, easing: Easing.linear });
+		elapsed.value = withTiming(life, { duration: life, easing: Easing.linear });
 		const bounces = COIN_BOUNCES.map(([ms, vel]) => setTimeout(() => { if (!gone.current) emitFx({ t: "coinBounce", x, vel }); }, ms));
 		return () => { cancelAnimation(elapsed); bounces.forEach(clearTimeout); };
 	}, [elapsed, quiet]);
 	const lost = useRef(onLost);
 	lost.current = onLost;
 	useEffect(() => {
-		const late = setTimeout(() => { if (!gone.current) lost.current?.(); }, 4200);
+		const late = setTimeout(() => { if (!gone.current) lost.current?.(); }, life);
 		return () => clearTimeout(late);
 	}, []);
 	const collect = () => {
@@ -133,7 +141,7 @@ export function CoinDrop({ quiet, scale, x, from, onLost, heroX, manual, pickup 
 	};
 	// the flag given to useFrameCallback counts only on the first render: a drop that lay there before he took the reins must wake
 	const reach = useFrameCallback(() => {
-		if (!taken.value && pickup && manual && heroX && canCollectDrop(manual.value, heroX.value, x, elapsed.value)) {
+		if (!taken.value && pickup && manual && heroX && canCollectDrop(manual.value, heroX.value, x, elapsed.value, life)) {
 			taken.value = true;
 			// the purse has it at once; the coin only leaps after him
 			if (!quiet) fly.value = withTiming(1, { duration: 220, easing: Easing.in(Easing.quad) });
@@ -154,7 +162,9 @@ export function CoinDrop({ quiet, scale, x, from, onLost, heroX, manual, pickup 
 			return { opacity: quiet || u >= 1 ? 0 : 1,
 				transform: [{ translateX: (x + (to - x) * u - DROP / 2) * scale }, { translateY: -(hop + 4 * u + 2 * Math.sin(Math.PI * u)) * scale }] };
 		}
-		return { opacity: Math.min(1, (4200 - ms) / 350),
+		// it winks before it is gone
+		const left = life - ms;
+		return { opacity: life > 6000 && left < 3000 && left > 0 && left % 500 < 180 ? .25 : Math.min(1, left / 350),
 			transform: [{ translateX: (from === undefined ? x - DROP / 2 : from + (x - from) * Math.min(1, ms / 450) - DROP / 2) * scale }, { translateY: -hop * scale }] };
 	});
 	// a wink now and then, each coin in its own time
@@ -162,7 +172,7 @@ export function CoinDrop({ quiet, scale, x, from, onLost, heroX, manual, pickup 
 	return (
 		<Animated.View testID="camp-drop" style={[styles.actor, { top: (GROUND - DROP + .05) * scale, width: DROP * scale, height: DROP * scale }, style]}>
 			<View style={{ position: "absolute", left: 0, top: 0 }}><SpinCoin size={DROP * scale} turn={turn} /></View>
-			{!quiet && <Animated.View testID="coin-glint" style={[{ position: "absolute", left: .3 * scale, top: .2 * scale, width: scale / 6, height: scale / 6, backgroundColor: "#FFFFFF" }, glint]} />}
+			{!quiet && <Animated.View testID="coin-glint" style={[{ position: "absolute", left: scale / 6, top: scale / 6, width: scale / 6, height: scale / 6, backgroundColor: "#FFFFFF" }, glint]} />}
 		</Animated.View>
 	);
 }

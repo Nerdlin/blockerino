@@ -53,6 +53,7 @@ export type Front = {
 	pikes?: boolean;
 	engine?: boolean;
 	/** the engine has taken one blow; the next one breaks it */ cracked?: boolean;
+	/** blows the walls have taken and the builders have not made good yet */ wounds?: Partial<Record<Flank, number>>;
 	forging?: { index: number; start: number };
 	deposit?: boolean;
 	caravan?: boolean;
@@ -222,7 +223,7 @@ export const ISLANDS = [
 /** Coins for the whole ship. */
 export const SHIP_COINS = 8;
 /** The builders' work on one stage. */
-export const SHIP_WORK_MS = 3500;
+export const SHIP_WORK_MS = 9000;
 /** The way from the stocks to the water. */
 export const LAUNCH_MS = 15000;
 export const shipBusy = (front: Front, now: number) => front.shipAt !== undefined && !(((front.ship ?? 0)) % 2) && now < front.shipAt + SHIP_WORK_MS;
@@ -268,6 +269,8 @@ const shortOf = (front: Front) => front.squads?.findIndex(s => s !== front.assau
 const places = (front: Front) => Math.max(0, 3 - (front.recruits?.length ?? 0)) + (front.strays?.length ?? 0)
 	+ (front.squads ?? []).reduce((n, s) => n + (s === front.assault?.squad ? 0 : 4 - s.archers), 0);
 export const canBake = (front: Front) => trained(front, "baker") && (front.loaves?.length ?? 0) < Math.min(LOAVES_MOST, places(front));
+/** Why the oven is cold: the loaves are out already, or there is nobody to bake for. */
+export const bakeNeeds = (front: Front): "bread" | "full" | null => !trained(front, "baker") || canBake(front) ? null : front.loaves?.length ? "bread" : "full";
 export const bake = (front: Front, now: number): Front => canBake(front) ? { ...front, loaves: [...(front.loaves ?? []), now] } : front;
 /** Whoever has reached the bakery by now eats his loaf and stays: as a recruit, in the place of one who is missed, or as an archer. */
 export function eatLoaves(front: Front, now: number): Front {
@@ -435,6 +438,18 @@ export function engineBlow(front: Front): Front {
 export function teamFor(front: Front, side: Flank) {
 	return front.squads?.filter(team => team.side === side) ?? [];
 }
+export type BombNeed = "hall" | "portal" | "knight";
+/** What is still missing before the smith builds the bomb; empty when it can be bought. */
+export const bombNeeds = (front: Front, tier: number): BombNeed[] => [
+	...(tier < 6 ? ["hall" as const] : []), ...(front.hp.east ? ["portal" as const] : []), ...(front.squads?.some(team => team.knight) ? [] : ["knight" as const])];
+/** Why a shop that stands has nothing to sell to the rider before it. */
+export function shopNeeds(front: Front, slot: Station | null, tier: number): "squire" | "armed" | "forging" | "wall" | null {
+	if (slot === "forge" && shopStands(front, "forge", tier))
+		return front.forging ? "forging" : !front.squads?.length ? "squire" : front.squads.every(team => team.knight) ? "armed" : null;
+	if ((slot === "pikes" && !front.pikes && shopStands(front, "pikes", tier) && !shopOpen(front, "pikes", tier))
+		|| ((slot === "engine" || slot === "barrel") && shopStands(front, "workshop", tier) && !shopOpen(front, "workshop", tier))) return "wall";
+	return null;
+}
 export function canPayAt(front: Front, slot: Station, tier: number, flag: number) {
 	const side = slot.startsWith("west") ? "west" : "east";
 	const group = teamFor(front, side);
@@ -448,7 +463,7 @@ export function canPayAt(front: Front, slot: Station, tier: number, flag: number
 		case "westCoin": case "eastCoin": return group.some(team => team.armour < wears(team)) && !front.assault;
 		case "forge": return shopOpen(front, "forge", tier) && !front.assault && !!front.squads?.some(team => !team.knight);
 		case "barrel": return shopOpen(front, "workshop", tier) && !!front.engine && (front.barrels ?? 0) < BARRELS_MOST;
-		case "bomb": return !front.chase && !front.sailing && !front.tunnel && tier === 6 && !front.hp.east && !front.bomb && !front.detonated && !front.assault && !!front.squads?.some(team => team.knight);
+		case "bomb": return !front.chase && !front.sailing && !front.tunnel && !bombNeeds(front, tier).length && !front.bomb && !front.detonated && !front.assault;
 		default: return flag > 0 && group.length > 0 && !front.assault && front.hp[side] > 0;
 	}
 }
@@ -544,7 +559,7 @@ export function settleAtDawn(was: Front): Front {
 }
 
 
-// Breaches last until the builders' morning shift. Purchased wall levels survive.
+// A breach stays until the builders have mended it, blow by blow. Purchased wall levels survive.
 export function gateDamage(front: Front, side: Flank, level: number, night: number, blood: boolean, hits: number) {
 	if (!front.hp[side] || !level || !hits) return 0;
 	const guard = (front.horn?(front.horn===side?front.squads??[]:[]):teamFor(front, side)).filter(g => g !== front.assault?.squad);

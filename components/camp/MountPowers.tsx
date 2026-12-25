@@ -12,7 +12,7 @@ import { GROUND, SheetView, styles } from "./parts";
 
 // The pictures come from scripts/powers_art.py.
 const strip = (src: number, w: number, h: number, frames: number): PeopleSheet => ({ src, w, h, frames, ppc: 6 });
-const DOME = strip(require("../../assets/camp/power-aegis.png"), 75, 54, 6);
+const DOME = strip(require("../../assets/camp/power-aegis.png"), 66, 46, 8);
 const JET = strip(require("../../assets/camp/power-breath.png"), 85, 36, 4);
 const BLAZE = strip(require("../../assets/camp/power-blaze.png"), 65, 27, 6);
 const GLOOM = strip(require("../../assets/camp/power-gloom.png"), 66, 25, 6);
@@ -31,8 +31,8 @@ function Loop({ sheet, ms, scale, quiet, start = 0 }: { sheet: PeopleSheet; /** 
 
 type Place = { scale: number; quiet: boolean };
 
-/** One golden dome, up in a moment and gone when its time is over. `at` moves it, `floor` is the row it stands on. */
-function Dome({ at, floor = GROUND, until, scale, quiet, testID }: Place & { at: () => number; floor?: number; until: number; testID?: string }) {
+/** One golden dome, up in a moment and gone when its time is over; `at` moves it. */
+function Dome({ at, until, scale, quiet, testID }: Place & { at: () => number; until: number; testID?: string }) {
 	const x = useSharedValue(at());
 	const show = useSharedValue(quiet ? 1 : 0);
 	useEffect(() => {
@@ -42,22 +42,23 @@ function Dome({ at, floor = GROUND, until, scale, quiet, testID }: Place & { at:
 		const fade = setTimeout(() => { if (!quiet) show.value = withTiming(0, { duration: 320 }); }, Math.max(0, left - 320));
 		return () => { clearInterval(move); clearTimeout(fade); cancelAnimation(show); };
 	}, [until]);
-	const style = useAnimatedStyle(() => ({ opacity: show.value * .85, transform: [{ translateX: x.value * scale }] }));
-	return <Animated.View testID={testID} {...siegeTag({ siege: "front" })} style={[styles.actor, { width: 0, height: 0, top: floor * scale }, style]}>
-		<Loop sheet={DOME} ms={110} scale={scale} quiet={quiet} />
+	const style = useAnimatedStyle(() => ({ opacity: show.value, transform: [{ translateX: x.value * scale }] }));
+	return <Animated.View testID={testID} {...siegeTag({ siege: "front" })} style={[styles.actor, { width: 0, height: 0, top: GROUND * scale }, style]}>
+		<Loop sheet={DOME} ms={120} scale={scale} quiet={quiet} />
 	</Animated.View>;
 }
 
-/** The shield of the fire horse: over the rider, over the men by a wall that was near, and over the squad on the road. */
-function Shield({ aegis, heroX, walls, deck, order, ...place }: Place & { aegis: Aegis; heroX: SharedValue<number>; walls: { west: number; east: number }; /** the top of the wall over the ground */ deck: number; order?: Assault }) {
-	const near = (x: number) => Math.abs(x - aegis.x) <= AEGIS_REACH;
+/** cells between two domes that do not run into one another */
+const DOME_APART = 11;
+/** The shield of the fire horse: over the rider, and one more over the men he saves when they stand apart from him. */
+function Shield({ aegis, heroX, walls, order, ...place }: Place & { aegis: Aegis; heroX: SharedValue<number>; walls: { west: number; east: number }; order?: Assault }) {
+	const gate = ([[walls.west, 1], [walls.east, -1]] as const).find(([x]) => Math.abs(x - aegis.x) <= AEGIS_REACH);
+	const post = gate && gate[0] + gate[1] * 9;
+	const squad = aegis.squad && order ? order : undefined;
 	return <>
 		<Dome testID="aegis-rider" at={() => heroX.value} until={aegis.until} {...place} />
-		{([[walls.west, 1], [walls.east, -1]] as const).filter(([x]) => near(x)).map(([x, way]) => <React.Fragment key={x}>
-			{deck > 0 && <Dome testID="aegis-wall" at={() => x + way * 5.7} floor={GROUND - deck} until={aegis.until} {...place} />}
-			<Dome testID="aegis-gate" at={() => x + way * 9} until={aegis.until} {...place} />
-		</React.Fragment>)}
-		{aegis.squad && order && <Dome testID="aegis-squad" at={() => squadPosition(order, Date.now())} until={aegis.until} {...place} />}
+		{squad ? <Dome testID="aegis-squad" at={() => squadPosition(squad, Date.now())} until={aegis.until} {...place} />
+			: post !== undefined && Math.abs(post - aegis.x) > DOME_APART && <Dome testID="aegis-gate" at={() => post} until={aegis.until} {...place} />}
 	</>;
 }
 
@@ -81,7 +82,7 @@ function Breath({ sweep, scale, quiet }: Place & { sweep: Sweep }) {
 		<Animated.View testID="breath-fire" {...siegeTag({ siege: "fire" })} style={[styles.actor, { width: 0, height: 0, left: sweep.x * scale, top: GROUND * scale }, fire]}>
 			{Array.from({ length: patches }, (_, i) => <Patch key={i} at={way * (i + .5) * step} after={sweep.ms * (i + .5) / patches} index={i} scale={scale} quiet={quiet} />)}
 		</Animated.View>
-		{stage === "jet" && <Animated.View testID="breath-jet" {...siegeTag({ siege: "front", siegeLight: "fire" })}
+		{stage === "jet" && <Animated.View testID="breath-jet" {...siegeTag({ siege: "front", siegeLight: "blaze" })}
 			style={[styles.actor, { left: sweep.x * scale, top: (GROUND - 6.1) * scale, width: JET.w / 6 * scale, height: JET.h / 6 * scale, transformOrigin: "0% 50%" }, jet]}>
 			<View style={{ position: "absolute", left: JET.w / 12 * scale, top: JET.h / 6 * scale }}><Loop sheet={JET} ms={70} scale={scale} quiet={quiet} /></View>
 		</Animated.View>}
@@ -93,7 +94,7 @@ function Patch({ at, after, index, scale, quiet }: Place & { at: number; after: 
 		const timer = setTimeout(() => light(true), after);
 		return () => clearTimeout(timer);
 	}, []);
-	return lit ? <View {...siegeTag({ siege: "fire", siegeLight: "fire" })} style={{ position: "absolute", left: at * scale, top: .3 * scale }}><Loop sheet={BLAZE} ms={85 + index * 7} scale={scale} quiet={quiet} start={index * 2} /></View> : null;
+	return lit ? <View {...siegeTag({ siege: "fire", siegeLight: "blaze" })} style={{ position: "absolute", left: at * scale, top: .3 * scale }}><Loop sheet={BLAZE} ms={85 + index * 7} scale={scale} quiet={quiet} start={index * 2} /></View> : null;
 }
 
 /** The mist that creeps about the feet of the bone horse. */
@@ -105,9 +106,9 @@ function Mist({ heroX, scale, quiet }: Place & { heroX: SharedValue<number> }) {
 }
 
 /** Everything the powers of the ridden mount show in the world. */
-export function MountPowers({ mount, dark, aegis, breath, heroX, gallop, walls, deck, front, ...place }: Place & {
+export function MountPowers({ mount, dark, aegis, breath, heroX, gallop, walls, front, ...place }: Place & {
 	mount: string; /** night, or a raid is on */ dark: boolean; aegis: Aegis | null; breath: Sweep | null; heroX: SharedValue<number>; gallop: SharedValue<number>;
-	walls: { west: number; east: number }; deck: number; front?: Front;
+	walls: { west: number; east: number }; front?: Front;
 }) {
 	const way = useSharedValue<1 | -1>(1), last = useSharedValue(heroX.value);
 	const sparks = mount === "fire" && !place.quiet;
@@ -124,6 +125,6 @@ export function MountPowers({ mount, dark, aegis, breath, heroX, gallop, walls, 
 	return <>
 		{mount === "bone" && dark && <Mist heroX={heroX} {...place} />}
 		{breath && <Breath key={breath.id} sweep={breath} {...place} />}
-		{aegis && <Shield key={aegis.id} aegis={aegis} order={front?.assault} {...{ heroX, walls, deck }} {...place} />}
+		{aegis && <Shield key={aegis.id} aegis={aegis} order={front?.assault} {...{ heroX, walls }} {...place} />}
 	</>;
 }

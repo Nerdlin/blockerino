@@ -7,6 +7,8 @@ import { useLanguage } from "@/constants/Localization";
 import { fitFontSize } from "@/constants/FitName";
 import { HERO_ITEMS, HERO_SLOTS, type HeroSlot, heroCost, heroKey } from "@/constants/CampHero";
 import type { CampState } from "@/constants/Camp";
+import { PixelFrame } from "./camp/PixelHud";
+import { ShopPlate } from "./camp/ShopPlate";
 
 const COLOR = "#E3B341";
 const RIDER = { x: 6, y: 1, w: 28, h: 28 };
@@ -25,11 +27,11 @@ export default function CampHeroShop({ camp, width, onChoose }: { camp: CampStat
 	const riderPixel = Math.min(3.5, (cardWidth - 10) / RIDER.w);
 	return (
 		<View testID="camp-hero" style={styles.wrapper}>
-			<View style={[styles.stage, { borderColor: COLOR }]}>
+			<PixelFrame style={styles.stage}>
 				<HeroPreview wear={camp.hero} pixel={Math.max(3, Math.min(6, Math.floor((width - 24) / 40)))} />
-			</View>
+			</PixelFrame>
 			{HERO_SLOTS.map((slot) => (
-				<View key={slot} testID={`camp-hero-${slot}`} style={[styles.card, { borderColor: COLOR }]}>
+				<ShopPlate key={slot} testID={`camp-hero-${slot}`} style={styles.card}>
 					<Text style={[styles.title, { color: COLOR }]}>{t(`camp.hero.slot.${slot}`)}</Text>
 					<View style={styles.row}>
 						{HERO_ITEMS[slot].map((item) => {
@@ -45,13 +47,13 @@ export default function CampHeroShop({ camp, width, onChoose }: { camp: CampStat
 									accessibilityLabel={`${t(`camp.hero.slot.${slot}`)}, ${t(`camp.hero.item.${slot}.${item}`)}, ${stateText}`}
 									accessibilityState={{ selected: worn }}
 									onPress={() => onChoose(slot, item)}
-									style={[styles.item, { width: perRow === 2 ? "47%" : "31%", borderColor: worn ? COLOR : "rgba(255,255,255,0.18)" }]}
+									style={[styles.item, { width: perRow === 2 ? "47%" : "31%", borderColor: worn ? "#FFD469" : "#5A4636" }]}
 								>
 									{slot === "mount" || slot === "legend" ? <View style={{height:42*pixel,justifyContent:"flex-end"}}><HeroPreview wear={{ ...camp.hero, ...(slot === "legend" ? {} : { legend: "none" }), [slot]: item }} pixel={pixel} /></View> : <HeroPreview wear={{ ...camp.hero, legend: "none", [slot]: item }} pixel={riderPixel} crop={RIDER} />}
 									<Text style={[styles.name, { color: currentTheme.textPrimary, fontSize: fitFontSize(t(`camp.hero.item.${slot}.${item}`), cardWidth - 8, 10) }]} numberOfLines={1}>{t(`camp.hero.item.${slot}.${item}`)}</Text>
 									{stats && <Text style={[styles.note, { color: currentTheme.textSecondary, textAlign: "center" }]}>{t("camp.hero.stats", { speed: stats.speed, sprint: stats.sprint, rest: stats.rest })}</Text>}
 									{stats && <Text testID={`camp-hero-power-${item}`} style={[styles.note, styles.power]}>{t(`camp.hero.power.${item}`)}</Text>}
-									<View style={[styles.chip, { backgroundColor: worn ? COLOR : owned ? "rgba(255,255,255,0.12)" : "#B8860B" }]}>
+									<View style={[styles.chip, { backgroundColor: worn ? "#FFD469" : owned ? "#3B3654" : "#8A5A20" }]}>
 										<Text style={[styles.state, { color: worn ? "#0B0B14" : "#FFFFFF" }]} numberOfLines={1}>{stateText}</Text>
 									</View>
 								</Pressable>
@@ -59,7 +61,7 @@ export default function CampHeroShop({ camp, width, onChoose }: { camp: CampStat
 						})}
 					</View>
 					{slot === "legend" && <Text style={[styles.note, { color: currentTheme.textSecondary ?? "#9CA3AF" }]}>{t("camp.hero.partsNote")}</Text>}
-				</View>
+				</ShopPlate>
 			))}
 		</View>
 	);
@@ -67,14 +69,14 @@ export default function CampHeroShop({ camp, width, onChoose }: { camp: CampStat
 
 const styles = StyleSheet.create({
 	wrapper: { width: "100%", gap: 8 },
-	stage: { alignSelf: "center", padding: 8, borderRadius: 12, borderWidth: 2, backgroundColor: "rgba(0,0,0,0.35)" },
-	card: { padding: 8, gap: 6, borderRadius: 12, borderWidth: 2, backgroundColor: "rgba(255,255,255,0.04)" },
-	note: { fontFamily: "Silkscreen", fontSize: 9 },
-	power: { color: "#F0CF86", textAlign: "center", lineHeight: 12, paddingHorizontal: 4 },
-	title: { fontFamily: "SilkscreenBold", fontSize: 12 },
+	stage: { width: "100%", alignItems: "center", padding: 12 },
+	card: { gap: 6 },
+	note: { fontFamily: "Silkscreen", fontSize: 11 },
+	power: { color: "#F0CF86", textAlign: "center", lineHeight: 15, paddingHorizontal: 4 },
+	title: { fontFamily: "SilkscreenBold", fontSize: 14 },
 	row: { justifyContent: "center", flexDirection: "row", flexWrap: "wrap", gap: 8 },
-	item: { alignItems: "center", gap: 4, paddingVertical: 6, borderRadius: 10, borderWidth: 2, backgroundColor: "rgba(0,0,0,0.25)" },
+	item: { alignItems: "center", gap: 4, paddingVertical: 6, borderWidth: 2, backgroundColor: "#14121F" },
 	name: { textAlign: "center", minHeight: 15, paddingHorizontal: 2, fontFamily: "Silkscreen", fontSize: 10 },
-	chip: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5 },
-	state: { fontFamily: "SilkscreenBold", fontSize: 9 },
+	chip: { paddingHorizontal: 6, paddingVertical: 3 },
+	state: { fontFamily: "SilkscreenBold", fontSize: 11 },
 });

@@ -1,7 +1,7 @@
 import type { Texture } from "pixi.js";
 import { textureOf } from "./baker";
 import { SIEGE_CONFIG } from "./config";
-import { biomeIndex, biomeOf } from "./sim";
+import { biomeIndex, biomeOf, hueTowards, rgb } from "./sim";
 
 // Pictures the renderer draws for itself: mountains and grass (the forest comes from scripts/forest-art.py). Everything is seeded, so the land never changes.
 
@@ -65,7 +65,8 @@ function carve(random: () => number) {
 	const arch = (at: number, wide: number, high: number, facet: (x: number) => number) => {
 		const inner = wide * 0.6, open = high - 34;
 		for (let dx = -wide; dx <= wide; dx++) {
-			const crown = high - Math.floor(((Math.abs(dx) / wide) ** 4 * 26 + facet(at + dx) * 0.5) / 5) * 5 - (dx > 6 ? 5 : 0);
+			// worn smooth, a little lower on the side the weather comes from
+			const crown = high - Math.round((Math.abs(dx) / wide) ** 3.2 * 26 + facet(at + dx) * 0.28 + Math.max(0, Math.min(5, dx * 0.3)));
 			const hole = Math.abs(dx - 4) < inner ? open * (1 - (Math.abs(dx - 4) / inner) ** 4 * 0.4) + facet(at - dx) * 0.4 - 4 : 0;
 			for (let up = 0; up < ROW; up++) if (up < crown) put(at + dx, up, up >= 16 && up < hole ? 0 : 1);
 			for (let up = crown; up < high + 8; up++) put(at + dx, up, 0);
@@ -77,7 +78,7 @@ function carve(random: () => number) {
 			const down = dx < 0 ? (-dx / (half * 0.6)) ** 1.6 * 0.85 : (dx / (half * 2.6)) ** 0.8;
 			// a step every so often, and a chip out of the crown
 			const height = high * (1 - down) - facet(at + dx) * 0.8 - (dx > half * 0.35 && dx < half * 0.7 ? 5 : 0);
-			column(at + dx * way, Math.floor(height / 3) * 3 + (dx % 3 ? 0 : 1));
+			column(at + dx * way, Math.round(height));
 		}
 	};
 	return { mask, put, column, between, land, away, spread, tallest, ellipse, snag, fir, valley, arch, cliff };
@@ -201,32 +202,51 @@ const SHAPES: ((c: Carver, random: () => number) => void)[][] = [
 ];
 
 const channels = (n: number) => [n >> 16, (n >> 8) & 255, n & 255];
+/** What a season does to the rock of an island: the colour its lit, middle and shaded faces go to, and how far on the far mountains and on the hills. */
+const TURN: Partial<Record<Season, { to: readonly [number, number, number, number]; /** by island */ far: readonly number[]; near: readonly number[] }>> = {
+	spring: { to: [0x9cc46a, 0x74a65c, 0x4f8156, 0xb4d67c], far: [0.12, 0.05, 0.05, 0, 0], near: [0.4, 0.16, 0.12, 0.05, 0] },
+	autumn: { to: [0xd09a50, 0xa8743e, 0x74503c, 0xe0b25e], far: [0.22, 0.15, 0.12, 0.1, 0.05], near: [0.78, 0.4, 0.34, 0.3, 0.16] },
+	winter: { to: [0xe9f1f9, 0xb7c8db, 0x7d92ae, 0xffffff], far: [0.6, 0.5, 0.55, 0.42, 0.3], near: [0.86, 0.78, 0.78, 0.62, 0.42] },
+};
+/** The four colours of a row of far land in a season: lit, middle, shade, second. */
+export function rockTones(island: number, season: Season, near: boolean): number[][] {
+	const n = biomeIndex(island), rock: Rock = biomeOf(n).rock, turn = TURN[season];
+	const own = near ? [...rock.near, rock.nearSecond] : [...rock.far, rock.farSecond];
+	const by = turn ? (near ? turn.near : turn.far)[n - 1] : 0;
+	return own.map((c, i) => {
+		const a = channels(c);
+		if (!turn || !by) return a;
+		// snow makes things lighter, leaves only change their colour
+		const b = season === "winter" ? channels(turn.to[i]) : hueTowards(rgb(c), turn.to[i], 1).map((v) => v * 255);
+		return a.map((v, k) => Math.round(v + (b[k] - v) * by));
+	});
+}
 /**
  * The mountains of an island as raw pixels, two rows of ${ROW}: the far ones and the nearer hills. A face turned to the left
  * catches the light; the second colour of the island is its snow, its strata, its rust or its lit stone.
  */
-export function mountainPixels(island: number): Uint8ClampedArray {
-	const n = biomeIndex(island), rock: Rock = biomeOf(n).rock;
+export function mountainPixels(island: number, season: Season = "summer"): Uint8ClampedArray {
+	const n = biomeIndex(island);
 	const pixels = new Uint8ClampedArray(W * ROW * 2 * 4);
 	for (let row = 0; row < 2; row++) {
 		const random = seeded(41 + row * 56 + n * 977);
 		const c = carve(random);
 		SHAPES[n - 1][row](c, random);
 		const { mask } = c;
-		const tones = (row ? rock.near : rock.far).map(channels);
-		const second = channels(row ? rock.nearSecond : rock.farSecond);
+		const [...tones] = rockTones(n, season, row === 1), second = tones.pop()!;
 		const solid = (x: number, y: number) => y >= 0 && mask[y * W + ((x + W) % W)] === 1;
 		const tops = Array.from({ length: W }, (_, x) => { let y = 0; while (y < ROW - 1 && !solid(x, y)) y++; return ROW - y; });
-		const top = (x: number) => tops[((Math.floor(x) % W) + W) % W];
+		// the lie of the land, without the bushes and stones on it: the light goes by this, or the faces comb into stripes
+		const lie = tops.map((_, x) => { let sum = 0; for (let k = -7; k <= 7; k++) sum += tops[(x + k + W) % W]; return sum / 15; });
+		const top = (x: number) => lie[((Math.floor(x) % W) + W) % W];
 		const facet = ridge(random, [[128, 7], [57, 9]]);
 		for (let x = 0; x < W; x++) for (let y = 0, down = 0; y < ROW; y++) {
 			if (!solid(x, y)) { down = 0; continue; }
 			const up = ROW - 1 - y;
 			// the border between a lit and a shaded face runs down the slope
-			const slope = top(x + 5 + facet(x + down) * 0.4) - top(x - 5);
+			const slope = top(x + 6) - top(x - 6);
 			const cut = facet(x + down * 0.9) - 8 + Math.max(-14, Math.min(14, slope)) * 0.8;
 			let tone = cut > 2.5 ? 0 : cut > -2 ? 1 : 2;
-			if ((x + y) % 2 && Math.abs(cut) < 1.2) tone = Math.min(2, tone + 1);
 			// the edge of a wall or a needle against the sky
 			if (!solid(x - 1, y) || !solid(x - 2, y)) tone = 0;
 			else if (!solid(x + 1, y) || !solid(x + 2, y)) tone = 2;
@@ -242,9 +262,9 @@ export function mountainPixels(island: number): Uint8ClampedArray {
 			else if (n === 3 && !row && h > 56 && down < (h - 52) * 0.55 + facet(x * 3) * 1.1 - 6) colour = tone === 2 ? channels(0xa4bcdc) : second;
 			else if (n === 3 && row && down < 2 && tone === 0) colour = second;
 			// rust runs down the crags in streaks
-			else if (n === 4 && tone < 2 && facet(x * 9) + facet(x * 4 + up * 0.3) > 19) colour = second;
+			else if (n === 4 && !row && season !== "winter" && tone < 2 && down < 26 && facet(x * 2.1 + up * 0.35) + facet(x * 0.9 - up * 0.6) > 20) colour = second;
 			// the last light on the western faces
-			else if (n === 5 && tone === 0 && down < 14 + facet(x * 2) && (!solid(x - 1, y) || (x + y) % 2 === 0)) colour = second;
+			else if (n === 5 && tone === 0 && down < 14 + facet(x * 2) && !solid(x - 2, y)) colour = second;
 			pixels.set([colour[0], colour[1], colour[2], 255], ((y + row * ROW) * W + x) * 4);
 			down++;
 		}
@@ -252,12 +272,47 @@ export function mountainPixels(island: number): Uint8ClampedArray {
 	return pixels;
 }
 
-export function mountains(island = 1): Texture {
+export function mountains(island = 1, season: Season = "summer"): HTMLCanvasElement {
 	const [canvas, ctx] = sheet(W, ROW * 2);
 	const picture = ctx.createImageData(W, ROW * 2);
-	picture.data.set(mountainPixels(island));
+	picture.data.set(mountainPixels(island, season));
 	ctx.putImageData(picture, 0, 0);
-	return textureOf(canvas, true);
+	return canvas;
+}
+
+/** A picture of far land that turns from one season into the next without a jump: the old one, and the new one over it. */
+export class Turning {
+	readonly canvas: HTMLCanvasElement;
+	readonly texture: Texture;
+	private step = -1;
+	constructor(private was: CanvasImageSource | null, private now: CanvasImageSource, w: number, h: number) {
+		[this.canvas] = sheet(w, h);
+		this.texture = textureOf(this.canvas, true);
+		this.at(was ? 0 : 1);
+	}
+	/** 0 the old picture, 1 the new one; drawn afresh a dozen times on the way. */
+	at(share: number) {
+		const step = Math.round(share * 12);
+		if (step === this.step) return;
+		this.step = step;
+		const ctx = this.canvas.getContext("2d")!;
+		ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+		if (this.was && step < 12) ctx.drawImage(this.was, 0, 0);
+		ctx.globalAlpha = step / 12;
+		if (step) ctx.drawImage(this.now, 0, 0);
+		ctx.globalAlpha = 1;
+		this.texture.source.update();
+		if (step === 12) this.was = null;
+	}
+	/** Another season sets in, from whatever is shown. */
+	turn(now: CanvasImageSource) {
+		const [still, ctx] = sheet(this.canvas.width, this.canvas.height);
+		ctx.drawImage(this.canvas, 0, 0);
+		this.was = still;
+		this.now = now;
+		this.step = -1;
+		this.at(0);
+	}
 }
 
 export type Season = "spring" | "summer" | "autumn" | "winter";

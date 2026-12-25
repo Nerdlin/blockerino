@@ -11,10 +11,10 @@ export const SITE = {
 	// where the ship is built, in the wood between the western portal and the outer wall
 	stocks: 94.8,
 	outerWestWall: 119,
-	// just behind the outer western wall, the stall of the pikemen; the engine stands between it and the tower
-	pikes: 129.2,
 	westTower: 148,
-	wildMount: 158,
+	// the stall of the pikemen, past the tower: the road between the wall and the engine belongs to the squads
+	pikes: 155,
+	wildMount: 160.2,
 	forestChest: 164.6,
 	westFarm: 175,
 	// the workshop of the engine, with its fire barrels stacked against its western side
@@ -37,9 +37,10 @@ export const SITE = {
 	// past the east gate: the stands, the range, the caravan and the second ring
 	range: VILLAGE_OFFSET + 182.4,
 	caravan: VILLAGE_OFFSET + 194.8,
+	// on the glade between the caravan and the outer field: by the wall the archers stood in front of him
+	hermit: 424,
 	eastFarm: 432,
 	eastTower: 443.5,
-	hermit: 451.2,
 	outerEastWall: 462,
 	// the first coins of a campaign, on the road to the vagrants (first island only)
 	firstChest: 476,
@@ -68,9 +69,11 @@ export const RIDER_WEST = SITE.pier - 5;
 
 /** The crew boards, then she casts off; the whole crossing. */
 export const BOARD_MS = 2200;
-export const VOYAGE_MS = 5500;
-/** Enough to take all of her past the west bound of any view. */
-const VOYAGE_CELLS = 72;
+export const VOYAGE_MS = 10500;
+/** How far she goes before the picture goes dark, and how far off she is when the next island comes into sight. */
+const VOYAGE_CELLS = 118, LANDFALL_CELLS = 72;
+/** While she is under way the camera goes with her, so many cells further out: the shore slides away and the sea rolls by. */
+export const OPEN_SEA = VOYAGE_CELLS + 20;
 /** Where the rider stands, `age` ms after the order to sail. The ship moves by the same amount. */
 export function voyageX(age: number, inset = 0) {
 	"worklet";
@@ -89,7 +92,7 @@ export function landingX(age: number, inset = 0) {
 	"worklet";
 	const u = 1 - Math.max(0, Math.min(1, age / DOCK_MS));
 	// slower and slower, the last cells on the rope
-	return SITE.pier + 7 + inset - VOYAGE_CELLS * u * u;
+	return SITE.pier + 7 + inset - LANDFALL_CELLS * u * u;
 }
 /** The way of the finished ship from the stocks to the pier, 0..1: a heavy start, then the slope takes her. */
 export function launchX(u: number, inset = 0) {

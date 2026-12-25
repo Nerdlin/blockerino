@@ -5,7 +5,7 @@ import {WORLD_W} from "@/constants/CampWorld";
 import {SHORE_SLOPE,SHORE_X,SITE,CAMERA_WEST} from "@/constants/CampLayout";
 import {useSiegeEngineOn} from "@/siege-engine/tag";
 import type {Season} from "@/siege-engine/scenery";
-import {LOAM} from "./camp/Wood";
+import {LOAM,SeasonTurn} from "./camp/Wood";
 const abs={position:"absolute"} as const;
 const pixel={imageRendering:"pixelated"} as object;
 export function Disc({night,blood,scale}:{night:boolean;blood:boolean;scale:number}){
@@ -24,7 +24,6 @@ export function Shore({scale:s,pier,west,east,paved=true,broken=false,snow,seaso
    {Array.from({length:Math.ceil((end-from)/w)},(_,i)=><Image key={i} source={src} resizeMode="stretch" style={[pixel,{...abs,left:Math.floor((i*w+from-x)*s),width:Math.ceil(w*s)+1,height:"100%"}]}/>)}
   </View>;
  };
- const turf=LOAM[snow?"winter":season] as number;
  const TURF_W=1024/6, TOP=23.5;
  // the island ends west of the ship's berth; the pier carries the island's inset
  const toe=pier+SHORE_X-SITE.pier, land=toe+SHORE_SLOPE;
@@ -37,10 +36,12 @@ export function Shore({scale:s,pier,west,east,paved=true,broken=false,snow,seaso
   {/* the bank rises in front of the jetty's last piles */}
   {strip(pier-9,broken?pier-PIER_GAP:land+1,16,require("../assets/camp/jetty.png"),24)}
   {broken&&strip(pier+PIER_GAP,land+1,16,require("../assets/camp/jetty.png"),24,pier-9)}
+  <SeasonTurn season={snow?"winter":season}>{hour=>{const turf=LOAM[hour] as number;return <>
   {steps.map(({x,top})=><View key={x} testID="camp-shore-step" style={{...abs,left:Math.floor(x*s),width:Math.ceil(s)+1,top:top*s,height:(27-top)*s,overflow:"hidden"}}>
    <Image source={turf} resizeMode="stretch" style={[pixel,{...abs,left:-((x-toe)*5%30)*s,top:0,width:TURF_W*s,height:3.5*s}]}/>
   </View>)}
   {strip(land,WORLD_W,TURF_W,turf,TOP)}
+  </>;}}</SeasonTurn>
   <Image testID="camp-rocks" source={require("../assets/camp/shore-rocks.png")} resizeMode="stretch" style={[pixel,{...abs,left:(toe-4)*s,top:(27.3-ROCKS.h)*s,width:ROCKS.w*s,height:ROCKS.h*s}]}/>
   {paved&&strip(west,east,20,require("../assets/camp/bank.png"))}
   {/* the earth has its own snow; the stone bank of the village gets a line of it */}

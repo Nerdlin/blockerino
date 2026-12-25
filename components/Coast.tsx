@@ -4,7 +4,7 @@ import {View,Image,Pressable,Text} from "react-native";
 import {useAtom} from "jotai";
 import {WORLD_W} from "@/constants/CampWorld";
 import {DOG_X as DOG,SITE,TRADE_X} from "@/constants/CampLayout";
-import {bake,canBake,payTrade,wantsTrade,frontAtom,gateDestination,advanceExpedition,passenger,trained,portalX,islandOf,type Guide,type Front} from "@/constants/CampFront";
+import {bakeNeeds,bake,canBake,payTrade,wantsTrade,frontAtom,gateDestination,advanceExpedition,passenger,trained,portalX,islandOf,type Guide,type Front} from "@/constants/CampFront";
 import {useLanguage} from "@/constants/Localization";
 import {IslandArt} from "./IslandArt";
 import {useSharedValue} from "react-native-reanimated";
@@ -14,7 +14,7 @@ import {frontier} from "@/constants/Frontier";
 import {SheetView} from "./camp/parts";
 import {Spot} from "./camp/Spot";
 import {BakeHouse} from "./camp/Bakery";
-import {HUD_TONES,HudLink,PixelFrame} from "./camp/PixelHud";
+import {HUD_TONES,HudHint,HudLink,PixelFrame} from "./camp/PixelHud";
 import {siegeTag} from "@/siege-engine/tag";
 
 // (u, v, width, height); the height ends on the last painted row, so a picture stands on the ground and not above it
@@ -125,5 +125,6 @@ export function CoastActions({trader,horn,offer,heroX,busy,hire,jump,west,east,o
   <Text style={{fontFamily:"Silkscreen",fontSize:10,lineHeight:14,textAlign:"center",color:"#E4DAF0"}}>{t("camp.hero.power."+next)}</Text>
  </PixelFrame>;
  const [first]=offers;
- return <>{choice}{rows}{first&&offer(first[0],first[1],()=>void act(first[2],false))}</>;
+ const bread=near(SITE.bakery)&&!first?bakeNeeds(f):null;
+ return <>{choice}{rows}{bread&&<HudHint text={t(`camp.need.${bread}`)}/>}{first&&offer(first[0],first[1],()=>void act(first[2],false))}</>;
 }

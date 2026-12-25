@@ -151,6 +151,57 @@ import copy
 glyf[cmap[0x041A]] = copy.deepcopy(glyf[cmap[0x004B]])
 hmtx[cmap[0x041A]] = hmtx[cmap[0x004B]]
 
+# ---- capitals and digits that were taken for one another: 2 for a mirrored S, В for 8, Б for 6, Е for a mirrored 3 ----
+COLS = [60, 151, 242, 343, 433, 525, 616, 707]
+ROWS = [631, 540, 440, 350, 260, 169, 78, -12, -102]
+
+
+def draw_bits(glyph_name, rows, keep=(), advance=636):
+    """A glyph from its picture, `#` for a pixel, the first row at capital height. Runs both ways overlap, so no seams show."""
+    wide = max(map(len, rows))
+    bits = [row.ljust(wide, ".") for row in rows]
+    rects = []
+    for r, row in enumerate(bits):
+        c = 0
+        while c < wide:
+            end = c
+            while end < wide and row[end] == "#":
+                end += 1
+            if end > c:
+                rects.append((COLS[c], ROWS[r + 1], COLS[end], ROWS[r]))
+            c = max(end, c + 1)
+    for c in range(wide):
+        r = 0
+        while r < len(bits):
+            end = r
+            while end < len(bits) and bits[end][c] == "#":
+                end += 1
+            if end > r + 1:
+                rects.append((COLS[c], ROWS[end], COLS[c + 1], ROWS[r]))
+            r = max(end, r + 1)
+    hmtx[glyph_name] = (advance, 60)
+    draw_rects(glyph_name, rects, keep=keep)
+
+
+BITS = {
+    "1": ("..#..", ".##..", "..#..", "..#..", "..#..", "..#..", ".###."),
+    "2": (".###.", "#...#", "....#", "...#.", "..#..", ".#...", "#####"),
+    "5": ("#####", "#....", "####.", "....#", "....#", "#...#", ".###."),
+    "б": ("...##", ".##..", "#....", "####.", "#...#", "#...#", ".###."),
+    "7": ("#####", "....#", "...#.", "..#..", "..#..", "..#..", "..#.."),
+    "В": ("####.", "#...#", "#...#", "####.", "#...#", "#...#", "####."),
+    "Б": ("#####", "#....", "#....", "####.", "#...#", "#...#", "####."),
+    "Е": ("#####", "#....", "#....", "####.", "#....", "#....", "#####"),
+    "М": ("#...#", "##.##", "#.#.#", "#.#.#", "#...#", "#...#", "#...#"),
+    "Ш": ("#.#.#", "#.#.#", "#.#.#", "#.#.#", "#.#.#", "#.#.#", "#####"),
+}
+for letter, rows in BITS.items():
+    draw_bits(cmap[ord(letter)], rows)
+for latin, letter in (("B", "В"), ("E", "Е"), ("M", "М")):
+    draw_bits(cmap[ord(latin)], BITS[letter])
+draw_bits(cmap[ord("Щ")], tuple(row + "." for row in BITS["Ш"][:6]) + ("######", ".....#"), advance=727)
+draw_bits(cmap[ord("Ё")], BITS["Е"], keep=contours_above(cmap[ord("Ё")], 632))
+
 upm = font["head"].unitsPerEm
 add = round(upm * LETTER_SPACING_EM)
 for name, (advance, lsb) in list(hmtx.metrics.items()):

@@ -1,7 +1,7 @@
 import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
 import { emitFx, onFx, type SiegeFx } from "@/siege-engine/fx";
-import { WALL_DECK, WALL_ROWS } from "@/constants/BuildingArt";
+import { WALL_DECK, WALL_ROWS, WALL_WIDE } from "@/constants/BuildingArt";
 import { Rampart, rampartWidth, rubble, standing, wallStage } from "./Rampart";
 
 const count = (tree: TestRenderer.ReactTestRenderer, testID: string) => tree.root.findAll(n => n.props?.testID === testID && typeof n.type === "string").length;
@@ -13,10 +13,9 @@ it("has a picture for every stage on every level and look, the heap as wide as t
 			expect(to).toBeGreaterThan(from);
 			expect(hi).toBeGreaterThan(lo);
 		}
-		// while anybody is on it the deck is there: only a lost wall has no floor for the archers
-		const deck = WALL_DECK[level], near = standing(level, 4);
-		expect(Math.max(...near.map(p => p[1])) - near[near.length - 1][0]).toBeGreaterThan(60);
-		expect(near[near.length - 1][3]).toBeGreaterThanOrEqual(deck);
+		const deck = WALL_DECK[level];
+		// a gatepost of a wall: always higher than it is wide
+		expect(WALL_ROWS[level]).toBeGreaterThan(WALL_WIDE[level] * 1.35);
 		expect(standing(level, 5)).toHaveLength(0);
 		const heap = rubble(level);
 		// a stone or two may roll past the inner face
@@ -59,7 +58,9 @@ it("cracks, loses chips and falls, telling the world of each blow", async () => 
 		await act(async () => { jest.advanceTimersByTime(500); });
 		expect(count(tree, "rampart-chip")).toBe(0);
 		await act(async () => tree.update(wall(.7)));
-		expect(count(tree, "rampart-board")).toBeGreaterThan(0);
+		// broken off: the picture of the ruin, a set lower on the sheet, and no torch
+		const sheet = Object.assign({}, ...[tree.root.findAll(n => n.props?.testID === "rampart-wall" && typeof n.type === "string")[0].findAll(n => !!n.props?.source)[0].props.style].flat(3));
+		expect(sheet.top).toBeLessThan(-6 * 108);
 		heard.length = 0;
 		await act(async () => tree.update(wall(1)));
 		expect(heard).toEqual([{ t: "wallBlow", x: 100, breach: true }, { t: "shake", px: 3 }]);

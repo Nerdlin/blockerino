@@ -1,3 +1,4 @@
+import { frost } from "./frost";
 import { CanvasSource, Texture } from "pixi.js";
 import { SIEGE_CONFIG, selOutFor } from "./config";
 import { findEyes, lightEyes, type Eye } from "./eyes";
@@ -171,10 +172,10 @@ export class Baker {
 	}
 
 	/** The part `crop` of a picture at exactly `w` x `h` grid pixels, bent by the wind if asked. */
-	get(url: string, crop: Crop, w: number, h: number, wind = 0, field = false, lift = 1, rim = 0, rich = 1, rimColor: number = SIEGE_CONFIG.moonlit.rim): Texture | undefined {
+	get(url: string, crop: Crop, w: number, h: number, wind = 0, field = false, lift = 1, rim = 0, rich = 1, rimColor: number = SIEGE_CONFIG.moonlit.rim, /** depth of the snow on it, 0..3 */ snow = 0): Texture | undefined {
 		const s = this.source(url);
 		if (!s) return undefined;
-		const key = `${url}|${crop.x.toFixed(1)},${crop.y.toFixed(1)},${crop.w.toFixed(1)},${crop.h.toFixed(1)}|${w}x${h}|${field ? "f" : ""}${wind}|${lift}${rim ? "r" + rim + "," + rimColor : ""}|${rich}`;
+		const key = `${url}|${crop.x.toFixed(1)},${crop.y.toFixed(1)},${crop.w.toFixed(1)},${crop.h.toFixed(1)}|${w}x${h}|${field ? "f" : ""}${wind}|${lift}${rim ? "r" + rim + "," + rimColor : ""}|${rich}${snow ? "s" + snow : ""}`;
 		const known = this.baked.get(key);
 		if (known) {
 			known.used = this.frame;
@@ -182,6 +183,7 @@ export class Baker {
 		}
 		const pad = field ? 2 : wind ? SWAY + 1 : 0;
 		let canvas = this.resample(s, crop, w, h);
+		if (snow) whiten(canvas, snow);
 		if (lift !== 1 || rim || rich !== 1) brighten(canvas, lift, rim, rich, rimColor);
 		if (pad) canvas = bend(canvas, wind, field, pad);
 		const texture = textureOf(canvas);
@@ -260,6 +262,13 @@ function bend(from: HTMLCanvasElement, wind: number, field: boolean, pad: number
 }
 
 export const CELL = SIEGE_CONFIG.view.cell;
+
+function whiten(canvas: HTMLCanvasElement, depth: number) {
+	const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+	const picture = ctx.getImageData(0, 0, canvas.width, canvas.height);
+	frost(picture.data, canvas.width, canvas.height, depth);
+	ctx.putImageData(picture, 0, 0);
+}
 
 function brighten(canvas: HTMLCanvasElement, by: number, rim: number, rich: number, color: number) {
 	const ctx = canvas.getContext("2d", { willReadFrequently: true })!;

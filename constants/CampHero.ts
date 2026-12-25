@@ -97,7 +97,7 @@ export function heroSheets(wear: HeroWear): string[] {
 }
 
 /** The back of every mount above the ground, in sheet pixels: scripts/mounts_sheets.py lays each of them on such a line. */
-export const MOUNT_BACK: Record<string, number> = { chestnut: 35, bone: 34, unicorn: 34, fire: 30, wolf: 30, crocodile: 14, stag: 29, griffin: 27 };
+export const MOUNT_BACK: Record<string, number> = { chestnut: 35, bone: 34, unicorn: 34, fire: 30, wolf: 30, crocodile: 17, stag: 29, griffin: 27 };
 
 /** How far the rider's layers sit below their place on the chestnut, in sheet pixels: he goes down with the back he sits on. */
 export function saddleOffset(base: string): number {

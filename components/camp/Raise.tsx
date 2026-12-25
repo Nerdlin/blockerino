@@ -29,7 +29,7 @@ export const raisedStep = (age: number, ms: number) => age < ms * .25 ? 0 : age 
 /** The builders' scaffold: bays side by side and on each other, as wide and high as what is being built. */
 export function Scaffold({ x, w, h, scale, season, testID }: { x: number; w: number; h: number; scale: number; season?: Season; testID?: string }) {
 	const cols = Math.max(1, Math.round(w / BAY)), rows = Math.max(1, Math.ceil(h / BAY - .3)), k = scale / 6;
-	return <View testID={testID} pointerEvents="none" {...siegeTag({ siege: "build" })} style={{ position: "absolute", left: (x - cols * BAY / 2) * scale, top: (GROUND - rows * BAY) * scale, width: cols * BAY * scale, height: rows * BAY * scale }}>
+	return <View testID={testID} pointerEvents="none" {...siegeTag({ siege: "build", siegeCold: "no" })} style={{ position: "absolute", left: (x - cols * BAY / 2) * scale, top: (GROUND - rows * BAY) * scale, width: cols * BAY * scale, height: rows * BAY * scale }}>
 		{Array.from({ length: cols * rows }, (_, i) => <View key={i} style={{ position: "absolute", left: (i % cols) * BAY * scale, top: Math.floor(i / cols) * BAY * scale }}>
 			<SpotArt name="scaffold" season={season} k={k} flip={(i + Math.floor(i / cols)) % 2 === 1} />
 		</View>)}

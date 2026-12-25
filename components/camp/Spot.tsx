@@ -4,6 +4,7 @@ import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, wi
 import { SPOT_ROW, SPOT_SHEET, SPOTS, type Spot as Name } from "@/constants/SpotArt";
 import type { Season } from "@/siege-engine/scenery";
 import { GROUND, PIXELATED } from "./parts";
+import { useLateSeason } from "./Wood";
 
 const SHEET = require("../../assets/camp/spots.png");
 const ROW: Record<Season, number> = { spring: 0, summer: 1, autumn: 2, winter: 3 };
@@ -11,10 +12,10 @@ const ROW: Record<Season, number> = { spring: 0, summer: 1, autumn: 2, winter: 3
 export const spotSize = (name: Name) => ({ w: SPOTS[name][2] / 6, h: SPOTS[name][3] / 6 });
 
 /** One picture of assets/camp/spots.png, `k` screen pixels to a pixel of the art; with `ms` its frames run in a loop. */
-export function SpotArt({ name, season = "summer", frame = 0, ms = 0, k, flip, from = 0, to }: {
+export function SpotArt({ name, season: hour = "summer", frame = 0, ms = 0, k, flip, from = 0, to }: {
 	name: Name; season?: Season; frame?: number; ms?: number; k: number; flip?: boolean; /** only these rows of it, counted from its top */ from?: number; to?: number;
 }) {
-	const [left, top, w, h, frames] = SPOTS[name], end = to ?? h;
+	const [left, top, w, h, frames] = SPOTS[name], end = to ?? h, season = useLateSeason(hour);
 	const t = useSharedValue(0);
 	const loops = ms > 0 && frames > 1;
 	useEffect(() => {
@@ -30,7 +31,7 @@ export function SpotArt({ name, season = "summer", frame = 0, ms = 0, k, flip, f
 
 /** The same picture set down in the world: the middle of its foot at `x`, on row `floor`. */
 export function Spot({ x, floor = GROUND, scale, testID, tag, ...art }: Omit<React.ComponentProps<typeof SpotArt>, "k"> & { x: number; floor?: number; scale: number; testID?: string; tag?: object }) {
-	const [, , w, h] = SPOTS[art.name], k = scale / 6;
+	const [, , w, whole] = SPOTS[art.name], h = (art.to ?? whole) - (art.from ?? 0), k = scale / 6;
 	return <View testID={testID} pointerEvents="none" {...tag} style={{ position: "absolute", left: x * scale - w * k / 2, top: floor * scale - h * k, width: w * k, height: h * k }}>
 		<SpotArt {...art} k={k} />
 	</View>;

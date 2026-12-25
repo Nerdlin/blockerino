@@ -70,7 +70,7 @@ export function Merchant({ front, day, season, pour, present, ...drops }: Omit<R
 		<Spot name="tradercamp" testID="merchant-camp" x={MERCHANT_X} season={season} scale={scale} ms={quiet ? 0 : 140} tag={siegeTag({ siege: "back", siegeLight: "torch" })} />
 		<Animated.View testID="merchant" pointerEvents="none" style={[styles.actor, { width: 0, height: 0 }, place]}>
 			<View style={{ position: "absolute", left: 0, top: 0, width: 0, transform: [{ scaleX: dir < 0 && !parked ? -1 : 1 }] }}>
-				{TRAIN.map(({ id, at, sheet }) => <View key={id} testID={"merchant-" + id} style={{ position: "absolute", left: (at - sheet.w / sheet.ppc! / 2) * scale, top: (GROUND - sheet.h / sheet.ppc!) * scale }}><SheetView full sheet={sheet} scale={scale} frame={step} /></View>)}
+				{TRAIN.map(({ id, at, sheet }) => <View key={id} testID={"merchant-" + id} {...(id === "cart" ? siegeTag({ siegeCold: "yes" }) : {})} style={{ position: "absolute", left: (at - sheet.w / sheet.ppc! / 2) * scale, top: (GROUND - sheet.h / sheet.ppc!) * scale }}><SheetView full sheet={sheet} scale={scale} frame={step} /></View>)}
 			</View>
 		</Animated.View>
 		{heap && Array.from({ length: heap.n }, (_, i) => <CoinDrop key={heap.id + ":" + i} {...drops} from={TRADE_X} x={TRADE_X + 3 + i * 1.3} />)}

@@ -89,15 +89,15 @@ export class Particles {
 			d.age += i.dt;
 			const near = 0.5 + d.deep * 0.7;
 			d.vy = (snow ? C.snowSpeed : C.rainSpeed) * near;
-			d.vx = snow ? i.wind * 12 + Math.sin(d.age * 1.4 + d.deep * 20) * 7 : d.vy * 0.16 * (0.5 + i.wind);
+			d.vx = snow ? i.wind * 12 + Math.sin(d.age * 1.4 + d.deep * 20) * 7 : d.vy * 0.2 * (0.6 + i.wind);
 			d.x += d.vx * i.dt;
 			d.y += d.vy * i.dt;
 			if (d.y > 272) { d.y = -6; d.x = i.left + r() * i.width; }
 			d.x = inView(d.x);
 			d.w = snow && d.deep > 0.78 ? 2 : 1;
-			d.h = snow ? d.w : 2 + Math.round(d.deep * 5);
-			d.color = snow ? 0xf2f7ff : 0xa9c4e4;
-			d.alpha = snow ? 0.45 + d.deep * 0.5 : 0.16 + d.deep * 0.26;
+			d.h = snow ? d.w : 4 + Math.round(d.deep * 8);
+			d.color = snow ? 0xf2f7ff : i.day > 0.5 ? 0xe4f0fb : 0xb4cdec;
+			d.alpha = snow ? 0.45 + d.deep * 0.5 : 0.24 + d.deep * 0.4;
 		}
 
 		const wanted = i.cave || i.blood ? 0 : i.dark ? C.fireflies : C.motes;

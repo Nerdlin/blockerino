@@ -4,12 +4,12 @@ import type { BuildingId, StyleId } from "./Camp";
 /** rows from the ground to the top, by level from the first */
 export const BUILDING_ROWS: Record<BuildingId, Record<StyleId, readonly number[]>> = {
 	tower: {
-		classic: [39, 47, 51, 58, 72, 77],
-		ember: [39, 47, 51, 58, 72, 77],
-		jade: [39, 47, 51, 58, 72, 77],
-		bone: [39, 47, 51, 58, 72, 77],
-		royal: [39, 47, 51, 58, 72, 77],
-		crystal: [39, 47, 51, 58, 72, 77],
+		classic: [39, 47, 51, 58, 74, 77],
+		ember: [39, 47, 51, 58, 74, 77],
+		jade: [39, 47, 51, 58, 74, 77],
+		bone: [39, 47, 51, 58, 74, 77],
+		royal: [39, 47, 51, 58, 74, 77],
+		crystal: [39, 47, 51, 58, 74, 77],
 	},
 	flag: {
 		classic: [74, 79, 96, 103, 111, 117],
@@ -28,18 +28,18 @@ export const BUILDING_ROWS: Record<BuildingId, Record<StyleId, readonly number[]
 		crystal: [22, 30, 40, 48, 58, 70],
 	},
 	wall: {
-		classic: [38, 44, 48, 58, 62, 66],
-		ember: [38, 44, 48, 58, 62, 66],
-		jade: [38, 44, 48, 58, 62, 66],
-		bone: [42, 52, 48, 58, 62, 72],
+		classic: [38, 46, 48, 58, 62, 66],
+		ember: [37, 46, 48, 58, 62, 65],
+		jade: [38, 46, 48, 58, 62, 66],
+		bone: [41, 52, 48, 58, 62, 72],
 		royal: [38, 46, 48, 58, 62, 66],
-		crystal: [38, 44, 48, 58, 62, 66],
+		crystal: [37, 45, 48, 58, 62, 65],
 	},
 };
 /** a tower and a wall in the scene, and the walkway of the wall, by level from nought */
-export const TOWER_ROWS = [0, 39, 47, 51, 58, 72, 77] as const;
+export const TOWER_ROWS = [0, 39, 47, 51, 58, 74, 77] as const;
 export const WALL_ROWS = [0, 38, 46, 48, 58, 62, 66] as const;
 export const WALL_DECK = [0, 29, 37, 39, 49, 53, 57] as const;
 /** the faces of a wall on assets/camp/ramparts.png: its outer foot, and how wide it is, by level from nought */
 export const WALL_FOOT = 4;
-export const WALL_WIDE = [0, 44, 50, 52, 56, 60, 64] as const;
+export const WALL_WIDE = [0, 27, 32, 30, 32, 32, 32] as const;

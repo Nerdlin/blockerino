@@ -6,7 +6,7 @@ import { SITE } from "@/constants/CampLayout";
 import type { PeopleSheet } from "@/constants/CampPeople";
 import { siegeTag } from "@/siege-engine/tag";
 import { Walker } from "./people";
-import { Spot, spotSize } from "./Spot";
+import { Spot, SpotArt, spotSize } from "./Spot";
 import { GROUND } from "./parts";
 
 /** Smoke out of the mouth of a chimney, given in pixels of its picture; the renderer draws it, a plain scene has none. */
@@ -20,6 +20,12 @@ export function BakeHouse({ loaves, season, scale }: { loaves: number; season: S
 	return <>
 		<Spot name="bakery" testID="camp-bakery" x={SITE.bakery} frame={Math.min(LOAVES_MOST, loaves)} season={season} scale={scale} tag={siegeTag({ siege: "build", siegeLight: "window" })} />
 		<Chimney name="bakery" x={SITE.bakery} at={[22, 1]} scale={scale} />
+		{/* a counter before the door: the loaves of the shelf are small in the dark of the house, here they are bread */}
+		<View testID="bread-counter" pointerEvents="none" {...siegeTag({ siege: "build", siegeGlow: "yes" })} style={{ position: "absolute", left: (SITE.bakery + 5.4) * scale, top: (GROUND - 2.6) * scale, width: 5.6 * scale, height: 2.6 * scale }}>
+			{[.5, 4.6].map(x => <View key={x} style={{ position: "absolute", left: x * scale, top: 1.2 * scale, width: scale / 2, height: 1.4 * scale, backgroundColor: "#4a2c1c" }} />)}
+			<View style={{ position: "absolute", left: 0, top: .95 * scale, width: 5.6 * scale, height: scale / 2, backgroundColor: "#8a5a34", borderTopWidth: Math.max(1, scale / 6), borderColor: "#c08a50" }} />
+			{Array.from({ length: Math.min(LOAVES_MOST, loaves) }, (_, i) => <View key={i} testID="counter-loaf" style={{ position: "absolute", left: (.15 + i * 1.8) * scale, top: -.1 * scale }}><SpotArt name="loaf" k={scale / 6} /></View>)}
+		</View>
 	</>;
 }
 

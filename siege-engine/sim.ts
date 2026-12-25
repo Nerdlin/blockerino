@@ -65,7 +65,31 @@ export const shouldDraw = (elapsed: number) => elapsed >= 1 / SIEGE_CONFIG.loop.
 export const clampCamera = (centre: number, view: number, lo: number, hi: number) =>
 	hi - lo <= view ? (lo + hi) / 2 : Math.max(lo + view / 2, Math.min(hi - view / 2, centre));
 
-export type DayInput = { stage: "away" | "walk" | "attack" | "die"; /** seconds since the stage began */ age: number; blood: boolean; /** a scene without its own raids: how near the night is, 0..1 */ threat?: number; dark: boolean; cave?: boolean };
+export type DayInput = { stage: "away" | "walk" | "attack" | "die"; /** seconds since the stage began */ age: number; blood: boolean; /** a scene without its own raids: how near the night is, 0..1 */ threat?: number; dark: boolean; cave?: boolean; /** which day it is: a quiet night has no stages of its own, so a new day is told by its number */ n?: number };
+
+/** Where the sun or the moon is: `x` in widths of the view from its middle, `y` from the top of the sky (0) to the horizon (1). */
+export function skyAt(d: DayInput, moon: boolean): { x: number; y: number } {
+	const C = SIEGE_CONFIG;
+	// a scene without its own hours: the disc hangs still, low in the evening
+	if (d.threat !== undefined) return { x: -0.18, y: moon ? 0.25 : d.threat > 0.2 ? 0.7 : 0.27 };
+	const p = moon ? clamp01((d.stage === "walk" ? d.age : d.age + C.marchSeconds) / C.nightSeconds) : d.stage === "away" ? clamp01(d.age / C.daySeconds) : d.stage === "die" ? 0 : 1;
+	return { x: -0.36 + 0.72 * p, y: 0.86 - 0.62 * Math.sin(Math.PI * (0.08 + 0.84 * p)) };
+}
+/** How far the look goes towards the wanted one in `dt`. */
+export function phasePace(phase: PhaseId, sudden: boolean, dt: number): number {
+	const S = SIEGE_CONFIG.phaseSpeed;
+	return Math.min(1, dt * 2 * (sudden ? S.sudden : phase === "night" || phase === "blood" ? S.night : S.hours));
+}
+export const nextSeason = (s: Season): Season => (s === "spring" ? "summer" : s === "summer" ? "autumn" : s === "autumn" ? "winter" : "spring");
+/** Rain closes the sky: greyer, and a little darker. */
+export function overcast(look: Look, amount: number): Look {
+	if (!amount) return look;
+	const out = { ...look };
+	for (const key of ["top", "mid", "low", "haze"] as const) out[key] = hueTowards(look[key], 0x8a97a6, 0.62 * amount, 1 - 0.16 * amount * look.day);
+	out.ambient = look.ambient.map((c, i) => c * (1 - amount * [0.16, 0.12, 0.05][i])) as [number, number, number];
+	out.fog = look.fog * (1 + 0.3 * amount);
+	return out;
+}
 
 /** The time of day the scene should be showing now. */
 export function phaseFor(d: DayInput): PhaseId {

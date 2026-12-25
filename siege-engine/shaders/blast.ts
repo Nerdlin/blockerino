@@ -132,9 +132,9 @@ void main() {
 	}
 	// the flash: white at the mouth, and the whole air lit for a blink
 	float flash = max(0.0, 1.0 - t / 0.22);
-	float heart = length(vec2(d.x, d.y * 1.3)) / (20.0 + 190.0 * t);
-	if (flash > 0.0 && heart + (bayer(p) - 0.5) * 0.3 < 1.0) c = vec4(mix(vec3(1.0, 0.72, 0.30), vec3(1.0, 0.98, 0.90), step(heart, 0.62)), 1.0);
-	vec3 glow = mix(vec3(0.55, 0.20, 0.75), vec3(1.0, 0.55, 0.20), flash) * (0.55 * left_ * left_ * exp(-r / 130.0) + 0.35 * flash);
+	float heart = length(vec2(d.x, d.y * 1.3)) / (18.0 + 120.0 * t);
+	if (flash > 0.0 && heart + (bayer(p) - 0.5) * 0.3 < 1.0) c = vec4(mix(vec3(0.98, 0.46, 0.14), vec3(1.0, 0.78, 0.36), step(heart, 0.5)), 1.0);
+	vec3 glow = mix(vec3(0.55, 0.20, 0.75), vec3(1.0, 0.55, 0.20), flash) * (0.55 * left_ * left_ * exp(-r / 130.0) + 0.10 * flash);
 	glow = floor(glow * 24.0 + bayer(p)) / 24.0;
 	// under the floor there is only its light
 	if (p.y > uGround + 1.0) c = vec4(0.0);

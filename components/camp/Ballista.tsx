@@ -10,6 +10,8 @@ import { SpotArt, spotSize } from "./Spot";
 
 /** From the first look at the enemy to the first bolt, and the winding of the string after each. */
 const AIM_MS = 900, WIND_MS = 2900;
+/** Half of the platform of a tower, cells; the engine keeps within it but for the nose of its bolt. */
+const HALF = 2.3, SMALL = 1;
 /** Cells a bolt crosses in a second, and how far the man on the tower sees. */
 const BOLT_SPEED = 95, REACH = 96;
 
@@ -17,9 +19,9 @@ const BOLT_SPEED = 95, REACH = 96;
  * The heavy ballista of the hermit on the great tower. A builder serves it: he winds, it turns to the side where the raiders
  * stand thickest and looses a bolt that goes through several of them. The bolt itself is a `Sweep`: each raider feels it when it comes.
  */
-export function Ballista({ x, row, battle, sheet, season, scale, quiet, loose, delay = 0 }: {
+export function Ballista({ x, row, rail = null, battle, sheet, season, scale, quiet, loose, delay = 0 }: {
 	/** so that two of them never shoot in the same moment */ delay?: number;
-	x: number; /** the platform */ row: number; battle: boolean; sheet: PeopleSheet; season: React.ComponentProps<typeof SpotArt>["season"]; scale: number; quiet: boolean; loose: (sweep: Sweep) => void;
+	x: number; /** the platform */ row: number; /** under a roof: what is below the rail is hidden, and there is no room for the man */ rail?: number | null; battle: boolean; sheet: PeopleSheet; season: React.ComponentProps<typeof SpotArt>["season"]; scale: number; quiet: boolean; loose: (sweep: Sweep) => void;
 }) {
 	const foes = useContext(FoesContext);
 	const [way, setWay] = React.useState<1 | -1>(-1);
@@ -60,10 +62,10 @@ export function Ballista({ x, row, battle, sheet, season, scale, quiet, loose, d
 	const ppc = swing.ppc ?? 6;
 	return <>
 		<View testID="camp-ballista" pointerEvents="none" {...siegeTag({ siege: "units", siegeGlow: "yes" })} style={[styles.actor, { left: x * scale, top: 0, width: 0, height: 0 }]}>
-			<View style={{ position: "absolute", left: 0, top: 0, width: 0, height: 0, transform: [{ scaleX: way }] }}>
-				{/* the builder who serves it stands behind the string */}
-				<View testID="ballista-builder" style={{ position: "absolute", left: (-w / 2 - .6) * scale, top: (row - swing.h / ppc) * scale }}><SheetView sheet={swing} scale={scale} frame={t} /></View>
-				<View style={{ position: "absolute", left: -w / 2 * scale, top: (row - h) * scale }}><SpotArt name="ballista" season={season} frame={state === "ready" ? 0 : state === "loosed" ? 1 : 2} k={scale / 6} /></View>
+			<View style={{ position: "absolute", left: -4 * scale, top: 0, width: 8 * scale, height: (rail ?? row) * scale, overflow: "hidden", transform: [{ scaleX: way }] }}>
+				{/* the builder who serves it stands on the same platform, behind the string */}
+				{rail === null && <View testID="ballista-builder" style={{ position: "absolute", left: (4 - HALF + .7 - swing.w / ppc / 2) * scale, top: (row - swing.h / ppc) * scale }}><SheetView sheet={swing} scale={scale} frame={t} /></View>}
+				<View style={{ position: "absolute", left: (4 + HALF + .2 - w * SMALL) * scale, top: (row - h * SMALL) * scale }}><SpotArt name="ballista" season={season} frame={state === "ready" ? 0 : state === "loosed" ? 1 : 2} k={scale / 6 * SMALL} /></View>
 			</View>
 		</View>
 		{bolt && <Bolt key={bolt.id} sweep={bolt} row={nose} scale={scale} />}

@@ -14,6 +14,8 @@ export type Tag = {
 	siegeSmoke?: "chimney";
 	/** takes on the golden light when the rider can pay for it: needed for people and small things, a building is found by its place */
 	siegeGlow?: "yes";
+	/** stands out in the open all winter: snow lies on it and its colours go quiet, whatever row it is in */
+	siegeCold?: "yes" | "no";
 };
 export const siegeTag = (tag: Tag): object => (Platform.OS === "web" ? { dataSet: tag } : {});
 

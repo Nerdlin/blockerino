@@ -26,17 +26,26 @@ async function cave(tunnel: Raid, island?: number) {
 	return { sound, heard, arrows, step, end, tree, store };
 }
 
-it("shows one arrow and one twang for each volley", async () => {
+const press = (view: Awaited<ReturnType<typeof cave>>, id: string) => act(async () => {
+	const button = view.tree.root.findAll(n => n.props?.testID === id && (n.props.onPress || n.props.onPressIn))[0];
+	// it is there only while there is something to shoot at
+	(button?.props.onPressIn ?? button?.props.onPress)?.();
+});
+
+it("looses a volley at the rider's word and not before: one arrow, one twang", async () => {
 	jest.useFakeTimers();
 	const view = await cave({ ...enterTunnel(), phase: "fight", x: NESTS[0] - 14, spawned: 3 });
 	try {
-		await view.step(80);
-		expect(view.arrows()).toBe(1);
-		await view.step(400);
+		await view.step(800);
 		expect(view.arrows()).toBe(0);
-		await view.step(400);
-		expect(view.arrows()).toBe(1);
-		expect(view.sound.mock.calls).toEqual([["bowLoose"], ["bowLoose"]]);
+		await press(view, "cave-volley");
+		await view.step(120);
+		expect(view.arrows()).toBeGreaterThan(0);
+		expect(view.sound.mock.calls).toEqual([["bowLoose"]]);
+		// a second word before the bows are drawn again changes nothing
+		await press(view, "cave-volley");
+		await view.step(200);
+		expect(view.sound.mock.calls).toEqual([["bowLoose"]]);
 	} finally {
 		await view.end();
 		jest.useRealTimers();
@@ -126,7 +135,7 @@ it("is heard: a core opening, an incubator coming down and the sea mouth", async
 	jest.useFakeTimers();
 	const view = await cave({ ...enterTunnel(1), phase: "fight", x: enterTunnel(1).nests![0] - 14, hp: 1, spawned: 3 }, 1);
 	try {
-		await view.step(2500);
+		for (let i = 0; i < 3; i++) { await press(view, "cave-volley"); await view.step(1200); }
 		const kinds = view.heard.map(e => e.t);
 		expect(kinds.filter(t => t === "caveBreak")).toHaveLength(1);
 		expect(kinds).not.toContain("ooze");

@@ -3,7 +3,7 @@ import { StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import type { PeopleSheet } from "@/constants/CampPeople";
 import { GUNNERS, type Front } from "@/constants/CampFront";
-import { ENGINE_ROLL, FOLK_RUN, engineAt } from "@/constants/CampWorld";
+import { ENGINE_ROLL, FIRE_REACH, FOLK_RUN, IMPACT_MS, engineAt } from "@/constants/CampWorld";
 import { FoesContext } from "@/constants/CampFoes";
 import { SITE } from "@/constants/CampLayout";
 import type { Season } from "@/siege-engine/scenery";
@@ -105,8 +105,12 @@ export function Catapult({ front, line, shelter, battle, asleep, shot, incendiar
 	useEffect(() => {
 		if (!shot || quiet) return;
 		setCranking(true);
-		const done = setTimeout(() => setCranking(false), 1500);
-		return () => { clearTimeout(done); setCranking(false); };
+		// it comes down before the wall in a cloud of its own rubble; a barrel has a fire of its own
+		const target = line - FIRE_REACH / 2;
+		emitFx({ t: "stoneThrow", x: at.value + 5.9, toX: target, flightMs: IMPACT_MS });
+		const down = setTimeout(() => { if (!incendiary) emitFx({ t: "stoneHit", x: target }); }, IMPACT_MS);
+		const done = setTimeout(() => setCranking(false), 2100);
+		return () => { clearTimeout(done); clearTimeout(down); setCranking(false); };
 	}, [shot, quiet]);
 	const place = useAnimatedStyle(() => ({ transform: [{ translateX: at.value * scale }] }));
 	const spent = wreck && wreck.day !== (front.days ?? 0);
@@ -118,7 +122,7 @@ export function Catapult({ front, line, shelter, battle, asleep, shot, incendiar
 		{wreck && !engine && !spent && [1.6, 5, 8.4].map((dx, i) => <Spot key={i} name="splinters" testID="engine-wreck" frame={i} x={wreck.x + dx} season={season} scale={scale} />)}
 		{engine && <Animated.View testID="siege-engine" {...siegeTag({ siegeGlow: "yes" })} style={[styles.actor, { top: (GROUND - 7) * scale }, place]}>
 			<View style={front.cracked ? { transform: [{ rotate: "-4deg" }] } : undefined}>
-				<EngineBody scale={scale} offset={home - line} charge={battle || (front.barrels ?? 0) > 0 ? 0 : 2} hit={shot} incendiary={incendiary} quiet={quiet} />
+				<EngineBody scale={scale} offset={home - line} charge={(front.barrels ?? 0) > 0 && !battle ? 0 : 2} hit={shot} incendiary={incendiary} quiet={quiet} />
 			</View>
 		</Animated.View>}
 		{!!jolt && !quiet && <Broken key={jolt} at={at} scale={scale} />}

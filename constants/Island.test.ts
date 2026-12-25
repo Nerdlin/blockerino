@@ -82,10 +82,10 @@ describe("the farms", () => {
 	it("grow once, from a wheel in the brook to a house of stone", () => {
 		const wheel = front({ land: { ...emptyLand, cleared: bit, built: bit } });
 		expect(farmGrows(wheel.land!, farm)).toBe(true);
-		expect(farmhands(wheel.land, farm)).toBe(2);
+		expect(farmhands(wheel.land, farm)).toBe(1);
 		const built = settlePlot(orderPlot(wheel, farm, 0), travelMs(farm) + BUILD_MS);
 		expect(built.land).toMatchObject({ built: bit, manor: bit });
-		expect(farmhands(built.land, farm)).toBe(4);
+		expect(farmhands(built.land, farm)).toBe(2);
 		expect(orderPlot(built, farm, 0)).toBe(built);
 		expect(restoreFront(encodeFront(built), 1e6).land?.manor).toBe(bit);
 	});

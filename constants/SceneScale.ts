@@ -1,5 +1,5 @@
 import type {BuildingId,StyleId} from "./Camp";
-import { BUILDING_ROWS, TOWER_ROWS, WALL_ROWS } from "./BuildingArt";
+import { BUILDING_ROWS, TOWER_ROWS, WALL_FOOT, WALL_ROWS, WALL_WIDE } from "./BuildingArt";
 import {FOLK, FOLK_LOOKS, FOLK_ROLES} from "./CampFolk";
 import type {PeopleSheet} from "./CampPeople";
 
@@ -14,9 +14,19 @@ export const SIZE = {
  beacon:(level:number)=>H*(2.3+.1*level),
 };
 // Where the archers stand on a tower, in rows of its picture: the deck, the roof of the hut (its ledge under a gable), the
-// battlements, the gallery under the roof.
-const FLOOR=[0,28,44,46,53,43,45];
+// battlements, the gallery under the roof behind its rail.
+const FLOOR=[0,28,44,46,53,43,43];
+// Below this row a man of the gallery is hidden by its rail; an open platform hides nobody.
+const RAIL=[0,0,0,0,0,48,48];
 export function towerFloor(level:number,look:string){return 24-(look==="bone"&&level===2?22:FLOOR[level])/6}
+/** The top of the rail of a roofed gallery, or null where the platform is open. */
+export const towerRail=(level:number)=>RAIL[level]?24-RAIL[level]/6:null;
+/** How far in from its outer foot a wall of this level reaches, in cells. */
+export const wallDepth=(level:number)=>level?(WALL_FOOT+WALL_WIDE[level])/6:0;
+/** Archer `i` of a wall stands on the ground behind it and shoots over the top: cells in from the outer foot. The pikeman is before him. */
+export const bowmanAt=(level:number,i:number)=>wallDepth(level)+2.8+i*2;
+/** The pikeman holds the wall from close behind it, his spear through the gateway. */
+export const pikemanAt=(level:number)=>wallDepth(level)+.9;
 export const mirrorScene = typeof CSS!=="undefined" && CSS.supports("-webkit-box-reflect","below");
 
 // Opaque standing height, excluding transparent rows. Keep one scale through

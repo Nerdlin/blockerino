@@ -2087,7 +2087,7 @@ def rider(a, x, foot):
 # ----------------------------------------------------------------
 
 if __name__ == "__main__":
-	save([ghost(i) for i in range(12)], "ghost")
+	# the ghost is now a painted one: scripts/ghost_art.py
 	save(ship(), "ship")
 	save([bell(i) for i in range(5)], "bell")
 	save([mine(i) for i in range(6)], "mine")

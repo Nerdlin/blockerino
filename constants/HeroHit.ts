@@ -191,6 +191,8 @@ const HOLD = 4.5;
 const LEAP_FROM = 6;
 export const HIT_REACH = 3;
 const STOP_SHORT = 2.6;
+/** how much longer the arm of a brute is, cells */
+const BRUTE_ARM = 3;
 
 export type Sight = {
 	rider: number; raider: number; portal: number;
@@ -220,7 +222,7 @@ export type HuntInput = {
 	seen: boolean; rider: number;
 	/** he may be struck: not blinking, nothing of his on the ground */
 	ready: boolean;
-	hunter: boolean; /** he has fallen behind the others, who run for the next wall */ late?: number; home: number; lo: number; hi: number;
+	hunter: boolean; /** a brute: he keeps his distance and has longer arms, so that he never stands over the rider */ big?: boolean; /** he has fallen behind the others, who run for the next wall */ late?: number; home: number; lo: number; hi: number;
 	/** the wall he leaps over */ wall?: { x: number; deck: number };
 };
 
@@ -228,7 +230,8 @@ export type HuntInput = {
 export function huntStep(h: Hunt, dt: number, i: HuntInput): { hunt: Hunt; hit: boolean } {
 	"worklet";
 	const speed = i.hunter ? HUNTER_RUN : RAIDER_RUN;
-	const range = i.hunter ? LEAP_FROM : LUNGE_FROM;
+	const range = i.hunter ? LEAP_FROM : i.big ? LUNGE_FROM + BRUTE_ARM : LUNGE_FROM;
+	const arm = i.big ? BRUTE_ARM : 0;
 	const next = { ...h, t: h.t + dt, lift: 0 };
 	let hit = false;
 	const to = (target: number, pace: number) => {
@@ -271,7 +274,7 @@ export function huntStep(h: Hunt, dt: number, i: HuntInput): { hunt: Hunt; hit: 
 			next.from = next.x;
 			// he jumps at where the rider is now: riding on gets clear of it. He lands in front of him, not on him
 			const d = i.rider - next.x;
-			const reach = Math.max(0, Math.abs(d) - STOP_SHORT);
+			const reach = Math.max(0, Math.abs(d) - STOP_SHORT - arm);
 			next.to = between(next.x + side(d) * Math.min(range, reach), i.lo, i.hi);
 		}
 	} else if (h.mode === "lunge") {
@@ -279,7 +282,7 @@ export function huntStep(h: Hunt, dt: number, i: HuntInput): { hunt: Hunt; hit: 
 		next.x = h.from + (h.to - h.from) * u;
 		next.lift = i.hunter ? 10 * u * (1 - u) : 0;
 		if (u >= 1) {
-			hit = i.ready && Math.abs(i.rider - next.x) <= HIT_REACH;
+			hit = i.ready && Math.abs(i.rider - next.x) <= HIT_REACH + arm;
 			change("back");
 		}
 	} else if (h.mode === "back") {

@@ -6,22 +6,23 @@ import { FrontArt, MarchArt } from "../FrontArt";
 import { SITE } from "@/constants/CampLayout";
 import { useWalk, Walker } from "./people";
 import { emitFx } from "@/siege-engine/fx";
-import { BOMB_FROM, convoyStep, convoyWaits, SHIELDS, SMITH_MS, shopStands, type Front, type Station, type Assault, ASSAULT_MS } from "@/constants/CampFront";
+import { canPayAt, BOMB_FROM, convoyStep, convoyWaits, SHIELDS, SMITH_MS, shopStands, type Front, type Station, type Assault, ASSAULT_MS } from "@/constants/CampFront";
 import Svg, { Path } from "react-native-svg";
 import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useDerivedValue, useFrameCallback, useSharedValue, withRepeat, withTiming, type SharedValue } from "react-native-reanimated";
 import type { PeopleSheet } from "@/constants/CampPeople";
-import { FOLK_RUN, RIFT_WEST, RIFT_EAST } from "@/constants/CampWorld";
+import { FOLK_RUN, KEEPS, KEEP_X, RIFT_WEST, RIFT_EAST } from "@/constants/CampWorld";
 import { GROUND, SheetView, Perch, Guard, SQUAD_ARCHER, styles } from "./parts";
 import type { Season } from "@/siege-engine/scenery";
 import { siegeTag } from "@/siege-engine/tag";
 import { Spot, SpotArt, spotSize } from "./Spot";
 import { Arrow } from "./arrow";
-import { CoinArt, CoinDrop } from "./drops";
+import { CoinArt, type CoinDrop, Litter } from "./drops";
 
 /** What the soldiers need from the world around them and the raid does not pass down: is it day, and where each squad is. */
-/** how far behind the face of the wall the pikemen stand, in its gateway: their spears reach through it */
-export const PIKE_POST = 5;
 export const CampDayContext = React.createContext<{ day: boolean; live: Map<string, SharedValue<number>> }>({ day: true, live: new Map() });
+
+/** cells from the middle of the long hall to the posts of its front */
+const HALL_POSTS = { west: [-5.2, -1.3], east: [2.7, 6.8] } as const;
 
 /** A man with a spear or a sword: legs going while he walks, the guard's stance and thrust when he stands. `x` is his middle. */
 function Soldier({ x, knight = false, squire = false, moving, facing = 1, west, attack, quiet, scale }: {
@@ -121,7 +122,7 @@ function Catch({ x, to, ...drops }: Omit<React.ComponentProps<typeof CoinDrop>, 
 		const u = t.value;
 		return { transform: [{ translateX: (x + (to - x) * u) * scale }, { translateY: (2 * (1 - u) - 22 * u * (1 - u)) * scale }, { rotate: Math.floor(u * 6) * 60 + "deg" }] };
 	});
-	return sold ? <CoinDrop {...drops} x={to} /> : <Animated.View testID="caught-fish" style={[styles.actor, { width: 0, height: 0 }, leap]}><Spot name="fish" x={0} floor={GROUND} scale={scale} ms={quiet ? 0 : 110} tag={siegeTag({ siege: "bank" })} /></Animated.View>;
+	return sold ? <Litter {...drops} x={to} /> : <Animated.View testID="caught-fish" style={[styles.actor, { width: 0, height: 0 }, leap]}><Spot name="fish" x={0} floor={GROUND} scale={scale} ms={quiet ? 0 : 110} tag={siegeTag({ siege: "bank" })} /></Animated.View>;
 }
 
 /** The two halves of his spear fly apart and lie there for a moment. */
@@ -246,8 +247,8 @@ export function squadPostX(front: Front, stations: Record<Station, number>, inde
 
 /** Called by the horn a squad crosses the whole island in so many seconds: before the raiders are at the wall. */
 const HORN_S = 11;
-/** How far behind the man with the shield archer `j` stands: close, one behind another. */
-const fileX = (j: number) => 3 + j * 1.9;
+/** How far behind the man with the shield archer `j` stands: one behind another, a man's width between them, so that each is seen. */
+const fileX = (j: number) => 3.2 + j * 2.7;
 
 /** The one who answers a bought shield: a villager runs to the keep, takes it off the wall and is a squire from then on. */
 function Volunteer({ from, to, sheet, scale, taken }: { from: number; to: number; sheet: PeopleSheet; scale: number; taken: () => void }) {
@@ -307,8 +308,8 @@ function Squad({ hunter, fresh, post, from, west, knight, gone, armour, archers,
 	</>;
 }
 
-export function MilitaryPosts({ front, stations, scale, tier, quiet, sheet, alert, season, villager }: {
-	/** who comes for a bought shield */ villager: PeopleSheet; season: Season; front: Front; stations: Record<Station, number>; scale: number; tier: number; quiet: boolean; sheet: PeopleSheet; alert: boolean;
+export function MilitaryPosts({ front, stations, scale, tier, keep, quiet, sheet, alert, season, villager }: {
+	/** who comes for a bought shield */ villager: PeopleSheet; season: Season; front: Front; stations: Record<Station, number>; scale: number; tier: number; /** how high the hall stands, in cells: the arms hang under its roof */ keep?: number; quiet: boolean; sheet: PeopleSheet; alert: boolean;
 }) {
 	// squads that were here when the scene opened stand at their posts; one bought later walks out from the keep
 	const [known] = React.useState(() => new Set(front.squads?.map((_, i) => i)));
@@ -326,8 +327,8 @@ export function MilitaryPosts({ front, stations, scale, tier, quiet, sheet, aler
 		</View>;
 	// the border: a banner on a pole, a lantern under it and a board that points the way out
 	const post = (slot: "westFlag" | "eastFlag") => {
-		const west = slot === "westFlag", { w, h } = spotSize("post"), pole = 9 / 6;
-		return <View testID={"post-" + slot} {...siegeTag({ siege: "build", siegeGlow: "yes", siegeLight: "torch" })} style={[styles.actor, { left: (stations[slot] - (west ? w - pole : pole)) * scale, top: (GROUND - h) * scale }]}>
+		const west = slot === "westFlag", { w, h } = spotSize("post"), pole = 3 / 6;
+		return <View testID={"post-" + slot} {...siegeTag({ siege: "build", siegeLight: "lantern" })} style={[styles.actor, { left: (stations[slot] - (west ? w - pole : pole)) * scale, top: (GROUND - h) * scale }]}>
 			<SpotArt name="post" season={season} k={scale / 6} flip={west} ms={quiet ? 0 : 190} />
 		</View>;
 	};
@@ -338,13 +339,17 @@ export function MilitaryPosts({ front, stations, scale, tier, quiet, sheet, aler
 			return <View key={side} testID={"post-"+slot} {...siegeTag({ siegeGlow: "yes" })} style={[styles.actor,{left:stations[slot]*scale,top:(GROUND-8)*scale}]}>
 				{Array.from({length:SHIELDS},(_,n)=>{
 					const art=n<taken(side)?"banner":"shield";
-					return <View key={n} testID={"keep-"+art} style={[styles.actor,{left:((n-(SHIELDS-1)/2)*2.7-spotSize(art).w/2)*scale,top:(art==="shield"?1:0)*scale}]}><SpotArt name={art} k={scale/6}/></View>;
+					// the first halls have a roof where the later ones have a wall: there they hang on the posts under its eaves
+					const low=(keep??20)<KEEPS[2][0],at=low?KEEP_X+HALL_POSTS[side][n]-stations[slot]:(n-(SHIELDS-1)/2)*2.7;
+					return <View key={n} testID={"keep-"+art} style={[styles.actor,{left:(at-spotSize(art).w/2)*scale,top:(low?3.6:0)*scale}]}><SpotArt name={art} k={scale/6}/></View>;
 				})}
 			</View>
 		})}
 		{post("westFlag")}{post("eastFlag")}
 		{tier === 6 && !front.hp.east && !front.bomb && !front.detonated && rack("bomb")}
 		{shopStands(front, "forge", tier) && rack("forge")}
+		{/* what is for sale lies on the anvil; while the smith is at it, it is the blade of the squire (Blade) */}
+		{canPayAt(front, "forge", tier, 0) && <View testID="sword-for-sale" {...siegeTag({ siegeGlow: "yes" })} style={[styles.actor, { left: (stations.forge - spotSize("sword").w / 2) * scale, top: (GROUND - 1.7 - spotSize("sword").h) * scale }]}><SpotArt name="sword" k={scale / 6} /></View>}
 		{!front.sailing && front.squads?.map((team, i, all) => {
 			if (front.assault?.squad === team) return null;
 			const escort = !!front.bomb && team.knight && all.slice(0, i).filter(t => t.knight).length < 2;
