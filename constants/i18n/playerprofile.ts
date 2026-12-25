@@ -42,7 +42,7 @@ export const playerprofile: ScreenDictionary = {
 		"pp.campNoRuns": "No nights survived yet",
 		"pp.campLevels": "Buildings: {n} of {max} levels",
 		"pp.campLook": "Special looks: {n} of {max}",
-		"pp.campNights": "Best run: {n} nights",
+		"pp.campNights": "Best run: {n} {n:night|nights}",
 		"pp.reportAvatar": "Report picture",
 		"pp.reportPlayer": "Report player",
 		"pp.reportPlayerAsk": "What is wrong with {name}?",

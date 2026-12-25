@@ -222,6 +222,8 @@ export default function OptionsMenu() {
 					textStyle={{ fontSize: 12 }}
 				/>
 				<Text style={[styles.topTitle, { color: currentTheme.textPrimary }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{t("settings.title")}</Text>
+				{/* as wide as the button, so the title stands in the middle */}
+				<View style={styles.topSide} />
 			</View>
 
 			<ScrollView
@@ -355,7 +357,7 @@ export default function OptionsMenu() {
 					<Text style={[styles.sectionLabel, { color: currentTheme.accent }]}>{t("settings.interface")}</Text>
 
 					<Text style={[styles.settingTitle, { color: currentTheme.textPrimary, alignSelf: "flex-start", marginLeft: "4%" }]}>{t("settings.effects")}</Text>
-					<Text style={[styles.settingDesc, { color: currentTheme.textSecondary, marginTop: 4, marginBottom: 10, textAlign: "center" }]}>{t("settings.effectsDesc")}</Text>
+					<Text style={[styles.settingDesc, { color: currentTheme.textSecondary, marginTop: 4, marginBottom: 10, alignSelf: "stretch", marginHorizontal: "4%" }]}>{t("settings.effectsDesc")}</Text>
 					<SegmentedControl
 						items={[{ key: "full", label: t("settings.effectsFull") }, { key: "light", label: t("settings.effectsLight") }]}
 						value={effectsProfile}
@@ -527,6 +529,9 @@ const styles = StyleSheet.create({
 		minHeight: 38,
 		margin: 0,
 		paddingHorizontal: 8,
+	},
+	topSide: {
+		width: 112,
 	},
 	topTitle: {
 		flex: 1,

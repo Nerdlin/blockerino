@@ -472,7 +472,7 @@ export function CampWorldLife({ aegis = null, breath = null, eating = false, fla
 		{archers > 0 && daylight && !winter && <ForestDeer lure={mountUp === "stag"} prey={deerPrey} key={today} start={born.current ? 150 : 171} loose={roused} onMarked={() => setMarked(today)} {...drops} />}
 		{winter && camp.earned >= 15 && <WinterBush picked={quiet ? harvest : berries} scale={scale} />}
 		{winter && harvest && (quiet || berries) && <CoinDrop {...drops} x={FARM_X + 16} />}
-		{recruits.map((time, i) => !(i === 0 && onWall) && <Recruitee key={time} time={time} index={i} post={posts[i]} home={bedtime(6 + i)}
+		{recruits.map((time, i) => !(i === 0 && onWall) && <Recruitee key={recruits.indexOf(time) === i ? time : `${time}-${i}`} time={time} index={i} post={posts[i]} home={bedtime(6 + i)}
 			start={() => smelt.current.has(time) ? SITE.bakery : vagrantX[i === 1 ? 1 : 0].value} night={asleep} poor={folk("villager")} role={folk((["archer", "builder", "farmer"] as const)[i])} scale={scale} quiet={quiet} />)}
 		{!front.bomb && !gone.crew && (wallLevel > 0 || sites.length > 0 || !!crew?.builders || !!front.land?.job) &&
 			<WorkCrew x={workerX} island={island} season={season} logging={!((front.land?.cleared??0)&24) && !front.land?.job} {...drops} sheet={folk("builder")} sites={sites} stage={stage} side={side}

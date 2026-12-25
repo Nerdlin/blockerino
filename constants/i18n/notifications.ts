@@ -35,7 +35,7 @@ export const notifications: ScreenDictionary = {
 		"notif.camp.detail": "Камней: {stones}, улучшение стоит {cost}",
 		"notif.event.title": "Новая неделя Осады",
 		"notif.streak.title": "Серия в {streak} дн. под угрозой",
-		"notif.streak.detail": "Сыграй сегодня и забери +{reward} монет",
+		"notif.streak.detail": "Сыграй сегодня и забери +{reward} {reward:монета|монеты|монет}",
 		"notif.season.title": "Сезон заканчивается завтра",
 		"notif.season.top": "Ты #{rank} в {board}. Удержи место!",
 		"notif.season.gap": "#{rank} в {board}: до топ-10 не хватает {gap} очков",

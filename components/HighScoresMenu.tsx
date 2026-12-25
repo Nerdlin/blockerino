@@ -1,4 +1,6 @@
 import { getHighScores, HighScore } from "@/constants/Storage";
+import PixelAnim from "@/components/PixelAnim";
+import Bob from "@/components/Bob";
 import { getGlobalHighScores, GlobalHighScore } from "@/constants/Supabase";
 import SimplePopupView from "./SimplePopupView";
 import { useCallback, useEffect, useState, useRef } from "react";
@@ -317,10 +319,11 @@ export default function HighScores() {
 
         { !hasScores && !loading && !offline &&
             <>
-                <Text style={[styles.noScoresText, { color: currentTheme.textPrimary }, isMobile && { fontSize: 20 }]}>
+                <View style={{ marginTop: 24 }}><Bob><PixelAnim name="cup" size={56} /></Bob></View>
+                <Text style={[styles.noScoresText, { color: currentTheme.textPrimary }, isMobile && { fontSize: 16 }]}>
                     {showFriends ? t("hs.noFriendsScores") : showSeason ? t("hs.noSeasonScores") : t("hs.noGlobalScores")}
                 </Text>
-                <StylizedButton text={t("hs.play", { mode: currentModeConfig.shortTitle })} onClick={() => {
+                <StylizedButton text={t("hs.play", { mode: gameMode === GameModeType.Chaos ? t("mp.chaos") : gameMode === GameModeType.Classic ? t("mp.classic") : currentModeConfig.shortTitle })} onClick={() => {
                     setAppState(gameMode)
                 }} backgroundColor={currentModeConfig.challenge?.color ?? currentTheme.buttonPrimary}></StylizedButton>
             </>
@@ -442,9 +445,10 @@ const styles = StyleSheet.create({
     },
     noScoresText: {
         color: 'white',
-        fontSize: 30,
+        fontSize: 20,
         fontFamily: 'Silkscreen',
         textAlign: 'center',
+        marginTop: 14,
         marginBottom: 20
     },
     header: {

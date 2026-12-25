@@ -25,13 +25,15 @@ export default function SegmentedControl<T extends string>({
 	const { currentTheme } = useTheme();
 	// the fill slides to the chosen segment instead of jumping (the segments share the bar's width equally)
 	const [width, setWidth] = useState(0);
-	const index = Math.max(0, items.findIndex((item) => item.key === value));
+	// -1: the choice is made in another bar of the same group (two rows of tabs), so nothing is filled here
+	const index = items.findIndex((item) => item.key === value);
 	const color = items[index]?.color ?? currentTheme.buttonPrimary;
 	const slot = items.length > 0 ? width / items.length : 0;
 	const x = useSharedValue(0);
 	const placed = useSharedValue(false);
 	useEffect(() => {
 		if (slot <= 0) return;
+		if (index < 0) { placed.value = false; return; }
 		if (!placed.value) {
 			x.value = index * slot;
 			placed.value = true;
@@ -44,7 +46,7 @@ export default function SegmentedControl<T extends string>({
 
 	return (
 		<View style={styles.bar} onLayout={onLayout}>
-			{slot > 0 && <Animated.View pointerEvents="none" style={[styles.fill, { width: slot, backgroundColor: color }, fillStyle]} />}
+			{slot > 0 && index >= 0 && <Animated.View pointerEvents="none" style={[styles.fill, { width: slot, backgroundColor: color }, fillStyle]} />}
 			{items.map((item, index) => {
 				const selected = item.key === value;
 				return (

@@ -1,4 +1,5 @@
 import { View, Text, Pressable, ScrollView, StyleSheet } from "react-native";
+import Bob from "@/components/Bob";
 import { useOpenPlayerProfile } from "@/constants/PlayerProfile";
 import { nameFontFamily } from "@/constants/NameFont";
 import UiIcon from "@/components/UiIcon";
@@ -96,7 +97,7 @@ export function MoreGameLeaderboardPanel({
 	// under the table (or in place of an empty one): where the player stands and a way straight into the game
 	const cta = (
 		<View style={[local.cta, { borderColor: color }]}>
-			<PixelGlyphView glyph={GAME_GLYPHS[gameId]} size={36} />
+			<Bob><PixelGlyphView glyph={GAME_GLYPHS[gameId]} size={36} /></Bob>
 			<View style={{ flex: 1, gap: 4 }}>
 				<Text style={[local.ctaTitle, { color }]}>
 					{myIndex === 0 ? cta_("ctaTopTitle") : myIndex > 0 ? cta_("ctaPlaceTitle") : leaderboard.length === 0 ? cta_("ctaFirstTitle") : cta_("ctaJoinTitle")}

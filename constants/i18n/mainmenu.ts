@@ -29,7 +29,7 @@ export const mainmenu: ScreenDictionary = {
 		"mainmenu.moreGamesTitle": "More Games",
 
 		"mainmenu.highScoresTitle": "High Scores",
-		"mainmenu.optionsTitle": "Options",
+		"mainmenu.optionsTitle": "Settings",
 
 	},
 	ru: {
@@ -48,7 +48,7 @@ export const mainmenu: ScreenDictionary = {
 		"mainmenu.chaosTitle": "Хаос !?",
 		"mainmenu.chaosFlavor": "10x10, 5 фигур!?",
 
-		"mainmenu.versusTitle": "Дуэль 1на1",
+		"mainmenu.versusTitle": "Дуэль 1 на 1",
 		"mainmenu.versusFlavor": "дуэль в реальном времени",
 		"mainmenu.siegeTitle": "Осада",
 		"mainmenu.siegeFlavor": "скачи, плати, переживи ночь",

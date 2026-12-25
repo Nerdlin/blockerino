@@ -179,7 +179,7 @@ const ru: Dictionary = {
 	"sudoku.solved": "Решено",
 	"sudoku.gameOver": "Игра окончена",
 	"sudoku.mistakes": "Ошибки",
-	"sudoku.selectCell": "Выберите клетку",
+	"sudoku.selectCell": "Выбери клетку",
 	"sudoku.notes": "Заметки",
 	"sudoku.cleanBoard": "Чистая доска, отлично",
 	"sudoku.restart": "Заново",
@@ -189,13 +189,13 @@ const ru: Dictionary = {
 	// Mahjong
 	"mahjong.tilesLeft": "Осталось плиток: {count}",
 	"mahjong.boardCleared": "Доска очищена",
-	"mahjong.noMoves": "Нет ходов — перемешайте или начните заново",
+	"mahjong.noMoves": "Нет ходов: перемешай или начни заново",
 	"mahjong.undo": "Отмена",
 	"mahjong.shuffle": "Перемешать",
 	"mahjong.new": "Новая",
 
 	// Durak
-	"durak.yourBet": "Ваша ставка",
+	"durak.yourBet": "Твоя ставка",
 	"durak.players": "Игроки",
 	"durak.deck": "Колода",
 	"durak.modes": "Режимы игры",
@@ -226,9 +226,20 @@ export const translations: Record<Language, Dictionary> = {
 
 export type TranslateVars = Record<string, string | number>;
 
+/** "{n:победа|победы|побед}": the word that goes with the number `n`; English has two forms, "{n:win|wins}". */
+const COUNTED = /\{(\w+):([^{}]*)\}/g;
+export function countedWord(value: string | number, forms: string[]): string {
+	const count = Math.abs(Number(String(value).replace(/[\s\u00A0]/g, "")));
+	if (forms.length < 3) return count === 1 ? forms[0] : forms[forms.length - 1];
+	const last = count % 10, two = count % 100;
+	if (last === 1 && two !== 11) return forms[0];
+	return last >= 2 && last <= 4 && (two < 12 || two > 14) ? forms[1] : forms[2];
+}
+
 export function translate(language: Language, key: string, vars?: TranslateVars): string {
 	let value = translations[language][key] ?? translations.en[key] ?? key;
 	if (vars) {
+		value = value.replace(COUNTED, (whole, name: string, forms: string) => (name in vars ? countedWord(vars[name], forms.split("|")) : whole));
 		for (const name of Object.keys(vars)) {
 			value = value.split(`{${name}}`).join(String(vars[name]));
 		}

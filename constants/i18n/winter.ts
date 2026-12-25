@@ -4,7 +4,7 @@ export const winter: ScreenDictionary = {
 	en: {
 		"winter.banner": "Winter Event · {days}d left · ★ {stars}",
 		"winter.title": "Winter Event",
-		"winter.sub": "Until 15 January · {days} days left",
+		"winter.sub": "Until 15 January · {days} {days:day|days} left",
 		"winter.goal": "Every finished solo game gives a star. Collect stars and claim rewards.",
 		"winter.stars": "Stars: {stars} of {goal}",
 		"winter.step": "{stars} stars",
@@ -18,7 +18,7 @@ export const winter: ScreenDictionary = {
 		"winter.celebrate": "Winter Event reward",
 		"winter.celebrateSub": "{stars} stars",
 		"winter.failed": "Could not claim. Try again later.",
-		"winter.limit": "Up to {n} games count per day.",
+		"winter.limit": "Up to {n} {n:game|games} count per day.",
 	},
 	ru: {
 		"winter.banner": "Зимнее событие · {days} дн. · ★ {stars}",
@@ -27,7 +27,7 @@ export const winter: ScreenDictionary = {
 		"winter.goal": "Каждая законченная одиночная партия даёт звезду. Копи звёзды и забирай награды.",
 		"winter.stars": "Звёзд: {stars} из {goal}",
 		"winter.step": "Звёзд: {stars}",
-		"winter.reward": "{coins} монет · ключи ×{keys}",
+		"winter.reward": "{coins} {coins:монета|монеты|монет} · ключи ×{keys}",
 		"winter.rewardSkin": " · {skin}",
 		"winter.claim": "Забрать",
 		"winter.claimed": "Получено",
@@ -37,6 +37,6 @@ export const winter: ScreenDictionary = {
 		"winter.celebrate": "Награда Зимнего события",
 		"winter.celebrateSub": "Звёзд: {stars}",
 		"winter.failed": "Не получилось забрать. Попробуй позже.",
-		"winter.limit": "Засчитывается не больше {n} партий в день.",
+		"winter.limit": "Засчитывается не больше {n} {n:партии|партий|партий} в день.",
 	},
 };

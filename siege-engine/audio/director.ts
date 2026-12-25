@@ -48,7 +48,7 @@ const AMBIENCE_BUS = 0.5;
 /** the band is mixed low, with room for its drums: this brings it to the loudness of the songs of the app */
 const MUSIC_BUS = 1.5;
 /** the band looks this often whether there is something to lay out (ms), and how long the scene may be gone before it stops */
-const BAND_MS = 90, CLAIM_MS = 1500;
+const BAND_MS = 90, CLAIM_MS = 1100;
 /** how far ahead the sparks, drops and crickets are laid out; the scene reports ten times a second */
 const AHEAD = 0.15;
 
@@ -161,8 +161,11 @@ export function createDirector(host?: AudioHost) {
 			claim();
 		} else if (graph) {
 			const { ctx, master, music } = graph;
+			// the player walks out of the Siege: its music sinks slowly, and the songs of the app rise right after it;
+			// a page out of sight or a paused scene goes quiet at once
+			const walksOut = !owners.size && !stays.size && !hidden;
 			ramp(master.gain, 0, ctx.currentTime, 0.03);
-			ramp(music.gain, 0, ctx.currentTime, 0.03);
+			ramp(music.gain, 0, ctx.currentTime, walksOut ? 0.25 : 0.03);
 			rest();
 			claim();
 			clearTimeout(hush);
@@ -173,7 +176,7 @@ export function createDirector(host?: AudioHost) {
 				if (!effects()) silence();
 				if (!songs()) band?.stop();
 				ctx.suspend()?.catch(() => undefined);
-			}, 150);
+			}, walksOut ? CLAIM_MS - 100 : 150);
 		}
 	}
 

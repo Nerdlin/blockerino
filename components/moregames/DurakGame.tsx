@@ -1,4 +1,5 @@
 import { AdminWinButton } from "./AdminWinButton";
+import PixelAnim from "@/components/PixelAnim";
 import Svg, { Path } from "react-native-svg";
 import { useTheme } from "@/constants/Theme";
 import { useWindowDimensions, View, Animated, LayoutAnimation, Text, ScrollView, Image, Pressable, PanResponder, Platform } from "react-native";
@@ -1081,7 +1082,7 @@ const { t } = useLanguage();
 					<View style={[styles.durakBalanceRow, { borderColor: currentTheme.accent }]}>
 						<View style={styles.durakCoinRow}>
 							<Text style={[styles.durakBalanceText, { color: currentTheme.textPrimary }]}>{t("durak.balance")}: {shopState.balance}</Text>
-							<UiIcon name="coin" size={18} />
+							<PixelAnim name="coin" size={18} />
 						</View>
 					</View>
 

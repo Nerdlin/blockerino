@@ -673,6 +673,7 @@ export function BattleshipGame({ cosmetics, playerName, onRatingChange }: { cosm
 								<StylizedButton text={t("bot.play")} onClick={startBotGame} backgroundColor={allShipsPlaced ? currentTheme.buttonPrimary : "#555"} style={{ marginBottom: 10 }} disabled={!allShipsPlaced} />
 							</Collapsible>
 							<BotPanel compact vsBot={vsBot} onVsBotChange={setVsBot} difficulty={difficulty} onDifficultyChange={setDifficulty} friendLabel={t("bot.online")} />
+							<View style={{ height: 10 }} />
 							<Collapsible visible={!vsBot}>
 <OnlineRoomControls inviteGame="battleship" inviteHostName={playerName}
 								roomCode={room.roomCode}

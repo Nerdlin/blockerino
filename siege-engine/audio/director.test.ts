@@ -127,7 +127,11 @@ test("the last scene to leave takes the listeners and the sound with it", () => 
 	expect(audio.stats.owners).toBe(1);
 	audio.release(second);
 	expect(count()).toBe(0);
+	// the music sinks gently, the effects at once
+	expect((ctx().nodes[0] as Gain).gain.events.at(-1)![1]).toBe(0);
 	jest.advanceTimersByTime(200);
+	expect(ctx().state).toBe("running");
+	jest.advanceTimersByTime(900);
 	expect(ctx().state).toBe("suspended");
 	const before = ctx().nodes.length;
 	emitFx(hoof());
