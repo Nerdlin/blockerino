@@ -10,6 +10,7 @@ jest.mock("@react-native-async-storage/async-storage", () => {
 });
 jest.mock("expo-haptics", () => ({
 	impactAsync: jest.fn(() => Promise.resolve()),
+	selectionAsync: jest.fn(() => Promise.resolve()),
 	notificationAsync: jest.fn(() => Promise.resolve()),
 	ImpactFeedbackStyle: { Light: "light", Medium: "medium", Heavy: "heavy" },
 	NotificationFeedbackType: { Success: "success", Warning: "warning", Error: "error" },
@@ -33,6 +34,14 @@ describe("buzz", () => {
 		jest.clearAllMocks();
 		hapticEnabledSetting.set(true);
 		hapticLevelSetting.set(1);
+	});
+	it("gives a button the faint tick, and nothing when vibration is off", () => {
+		buzz("tap");
+		expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
+		expect(Haptics.impactAsync).not.toHaveBeenCalled();
+		hapticEnabledSetting.set(false);
+		buzz("tap");
+		expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
 	});
 	it("sends the vibration the caller asked for at the normal level", () => {
 		buzz("medium");

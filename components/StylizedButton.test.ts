@@ -1,4 +1,5 @@
 jest.mock("@/constants/Sound", () => ({ useSoundSettings: () => ({ playSfx: jest.fn() }) }));
+jest.mock("@/constants/Haptic", () => ({ buzz: jest.fn() }));
 
 import { readableTextColor } from "./StylizedButton";
 
