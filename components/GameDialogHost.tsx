@@ -1,10 +1,16 @@
-import { useEffect } from "react";
-import { BackHandler, Platform, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import Animated, { FadeIn, ZoomIn } from "react-native-reanimated";
 import StylizedButton from "./StylizedButton";
 import { useTheme, opaqueColor } from "@/constants/Theme";
 import { useLanguage } from "@/constants/Localization";
+import { useEscapeKey } from "@/hooks/useEscapeKey";
 import { closeGameDialog, useGameDialog, type GameDialogButton } from "@/constants/GameDialog";
+
+/** The back button and Escape belong to the window while it is up: it joins the stack last, above the screen under it. */
+function DialogKeys({ onBack }: { onBack: () => void }) {
+	useEscapeKey(onBack);
+	return null;
+}
 
 // The in-game message window (see constants/GameDialog.ts): dims the screen, grows in, always has a way out.
 export default function GameDialogHost() {
@@ -16,26 +22,12 @@ export default function GameDialogHost() {
 	// the system back button and Escape act like the cancel button (or OK when there is none)
 	const backButton = !dialog?.cancelable ? undefined : buttons.find((button) => button.style === "cancel") ?? (buttons.length === 1 ? buttons[0] : undefined);
 
-	useEffect(() => {
-		if (!dialog) return;
-		const close = () => {
-			// a window that cannot be cancelled swallows the back button
-			if (dialog.cancelable) closeGameDialog(dialog.id, backButton);
-			return true;
-		};
-		const back = BackHandler.addEventListener("hardwareBackPress", close);
-		const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") close(); };
-		if (Platform.OS === "web" && typeof window !== "undefined") window.addEventListener("keydown", onKey);
-		return () => {
-			back.remove();
-			if (Platform.OS === "web" && typeof window !== "undefined") window.removeEventListener("keydown", onKey);
-		};
-	}, [dialog, backButton]);
-
 	if (!dialog) return null;
 
 	return (
 		<Animated.View key={dialog.id} entering={FadeIn.duration(180)} style={styles.backdrop}>
+			{/* a window that cannot be cancelled swallows the back button */}
+			<DialogKeys onBack={() => { if (dialog.cancelable) closeGameDialog(dialog.id, backButton); }} />
 			<Animated.View
 				entering={ZoomIn.springify().damping(16).stiffness(220)}
 				style={[styles.card, { backgroundColor: opaqueColor(currentTheme.menuBackground) }]}

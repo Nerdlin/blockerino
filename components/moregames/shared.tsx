@@ -12,6 +12,9 @@ import type { InviteGame } from "@/constants/GameInvite";
 import type { JoinGame } from "@/constants/JoinLink";
 import { cssColors } from "@/constants/Color";
 import { gameAlert } from "@/constants/GameDialog";
+import { recordGameOutcome } from "@/constants/GameStats";
+import { submitMoreGameMatchResult } from "@/constants/Supabase";
+import { useMoreGamesBack } from "./MoreGamesBack";
 import { type UiGlyphName } from "@/constants/UiGlyphs";
 import UiIcon from "@/components/UiIcon";
 import { DuelRole, MoreGameCard, MoreGameId, OnlineRole, RatedMoreGameId, RoomStatus } from "./types";
@@ -514,19 +517,48 @@ export function LocalDuoLine({ onLobby }: { onLobby: () => void }) {
 }
 
 /**
+ * Leaving a game with somebody online. While it is on (`live`), every way out asks first: the button of the board, the
+ * header's Back, the Android back key and Escape. `onLeave` hears whether the exit counts as a loss: only an exit the
+ * player confirmed, from a game both sides had begun (`counted`). A lost connection or a closed app never counts.
+ * Returns the question, for the button. `claimBack` keeps the header's Back here when no game is on, too.
+ */
+export function useLeaveGuard({ live, counted, onLeave, body, claimBack = live }: { live: boolean; counted: boolean; onLeave: (counted: boolean) => void; body?: string; claimBack?: boolean }): () => void {
+	const { t } = useLanguage();
+	const latest = useRef({ live, counted, onLeave });
+	latest.current = { live, counted, onLeave };
+	const ask = () => {
+		if (!live) return onLeave(false);
+		gameAlert(t("moregames.leaveTitle"), body ?? t(counted ? "moregames.leaveBody" : "moregames.leaveEarly"), [
+			{ text: t("moregames.stay"), style: "cancel" },
+			// the game may have ended while the window was open: then there is nothing left to lose
+			{ text: t("common.leave"), style: "destructive", onPress: () => latest.current.onLeave(counted && latest.current.live) },
+		]);
+	};
+	useMoreGamesBack(ask, claimBack);
+	return ask;
+}
+
+/** The leaver's own report of the game they walked out of: the server moves the ratings on the loser's word. */
+export function reportLeftGame({ gameId, role, playerName, opponentName, roomCode, onRatingChange }: { gameId: "checkers" | "tictactoe" | "backgammon" | "battleship"; role: OnlineRole | null; playerName: string; opponentName: string; roomCode: string; onRatingChange: () => void }): void {
+	if (!isDuelRole(role)) return;
+	recordGameOutcome(gameId, "loss", { vsBot: false });
+	void submitMoreGameMatchResult({
+		gameId,
+		player1Name: role === "player1" ? playerName : opponentName,
+		player2Name: role === "player2" ? playerName : opponentName,
+		result: getDuelOpponent(role),
+		roomCode,
+		metadata: { source: "forfeit" },
+	}).then(() => onRatingChange());
+}
+
+/**
  * The way out of a game with somebody online, among the buttons of the board: with both players there the room needs no
  * panel under the board. It stands where a solo game has "Reset", which online would wipe the other player's game too.
  */
-export function LeaveGameButton({ finished, onLeave, style }: { finished: boolean; onLeave: () => void; style?: ComponentProps<typeof StylizedButton>["style"] }) {
+export function LeaveGameButton({ onPress, style }: { onPress: () => void; style?: ComponentProps<typeof StylizedButton>["style"] }) {
 	const { t } = useLanguage();
-	const leave = () => {
-		if (finished) return onLeave();
-		gameAlert(t("moregames.leaveTitle"), t("moregames.leaveBody"), [
-			{ text: t("moregames.stay"), style: "cancel" },
-			{ text: t("common.leave"), style: "destructive", onPress: onLeave },
-		]);
-	};
-	return <StylizedButton text={t("common.leave")} onClick={leave} backgroundColor={cssColors.spaceGray} style={style ?? styles.resetButton} textStyle={styles.smallButtonText} />;
+	return <StylizedButton text={t("common.leave")} onClick={onPress} backgroundColor={cssColors.spaceGray} style={style ?? styles.resetButton} textStyle={styles.smallButtonText} />;
 }
 
 export function useIsMobile() {

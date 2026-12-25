@@ -20,10 +20,11 @@ import { recordGameOutcome } from "@/constants/GameStats";
 import { DurakBotView, chooseDurakAction, DURAK_CATCH_CHANCE } from "@/constants/bots/DurakBot";
 import { BotPanel, useBotSettings } from "./BotPanel";
 import { DurakBout, DurakState, DurakVariant, OnlineRole } from "./types";
-import { DURAK_DECK_SIZES, DURAK_EMOJIS, DurakModeToggleColumn, OnlineRoomControls, SegmentButton, createRoomCode, formatCoins, getActiveDurakRoles, getDurakNetPrize, getNextDurakRole, normalizeStoredPlayerName, roleLabel, useMiniGameRoom } from "./shared";
+import { DURAK_DECK_SIZES, DURAK_EMOJIS, DurakModeToggleColumn, OnlineRoomControls, SegmentButton, createRoomCode, formatCoins, getActiveDurakRoles, getDurakNetPrize, getNextDurakRole, normalizeStoredPlayerName, roleLabel, useLeaveGuard, useMiniGameRoom } from "./shared";
 import { CARD_SKINS, ExtraGameCosmetics, tone } from "./cosmetics";
 import { styles } from "./styles";
 import { measureScreenRect } from "./BattleshipGame";
+import { GameResultCard } from "./GameResultCard";
 import { useIncomingGameInvite } from "@/constants/GameInvite";
 import { DURAK_FLIGHT_MS, DurakFlight, DurakFlightLayer, DurakFlightLayerHandle } from "./DurakFlights";
 import { useGameSfx, useOutcomeSound } from "./feedback";
@@ -1002,6 +1003,23 @@ const { t } = useLanguage();
 		})).then(() => onRatingChange());
 	}, [onRatingChange, playerName, playerNames, reportDurakResult, room.isConnected, room.role, room.roomCode, state]);
 
+	// The header's Back at a running table: asks, since the game ends for everyone. The antes go back at once.
+	useLeaveGuard({
+		live: Boolean(room.role && room.isConnected && state && !state.winner && !state.cancelled),
+		counted: false,
+		body: t(state && state.bet > 0 ? "durak.leaveBet" : "durak.leaveBody"),
+		onLeave: () => {
+			const refundKey = `${state?.tableId}:refund`;
+			if (state && antePaidRef.current.has(state.tableId) && !settledRef.current.has(refundKey)) {
+				settledRef.current.add(refundKey);
+				void reportDurakResult(state.tableId, "cancelled");
+			}
+			room.disconnect();
+			setState(null);
+			setOpponentReady(false);
+		},
+	});
+
 	// Card flights and the sounds of the table (see planDurakFlights). The plan is made while rendering so the hand and
 	// the card counts can hold back the cards still in the air; the effect launches it.
 	const flightLayer = useRef<DurakFlightLayerHandle>(null);
@@ -1028,8 +1046,9 @@ const { t } = useLanguage();
 			else soundTimers.current.push(setTimeout(() => sfx(sound), delay));
 		}
 	}, [flightPlan, sfx, state]);
+	const ending = !state || !seat ? null : getDurakOutcome(state, seat);
 	useOutcomeSound(
-		!state || !seat ? null : getDurakOutcome(state, seat),
+		ending,
 		state?.tableId ?? "",
 	);
 
@@ -1162,18 +1181,25 @@ const { t } = useLanguage();
 				</View>
 			) : (
 				<>
-					{state.winner || state.cancelled ? (
+					{!ending && (state.winner || state.cancelled) ? (
 						<Text style={[styles.gameStatus, { color: currentTheme.accent }]}>
 							{state.cancelled || state.draw ? state.message : t("durak.wins", { seat: roleLabel(state.winner) })}
 						</Text>
 					) : null}
-					{coinResult !== null && (
+					{!ending && coinResult !== null && (
 						<Text style={[styles.durakCoinResult, { color: coinResult >= 0 ? "#22C55E" : "#F87171" }]}>
 							{coinResult >= 0 ? t("durak.youWon", { amount: coinResult }) : t("durak.youLost", { amount: Math.abs(coinResult) })}
 						</Text>
 					)}
 					<View style={[styles.durakTable, { height: tableHeight }]} onLayout={(event) => setTableWidth(event.nativeEvent.layout.width)}>
 							<DurakFlightLayer ref={flightLayer} trump={state.trump} cosmetics={cosmetics} />
+							{ending && (
+								<GameResultCard
+									key={state.tableId}
+									outcome={ending}
+									detail={coinResult === null ? (ending === "loss" && state.winner && state.playerCount > 2 ? t("durak.wins", { seat: roleLabel(state.winner) }) : undefined) : coinResult >= 0 ? t("durak.youWon", { amount: coinResult }) : t("durak.youLost", { amount: Math.abs(coinResult) })}
+								/>
+							)}
 						<View style={[styles.durakStatusBar, { borderColor: currentTheme.accent, backgroundColor: "rgba(0,0,0,0.4)" }]}>
 							<Text style={[styles.durakStatusText, { color: currentTheme.textPrimary }]}>
 								{t("durak.players")}: {state.playerCount} · {t("durak.deck")}: {state.deckSize} · {t("durak.yourBet")}: {state.bet} {t("durak.coinsUnit")}
