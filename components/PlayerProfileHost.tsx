@@ -20,7 +20,8 @@ import { RECORDED_GAME_IDS, emptyGameRecord, gamesPlayed } from "@/constants/Gam
 import { useAvatarColor } from "@/constants/AvatarColor";
 import { useLeaderboardPerk } from "@/constants/LeaderboardPerks";
 
-import ProfileCamp from "./ProfileCamp";
+import { lazyScreen } from "./lazyScreen";
+import { loadSiegeParts } from "@/constants/SiegeLoader";
 import { SIEGE_ENABLED } from "@/constants/SiegeFlag";
 import { fetchBlockedPlayers, reportPlayer, unblockPlayer } from "@/constants/Chat";
 import { askBlock, askReport } from "@/constants/ChatSafety";
@@ -44,6 +45,8 @@ const MODE_COLORS: Record<(typeof SCORE_MODES)[number], string> = {
 	daily: "#FFD700",
 	move_limit: "#FF7A85",
 };
+
+const ProfileCamp = lazyScreen(async () => ({ default: (await loadSiegeParts()).ProfileCamp }), () => null);
 
 // Another player's profile, opened from friends, leaderboards and rankings. The server decides how much of it
 // this viewer may see; a hidden profile still shows the name, avatar and the friend buttons.

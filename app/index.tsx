@@ -20,7 +20,7 @@ import { track } from '@/constants/Analytics';
 import { setCrashScreen } from '@/constants/CrashReports';
 import { firstRunCoachAtom, shouldRunFirstRun } from '@/constants/FirstRun';
 import { musicSceneOf } from '@/constants/MusicScene';
-import React, { Suspense, lazy, useState, useEffect } from "react";
+import React, { Suspense, useState, useEffect } from "react";
 import BackgroundSceneLayer from "@/components/BackgroundScene";
 import NightSky from "@/components/NightSky";
 import { useEffectsProfile } from "@/constants/EffectsProfile";
@@ -35,6 +35,8 @@ import {
 	multiplayerPlayerEloAtom,
 } from "@/hooks/useAppState";
 import MainMenu from "@/components/MainMenu";
+import { lazyScreen } from "@/components/lazyScreen";
+import { loadSiegeParts } from "@/constants/SiegeLoader";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { screenCoveredAtom } from "@/constants/ScreenCover";
 import { languageAtom, loadStoredLanguage, type Language } from "@/constants/Localization";
@@ -71,21 +73,11 @@ import { getPresenceScreen } from "@/constants/DiscordPresence";
 // The Siege is behind a switch (constants/SiegeFlag.ts). The variable is spelled out here so that a build without it
 // leaves these screens and their pictures out of the bundle.
 const siege = process.env.EXPO_PUBLIC_SIEGE === "1";
-const SiegeHub: React.ComponentType | null = siege ? require("@/components/SiegeHub").default : null;
-const KingdomGame: React.ComponentType | null = siege ? require("@/components/kingdom/KingdomGame").default : null;
-const CaveRewardsHost: React.ComponentType | null = siege ? require("@/components/CaveRewardsHost").default : null;
-
-/**
- * A screen loaded on demand, with a loading boundary of its own. One boundary shared by all screens would hide the ones
- * already open while the next one loads; on the web Reanimated takes that for closing and moves their content away, and
- * then React fails to remove it ("removeChild ... not a child of this node") and the whole app goes blank.
- */
-function lazyScreen<P extends object>(load: () => Promise<{ default: React.ComponentType<P> }>): React.ComponentType<P> {
-	const Screen = lazy(load) as unknown as React.ComponentType<P>;
-	return function LazyScreen(props: P) {
-		return <Suspense fallback={null}><Screen {...props} /></Suspense>;
-	};
-}
+const SiegeHub = siege ? lazyScreen(async () => ({ default: (await loadSiegeParts()).SiegeHub })) : null;
+const KingdomGame = siege ? lazyScreen(async () => ({ default: (await loadSiegeParts()).KingdomGame })) : null;
+const CaveRewardsHost = siege ? lazyScreen(async () => ({ default: (await loadSiegeParts()).CaveRewardsHost }), () => null) : null;
+// a Siege run starts with its panels at hand: a panel that came later would push the board under the player's finger
+const SiegeGame = lazyScreen(async () => { await loadSiegeParts(); return { default: Game }; });
 
 // Screens that open on demand are loaded when first needed, so the first page does not carry all of them.
 const MultiplayerGame = lazyScreen(() => import("@/components/game/MultiplayerGame"));
@@ -326,7 +318,8 @@ function AppContent({ bootLanguage }: { bootLanguage: Language }) {
 
 			{ isMainMenuVisible && <MainMenu></MainMenu> }
 			<Suspense fallback={null}>
-			{ gameMode && <Game gameMode={gameMode} initialState={savedGameForCurrentMode || undefined}></Game> }
+			{ gameMode === GameModeType.Siege ? <SiegeGame gameMode={gameMode} initialState={savedGameForCurrentMode || undefined} />
+				: gameMode ? <Game gameMode={gameMode} initialState={savedGameForCurrentMode || undefined}></Game> : null }
 			{ appState.containsState(MenuStateType.HIGH_SCORES) && <ScreenLayer><HighScores></HighScores></ScreenLayer>}
 			{ appState.containsState(MenuStateType.ACHIEVEMENTS) && <ScreenLayer><AchievementsMenu /></ScreenLayer>}
 			{ appState.containsState(MenuStateType.SHOP) && <ScreenLayer><ShopMenu /></ScreenLayer>}

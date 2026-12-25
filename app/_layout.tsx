@@ -109,7 +109,11 @@ export default function RootLayout() {
 						const urls = performance.getEntriesByType('resource')
 							.map((entry) => entry.name)
 							.filter((url) => url.startsWith(window.location.origin) && !url.includes('/supabase/') && !url.includes('/music/'));
-						reg.active?.postMessage({ type: 'cache-urls', urls: [window.location.href, ...urls] });
+						// a player who saves traffic gets only what was opened; the rest is kept for playing offline
+						const everything = !(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+						// a build without the Siege never opens these
+						const skip = process.env.EXPO_PUBLIC_SIEGE === "1" ? [] : ['SiegeParts-', 'engine-'];
+						reg.active?.postMessage({ type: 'cache-urls', urls: [window.location.href, ...urls], everything, skip });
 					})
 					.catch((err) => {
 						console.warn('Service Worker registration failed:', err);
@@ -205,7 +209,8 @@ export default function RootLayout() {
 					}
 				`}</style>
 			</Head>
-			<Stack screenOptions={{headerShown: false, autoHideHomeIndicator: true}} />
+			{/* the splash screen's colour: the navigator's own is light grey and flashed between the splash and the game */}
+			<Stack screenOptions={{headerShown: false, autoHideHomeIndicator: true, contentStyle: { backgroundColor: "#050510" }}} />
 			{error && (
 				<View style={{ position: 'absolute', top: 50, left: 10, right: 10, backgroundColor: 'rgba(160,0,0,0.9)', padding: 10, zIndex: 9999, borderRadius: 8 }}>
 					<Text style={{ fontFamily: 'Silkscreen', color: 'white' }}>Discord: {error.message}</Text>
