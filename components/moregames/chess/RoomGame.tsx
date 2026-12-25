@@ -21,13 +21,17 @@ import {
 import { buildPgn, resultFromWinner } from "@/constants/chess/ChessPgn";
 import { joinChessGame, ReportOutcome, reportChessMatch } from "@/constants/chess/ChessRatingsApi";
 import { TimeControl, formatTimeControl, parseTimeControl } from "@/constants/chess/TimeControls";
-import { normalizeStoredPlayerName, OnlineRoomControls, roleLabel, useMiniGameRoom } from "../shared";
+import { normalizeStoredPlayerName, OnlineRoomControls, roleLabel, useLeaveGuard, useMiniGameRoom } from "../shared";
+import { useMoreGamesBack } from "../MoreGamesBack";
 import { OnlineRole } from "../types";
 import { ExtraGameCosmetics } from "../cosmetics";
 import { ChessGameView } from "./ChessGameView";
 import { useChessSounds } from "./useChessSounds";
 import { GameReview } from "./GameReview";
 import { ResultLayer } from "./ChessScreens";
+
+/** The server rates a game from this many half-moves on (report_chess_match). */
+const RATED_PLIES = 4;
 
 /** Ticks while a clock runs, so the clocks on screen move; idle otherwise. */
 function useNow(active: boolean): number {
@@ -286,12 +290,29 @@ export function RoomGame({
 		setTimeout(() => setCopied(false), 1800);
 	};
 
-	const leave = () => {
-		if (state && !state.result) setState(resign(state, myColor));
+	const leave = (counted = false) => {
+		if (counted && state) {
+			// the exit is confirmed: the leaver tells the server about the loss, the opponent's side sees them gone
+			const key = `${room.roomCode}-${gameNo}`;
+			savedRef.current = key;
+			reportedRef.current = key;
+			recordGameOutcome("chess", "loss", { vsBot: false });
+			void reportChessMatch({
+				roomCode: key,
+				timeClass: activeControl.timeClass,
+				myColor,
+				opponentName,
+				result: resultFromWinner(myColor === "w" ? "b" : "w"),
+				plies: state.history.length,
+			}).then((outcome) => { if (outcome.status === "applied") onRatingsChanged(); });
+		}
 		room.send("leave", {});
 		room.disconnect();
 		onExit();
 	};
+	// Back asks during a game; before the opponent comes and after the end it goes straight to the lobby
+	useLeaveGuard({ live: Boolean(state && !state.result && opponentReady && room.isConnected), counted: (state?.history.length ?? 0) >= RATED_PLIES, onLeave: leave, claimBack: true });
+	useMoreGamesBack(() => setReviewing(false), reviewing && Boolean(state?.result));
 
 	if (autoMatch && (!room.role || !opponentReady || !state)) {
 		return (
@@ -366,7 +387,7 @@ export function RoomGame({
 				onOfferDraw={act.offerDraw}
 				onAnswerDraw={act.answerDraw}
 				onCopyPgn={copyPgn}
-				onNewGame={leave}
+				onNewGame={() => leave()}
 			/>
 			{state.result ? (
 				<ResultLayer
@@ -376,7 +397,7 @@ export function RoomGame({
 					opponentName={opponentName}
 					ratingLine={ratingLine}
 					onRematch={rematch.me ? undefined : () => { setRematch((value) => ({ ...value, me: true })); room.send("rematch", {}); }}
-					onNewGame={leave}
+					onNewGame={() => leave()}
 					newGameLabel={t("chess.back")}
 					onCopyPgn={copyPgn}
 					onReview={state.history.length > 1 ? () => setReviewing(true) : undefined}

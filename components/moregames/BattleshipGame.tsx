@@ -16,8 +16,9 @@ import { chooseBattleshipShot } from "@/constants/bots/BattleshipBot";
 import { BotPanel, useBotSettings } from "./BotPanel";
 import { BattleShip, DuelRole, OnlineRole } from "./types";
 import { ExtraGameCosmetics, SEA_SKINS, pixelTile } from "./cosmetics";
-import { OnlineRoomControls, SHOT_RESEND_LIMIT, SHOT_RESEND_MS, getDuelOpponent, isDuelRole, normalizeStoredPlayerName, roleLabel, useMiniGameRoom } from "./shared";
+import { OnlineRoomControls, SHOT_RESEND_LIMIT, SHOT_RESEND_MS, getDuelOpponent, isDuelRole, normalizeStoredPlayerName, reportLeftGame, roleLabel, useLeaveGuard, useMiniGameRoom } from "./shared";
 import { styles } from "./styles";
+import { GameResultCard } from "./GameResultCard";
 import { useIncomingGameInvite } from "@/constants/GameInvite";
 import { useBattleFeedback } from "./battleFeedback";
 import { useOutcomeSound } from "./feedback";
@@ -392,6 +393,17 @@ export function BattleshipGame({ cosmetics, playerName, onRatingChange }: { cosm
 		botSunkRef.current = [];
 	};
 
+	// The header's Back in the middle of a battle: asks, and gives the win to the opponent once both have fired.
+	useLeaveGuard({
+		live: isDuelRole(room.role) && room.isConnected && ready && opponentReady && !winner,
+		counted: Object.keys(targetShots).length > 0 && Object.keys(incomingShots).length > 0,
+		onLeave: (counted) => {
+			if (counted) reportLeftGame({ gameId: "battleship", role: room.role, playerName, opponentName, roomCode: room.roomCode, onRatingChange });
+			room.disconnect();
+			resetLocal();
+		},
+	});
+
 	// A new round with the same opponent: both sides place their fleets again, nobody has to rejoin.
 	const rematchLocal = () => {
 		setFleet(createDefaultFleet());
@@ -743,6 +755,7 @@ export function BattleshipGame({ cosmetics, playerName, onRatingChange }: { cosm
 				</Text>
 			)}
 			<View style={styles.battlePlayArea}>
+				{winner && myRole ? <GameResultCard key={winner} outcome={winner === myRole ? "win" : "loss"} againLabel={t("bot.newGame")} onAgain={botMode ? resetLocal : undefined} delay={1100} /> : null}
 				{!ready && (
 					<View style={[styles.battleLeftPanel, { width: leftPanelWidth }, { zIndex: 200, elevation: 200 }]}>
 						<View style={{ flexDirection: 'row', gap: 8, marginBottom: 4 }}>

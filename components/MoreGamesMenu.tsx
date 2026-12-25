@@ -311,6 +311,7 @@ export default function MoreGamesMenu() {
 					))}
 				</ScrollView>
 			) : (
+				<MoreGamesBackProvider stack={backStack}>
 				<View style={styles.gameSurface}>
 					{activeGame === "shop" && <ExtraGameShop />}
 					{activeGame === "checkers" && <CheckersGame cosmetics={cosmetics} playerName={playerName} onRatingChange={() => loadRatings("checkers")} />}
@@ -319,9 +320,10 @@ export default function MoreGamesMenu() {
 					{activeGame === "sudoku" && <SudokuGame cosmetics={cosmetics} playerName={playerName} onRatingChange={() => loadRatings("sudoku")} />}
 					{activeGame === "mahjong" && <MahjongGame cosmetics={cosmetics} playerName={playerName} onRatingChange={() => loadRatings("mahjong")} />}
 					{activeGame === "battleship" && <BattleshipGame cosmetics={cosmetics} playerName={playerName} onRatingChange={() => loadRatings("battleship")} />}
-					{activeGame === "chess" && <MoreGamesBackProvider stack={backStack}><ChessOnlineGame cosmetics={cosmetics} playerName={playerName} onRatingChange={() => loadRatings("chess")} /></MoreGamesBackProvider>}
+					{activeGame === "chess" && <ChessOnlineGame cosmetics={cosmetics} playerName={playerName} onRatingChange={() => loadRatings("chess")} />}
 					{activeGame === "durak" && <DurakOnlineGame cosmetics={cosmetics} playerName={playerName} onRatingChange={() => loadRatings("durak")} />}
 				</View>
+				</MoreGamesBackProvider>
 			)}
 		</SimplePopupView>
 	);

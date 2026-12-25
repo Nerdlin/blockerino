@@ -33,7 +33,7 @@ export function SlideChecker({ side, d, skin, from, to, ms, onDone }: { side: Si
 	const position = useRef(new Animated.ValueXY(from)).current;
 	useEffect(() => {
 		let stopped = false;
-		Animated.timing(position, { toValue: to, duration: ms, easing: Easing.inOut(Easing.quad), useNativeDriver: false }).start(({ finished }) => {
+		Animated.timing(position, { toValue: to, duration: ms, easing: Easing.inOut(Easing.quad), useNativeDriver: true }).start(({ finished }) => {
 			if (finished && !stopped) onDone();
 		});
 		return () => {
@@ -44,7 +44,7 @@ export function SlideChecker({ side, d, skin, from, to, ms, onDone }: { side: Si
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
 	return (
-		<Animated.View pointerEvents="none" style={{ position: "absolute", left: position.x, top: position.y, width: d, height: d, zIndex: 8 }}>
+		<Animated.View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, width: d, height: d, zIndex: 8, transform: position.getTranslateTransform() }}>
 			<Checker side={side} d={d} skin={skin} />
 		</Animated.View>
 	);

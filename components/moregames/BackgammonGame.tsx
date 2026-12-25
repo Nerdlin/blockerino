@@ -16,9 +16,10 @@ import {
 import { BotPanel, useBotSettings } from "./BotPanel";
 import { HintButton } from "./HintButton";
 import { OnlineRole } from "./types";
-import { LeaveGameButton, LocalDuoLine, OnlineRoomControls, isDuelRole, normalizeStoredPlayerName, roleLabel, useMiniGameRoom } from "./shared";
+import { LeaveGameButton, LocalDuoLine, OnlineRoomControls, isDuelRole, normalizeStoredPlayerName, reportLeftGame, roleLabel, useLeaveGuard, useMiniGameRoom } from "./shared";
 import { styles } from "./styles";
 import { BACKGAMMON_SKINS, type ExtraGameCosmetics } from "./cosmetics";
+import { GameResultCard, ratingLineOf } from "./GameResultCard";
 import { useIncomingGameInvite } from "@/constants/GameInvite";
 import { buzz, useGameSfx, useOutcomeSound } from "./feedback";
 import { getPopupScale, useUiScale } from "../SimplePopupView";
@@ -68,6 +69,9 @@ export function BackgammonGame({ cosmetics, playerName, onRatingChange }: { cosm
 	const [opponentName, setOpponentName] = useState("Opponent");
 	const [remoteResult, setRemoteResult] = useState<string | null>(null);
 	const [hint, setHint] = useState<BgMove | null>(null);
+	/** The turn that was just handed over, marked on the board until the next one is. */
+	const [lastTurn, setLastTurn] = useState<{ mover: Side; moves: BgMove[] } | null>(null);
+	const [ratingLine, setRatingLine] = useState<string | null>(null);
 	const ratingSubmittedRef = useRef<string | null>(null);
 	const sfx = useGameSfx();
 
@@ -119,10 +123,11 @@ export function BackgammonGame({ cosmetics, playerName, onRatingChange }: { cosm
 			setPlayed((current) => [...current, move]);
 			startSlide(move, base.turn);
 			sfx("chessMove");
-			if (move.to === 0) buzz("light");
+			buzz("light");
 		}, 250 + index * gap));
 		later(() => {
 			finish();
+			setLastTurn({ mover: base.turn, moves });
 			setReplaying(false);
 		}, 250 + moves.length * gap + 80);
 	}, [later, sfx, startSlide]);
@@ -134,6 +139,7 @@ export function BackgammonGame({ cosmetics, playerName, onRatingChange }: { cosm
 		setPlayed([]);
 		setSelected(null);
 		setHint(null);
+		setLastTurn(null);
 	}, [cancelReplay]);
 
 	const handleEvent = useCallback((event: string, payload: any, senderRole?: OnlineRole) => {
@@ -211,7 +217,8 @@ export function BackgammonGame({ cosmetics, playerName, onRatingChange }: { cosm
 		room.send("sync", { state: next });
 	};
 	/** Out of the room, back to an empty board: the game that was left is not played on. */
-	const leaveGame = () => {
+	const leaveGame = (counted: boolean) => {
+		if (counted) reportLeftGame({ gameId: "backgammon", role: room.role, playerName, opponentName, roomCode: room.roomCode, onRatingChange });
 		room.disconnect();
 		reset();
 	};
@@ -225,6 +232,7 @@ export function BackgammonGame({ cosmetics, playerName, onRatingChange }: { cosm
 	const online = room.isConnected && isDuelRole(room.role);
 	const botActive = vsBot && !room.role;
 	const mySide: Side = online ? sideOfRole(room.role) : "w";
+	const askLeave = useLeaveGuard({ live: isDuelRole(room.role) && room.isConnected && opponentReady && !gameFinished, counted: state.turns >= 2, onLeave: leaveGame });
 	// the board is drawn from the player's own seat; two people on one phone share white's view
 	const viewSide = mySide;
 	// the board also shrinks to the height that is left after the status, trays, dice and buttons (the window of the
@@ -270,15 +278,19 @@ export function BackgammonGame({ cosmetics, playerName, onRatingChange }: { cosm
 		setHint(null);
 		if (withSlide) startSlide(move, state.turn);
 		sfx("chessMove");
-		if (move.to === 0) buzz("light");
+		buzz("light");
 	};
 	const pickMove = (from: number, to: number): BgMove | undefined =>
 		nextMoves.filter((move) => move.from === from && move.to === to).sort((a, b) => a.die - b.die)[0];
 
 	const undo = () => {
+		const back = played[played.length - 1];
 		setPlayed((current) => current.slice(0, -1));
 		setSelected(null);
 		setSlide(null);
+		// the checker slides back the way it came
+		if (back) startSlide({ ...back, from: back.to, to: back.from }, state.turn);
+		sfx("chessMove");
 		setHint(null);
 	};
 
@@ -292,6 +304,7 @@ export function BackgammonGame({ cosmetics, playerName, onRatingChange }: { cosm
 		setPlayed([]);
 		setSelected(null);
 		setHint(null);
+		setLastTurn({ mover: current.turn, moves });
 		roomRef.current.send("turn", { moves, dice: current.dice, state: next });
 	}, []);
 
@@ -441,11 +454,13 @@ export function BackgammonGame({ cosmetics, playerName, onRatingChange }: { cosm
 			result: matchResult,
 			roomCode: room.roomCode,
 			metadata: { mars: Boolean(result?.mars), points: result?.points ?? 1 },
-		}).then(() => onRatingChange());
+		}).then((rows) => { setRatingLine(ratingLineOf(rows, playerName)); onRatingChange(); });
 	}, [onRatingChange, online, opponentName, playerName, remoteResult, result, room.role, room.roomCode, state.turns]);
 
 	const outcome = remoteResult ? "win" : result ? ((online || botActive) && result.winner !== mySide ? "loss" : "win") : null;
 	useOutcomeSound(outcome, `${room.roomCode}:${state.off.w}:${state.off.b}`);
+
+	useEffect(() => { if (!outcome) setRatingLine(null); }, [outcome]);
 
 	// ---- the texts --------------------------------------------------------------------------------------------------
 	const youMode = online || botActive;
@@ -494,6 +509,7 @@ export function BackgammonGame({ cosmetics, playerName, onRatingChange }: { cosm
 	const selectedView = selected !== null ? viewOfMover(state.turn, selected) : null;
 	const targetViews = new Set(targetMoves.filter((move) => move.to > 0).map((move) => viewOfMover(state.turn, move.to)));
 	const hintViews = new Set(hint ? [viewOfMover(state.turn, hint.from), ...(hint.to > 0 ? [viewOfMover(state.turn, hint.to)] : [])] : []);
+	const lastViews = new Set(lastTurn && !gameFinished ? lastTurn.moves.flatMap((move) => [move.from, move.to]).filter((rel) => rel > 0).map((rel) => viewOfMover(lastTurn.mover, rel)) : []);
 	const movableViews = new Set(canAct && selected === null ? nextMoves.map((move) => viewOfMover(state.turn, move.from)) : []);
 
 	const stacks = Array.from({ length: 24 }, (_, index) => {
@@ -511,9 +527,9 @@ export function BackgammonGame({ cosmetics, playerName, onRatingChange }: { cosm
 
 	let slideNode = null;
 	if (slide) {
-		const fromView = viewOfMover(slide.mover, slide.move.from);
-		const nFrom = countOf(fromView);
-		const start = slotPosition(m, fromView, nFrom, nFrom + 1);
+		// an undone bearing off starts from the tray
+		const fromView = slide.move.from > 0 ? viewOfMover(slide.mover, slide.move.from) : null;
+		const start = fromView !== null ? slotPosition(m, fromView, countOf(fromView), countOf(fromView) + 1) : trayTarget(m, slide.mover === viewSide, shown.off[slide.mover]);
 		const end = slideTo !== null
 			? slotPosition(m, slideTo, countOf(slideTo) - 1, countOf(slideTo))
 			: trayTarget(m, slide.mover === viewSide, Math.max(0, shown.off[slide.mover] - 1));
@@ -556,7 +572,7 @@ export function BackgammonGame({ cosmetics, playerName, onRatingChange }: { cosm
 				<View pointerEvents="none" style={{ position: "absolute", left: 6 * m.col, top: 0, width: m.bar, height: m.innerH, backgroundColor: skin.frame }} />
 				{stacks.map(({ viewRel }) => {
 					const rect = pointRect(m, viewRel);
-					const lit = viewRel === selectedView ? "rgba(250,204,21,0.30)" : targetViews.has(viewRel) ? "rgba(74,222,128,0.34)" : hintViews.has(viewRel) ? "rgba(63,143,79,0.55)" : null;
+					const lit = viewRel === selectedView ? "rgba(250,204,21,0.30)" : targetViews.has(viewRel) ? "rgba(74,222,128,0.34)" : hintViews.has(viewRel) ? "rgba(63,143,79,0.55)" : lastViews.has(viewRel) ? "rgba(233,178,84,0.34)" : null;
 					return (
 						<View key={viewRel} testID={`backgammon-point-${viewRel}`} pointerEvents="none" style={{ position: "absolute", left: rect.x, top: rect.y, width: rect.w, height: rect.h }}>
 							{skin.pixel
@@ -589,6 +605,7 @@ export function BackgammonGame({ cosmetics, playerName, onRatingChange }: { cosm
 				) : null}
 				{/* one surface takes every touch; the board works out which point was meant */}
 				<View testID="backgammon-touch" style={local.touch} {...pan.panHandlers} />
+				{outcome ? <GameResultCard outcome={outcome} title={youMode ? undefined : status} detail={remoteResult ?? (subLine || undefined)} rating={ratingLine} againLabel={t(room.role ? "moregames.rematch" : "bot.newGame")} onAgain={remoteResult ? undefined : reset} /> : null}
 			</View>
 			<Tray
 				testID="backgammon-tray-bottom"
@@ -616,8 +633,8 @@ export function BackgammonGame({ cosmetics, playerName, onRatingChange }: { cosm
 				<View style={{ gap: 6 }}>
 					<StylizedButton text={t("backgammon.roll")} onClick={rollNow} disabled={!canRoll} backgroundColor="#16A34A" style={[styles.resetButton, local.actionButton]} textStyle={styles.smallButtonText} />
 					<View style={{ flexDirection: "row", gap: 6 }}>
-						{room.role && gameFinished ? <LeaveGameButton finished onLeave={leaveGame} style={[styles.resetButton, local.halfButton]} /> : <StylizedButton text={t("backgammon.undo")} onClick={undo} disabled={!canAct || played.length === 0} backgroundColor={currentTheme.buttonSecondary} style={[styles.resetButton, local.halfButton]} textStyle={styles.smallButtonText} />}
-						{room.role && !gameFinished ? <LeaveGameButton finished={false} onLeave={leaveGame} style={[styles.resetButton, local.halfButton]} /> : <StylizedButton text={gameFinished ? t(room.role ? "moregames.rematch" : "bot.newGame") : t("moregames.reset")} onClick={reset} backgroundColor={gameFinished ? "#16A34A" : currentTheme.buttonPrimary} style={[styles.resetButton, local.halfButton]} textStyle={styles.smallButtonText} />}
+						{room.role && gameFinished ? <LeaveGameButton onPress={askLeave} style={[styles.resetButton, local.halfButton]} /> : <StylizedButton text={t("backgammon.undo")} onClick={undo} disabled={!canAct || played.length === 0} backgroundColor={currentTheme.buttonSecondary} style={[styles.resetButton, local.halfButton]} textStyle={styles.smallButtonText} />}
+						{room.role && !gameFinished ? <LeaveGameButton onPress={askLeave} style={[styles.resetButton, local.halfButton]} /> : <StylizedButton text={gameFinished ? t(room.role ? "moregames.rematch" : "bot.newGame") : t("moregames.reset")} onClick={reset} backgroundColor={gameFinished ? "#16A34A" : currentTheme.buttonPrimary} style={[styles.resetButton, local.halfButton]} textStyle={styles.smallButtonText} />}
 					</View>
 				</View>
 			</View>
