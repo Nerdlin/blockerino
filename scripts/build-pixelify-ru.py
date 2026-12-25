@@ -10,11 +10,14 @@ The font is under the SIL OFL 1.1 and declares no Reserved Font Name (see assets
 
 Run: python -P scripts/build-pixelify-ru.py   (needs fonttools)
 """
+import shutil
+
 from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
 
 SRC = "assets/fonts/PixelifySans-Variable.ttf"
 DST = "assets/fonts/PixelifySans-Ru.ttf"
+WEB = "public/fonts/PixelifySans-Ru.ttf"
 LETTER_SPACING_EM = 0.05
 LINE_EXTRA = 0.05
 
@@ -145,6 +148,13 @@ draw_rects(cmap[0x0442], [
     (242, -12, 343, 359),  # stem
 ])
 
+# Т and the Latin T: the ends of the bar hang down, so the letter looked like an arrow (ТОП). Now a straight bar.
+for letter in "ТT":
+    draw_rects(cmap[ord(letter)], [
+        (60, 540, 525, 631),   # bar
+        (242, -12, 343, 540),  # stem
+    ])
+
 # К: the source font draws it with an acute accent on top (it is the glyph of Ќ). The Latin K is the same letter
 # without the accent.
 import copy
@@ -219,4 +229,5 @@ os2.usWinAscent += extra
 os2.usWinDescent += extra
 
 font.save(DST)
+shutil.copyfile(DST, WEB)  # the pages in public/ (e-mail confirmed, room links) use the same face
 print(f"wrote {DST}: +{add} units per letter, +{extra} above and below")
