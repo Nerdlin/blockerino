@@ -10,13 +10,14 @@ import UiIcon from "../UiIcon";
 import { recordMoreGameWin } from "@/constants/Achievements";
 import { recordGameOutcome } from "@/constants/GameStats";
 import { chooseCheckersMove } from "@/constants/bots/CheckersBot";
-import { applyMove, CheckersBoard, CheckersMove, CheckersState, gameResult, initialState, isDarkSquare, isKing, isValidState, legalMoves, Piece, Side, sideOf } from "@/constants/checkers/Rules";
+import { applyMove, bothSidesMoved, CheckersBoard, CheckersMove, CheckersState, gameResult, initialState, isDarkSquare, isKing, isValidState, legalMoves, Piece, Side, sideOf } from "@/constants/checkers/Rules";
 import { BotPanel, useBotSettings } from "./BotPanel";
 import { HintButton } from "./HintButton";
 import { OnlineRole } from "./types";
-import { LeaveGameButton, LocalDuoLine, OnlineRoomControls, isDuelRole, normalizeStoredPlayerName, roleLabel, useMiniGameRoom } from "./shared";
+import { LeaveGameButton, LocalDuoLine, OnlineRoomControls, isDuelRole, normalizeStoredPlayerName, reportLeftGame, roleLabel, useLeaveGuard, useMiniGameRoom } from "./shared";
 import { styles } from "./styles";
 import { CHECKERS_SKINS, pixelTile, tone, type ExtraGameCosmetics } from "./cosmetics";
+import { GameResultCard, ratingLineOf } from "./GameResultCard";
 import { useIncomingGameInvite } from "@/constants/GameInvite";
 import { buzz, useGameSfx, useOutcomeSound } from "./feedback";
 
@@ -79,10 +80,10 @@ function MoveOverlay({ animation, cell, flipped, skin, onLeg, onDone }: { animat
 				onDone();
 				return;
 			}
-			Animated.timing(position, { toValue: at(path[leg + 1]), duration: LEG_MS, easing: Easing.inOut(Easing.quad), useNativeDriver: false }).start(({ finished }) => {
+			Animated.timing(position, { toValue: at(path[leg + 1]), duration: LEG_MS, easing: Easing.inOut(Easing.quad), useNativeDriver: true }).start(({ finished }) => {
 				if (!finished || stopped) return;
 				onLeg(leg);
-				if (fades[leg]) Animated.timing(fades[leg], { toValue: 0, duration: 160, useNativeDriver: false }).start();
+				if (fades[leg]) Animated.timing(fades[leg], { toValue: 0, duration: 160, useNativeDriver: true }).start();
 				leg += 1;
 				runLeg();
 			});
@@ -103,7 +104,7 @@ function MoveOverlay({ animation, cell, flipped, skin, onLeg, onDone }: { animat
 					<PieceView piece={piece} cell={cell} skin={skin} />
 				</Animated.View>
 			))}
-			<Animated.View pointerEvents="none" style={[box, { left: position.x, top: position.y, zIndex: 5 }]}>
+			<Animated.View pointerEvents="none" style={[box, { left: 0, top: 0, zIndex: 5, transform: position.getTranslateTransform() }]}>
 				<PieceView piece={animation.piece} cell={cell} skin={skin} />
 			</Animated.View>
 		</>
@@ -129,6 +130,7 @@ export function CheckersGame({ cosmetics, playerName, onRatingChange }: { cosmet
 	const [remoteResult, setRemoteResult] = useState<string | null>(null);
 	const [hint, setHint] = useState<CheckersMove | null>(null);
 	const ratingSubmittedRef = useRef<string | null>(null);
+	const [ratingLine, setRatingLine] = useState<string | null>(null);
 	const { difficulty, setDifficulty, vsBot, setVsBot } = useBotSettings("checkers");
 
 	const result = useMemo(() => gameResult(state), [state]);
@@ -175,7 +177,7 @@ export function CheckersGame({ cosmetics, playerName, onRatingChange }: { cosmet
 		if (!current) return;
 		const captured = leg < current.move.captures.length;
 		sfx(captured ? "checkersCapture" : "chessMove");
-		if (captured) buzz("light");
+		buzz(captured ? "medium" : "light");
 	}, [sfx]);
 	const onAnimationDone = useCallback(() => {
 		if (animationRef.current?.crowned) sfx("chessPromote");
@@ -232,7 +234,8 @@ export function CheckersGame({ cosmetics, playerName, onRatingChange }: { cosmet
 		room.send("sync", { state: next });
 	};
 	/** Out of the room, back to an empty board: the game that was left is not played on. */
-	const leaveGame = () => {
+	const leaveGame = (counted: boolean) => {
+		if (counted) reportLeftGame({ gameId: "checkers", role: room.role, playerName, opponentName, roomCode: room.roomCode, onRatingChange });
 		room.disconnect();
 		reset();
 	};
@@ -243,6 +246,7 @@ export function CheckersGame({ cosmetics, playerName, onRatingChange }: { cosmet
 	const online = room.isConnected && isDuelRole(room.role);
 	const botActive = vsBot && !room.role;
 	const mySide: Side = online ? sideOfRole(room.role) : "w";
+	const askLeave = useLeaveGuard({ live: isDuelRole(room.role) && room.isConnected && opponentReady && !gameFinished, counted: bothSidesMoved(state.board), onLeave: leaveGame });
 	const myTurn = online ? state.turn === mySide && opponentReady : botActive ? state.turn === "w" : true;
 
 	const play = (move: CheckersMove) => {
@@ -337,11 +341,14 @@ export function CheckersGame({ cosmetics, playerName, onRatingChange }: { cosmet
 			result: matchResult,
 			roomCode: room.roomCode,
 			metadata: {},
-		}).then(() => onRatingChange());
+		}).then((rows) => { setRatingLine(ratingLineOf(rows, playerName)); onRatingChange(); });
 	}, [onRatingChange, online, opponentName, playerName, remoteResult, result, room.role, room.roomCode]);
 
 	const outcome = remoteResult ? "win" : result === "draw" ? "draw" : result ? ((online || botActive) && result !== mySide ? "loss" : "win") : null;
 	useOutcomeSound(outcome, `${room.roomCode}:${state.board.join("")}`);
+
+	// a rating line belongs to the game it came with
+	useEffect(() => { if (!outcome) setRatingLine(null); }, [outcome]);
 
 	const mustCapture = !gameFinished && myTurn && moves.length > 0 && moves[0].captures.length > 0;
 	const status = remoteResult
@@ -384,6 +391,7 @@ export function CheckersGame({ cosmetics, playerName, onRatingChange }: { cosmet
 			<Text style={[styles.gameStatus, { color: gameFinished ? currentTheme.accent : currentTheme.textPrimary }]}>{status}</Text>
 			{/* always takes its line, so the board does not jump when it shows */}
 			<Text style={[local.mustCapture, !mustCapture && { opacity: 0 }]}>{t("checkers.mustCapture")}</Text>
+			<View>
 			<View style={[local.board, { width: cell * 8 + BOARD_BORDER * 2, height: cell * 8 + BOARD_BORDER * 2, borderWidth: BOARD_BORDER, borderColor: skin.dark }]}>
 				{Array.from({ length: 64 }, (_, index) => {
 					const square = flipped ? 63 - index : index;
@@ -403,7 +411,7 @@ export function CheckersGame({ cosmetics, playerName, onRatingChange }: { cosmet
 								local.square,
 								{ width: cell, height: cell, backgroundColor: dark ? skin.dark : skin.light },
 								skin.pixel && pixelTile(dark ? skin.dark : skin.light, cell),
-								dark && lastSquares.has(square) && { backgroundColor: "#A0723F" },
+								dark && lastSquares.has(square) && { backgroundColor: "#B98A3E" },
 								dark && hintSquares.has(square) && { backgroundColor: "#3F8F4F" },
 							]}
 						>
@@ -418,8 +426,10 @@ export function CheckersGame({ cosmetics, playerName, onRatingChange }: { cosmet
 				})}
 				{animation ? <MoveOverlay skin={skin} key={animation.id} animation={animation} cell={cell} flipped={flipped} onLeg={onLeg} onDone={onAnimationDone} /> : null}
 			</View>
+			{outcome && !animation ? <GameResultCard outcome={outcome} title={online || botActive ? undefined : status} detail={remoteResult ?? undefined} rating={ratingLine} againLabel={t(room.role ? "moregames.rematch" : "bot.newGame")} onAgain={remoteResult ? undefined : reset} delay={350} /> : null}
+			</View>
 			<View style={{ flexDirection: "row", gap: 10, alignItems: "center", justifyContent: "center", flexWrap: "wrap" }}>
-				{room.role && <LeaveGameButton finished={gameFinished} onLeave={leaveGame} />}
+				{room.role && <LeaveGameButton onPress={askLeave} />}
 				{(!room.role || gameFinished) && <StylizedButton text={gameFinished ? t(room.role ? "moregames.rematch" : "bot.newGame") : t("moregames.reset")} onClick={reset} backgroundColor={gameFinished ? "#16A34A" : currentTheme.buttonPrimary} style={styles.resetButton} textStyle={styles.smallButtonText} />}
 				{!room.role && botActive && <HintButton disabled={gameFinished || state.turn !== "w"} onHint={showHint} />}
 				{/* the bot's pieces leave the board, so black has no move and white (the player) wins */}

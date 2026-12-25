@@ -13,8 +13,9 @@ import { chooseTicTacToeMove } from "@/constants/bots/TicTacToeBot";
 import { BotPanel, useBotSettings } from "./BotPanel";
 import { HintButton } from "./HintButton";
 import { OnlineRole, TicMark } from "./types";
-import { LeaveGameButton, LocalDuoLine, OnlineRoomControls, isDuelRole, normalizeStoredPlayerName, roleLabel, useMiniGameRoom } from "./shared";
+import { LeaveGameButton, LocalDuoLine, OnlineRoomControls, isDuelRole, normalizeStoredPlayerName, reportLeftGame, roleLabel, useLeaveGuard, useMiniGameRoom } from "./shared";
 import { styles } from "./styles";
+import { GameResultCard, ratingLineOf } from "./GameResultCard";
 import { useIncomingGameInvite } from "@/constants/GameInvite";
 import { buzz, useGameSfx, useOutcomeSound } from "./feedback";
 
@@ -153,18 +154,26 @@ export function TicTacToeGame({ playerName, onRatingChange }: { playerName: stri
 	// a sound for every new mark, whoever placed it
 	const sfx = useGameSfx();
 	const shownBoard = useRef(board);
+	const [lastCell, setLastCell] = useState<number | null>(null);
 	useEffect(() => {
 		const before = shownBoard.current;
 		shownBoard.current = board;
 		const placed = board.findIndex((value, index) => value && !before[index]);
-		if (placed < 0 || board.filter(Boolean).length !== before.filter(Boolean).length + 1) return;
+		if (placed < 0 || board.filter(Boolean).length !== before.filter(Boolean).length + 1) {
+			if (before !== board) setLastCell(null);
+			return;
+		}
+		setLastCell(placed);
 		sfx(board[placed] === "X" ? "ticX" : "ticO");
 		buzz("light");
 	}, [board, sfx]);
 	const winningLine = useMemo(() => new Set(getTicTacToeWinningLine(board) ?? []), [board]);
 	const myMark: TicMark | null = room.isConnected && isDuelRole(room.role) ? (room.role === "player2" ? "O" : "X") : botActive ? "X" : null;
+	const outcome = remoteResult ? "win" : winner ? (myMark && winner !== myMark ? "loss" : "win") : isDraw ? "draw" : null;
+	const [ratingLine, setRatingLine] = useState<string | null>(null);
+	useEffect(() => { if (!outcome) setRatingLine(null); }, [outcome]);
 	useOutcomeSound(
-		remoteResult ? "win" : winner ? (myMark && winner !== myMark ? "loss" : "win") : isDraw ? "draw" : null,
+		outcome,
 		`${room.roomCode}:${board.join(",")}`,
 	);
 
@@ -178,10 +187,12 @@ export function TicTacToeGame({ playerName, onRatingChange }: { playerName: stri
 		room.send("sync", { board: nextBoard, turn: "X" });
 	};
 	/** Out of the room, back to an empty board: the game that was left is not played on. */
-	const leaveGame = () => {
+	const leaveGame = (counted: boolean) => {
+		if (counted) reportLeftGame({ gameId: "tictactoe", role: room.role, playerName, opponentName, roomCode: room.roomCode, onRatingChange });
 		room.disconnect();
 		reset();
 	};
+	const askLeave = useLeaveGuard({ live: isDuelRole(room.role) && room.isConnected && opponentReady && !gameFinished, counted: board.filter(Boolean).length >= 2, onLeave: leaveGame });
 
 	const play = (index: number) => {
 		if (winner || isDraw || remoteResult || board[index]) return;
@@ -222,7 +233,7 @@ export function TicTacToeGame({ playerName, onRatingChange }: { playerName: stri
 			result,
 			roomCode: room.roomCode,
 			metadata: { board },
-		}).then(() => onRatingChange());
+		}).then((rows) => { setRatingLine(ratingLineOf(rows, playerName)); onRatingChange(); });
 	}, [board, isDraw, onRatingChange, opponentName, playerName, remoteResult, room.isConnected, room.role, room.roomCode, winner]);
 
 	// Two people on one device: once they have started, the lobby gives its place to the board.
@@ -249,20 +260,23 @@ export function TicTacToeGame({ playerName, onRatingChange }: { playerName: stri
 	return (
 		<View style={styles.onlineGame}>
 			<Text style={[styles.gameStatus, { color: winner || remoteResult ? currentTheme.accent : currentTheme.textPrimary }]}>{status}</Text>
+			<View>
 			<View style={[styles.ticBoard, { width: boardSize, height: boardSize, maxWidth: boardSize }]}>
 				{board.map((value, index) => (
 					<Pressable
 						key={index}
 						testID={`ttt-cell-${index}`}
 						onPress={() => play(index)}
-						style={[styles.ticCell, { borderColor: currentTheme.gridBorder, backgroundColor: hintCell === index ? "rgba(74, 222, 128, 0.35)" : currentTheme.emptyBlockBorder }]}
+						style={[styles.ticCell, { borderColor: currentTheme.gridBorder, backgroundColor: hintCell === index ? "rgba(74, 222, 128, 0.35)" : lastCell === index && !gameFinished ? "rgba(250, 204, 21, 0.18)" : currentTheme.emptyBlockBorder }]}
 					>
 						{value ? <TicMarkView value={value} winning={winningLine.has(index)} size={Math.round(boardSize / 4)} /> : null}
 					</Pressable>
 				))}
 			</View>
+			{outcome ? <GameResultCard outcome={outcome} title={myMark ? undefined : status} detail={remoteResult ?? undefined} rating={ratingLine} againLabel={t(room.role ? "moregames.rematch" : "bot.newGame")} onAgain={remoteResult ? undefined : reset} delay={1100} /> : null}
+			</View>
 			<View style={{ flexDirection: "row", gap: 10, alignItems: "center", justifyContent: "center", flexWrap: "wrap" }}>
-				{room.role && <LeaveGameButton finished={gameFinished} onLeave={leaveGame} />}
+				{room.role && <LeaveGameButton onPress={askLeave} />}
 				{(!room.role || gameFinished) && <StylizedButton text={gameFinished ? t(room.role ? "moregames.rematch" : "bot.newGame") : t("moregames.reset")} onClick={reset} backgroundColor={gameFinished ? "#16A34A" : currentTheme.buttonPrimary} style={styles.resetButton} textStyle={styles.smallButtonText} />}
 				{!room.role && botActive && <HintButton disabled={gameFinished || turn !== "X"} onHint={showHint} />}
 				{!room.role && botActive && !gameFinished && <AdminWinButton onWin={() => setBoard((current) => ["X", "X", "X", ...current.slice(3)])} />}

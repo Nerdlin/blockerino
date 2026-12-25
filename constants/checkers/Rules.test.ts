@@ -1,4 +1,4 @@
-import { applyMove, CheckersBoard, CheckersState, gameResult, initialState, legalMoves, Piece } from "./Rules";
+import { applyMove, bothSidesMoved, CheckersBoard, CheckersState, gameResult, initialState, legalMoves, Piece } from "./Rules";
 import { chooseCheckersMove } from "../bots/CheckersBot";
 
 // "c3" style names: files a..h left to right, ranks 1..8 bottom to top (white plays up from rank 1).
@@ -69,6 +69,17 @@ describe("checkers rules", () => {
 
 	it("calls a draw after fifteen king moves each without a capture", () => {
 		expect(gameResult({ ...stateWith({ a1: "W", h8: "B" }), quietKingPlies: 30 })).toBe("draw");
+	});
+});
+
+describe("bothSidesMoved", () => {
+	it("is false at the start and after one side's move, true once both have moved", () => {
+		const start = initialState();
+		expect(bothSidesMoved(start.board)).toBe(false);
+		const one = applyMove(start, legalMoves(start.board, start.turn)[0]);
+		expect(bothSidesMoved(one.board)).toBe(false);
+		const two = applyMove(one, legalMoves(one.board, one.turn)[0]);
+		expect(bothSidesMoved(two.board)).toBe(true);
 	});
 });
 

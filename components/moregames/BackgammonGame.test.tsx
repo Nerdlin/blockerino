@@ -65,6 +65,8 @@ import { Dimensions } from "react-native";
 import { act, create, ReactTestRenderer } from "react-test-renderer";
 import { submitMoreGameMatchResult } from "@/constants/Supabase";
 import { recordMoreGameWin } from "@/constants/Achievements";
+import { recordGameOutcome } from "@/constants/GameStats";
+import { MoreGamesBackProvider, runClaimedBack } from "./MoreGamesBack";
 import { BackgammonState, BgMove, initialPosition, isValidState } from "@/constants/backgammon/Rules";
 import { DEFAULT_EXTRA_COSMETICS } from "./cosmetics";
 import { BackgammonGame } from "./BackgammonGame";
@@ -150,16 +152,21 @@ describe("BackgammonGame", () => {
 		mockStoredBotSettings = null;
 		(submitMoreGameMatchResult as jest.Mock).mockClear();
 		(recordMoreGameWin as jest.Mock).mockClear();
+		(recordGameOutcome as jest.Mock).mockClear();
+		mockAlert.mockClear();
+		// games of earlier tests stay mounted
+		backStack.current = [];
 	});
 	afterEach(() => {
 		jest.useRealTimers();
 		jest.restoreAllMocks();
 	});
 
+	const backStack: Parameters<typeof runClaimedBack>[0] = { current: [] };
 	async function mount() {
 		let renderer!: ReactTestRenderer;
 		await act(async () => {
-			renderer = create(<BackgammonGame cosmetics={DEFAULT_EXTRA_COSMETICS} playerName="Tester" onRatingChange={jest.fn()} />);
+			renderer = create(<MoreGamesBackProvider stack={backStack}><BackgammonGame cosmetics={DEFAULT_EXTRA_COSMETICS} playerName="Tester" onRatingChange={jest.fn()} /></MoreGamesBackProvider>);
 		});
 		return renderer;
 	}
@@ -399,6 +406,44 @@ describe("BackgammonGame", () => {
 			expect(sentEvents("system_left")).toHaveLength(1);
 			// back in the lobby
 			expect(texts(renderer)).toContain("Host");
+		});
+
+		it("asks on the header's Back as well, and an early exit costs nothing", async () => {
+			await hostAndJoin();
+			act(() => { expect(runClaimedBack(backStack)).toBe(true); });
+			expect(mockAlert.mock.calls[0][1]).toContain("only just begun");
+			await act(async () => mockAlert.mock.calls[0][2][1].onPress());
+			expect(submitMoreGameMatchResult).not.toHaveBeenCalled();
+			expect(recordGameOutcome).not.toHaveBeenCalled();
+			// no game is on: Back is the menu's again
+			expect(runClaimedBack(backStack)).toBe(false);
+		});
+
+		it("counts a loss for the one who confirms leaving a game both sides have begun", async () => {
+			const renderer = await hostAndJoin();
+			const points = initialPosition().points.slice();
+			await deliver("sync", { state: { points, off: { w: 0, b: 0 }, turn: "w", dice: null, opening: null, turns: 2 } });
+			press(renderer, "Leave");
+			expect(mockAlert.mock.calls[0][1]).toContain("counts as a loss");
+			// staying changes nothing
+			expect(mockAlert.mock.calls[0][2][0].style).toBe("cancel");
+			expect(submitMoreGameMatchResult).not.toHaveBeenCalled();
+			await act(async () => mockAlert.mock.calls[0][2][1].onPress());
+			expect(submitMoreGameMatchResult).toHaveBeenCalledTimes(1);
+			expect(submitMoreGameMatchResult).toHaveBeenCalledWith(expect.objectContaining({ gameId: "backgammon", player1Name: "Tester", player2Name: "Guest", result: "player2", metadata: { source: "forfeit" } }));
+			expect(recordGameOutcome).toHaveBeenCalledWith("backgammon", "loss", { vsBot: false });
+			expect(sentEvents("system_left")).toHaveLength(1);
+		});
+
+		it("does not count a loss when the opponent left while the question was open", async () => {
+			const renderer = await hostAndJoin();
+			await deliver("sync", { state: { points: initialPosition().points.slice(), off: { w: 0, b: 0 }, turn: "w", dice: null, opening: null, turns: 2 } });
+			press(renderer, "Leave");
+			await deliver("system_left", { playerName: "Guest" });
+			const before = (submitMoreGameMatchResult as jest.Mock).mock.calls.length;
+			await act(async () => mockAlert.mock.calls[0][2][1].onPress());
+			expect((submitMoreGameMatchResult as jest.Mock).mock.calls.length).toBe(before);
+			expect(recordGameOutcome).not.toHaveBeenCalled();
 		});
 
 		it("takes the opponent's win as a win when the opponent leaves", async () => {

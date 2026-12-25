@@ -45,6 +45,12 @@ export function initialBoard(): CheckersBoard {
 	return board;
 }
 
+/** Both sides have made a move: some starting square of each is no longer held by its own piece. */
+export function bothSidesMoved(board: CheckersBoard): boolean {
+	const left = (side: Side) => initialBoard().some((piece, square) => piece === side && (board[square] === null || sideOf(board[square]) !== side));
+	return left("w") && left("b");
+}
+
 export function initialState(): CheckersState {
 	return { board: initialBoard(), turn: "w", quietKingPlies: 0 };
 }
