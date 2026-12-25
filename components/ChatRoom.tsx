@@ -1,7 +1,7 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Image, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import PixelLoader from "@/components/PixelLoader";
-import { ChatButton, EmptyCard } from "@/components/ChatParts";
+import { ChatButton, DayPlate, EmptyCard } from "@/components/ChatParts";
 import { CHAT_LOOK as L } from "@/constants/ChatLook";
 import { LeaderboardAvatar } from "@/components/LeaderboardPodium";
 import { useLanguage } from "@/constants/Localization";
@@ -11,6 +11,7 @@ import { useOpenPlayerProfile } from "@/constants/PlayerProfile";
 import { askBlock, askReport } from "@/constants/ChatSafety";
 import { EmojiText, PixelEmoji } from "@/components/PixelEmoji";
 import { isBigEmoji } from "@/constants/PixelEmoji";
+import { dayLabel, dayNumber, dayStarts } from "@/constants/ChatDays";
 import ChatPictureView from "@/components/ChatPictureView";
 import { pickChatPicture, removeChatPicture, uploadChatPicture, type ChatPicture } from "@/constants/ChatImage";
 import {
@@ -45,7 +46,7 @@ export default function ChatRoom({ roomId, canModerate = false, readMarks = true
 	/** Whether pictures may be sent here: everywhere but the global chat. */
 	pictures?: boolean;
 }) {
-	const { t } = useLanguage();
+	const { t, language } = useLanguage();
 	const openProfile = useOpenPlayerProfile();
 	const [messages, setMessages] = useState<ChatMessage[]>([]);
 	const [loaded, setLoaded] = useState(false);
@@ -57,6 +58,8 @@ export default function ChatRoom({ roomId, canModerate = false, readMarks = true
 	const [selected, setSelected] = useState<number | null>(null);
 	const [picture, setPicture] = useState<ChatPicture | null>(null);
 	const [emojiOpen, setEmojiOpen] = useState(false);
+	// an open chat outlives midnight: what was "Today" becomes "Yesterday" by itself
+	const [today, setToday] = useState(() => dayNumber(Date.now())!);
 	const cursor = useRef(0);
 	const lastId = useRef(0);
 	const firstId = useRef(0);
@@ -111,7 +114,7 @@ export default function ChatRoom({ roomId, canModerate = false, readMarks = true
 			if (readMarks) void markChatRead(roomId);
 		})();
 		const stop = watchRoom(roomId, () => { if (active) void loadNew(); });
-		const timer = setInterval(() => { if (active) void loadNew(); }, POLL_MS);
+		const timer = setInterval(() => { if (!active) return; setToday(dayNumber(Date.now())!); void loadNew(); }, POLL_MS);
 		return () => { active = false; stop(); clearInterval(timer); };
 	}, [roomId, loadNew, readMarks]);
 
@@ -224,7 +227,8 @@ export default function ChatRoom({ roomId, canModerate = false, readMarks = true
 		});
 	};
 
-	const data = [...messages].reverse();
+	const data = useMemo(() => [...messages].reverse(), [messages]);
+	const days = useMemo(() => dayStarts(messages), [messages]);
 
 	return (
 		<View style={styles.room}>
@@ -246,18 +250,24 @@ export default function ChatRoom({ roomId, canModerate = false, readMarks = true
 					onEndReached={() => void loadOlder()}
 					onEndReachedThreshold={0.3}
 					keyboardShouldPersistTaps="handled"
-					renderItem={({ item }) => (
-						<MessageRow
-							message={item}
-							open={selected === item.id}
-							canDelete={item.mine || canModerate}
-							onToggle={() => setSelected((current) => (current === item.id ? null : item.id))}
-							onProfile={() => openProfile(item.name)}
-							onDelete={() => void remove(item)}
-							onReport={() => report(item)}
-							onBlock={() => block(item)}
-						/>
-					)}
+					renderItem={({ item }) => {
+						const day = days.get(item.id);
+						return (
+							<View>
+								{day !== undefined && <DayPlate text={dayLabel(day, today, language)} />}
+								<MessageRow
+									message={item}
+									open={selected === item.id}
+									canDelete={item.mine || canModerate}
+									onToggle={() => setSelected((current) => (current === item.id ? null : item.id))}
+									onProfile={() => openProfile(item.name)}
+									onDelete={() => void remove(item)}
+									onReport={() => report(item)}
+									onBlock={() => block(item)}
+								/>
+							</View>
+						);
+					}}
 				/>
 			)}
 			{notice && <Text style={styles.notice}>{notice}</Text>}
