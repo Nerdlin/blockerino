@@ -1,9 +1,26 @@
 import { createContext } from "react";
 import { STRIKE_REACH } from "./HeroHit";
+import type { Attacker } from "./CampFront";
 
-/** Every raider the sword could reach now tells where he stands (null: not on the field). The strike button asks them. */
-export type Foes = Map<string, () => number | null>;
+/** A raider on the field, for everybody who fights him: the sword, the archers, the wall. */
+export type Foe = {
+	kind: Attacker;
+	/** where he stands; null when he is not on the field, or too high in the air for a sword */ at: () => number | null;
+	/** a flyer: where he is and how high, whatever his height */ air?: () => { x: number; h: number } | null;
+	/** he has somebody in his claws, or runs home with what he took: he is shot at first */ urgent?: () => boolean;
+	/** blows he still bears */ left: () => number;
+	hurt: (damage: number) => void;
+};
+export type Foes = Map<string, Foe>;
 export const FoesContext = createContext<Foes | null>(null);
+/** Where all of them stand. */
+export const placesOf = (foes: Foes) => [...foes.values()].map((foe) => foe.at());
+/** Whom one swing of the sword finds: the nearest, and one more beside him. */
+export const SWEEP_MOST = 2;
+export function swordFinds(foes: Foes, rider: number): Foe[] {
+	return [...foes.values()].flatMap((foe) => { const x = foe.at(); return x !== null && Math.abs(x - rider) <= STRIKE_REACH ? [{ foe, d: Math.abs(x - rider) }] : []; })
+		.sort((a, b) => a.d - b.d).slice(0, SWEEP_MOST).map(({ foe }) => foe);
+}
 
 /** Whether a blow would land. Once shown the button stays a step longer, so that it does not flicker at the edge of the reach. */
 export function foeInReach(places: Iterable<number | null>, rider: number, was: boolean): boolean {

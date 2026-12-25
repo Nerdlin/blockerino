@@ -1,6 +1,6 @@
 import { engineAt, FIRE_REACH, KEEP_X, siegeProjectile, WALL_DECK } from "./CampWorld";
 import { SITE } from "./CampLayout";
-import { BARRELS_MOST, engineBlow, manned, shopStands, type Front, portalX, finishSword, SMITH_MS, gateDamage, settleAtDawn, BANK_MOST, wantsGem, chasePosition, resolveChase, purchaseAt, stationAt, posts, canPayAt, advanceExpedition, expeditionAction, gems, ASSAULT_MS, orderAssault, resolveAssault, freshFront, damageFront } from "./CampFront";
+import { BARRELS_MOST, engineBlow, manned, shopStands, type Front, portalX, finishSword, SMITH_MS, gateDamage, settleAtDawn, wantsGem, chasePosition, resolveChase, purchaseAt, stationAt, posts, canPayAt, advanceExpedition, expeditionAction, gems, ASSAULT_MS, orderAssault, resolveAssault, freshFront, damageFront } from "./CampFront";
 import { fallWall, plots } from "./Frontier";
 import { RIFT_HP, TENT_X, hitRift, coast, leadTarget, HERO_TIRED, mountStats, arrowFlight, coinHeight, freshRide, rideStep, borders, RIFT_WEST, RIFT_EAST, RIFT_HEIGHT, MARCH_MS, SPAWN_GAP_MS, OPEN_MS, constructionSites, SCAFFOLD, hireRoute, canCollectDrop, DROP_MS, STANDS, standAt, CAMERA_MARGIN, CORE_X, HERO_ROUTE, HERO_RUN, HERO_TROT, WORLD_PROPS, WORLD_W, cameraStops, keepFor } from "./CampWorld";
 
@@ -287,18 +287,16 @@ it("leaves the crown on the ground first and loses only when it is grabbed", () 
 });
 
 
-it("returns the deposit and caravan once at dawn and carries proceeds across islands", () => {
-	const bank = purchaseAt(freshFront, "deposit", 2, 0, 100, 0);
-	expect(canPayAt(bank, "deposit", 2, 0)).toBe(false);
-	const order = purchaseAt(bank, "caravan", 2, 0, 200, 0);
-	const dawn = settleAtDawn(order);
-	expect(dawn.proceeds).toBe(5);
-	// left with the banker it grows by a coin a night, up to a limit
+it("keeps what the banker was given, brings the caravan once at dawn, and carries both across islands", () => {
+	const bank = purchaseAt(purchaseAt(freshFront, "deposit", 2, 0, 100, 0), "deposit", 2, 0, 110, 0);
+	expect(bank.proceeds).toBe(2);
+	const dawn = settleAtDawn(purchaseAt(bank, "caravan", 2, 0, 200, 0));
+	expect(dawn).toMatchObject({ proceeds: 5, caravan: false });
+	// a coin of interest on every four
 	expect(settleAtDawn(dawn).proceeds).toBe(6);
-	const rich = { ...dawn, proceeds: BANK_MOST };
-	expect(settleAtDawn(rich)).toBe(rich);
-	const next = advanceExpedition({ ...dawn, boat: true }, "sail");
-	expect(next.proceeds).toBe(5);
+	// a save from when a single coin was lent for a day
+	expect(settleAtDawn({ ...freshFront, deposit: true }).proceeds).toBe(2);
+	expect(advanceExpedition({ ...dawn, boat: true }, "sail").proceeds).toBe(5);
 });
 
 it("wins the beast of an island over for one gem, once", () => {
@@ -372,9 +370,9 @@ it("needs a man at the engine", () => {
 });
 
 it("opens a breach on an undefended flank but spares a cleared coast", () => {
-	expect(gateDamage(freshFront, "west", 1, 7, true, 2)).toBe(1);
-	expect(gateDamage(freshFront, "west", 6, 7, true, 2)).toBeLessThan(1);
-	expect(gateDamage({...freshFront, hp: {west: 0, east: 3}}, "west", 1, 7, true, 5)).toBe(0);
+	expect(gateDamage(freshFront, "west", 1, 20)).toBe(1);
+	expect(gateDamage(freshFront, "west", 6, 20)).toBeLessThan(1);
+	expect(gateDamage(freshFront, "west", 1, 0)).toBe(0);
 });
 
 it("clears the rampart and lands in the middle of the enemy lane, clear of the farm", () => {

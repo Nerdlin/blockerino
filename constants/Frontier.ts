@@ -1,4 +1,4 @@
-import type { Front, Assault, Attacker } from "./CampFront";
+import { hurtSquad, spentSquad, type Front, type Assault, type Attacker } from "./CampFront";
 import { borders, type Flank, type WorldProp } from "./CampWorld";
 
 export const plots = [
@@ -27,6 +27,19 @@ export function postponePlot(front:Front, now:number, line:{west:number;east:num
 	if(!job || sheltered(plots[job.index].x,line)) return front;
 	const work=front.land!.cleared & (1<<job.index) ? BUILD_MS : CUT_MS;
 	return job.due-work<=now ? front : {...front,land:{...front.land!,job:{...job,due:now+nightMs+travelMs(job.index)+work}}};
+}
+/** The sky has paled sooner than anybody thought: work that was put off for the night begins now. */
+export function resumePlot(front:Front, now:number):Front {
+	const job=front.land?.job;
+	if(!job) return front;
+	const due=now+travelMs(job.index)+(front.land!.cleared & (1<<job.index) ? BUILD_MS : CUT_MS);
+	return job.due<=due ? front : {...front,land:{...front.land!,job:{...job,due}}};
+}
+/** Coins for what plot `i` needs next: the axe, then the building; a wall costs as much more as it is higher. */
+export function plotCost(land:Clearing, i:number, wall:number) {
+	if(!(land.cleared & (1<<i))) return 1;
+	const {type}=plots[i];
+	return type==="wall" ? 2+Math.max(1,wall) : type==="tower" ? 3 : farmGrows(land,i) ? 3 : 2;
 }
 export const emptyLand: Clearing = {cleared:0,built:0};
 /** A tree of the front row gives way to the tree on a plot, and further once the plot is cleared. */
@@ -108,8 +121,7 @@ export function takeBlow(front:Front, side:Flank, now:number):Front {
 	const order=front.assault;
 	const team=order?.squad;
 	if(!order || !team || order.side!==side || now-(order.lastHit??0)<800) return front;
-	const wounded=team.armour?{...team,armour:team.armour-1}
-		:team.archers?{...team,archers:team.archers-1}:{...team,knight:false};
+	const wounded=hurtSquad(team);
 	return {...front,squads:front.squads?.map(t=>t===team?wounded:t),
-		assault:!team.armour&&!team.archers&&!team.knight?undefined:{...order,squad:wounded,lastHit:now}};
+		assault:spentSquad(team)?undefined:{...order,squad:wounded,lastHit:now}};
 }

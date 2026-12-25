@@ -1,0 +1,93 @@
+import React, { useContext, useEffect, useRef, useState } from "react";
+import { View } from "react-native";
+import Svg, { Path } from "react-native-svg";
+import { FoesContext, type Foe } from "@/constants/CampFoes";
+import { BLADE_MS, BLADE_REACH, BOW_AIM, BOW_RELOAD_MS } from "@/constants/Raids";
+import { KEEP_X } from "@/constants/CampWorld";
+import { Arrow } from "./arrow";
+import { GROUND, styles } from "./parts";
+import type { GreedStage } from "./raiders";
+
+/** One archer: where he stands and shoots from, and how far. */
+export type Bow = { id: string; x: number; row: number; /** cells of wall over his bow */ over?: number; side: "west" | "east"; reach: number };
+/** A man with a blade at a wall that is broken. */
+export type Blade = { id: string; x: number; side: "west" | "east"; power: number };
+type Shot = { key: number; from: number; row: number; over?: number; x: number; to: number; ms: number };
+type Cut = { key: number; x: number };
+
+/** how often they look round, ms; the longest flight of an arrow */
+const LOOK_MS = 110, FLIGHT = [260, 720] as const;
+const sideOf = (x: number) => (x < KEEP_X ? "west" : "east");
+
+/**
+ * The defence at work: every archer draws, picks the nearest raider in his reach and looses, and some of the arrows miss. Nothing
+ * else kills from the walls, so a camp with two bows is a camp with two bows. Kept apart from the raid itself: an arrow in
+ * the air must not draw the raiders anew.
+ */
+export function Volleys({ bows, blades, stage, swift, scale, quiet, random = Math.random }: { bows: Bow[]; blades: Blade[]; stage: GreedStage; /** the blessing of the archers */ swift: boolean; scale: number; quiet: boolean; random?: () => number }) {
+	const foes = useContext(FoesContext);
+	const now = useRef({ bows, blades, swift, random });
+	now.current = { bows, blades, swift, random };
+	const [shots, setShots] = useState<Shot[]>([]);
+	const [cuts, setCuts] = useState<Cut[]>([]);
+	const fighting = stage === "walk" || stage === "attack";
+	useEffect(() => {
+		if (!foes || !fighting) return;
+		const due = new Map<string, number>(), coming = new Map<string, number>(), was = new Map<string, { x: number; v: number }>();
+		const timers = new Set<ReturnType<typeof setTimeout>>();
+		const later = (ms: number, run: () => void) => { const id = setTimeout(() => { timers.delete(id); run(); }, ms); timers.add(id); };
+		let n = 0;
+		const place = (foe: Foe) => { const air = foe.air?.(); if (air) return air; const x = foe.at(); return x === null ? null : { x, h: 0 }; };
+		const look = () => {
+			const { bows: archers, blades: men, swift: fast, random: roll } = now.current, time = Date.now();
+			const field = [...foes].flatMap(([key, foe]) => {
+				const at = place(foe);
+				if (!at) return [];
+				const before = was.get(key), v = before ? before.v * .5 + (at.x - before.x) / LOOK_MS * .5 : 0;
+				was.set(key, { x: at.x, v: Math.abs(v) > .03 ? 0 : v });
+				return [{ key, foe, ...at, v: was.get(key)!.v }];
+			});
+			for (const bow of archers) {
+				// they do not all draw at once
+				if (!due.has(bow.id)) due.set(bow.id, time + roll() * 900);
+				if (due.get(bow.id)! > time) continue;
+				const mark = field.filter(({ key, foe, x }) => sideOf(x) === bow.side && Math.abs(x - bow.x) <= bow.reach && (coming.get(key) ?? 0) < foe.left())
+					.sort((a, b) => Number(!!b.foe.urgent?.()) - Number(!!a.foe.urgent?.()) || Math.abs(a.x - bow.x) - Math.abs(b.x - bow.x))[0];
+				if (!mark) continue;
+				due.set(bow.id, time + BOW_RELOAD_MS * (fast ? .75 : 1) * (.85 + roll() * .3));
+				const ms = Math.round(Math.max(FLIGHT[0], Math.min(FLIGHT[1], 220 + Math.abs(mark.x - bow.x) * 13)));
+				const hit = roll() < BOW_AIM, stray = hit ? 0 : (roll() < .5 ? -1 : 1) * (1.6 + roll() * 2.4);
+				const key = ++n;
+				if (!quiet) setShots(list => [...list, { key, from: bow.x, row: bow.row, over: bow.over, x: mark.x + mark.v * ms + stray, to: hit ? GROUND - 1.6 - mark.h : GROUND - .2, ms }]);
+				if (hit) coming.set(mark.key, (coming.get(mark.key) ?? 0) + 1);
+				later(ms, () => {
+					setShots(list => list.filter(s => s.key !== key));
+					if (!hit) return;
+					coming.set(mark.key, (coming.get(mark.key) ?? 1) - 1);
+					foes.get(mark.key)?.hurt(1);
+				});
+			}
+			for (const man of men) {
+				if ((due.get(man.id) ?? 0) > time) continue;
+				const mark = field.filter(({ x, h }) => h < 3 && Math.abs(x - man.x) <= BLADE_REACH).sort((a, b) => Math.abs(a.x - man.x) - Math.abs(b.x - man.x))[0];
+				if (!mark) continue;
+				due.set(man.id, time + BLADE_MS);
+				mark.foe.hurt(man.power);
+				if (quiet) continue;
+				const key = ++n;
+				setCuts(list => [...list, { key, x: mark.x }]);
+				later(200, () => setCuts(list => list.filter(c => c.key !== key)));
+			}
+		};
+		const watch = setInterval(look, LOOK_MS);
+		return () => { clearInterval(watch); timers.forEach(clearTimeout); setShots([]); setCuts([]); };
+	}, [foes, fighting, quiet]);
+	return <>
+		{shots.map(s => <Arrow key={s.key} once flight={s.ms} fromX={s.from} target={s.x} row={s.row} over={s.over} targetRow={s.to} dir={s.x > s.from ? 1 : -1} scale={scale} delay={0} />)}
+		{cuts.map(c => <View key={"cut" + c.key} testID="melee-impact" style={[styles.actor, { left: (c.x - 1) * scale, top: 21 * scale }]}><Impact scale={scale} /></View>)}
+	</>;
+}
+
+export function Impact({ scale }: { scale: number }) {
+	return <Svg width={3*scale} height={2*scale} viewBox="0 0 12 8"><Path fill="#FFF0AD" d="M1 1h2v2H1zM4 3h3v2H4zM8 1h2v1H8zM8 6h3v1H8zM2 6h1v1H2z"/></Svg>;
+}

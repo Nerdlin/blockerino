@@ -29,6 +29,10 @@ import { Rider } from "./camp/rider";
 import { CoinDrop, LitterContext, Wages, WAGES_MOST } from "./camp/drops";
 import { emitFx } from "@/siege-engine/fx";
 import { Invaders, type Bow } from "./camp/Invaders";
+import type { Blade } from "./camp/Volleys";
+import { squadPostX, fileX } from "./camp/military";
+import { BOW_REACH, raidParty, type Party } from "@/constants/Raids";
+import { teamFor, type Attacker } from "@/constants/CampFront";
 import { Falling, type Talons } from "./camp/Floater";
 import { pickPrey, type Prey } from "@/constants/Floater";
 import { CampDayContext, type Convoy } from "./camp/military";
@@ -177,12 +181,12 @@ export default function CampLife({ wide = false, towerReady = true, ballista = f
  * The life of the whole wide camp (CampScene `wide`), in world cells: vagrants and recruiting at the stands outside the walls,
  * farmers in the field, archers on both walls, monsters pouring out of both portals, and the hero riding the length of it all.
  */
-export function CampWorldLife({ aegis = null, breath = null, eating = false, flap = 0, trader, pour, convoy, loose, dusk = false, raising = false, fell, stubborn, shot: volley, engineHit, engineReady, towerLook="classic", clashHit, rob, repair, westWear = 0, eastWear = 0, westDown, eastDown, contact, night = 1, blood = false, season = "summer", burning = false, front = freshFront, tier = 0, stations, passenger, blessed, trained, assault, recruits = [], fallen, daylight = true, harvest = false, rifts, hasEngine = false, crew, skyRows = 0, quiet = false, manual, pickup, camp, scale, threat = 0, hero, heroX, gallop, stage = "away", side = "left", payment, sites = [], strike, swinging }: { /** the golden shield is up */ aegis?: Aegis | null; /** the crocodile has breathed fire */ breath?: Sweep | null; /** the mount has its head down in the grass */ eating?: boolean; /** changes with every beat of the griffin's wings */ flap?: number;
+export function CampWorldLife({ party: coming, wrath = false, batter, slain, plunder, aegis = null, breath = null, eating = false, flap = 0, trader, pour, convoy, loose, dusk = false, raising = false, shot: volley, engineHit, engineReady, towerLook="classic", clashHit, rob, repair, westWear = 0, eastWear = 0, westDown, eastDown, contact, night = 1, blood = false, season = "summer", burning = false, front = freshFront, tier = 0, stations, passenger, blessed, trained, assault, recruits = [], daylight = true, harvest = false, rifts, hasEngine = false, crew, skyRows = 0, quiet = false, manual, pickup, camp, scale, threat = 0, hero, heroX, gallop, stage = "away", side = "left", payment, sites = [], swinging }: { /** who comes tonight; without it an ordinary raid of that night */ party?: Party; /** they come to avenge a portal */ wrath?: boolean; batter?: (side: "west" | "east") => void; slain?: (kind: Attacker) => void; plunder?: () => boolean; /** the golden shield is up */ aegis?: Aegis | null; /** the crocodile has breathed fire */ breath?: Sweep | null; /** the mount has its head down in the grass */ eating?: boolean; /** changes with every beat of the griffin's wings */ flap?: number;
 	/** the merchant has come to the fire, or left it */ trader?: (here: boolean) => void; /** he has poured out his cart */ pour?: () => void; /** how the bomb on the road is told of (camp/military.tsx) */ convoy?: Convoy; /** the ballista has loosed a bolt */ loose?: (sweep: Sweep) => void;
 	/** the night is a few seconds away: whoever is outside the walls runs for them */ dusk?: boolean;
 	/** the great tower is in its scaffold: nobody is up there */ raising?: boolean;
-	/** a wall that was lost this night: how long the raiders run to the next one */ fell?: Partial<Record<"west" | "east", number>>; /** the walls that cannot be held tonight */ stubborn?: Partial<Record<"west" | "east", boolean>>;
-	/** the last shot of the engine; none of these for a camp that is only looked at */ shot?: { time: number; fire: boolean }; engineHit?: () => void; engineReady?: { current: boolean }; towerLook?:string; /** somebody without a tool was hit again */ rob?: (stray: Stray) => void; clashHit?: (side:"west"|"east")=>void; repair?: (side: "west" | "east") => void; westWear?: number; eastWear?: number; westDown?: boolean; eastDown?: boolean; contact?: Contact;  night?: number; season?: Season; blood?: boolean; burning?: boolean; tier?: number; front?: Front; stations?: Record<Station, number>; passenger?: boolean; blessed?: boolean; trained?: boolean; assault?: Assault; recruits?: number[]; fallen?: Partial<Record<"west" | "east", number>>; daylight?: boolean; harvest?: boolean; rifts?: RiftHealth; hasEngine?: boolean; crew?: { farmers: number; builders: number }; skyRows?: number; quiet?: boolean; manual?: SharedValue<number>; pickup?: () => void; strike?: number; swinging?: boolean; camp: Pick<CampState, "earned" | "levels">; scale: number; threat?: number; surge?: number; hero?: HeroWear; heroX: SharedValue<number>; /** 1 while he gallops */ gallop: SharedValue<number>; /** where the raid is: set by the scene, which also sends the monarch to the wall that is attacked */ stage?: GreedStage; /** the wall the raid hits */ side?: "left" | "right"; sites?: number[]; payment?: { id: Stand; from: number; time: number }; }) {
+
+	/** the last shot of the engine; none of these for a camp that is only looked at */ shot?: { time: number; fire: boolean }; engineHit?: () => void; engineReady?: { current: boolean }; towerLook?:string; /** somebody without a tool was hit again */ rob?: (stray: Stray) => void; clashHit?: (side:"west"|"east")=>void; repair?: (side: "west" | "east") => void; westWear?: number; eastWear?: number; westDown?: boolean; eastDown?: boolean; contact?: Contact;  night?: number; season?: Season; blood?: boolean; burning?: boolean; tier?: number; front?: Front; stations?: Record<Station, number>; passenger?: boolean; blessed?: boolean; trained?: boolean; assault?: Assault; recruits?: number[]; daylight?: boolean; harvest?: boolean; rifts?: RiftHealth; hasEngine?: boolean; crew?: { farmers: number; builders: number }; skyRows?: number; quiet?: boolean; manual?: SharedValue<number>; pickup?: () => void; swinging?: boolean; camp: Pick<CampState, "earned" | "levels">; scale: number; threat?: number; surge?: number; hero?: HeroWear; heroX: SharedValue<number>; /** 1 while he gallops */ gallop: SharedValue<number>; /** where the raid is: set by the scene, which also sends the monarch to the wall that is attacked */ stage?: GreedStage; /** the wall the raid hits */ side?: "left" | "right"; sites?: number[]; payment?: { id: Stand; from: number; time: number }; }) {
 	const winter = season === "winter";
 	const [chosen] = useFolkLook();
 	const look: FolkLook = folkLookFor(chosen, camp.earned);
@@ -291,21 +295,33 @@ export function CampWorldLife({ aegis = null, breath = null, eating = false, fla
   back.current[key]=STANDS[tool].x;
   if(key==="crew")workerX.value=STANDS[tool].x;
   setFleeing(prev=>{const next={...prev};delete next[key];return next;});
+  // the tool is gone with the raider, and a new one is not given for nothing: he stands by the stall until somebody pays
+  if(pricedTool.current.has(key)&&rob){pricedTool.current.delete(key);rob({key,tool,x:STANDS[tool].x+3+strays.length%4*1.2});}
  };
+ /** whose tool was carried off, not only knocked out of his hands */
+ const pricedTool=React.useRef(new Set<string>());
  const spawn=(key:string,from:number)=>born.current?back.current[key]??from:undefined;
- const disarm=(at:number,high:boolean)=>{
+ const disarm=(at:number,high:boolean):boolean=>{
   // the golden shield takes it
-  if(covered(aegis,at,Date.now()))return;
+  if(covered(aegis,at,Date.now()))return false;
+  let took=false;
   const hit=(key:string,x:number,tool:Stand)=>{
-   if(!gone[key]&&Math.abs(at-x)<2.5)setFleeing(prev=>prev[key]?prev:{...prev,[key]:{x,tool,since:Date.now()}});
+   // one of them robs one man: his hands are full then
+   if(took||gone[key]||robbedNow.current.has(key)||Math.abs(at-x)>=2.5)return;
+   took=!high;
+   if(!high)pricedTool.current.add(key);
+   robbedNow.current.add(key);
+   setTimeout(()=>robbedNow.current.delete(key),400);
+   setFleeing(prev=>prev[key]?prev:{...prev,[key]:{x,tool,since:Date.now()}});
   };
   // a blow to a man with empty hands takes his last coin
   const now=Date.now();
   if(rob)for(const [key,loss] of Object.entries(fleeing)){
    const where=refugeeX(loss,now);
-   if(now-loss.since<900||Math.abs(at-where)>=2||strays.some(s=>s.key===key))continue;
+   if(took||now-loss.since<900||Math.abs(at-where)>=2||strays.some(s=>s.key===key))continue;
+   took=true;
+   pricedTool.current.delete(key);
    setFleeing(prev=>{const next={...prev};delete next[key];return next;});
-   litter(where);
    rob({key,tool:loss.tool,x:where});
   }
   // only a thrown stone reaches the men behind the walls and on the towers
@@ -317,11 +333,14 @@ export function CampWorldLife({ aegis = null, breath = null, eating = false, fla
    plots.forEach(({x,type},i)=>{
     if(type==="tower"&&!trained&&((front.land?.built??0)&(1<<i)))hit("tower"+i,x,"bow");
    });
-   return;
+   return false;
   }
   if(!front.bomb && wallLevel)hit("crew",workerX.value,"hammer");
   for(const [key,{x,tool}] of roster)hit(key,x(),tool);
+  return took;
  };
+ /** just robbed: the picture has not caught up with it yet, and nobody else may rob him again */
+ const robbedNow=React.useRef(new Set<string>());
 	/** everybody a flyer could take on this side, with his height over the ground */
 	const inTheOpen = (flank: "west" | "east"): Prey[] => {
 		const people = new Map<string, Prey>();
@@ -358,7 +377,7 @@ export function CampWorldLife({ aegis = null, breath = null, eating = false, fla
 		setFleeing(prev => ({ ...prev, [prey.key]: { x: prey.x, tool: prey.tool, since: Date.now() } }));
 	};
 	const today = front.days ?? 0;
-	// two hare coins a day and one more for every clearing with its tall grass left, from the grass of a cleared western plot first
+	// two hare coins a day, one more for every clearing with its tall grass left and for each of the first two levels of the archers' tower, from the grass of a cleared western plot first
 	const [hunt, setHunt] = React.useState({ day: today, n: 0 });
 	const shot = hunt.day === today ? hunt.n : 0;
 	const open = plots.flatMap(({ x }, i) => i < 3 && ((front.land?.cleared ?? 0) & (1 << i)) && !((front.land?.built ?? 0) & (1 << i)) ? [x] : []);
@@ -366,14 +385,16 @@ export function CampWorldLife({ aegis = null, breath = null, eating = false, fla
 	const workshop = shopStands(front, "workshop", tier);
 	const warrens = workshop ? WARRENS.slice(0, 1) : WARRENS;
 	const spots = [...open, ...warrens];
-	const bag = Math.min(spots.length, 2 + open.length);
+	const bag = 2 + open.length + Math.min(2, camp.levels.tower);
+	/** when every place has given its hare, he goes round them again */
+	const quarry = (shot: number) => spots[shot % spots.length];
 	const hunting = archers > 0 && !winter && !asleep && stage === "away" && threat <= .45 && shot < bag;
 	const [marked, setMarked] = React.useState<number>();
 	const [spent, setSpent] = React.useState<number>();
 	/** the clearing whose hare is being shot at is empty for the time */
 	const [bag2, setBag] = React.useState<{ day: number; at: number[] }>({ day: today, at: [] });
 	const bitten = bag2.day === today ? bag2.at : [];
-	const out = (x: number) => !asleep && !quiet && !(hunting && spots[shot] === x) && !bitten.includes(x);
+	const out = (x: number) => !asleep && !quiet && !(hunting && quarry(shot) === x) && !bitten.includes(x);
 	const wolf = !!pickup && !quiet && hero?.legend === "none" && hero.mount === "wolf";
 	/** what he brings down on the run leaves its coin, so many hares a day */
 	const preyAt = (home: number) => wolf && bitten.length < HARES_A_DAY && heroX ? { heroX, gallop, caught: (x: number) => {
@@ -382,7 +403,7 @@ export function CampWorldLife({ aegis = null, breath = null, eating = false, fla
 	} } : undefined;
 	const deerPrey = React.useMemo(() => wolf && heroX && marked !== today ? { heroX, gallop, caught: () => { setMarked(today); setSpent(today); } } : undefined, [wolf, heroX, gallop, marked, today]);
 	const deer = marked === today && spent !== today && !asleep;
-	const errand = deer ? FARM_X + 10 : hunting ? spots[shot] + 11 : undefined;
+	const errand = deer ? FARM_X + 10 : hunting ? quarry(shot) + 11 : undefined;
 	const [atMark, setAtMark] = React.useState<number>();
 	// he has left that mark: an old arrival must not count for the next errand
 	if (atMark !== undefined && atMark !== errand) setAtMark(undefined);
@@ -454,7 +475,8 @@ export function CampWorldLife({ aegis = null, breath = null, eating = false, fla
 			const west=i<3;
 			if(type==="farm") return gone["farm"+i]?null:<React.Fragment key={x}>
 				{!quiet && Array.from({ length: farmhands(front.land, i) }, (_, hand) => <PlotFarmer key={hand} index={i} hand={hand} x={x} manor={!!((front.land?.manor ?? 0) & (1 << i))} night={asleep} shelter={west ? refuge.west : refuge.east} from={spawn("farm" + i, STANDS.scythe.x)} sheet={folk("farmer")} scale={scale} />)}
-				{harvest && !winter && Array.from({ length: farmhands(front.land, i) }, (_, n) => <CoinDrop key={"crop" + n} {...drops} x={x-2+n*6} onLost={()=>keep("field")}/>)}
+				{/* two coins from a field, three from one with a stone house: the farms carry the village, until the snow */}
+				{harvest && !winter && Array.from({ length: farmhands(front.land, i) + 1 }, (_, n) => <CoinDrop key={"crop" + n} {...drops} x={x-2+n*3} onLost={()=>keep("field")}/>)}
 			</React.Fragment>;
 			if(type!=="tower") return null;
 			return <React.Fragment key={x}>
@@ -476,7 +498,7 @@ export function CampWorldLife({ aegis = null, breath = null, eating = false, fla
 			start={() => smelt.current.has(time) ? SITE.bakery : vagrantX[i === 1 ? 1 : 0].value} night={asleep} poor={folk("villager")} role={folk((["archer", "builder", "farmer"] as const)[i])} scale={scale} quiet={quiet} />)}
 		{!front.bomb && !gone.crew && (wallLevel > 0 || sites.length > 0 || !!crew?.builders || !!front.land?.job) &&
 			<WorkCrew x={workerX} island={island} season={season} logging={!((front.land?.cleared??0)&24) && !front.land?.job} {...drops} sheet={folk("builder")} sites={sites} stage={stage} side={side}
-				westOnly={rifts?.east === 0 && !!rifts.west} dusk={asleep} cover={cover} mendAt={{ west: leftWall + wallDepth(wallLevel) + 1.4, east: rightWall - wallDepth(wallLevel) - 1 }} repairWall={repair} westWear={westWear} eastWear={eastWear}
+				westOnly={rifts?.east === 0 && !!rifts.west && !!front.detonated} dusk={asleep} cover={cover} mendAt={{ west: leftWall + wallDepth(wallLevel) + 1.4, east: rightWall - wallDepth(wallLevel) - 1 }} repairWall={repair} westWear={westWear} eastWear={eastWear}
 				marked={reachable && front.land?.job ? { index: front.land.job.index, tree: !(cleared & (1 << front.land.job.index)) } : undefined} />}
 		{!front.bomb && !quiet && wallLevel > 0 && helped.map(at => <Mate key={at} sheet={folk("builder")} scale={scale} at={at} quiet={quiet} cover={asleep && !(reachable && at === building) ? (at < SITE.keep ? cover.west : cover.east) + 3 : undefined} />)}
 		{!winter && harvest && blessing(front,"harvest") && <CoinDrop {...drops} x={FARM_X + 22} onLost={() => keep("field")} />}
@@ -484,17 +506,24 @@ export function CampWorldLife({ aegis = null, breath = null, eating = false, fla
 		{front.barrels ? <BarrelStack n={front.barrels} scale={scale} /> : null}
 		{engineHit && wallLevel > 0 && <Catapult front={front} line={leftWall} shelter={cover.west + 3} battle={stage === "attack"} asleep={asleep} shot={volley?.time ?? 0} incendiary={!!volley?.fire} scale={scale} quiet={quiet}
 			sheet={folk("builder")} season={season} gone={gone} back={gunnerBack} blow={engineHit} ready={engineReady} />}
-		{hunting && !deer && <Hunt key={today + "-" + shot} {...drops} onLost={() => keep("wall")} patch={spots[shot]} ready={quiet || inPlace} onDone={() => setHunt({ day: today, n: shot + 1 })} />}
+		{hunting && !deer && <Hunt key={today + "-" + shot} {...drops} onLost={() => keep("wall")} patch={quarry(shot)} ready={quiet || inPlace} onDone={() => setHunt({ day: today, n: shot + 1 })} />}
 	</>;
-	const swift = blessing(front,"speed") ? .75 : 1;
-	const bows: Bow[] = quiet ? [] : [
-		...(alert && wallLevel > 0 ? Array.from({ length: Math.max(0, Math.min(wallLevel>=5?3:2, archers)) }, (_, i) => [
-			...(i>0||!gone.west ? [{ side: "west" as const, x: bowman("west", i), row: GROUND - 1.9, over: westDown ? 0 : wallTop, delay: (1050 + i * 450) * swift }] : []),
-			...(i>0||!gone.east ? [{ side: "east" as const, x: bowman("east", i), row: GROUND - 1.9, over: eastDown ? 0 : wallTop, delay: (1250 + i * 450) * swift }] : []),
-		]).flat() : []),
-		...plots.flatMap(({ type, x }, i) => type === "tower" && !trained && !gone["tower" + i] && ((front.land?.built??0)&(1<<i)) ? [{ side: i < 3 ? "west" as const : "east" as const, x, row: platform - 1.9, delay: 240, reach: 34 }] : []),
-	];
-	const doings = <LitterContext.Provider value={litter}>{economy}<CampDayContext.Provider value={{ day: !asleep, live: posted.current }}><Invaders {...{ cover, fell, stubborn, season, front, tier, keep: keepFor(camp.levels).h, stations, assault, leftWall, rightWall, westDown, eastDown, westWear, eastWear, wallLevel, rifts, fallen, night, blood, burning, daylight: !asleep, stage, side, hero, heroX, gallop, strike, manual, pickup, scale, quiet, folk, contact, clashHit, aim, disarm, talons, convoy, deck: wallRows, bowman, bows, westTarget, eastTarget, alert }} /></CampDayContext.Provider></LitterContext.Provider>;
+	const gateOf = { west: leftWall, east: rightWall }, downOf = { west: !!westDown, east: !!eastDown };
+	/** as far as a bow at `x` carries beyond the wall of its side; with that broken, as far around the castle */
+	const reach = (side: "west" | "east", x: number) => BOW_REACH + (downOf[side] ? 10 : Math.abs(x - gateOf[side]));
+	const bows: Bow[] = stage === "away" ? [] : (["west", "east"] as const).flatMap(side => [
+		// the keys of whoever is robbed: the first of the west and of the east, and the hunter, the last of the west
+		...Array.from({ length: wallLevel > 0 ? bowSlots : Math.min(1, archers) }, (_, i) => i).filter(i => !gone[side === "east" ? i ? "" : "east" : i === 0 ? "west" : i === bowSlots - 1 ? "hunter" : ""])
+			.map(i => ({ id: side + i, side, x: bowman(side, i), row: GROUND - 1.9, over: downOf[side] ? 0 : wallTop, reach: reach(side, bowman(side, i)) })),
+		// the archers of the squads shoot over the heads of the others
+		...(front.squads ?? []).flatMap((team, n) => (front.horn ?? team.side) !== side || team === front.assault?.squad || !stations ? [] : Array.from({ length: team.archers }, (_, i) => {
+			const x = squadPostX(front, stations, n) + (side === "west" ? 1 : -1) * fileX(i);
+			return { id: "squad" + n + ":" + i, side, x, row: GROUND - 2.3, over: downOf[side] ? 0 : wallTop, reach: reach(side, x) };
+		})),
+	]).concat(plots.flatMap(({ type, x }, i) => type === "tower" && !trained && !gone["tower" + i] && ((front.land?.built??0)&(1<<i)) ? [{ id: "tower" + i, side: i < 3 ? "west" as const : "east" as const, x, row: platform - 1.9, over: 0, reach: 34 }] : []));
+	const blades: Blade[] = !stations ? [] : (["west", "east"] as const).flatMap(side => !downOf[side] ? [] : teamFor(front, side).flatMap((team, i) => team === front.assault?.squad ? [] : [{ id: "blade" + side + i, side, x: squadPostX(front, stations, front.squads!.indexOf(team)), power: team.knight ? 2 : 1 }]));
+	const party = coming ?? raidParty({ ...front, here: night - 1 }, blood ? "blood" : "ordinary");
+	const doings = <LitterContext.Provider value={litter}>{economy}<CampDayContext.Provider value={{ day: !asleep, live: posted.current }}><Invaders {...{ cover, season, front, tier, keep: keepFor(camp.levels).h, stations, assault, leftWall, rightWall, westDown, eastDown, wallLevel, party, wrath, night, burning, daylight: !asleep, stage, hero, heroX, gallop, manual, pickup, scale, quiet, folk, contact, clashHit, batter, slain, plunder, blades, aim, disarm, talons, convoy, deck: wallRows, bowman, bows, alert }} /></CampDayContext.Provider></LitterContext.Provider>;
 	if (quiet) {
 		const resident = (role: FolkRole, x: number, floor = GROUND) => {
 			const sheet = RESTING.get(folk(role)) ?? folk(role);

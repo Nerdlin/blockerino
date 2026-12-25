@@ -2,7 +2,7 @@ import React, { useEffect } from "react";
 import { View } from "react-native";
 import Animated, { useAnimatedStyle, useDerivedValue, useSharedValue } from "react-native-reanimated";
 import type { Season } from "@/siege-engine/scenery";
-import { goodsOf, merchantHere, type Front } from "@/constants/CampFront";
+import { goodsOf, merchantHere, merchantTravels, type Front } from "@/constants/CampFront";
 import { MERCHANT_X } from "@/constants/MerchantWood";
 import { TRADE_X } from "@/constants/CampLayout";
 import type { PeopleSheet } from "@/constants/CampPeople";
@@ -37,13 +37,13 @@ export function Merchant({ front, day, season, pour, present, ...drops }: Omit<R
 	const [stop, setStop] = React.useState<"camp" | "fire">("camp");
 	const [heap, setHeap] = React.useState<{ id: number; n: number }>();
 	const x = useSharedValue(MERCHANT_X);
-	const here = merchantHere(front);
+	const here = merchantHere(front), travels = merchantTravels(front);
 	useEffect(() => {
-		if (!day || !here) { setStop("camp"); return; }
+		if (!day || !travels) { setStop("camp"); return; }
 		if (!due) return;
 		const go = setTimeout(() => setStop("fire"), quiet ? 0 : SET_OUT_MS);
 		return () => clearTimeout(go);
-	}, [day, here, due, today, quiet]);
+	}, [day, travels, due, today, quiet]);
 	// paid, or nobody came: home again
 	const paid = front.trade === today;
 	const [waits, setWaits] = React.useState(false);

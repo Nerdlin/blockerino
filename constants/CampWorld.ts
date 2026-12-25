@@ -1,5 +1,5 @@
 import {SIZE} from "./SceneScale";
-import { siegeSeason } from "./Siege";
+
 import type { BuildingId, District } from "./Camp";
 import type { ImageSourcePropType } from "react-native";
 import { WOOD, plantSize } from "./Wildwood";
@@ -15,7 +15,7 @@ export const RIFT_WIDTH = 12;
 export const RIFT_HEIGHT = 10.8;
 export const RIFT_WEST = 18;
 export const RIFT_EAST = WORLD_W - RIFT_WEST;
-export { DAY_MS, DUSK_MS, MARCH_MS, ATTACK_MS } from "./CampClock";
+export { DAY_MS, DUSK_MS, MARCH_MS } from "./CampClock";
 // Keep the homestead clear of the west gate kill zone even with the deepest wall.
 export const FARM_X = VILLAGE_OFFSET - 17;
 export const FIRE_REACH = 17;
@@ -91,10 +91,7 @@ export function keepFor(levels: Record<string, number>): { src: ImageSourcePropT
 export const TOWER_SCALE = 0.72;
 export const WALL_SCALE = 0.60;
 export { WALL_DECK } from "./BuildingArt";
-export function siegeWeather(night: number) {
-	const season = siegeSeason(night);
-	return season === "winter" ? "snow" : season === "summer" || night % 2 ? "clear" : "rain";
-}
+
 export const MONSTER_SIZE = 64 / 21;
 export const LEFT_WALL_BOX = -26;
 export const RIGHT_WALL_BOX = 66;
@@ -167,6 +164,9 @@ export const STANDS = {
 	bow: { x: VILLAGE_OFFSET + 172.7, building: "tower", role: "archer" },
 } as const;
 export type Stand = keyof typeof STANDS;
+/** Every place of the village where a building is paid for: the stands of the three trades, and the pole of the banner. */
+export const BOOTHS = { ...STANDS, banner: { x: CORE_X + 59, building: "flag" } } as const;
+export type Booth = keyof typeof BOOTHS;
 
 export const HIRE_MS = 3900;
 export const COIN_LAND_MS = 650;
@@ -214,12 +214,13 @@ export function canCollectDrop(manual: number, rider: number, coin: number, elap
 	return manual === 1 && elapsed >= 450 && elapsed < life && Math.abs(rider - coin) <= 3.5;
 }
 /** `cold`: nobody has lit the fire yet, and it is bought at the hearth itself as well as at the scythe. */
-export function standAt(x: number, cold = false): Stand | null {
+export function standAt(x: number, cold = false): Booth | null {
 	"worklet";
 	if (cold && Math.abs(x - HEARTH_X) < 4.5) return "scythe";
 	if (Math.abs(x - STANDS.scythe.x) < 3.6) return "scythe";
 	if (Math.abs(x - STANDS.hammer.x) < 3.6) return "hammer";
 	if (Math.abs(x - STANDS.bow.x) < 3.6) return "bow";
+	if (Math.abs(x - BOOTHS.banner.x) < 2.6) return "banner";
 	return null;
 }
 

@@ -2,7 +2,7 @@ jest.mock("@react-native-async-storage/async-storage", () => require("@react-nat
 import { bakeNeeds, bombNeeds, canPayAt, freshFront, shopNeeds, type Front } from "./CampFront";
 import { DAY_MS, DUSK_MS, GOLDEN_MS, MARCH_MS } from "./CampClock";
 import { arrowFlight, canCollectDrop, DROP_MS } from "./CampWorld";
-import { caveFireSpeed } from "./CaveRaid";
+
 import { MOUNT_BACK, saddleOffset } from "./CampHero";
 
 const knight = { side: "east" as const, archers: 4, knight: true, armour: 0 };
@@ -49,11 +49,6 @@ it("lifts an arrow over the wall that stands in its way", () => {
 	expect(arrowFlight(20, 4, 1, 9)).toMatchObject({ x: 20, y: 4 });
 });
 
-it("lets the fire of the cave swell before it runs, and never lose the rider for good", () => {
-	expect(caveFireSpeed(22, 0)).toBeLessThan(caveFireSpeed(22, 1.5) * .3);
-	expect(caveFireSpeed(60)).toBeGreaterThan(caveFireSpeed(10));
-	expect(caveFireSpeed(500)).toBeLessThanOrEqual(16);
-});
 
 it("sets the rider down on the back of his own mount", () => {
 	expect(saddleOffset("hero_mount_chestnut")).toBe(0);

@@ -7,7 +7,7 @@ import { RING } from "./Frontier";
  * board comes on every island, and the wall that is stormed is the one by the castle.
  */
 export function boardFront(front: Front): Front {
-	const { assault, chase, tunnel, bomb, convoy, sailing, landed, launch, bell, forging, strays, wounds, horn, loaves, detonated, defeated, land, ...camp } = front;
+	const { assault, chase, tunnel, bomb, convoy, sailing, landed, launch, bell, forging, strays, wounds, horn, loaves, detonated, defeated, deep, wrath, land, ...camp } = front;
 	const rings = RING.west | RING.east;
 	return { ...camp, hp: freshFront.hp, fallen: {}, ...(land ? { land: { cleared: land.cleared, built: land.built & ~rings, ...(land.manor ? { manor: land.manor } : {}) } } : {}) };
 }

@@ -35,12 +35,15 @@ export function encodeFront(front: Front, resetAt = 0, stay: CampStay | null = n
 const KEEPERS = ["watch","guard","baker","groom"];
 const MOUNTS = ["chestnut","bone","unicorn","wolf","fire","crocodile","stag","griffin"];
 type SavedCoast = NonNullable<Front["coasts"]>[number];
-const coastValid = ([id, c]: [string, SavedCoast]) => /^[1-5]$/.test(id) && integer(c.day) && validCoast(c) && (!c.hp || (integer(c.hp.west, RIFT_HP) && integer(c.hp.east, RIFT_HP))) && !c.land?.job;
+/** a portal behind another one, the nights on an island and its book: from a save that has them */
+const lairsValid = (c: Pick<Front, "deep" | "here" | "tally">) => integer(c.here ?? 0) && [c.deep?.west ?? 0, c.deep?.east ?? 0].every(n => integer(n, 1))
+	&& Object.values(c.tally ?? {}).every(n => integer(n as number));
+const coastValid = ([id, c]: [string, SavedCoast]) => /^[1-5]$/.test(id) && integer(c.day) && lairsValid(c) && validCoast(c) && (!c.hp || (integer(c.hp.west, RIFT_HP) && integer(c.hp.east, RIFT_HP))) && !c.land?.job;
 /** Can the game go on from this? */
 function sound(front: Front, marching: number | undefined): boolean {
 	if (!integer(front.hp.west, RIFT_HP) || !integer(front.hp.east, RIFT_HP) || !front.fallen) return false;
 	if (!integer(front.days ?? 0) || !integer(front.island ?? 1) || front.island === 0 ||
-		!integer(front.proceeds ?? 0) || !integer(front.vault ?? 0) || !integer(front.chests ?? 0, 7) || !integer(front.ship ?? 0, SHIP_COINS) ||
+		!integer(front.proceeds ?? 0) || !integer(front.lent ?? 0) || !integer(front.vault ?? 0) || !integer(front.chests ?? 0, 7) || !integer(front.ship ?? 0, SHIP_COINS) ||
 		!integer(front.tech ?? 0, 2) || !integer(front.gathered ?? 0, 63) || !integer(front.hailed ?? 0, 2) || !integer(front.course ?? 1, 5) ||
 		!integer(front.bankedGems ?? 0) || !integer(front.tamed ?? 0, 7) ||
 		!integer(front.trade ?? 0) || !integer(front.traded ?? 0) || !integer(front.pier ?? 0, PIER_COINS) || !location(front.convoy ?? 0) ||
@@ -49,7 +52,8 @@ function sound(front: Front, marching: number | undefined): boolean {
 		if (t !== undefined && !integer(t)) return false;
 	}
 	if (front.chase && (!location(front.chase.x) || !location(front.chase.portal) || !integer(front.chase.start))) return false;
-	if (!validCoast(front) || !integer(front.credited ?? 0,3) || !validList(front.guides,KEEPERS) ||
+	if (!lairsValid(front) || (front.wrath !== undefined && front.wrath !== "west" && front.wrath !== "east")) return false;
+	if (!validCoast(front) || !integer(front.credited ?? 0,5) || !validList(front.guides,KEEPERS) ||
 		(front.passenger !== undefined && !KEEPERS.includes(front.passenger)) ||
 		!validList(front.blessings,["speed","harvest","shield","charge"]) ||
 		!validList(front.mounts,MOUNTS) || (front.steed !== undefined && !MOUNTS.includes(front.steed)) ||

@@ -248,7 +248,7 @@ export function squadPostX(front: Front, stations: Record<Station, number>, inde
 /** Called by the horn a squad crosses the whole island in so many seconds: before the raiders are at the wall. */
 const HORN_S = 11;
 /** How far behind the man with the shield archer `j` stands: one behind another, a man's width between them, so that each is seen. */
-const fileX = (j: number) => 3.2 + j * 2.7;
+export const fileX = (j: number) => 3.2 + j * 2.7;
 
 /** The one who answers a bought shield: a villager runs to the keep, takes it off the wall and is a squire from then on. */
 function Volunteer({ from, to, sheet, scale, taken }: { from: number; to: number; sheet: PeopleSheet; scale: number; taken: () => void }) {

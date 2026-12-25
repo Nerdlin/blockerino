@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { AppState } from "react-native";
+import { AppState, View } from "react-native";
 import Svg, { Rect } from "react-native-svg";
 import Animated, { Easing, cancelAnimation, makeMutable, runOnJS, useAnimatedStyle, useFrameCallback, useSharedValue, withRepeat, withSequence, withTiming, type SharedValue } from "react-native-reanimated";
 import { useSetAtom } from "jotai";
@@ -133,7 +133,7 @@ export function HeroLoot({ chase, heroX, manual, pickup, bows = [], scale, quiet
 		set(front => front.chase === of ? { ...front, chase: undefined } : front);
 		emitFx({ t: "coinPick", x: heroX.value });
 		// his own coin back: it does not come out of the island's pot
-		if (!of.crown) pickup(true);
+		if (!of.crown) for (let i = of.coins ?? 1; i > 0; i--) pickup(true);
 	};
 
 	return <>
@@ -153,6 +153,8 @@ function Figure({ kind, phase, frame, scale }: { kind?: Chase["kind"]; phase: Th
 	</>;
 }
 
+/** The coins of one blow lie in a small heap: cells to the side and up. */
+const HANDFUL = [[0, 0], [-.75, 0], [.75, 0], [-.38, .6], [.38, .6]] as const;
 const HALF = MONSTER_SIZE / 2;
 const figureBox = (scale: number) => {
 	const ppc = GREED.walk.ppc ?? 6;
@@ -208,7 +210,7 @@ function Theft({ chase, scale, quiet, heroX, manual, take }: { chase: Chase; sca
 			<Figure kind={chase.kind} phase={phase} frame={frame} scale={scale} />
 		</Animated.View>
 		<Animated.View testID={chase.crown ? "camp-lost-crown" : "camp-lost-coin"} style={[styles.actor, { top: (GROUND - h - GRASS) * scale, width: w * scale, height: h * scale }, loot]}>
-			{chase.crown ? <CrownArt scale={scale} /> : <CoinArt size={.8 * scale} />}
+			{chase.crown ? <CrownArt scale={scale} /> : HANDFUL.slice(0, chase.coins ?? 1).map(([dx, dy], i) => <View key={i} style={{ position: "absolute", left: dx * scale, top: -dy * scale }}><CoinArt size={.8 * scale} /></View>)}
 			{!quiet && <Animated.View style={[{ position: "absolute", left: w * .55 * scale, top: h * .15 * scale, width: .17 * scale, height: .17 * scale, backgroundColor: "#FFFFFF" }, glint]} />}
 			{urgent && <Animated.View testID="crown-warning" style={{ position: "absolute", left: (w / 2 - .3) * scale, top: -1.9 * scale }}><Bang scale={scale} /></Animated.View>}
 			{urgent && <Animated.View style={[{ position: "absolute", left: (w / 2 - .8) * scale, top: -.3 * scale, height: .16 * scale, backgroundColor: "#FFDF5C" }, left]} />}

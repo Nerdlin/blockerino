@@ -1,4 +1,4 @@
-// An enemy's blow on the rider and what it knocks loose: one coin from the purse, or the crown when the purse is empty.
+// An enemy's blow on the rider and what it knocks loose: a handful of coins from the purse, or the crown when the purse is empty.
 // Everything here is pure: positions are cells, times are ms, so the scene, the pictures and the tests see the same fight.
 import type { Attacker } from "./CampFront";
 import { coinHeight } from "./CampWorld";
@@ -30,6 +30,8 @@ export type Chase = {
 	x: number;
 	portal: number;
 	crown: boolean;
+	/** how many coins flew out, when more than one */
+	coins?: number;
 	/** where the one who struck him stood: he is the thief */
 	from?: number;
 	/** where the loot comes to rest */
@@ -46,9 +48,12 @@ export type Chase = {
 /** What a raider reports with his blow. */
 export type Attack = { by?: number; kind?: Attacker; land?: number };
 
-/** The blow itself: with coins in the purse one of them flies out, with none it is the crown. */
+/** What a blow knocks out of a purse: the fuller it is, the bigger the handful. */
+export const LOOT_MOST = 5;
+export const handful = (coins: number) => Math.min(LOOT_MOST, Math.ceil(Math.max(0, coins) / 5));
+/** The blow itself: with coins in the purse some of them fly out, with none it is the crown. */
 export function newChase({ now, rider, from, portal, coins, who }: { now: number; rider: number; from: number; portal: number; coins: number; who?: Attack }): Chase {
-	return { start: now, x: rider, from, portal, crown: coins < 1, land: who?.land, by: who?.by, kind: who?.kind };
+	return { start: now, x: rider, from, portal, crown: coins < 1, ...(handful(coins) > 1 ? { coins: handful(coins) } : {}), land: who?.land, by: who?.by, kind: who?.kind };
 }
 
 function side(n: number) {
@@ -108,6 +113,16 @@ export function thiefAt(chase: Chase, ms: number): ThiefPose {
 	}
 	const gone = Math.min(Math.abs(chase.portal - land), (ms - grab) / 1000 * FLEE_SPEED);
 	return { x: land + side(chase.portal - land) * gone, face: side(chase.portal - land), phase: "run" };
+}
+
+/** A thief who is so far off with the coins will not be caught any more, cells. */
+export const GETAWAY = 34;
+/** While the loot can still be saved the others hold back; once the thief is away with it, the next one strikes. */
+export function occupied(chase: Chase, now: number, rider: number) {
+	"worklet";
+	if (chase.crown || chase.slain || chase.paused !== undefined) return true;
+	const ms = now - chase.start;
+	return !carrying(chase, ms) || Math.abs(thiefAt(chase, ms).x - rider) < GETAWAY;
 }
 
 export type LootPose = { x: number; h: number; held: boolean };

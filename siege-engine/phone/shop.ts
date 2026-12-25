@@ -1,5 +1,5 @@
 import type CampScene from "@/components/CampScene";
-import { STANDS, type Stand } from "@/constants/CampWorld";
+import { BOOTHS, type Booth } from "@/constants/CampWorld";
 
 // The scene's `shop` is data and functions. The data is copied into the page; the functions stay in the app and are asked
 // by name through one bridge function. `price` and `label` have to answer at once, so they are worked out beforehand.
@@ -9,8 +9,8 @@ type Expedition = NonNullable<Shop["expedition"]>;
 
 export type ShopData = Omit<Shop, "defeat" | "hire" | "pickup" | "sound" | "buy" | "price" | "label" | "expedition"> & {
 	expedition?: Omit<Expedition, "finish">;
-	prices: Partial<Record<Stand, number | null>>;
-	labels: Partial<Record<Stand, string | null>>;
+	prices: Partial<Record<Booth, number | null>>;
+	labels: Partial<Record<Booth, string | null>>;
 	has: { defeat: boolean; hire: boolean; pickup: boolean; sound: boolean };
 };
 
@@ -22,7 +22,7 @@ export const isPaid = (method: string): boolean => method === "buy" || method ==
 
 export function serializeShop(shop: Shop): ShopData {
 	const { defeat, hire, pickup, sound, buy: _buy, price, label, expedition, ...data } = shop;
-	const stands = Object.keys(STANDS) as Stand[];
+	const stands = Object.keys(BOOTHS) as Booth[];
 	let trip: ShopData["expedition"];
 	if (expedition) {
 		const { finish: _finish, ...rest } = expedition;
@@ -49,7 +49,7 @@ export function buildShop(data: ShopData, call: ShopCall): Shop {
 		label: (stand) => labels[stand] ?? null,
 		// the price goes along: the app refuses an order for a level it has already sold
 		buy: (stand, price) => yes("buy", price === undefined ? stand : stand + ":" + price),
-		hire: has.hire ? () => yes("hire") : undefined,
+		hire: has.hire ? (coins?: number) => yes("hire", coins === undefined ? undefined : String(coins)) : undefined,
 		defeat: has.defeat ? async () => void (await call("defeat")) : undefined,
 		// `own` is his coin won back from a thief: it must not come out of the island's pot
 		pickup: has.pickup ? (own?: boolean) => tell("pickup", own ? "own" : undefined) : undefined,
@@ -64,9 +64,9 @@ export async function runShopCall(shop: Shop | undefined, method: ShopMethod, ar
 		switch (method) {
 			case "buy": {
 				const [stand, price] = (arg ?? "").split(":");
-				return Object.prototype.hasOwnProperty.call(STANDS, stand) ? await shop.buy(stand as Stand, price ? Number(price) : undefined) : false;
+				return Object.prototype.hasOwnProperty.call(BOOTHS, stand) ? await shop.buy(stand as Booth, price ? Number(price) : undefined) : false;
 			}
-			case "hire": return (await shop.hire?.()) ?? false;
+			case "hire": return (await shop.hire?.(Math.max(1, Math.floor(Number(arg) || 1)))) ?? false;
 			case "finish": return (await shop.expedition?.finish()) ?? false;
 			case "defeat": await shop.defeat?.(); return true;
 			case "pickup": shop.pickup?.(arg === "own"); return true;

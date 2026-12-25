@@ -1,6 +1,6 @@
 import {
-	CROWN_GRAB_MS, COIN_GRAB_MS, LIE_MS, TAKE_AFTER, WINDUP_MS, canTake, carrying, chaseEnd, chaseLoses, freshHunt, grabAt, huntStep, killThief,
-	landingFor, lootAt, newChase, pauseChase, replayChase, resumeChase, sees, strikeThief, thiefAt, type Chase, type Hunt, type HuntInput,
+	CROWN_GRAB_MS, COIN_GRAB_MS, LIE_MS, TAKE_AFTER, WINDUP_MS, canTake, carrying, chaseEnd, chaseLoses, freshHunt, grabAt, handful, huntStep, killThief,
+	landingFor, lootAt, newChase, occupied, pauseChase, replayChase, resumeChase, sees, strikeThief, thiefAt, type Chase, type Hunt, type HuntInput,
 } from "./HeroHit";
 import { freshFront, resolveChase } from "./CampFront";
 
@@ -13,6 +13,19 @@ describe("the loot", () => {
 		const blow = { now: 5, rider: 100, from: 98, portal: 20, who: { by: 7, kind: "mask" as const, land: 104.5 } };
 		expect(newChase({ ...blow, coins: 1 })).toEqual({ start: 5, x: 100, from: 98, portal: 20, crown: false, by: 7, kind: "mask", land: 104.5 });
 		expect(newChase({ ...blow, coins: 0 }).crown).toBe(true);
+	});
+	it("is a bigger handful from a fuller purse", () => {
+		expect([0, 1, 5, 6, 12, 25, 400].map(handful)).toEqual([0, 1, 1, 2, 3, 5, 5]);
+		expect(newChase({ now: 5, rider: 100, from: 98, portal: 20, coins: 12 }).coins).toBe(3);
+	});
+	it("keeps the others back only while it can still be saved", () => {
+		const c = hit(false), grab = grabAt(c);
+		expect(occupied(c, c.start + grab - 100, 100)).toBe(true);
+		expect(occupied(c, c.start + grab + 500, 100)).toBe(true);
+		// he is far away with it: the next one strikes
+		expect(occupied(c, c.start + grab + 4500, 100)).toBe(false);
+		// nobody touches a rider without his crown
+		expect(occupied(hit(true), 1000 + grab + 4500, 100)).toBe(true);
 	});
 	it("flies from his head, bounces and lies where it lands", () => {
 		const c = hit(false);

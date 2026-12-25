@@ -3,7 +3,7 @@ import { useAtomValue, useSetAtom } from "jotai";
 import React, { useState, useRef } from "react";
 import { Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import CampScene, { BuildingThumb } from "./CampScene";
-import { STANDS, type Stand } from "@/constants/CampWorld";
+import { BOOTHS, type Booth } from "@/constants/CampWorld";
 import CampFullscreen from "./CampFullscreen";
 import CampHeroShop from "./CampHeroShop";
 import CampFolkLooks from "./CampFolkLooks";
@@ -18,7 +18,7 @@ import { DISTRICT_ART } from "@/constants/DistrictArt";
 import { DISTRICTS, DISTRICT_COST, villagePower, caveOpen, BUILDING_IDS, CAMP_MAX_LEVEL, bonusAtLevel, canUpgrade, coinBonusAtLevel, firstGameCoinsAtLevel, medalBonusAtLevel, nextCost, stonePriceAtLevel, dailyBonusAtLevel, STYLE_IDS, ownedKey, styleCost, type BuildingId, type StyleId } from "@/constants/Camp";
 import { loseCamp, viewAtom, useCamp } from "@/constants/CampStore";
 import { campLoadingAtom } from "@/constants/CampStay";
-import { forfeitShopCoins, shopStateAtom, loadShopState, useShopState } from "@/constants/Shop";
+import { loadShopState, useShopState } from "@/constants/Shop";
 import UiIcon from "./UiIcon";
 import { CAMP_GRID_H, CAMP_GRID_W } from "@/constants/CampArt";
 import { usePhoneCamp } from "@/siege-engine/phone/PhoneCamp";
@@ -36,7 +36,7 @@ export default function CampMenu({ sortie, footer }: { /** the way to the board,
 	const front = useAtomValue(frontAtom);
 	const loading = useAtomValue(campLoadingAtom);
 	const { hire, villageAction, camp, meta, collect, upgrade, buy, buyLook, wearLook, buyHeroItem, wearHeroItem } = useCamp();
-	const setShop = useSetAtom(shopStateAtom);
+
 	const setCamp = useSetAtom(viewAtom);
 	const { commit: commitShopState } = useShopState();
 	const { width } = useWindowDimensions();
@@ -117,8 +117,8 @@ export default function CampMenu({ sortie, footer }: { /** the way to the board,
   owned:camp.ownedHero,
 		defeatText: t("over.reason.crown"), retryText: t("over.playAgain"),
 		defeat: async () => {
-			const [reset, cleared] = await Promise.all([loseCamp(), forfeitShopCoins()]);
-			setShop(cleared);
+			// the treasury and the village go with the crown; the coins of the shop and everything bought are not the king's to lose
+			const reset = await loseCamp();
 			setCamp(current => current ? { ...current, camp: reset } : current);
 		},
 		hire,
@@ -146,11 +146,11 @@ export default function CampMenu({ sortie, footer }: { /** the way to the board,
 			void collect();
 			void playSfx("coinIn");
 		},
-		locked: Object.fromEntries((Object.keys(STANDS) as Stand[]).flatMap((stand) => { const why = locked(STANDS[stand].building); return why ? [[stand, why]] : []; })) as Partial<Record<Stand, string>>,
-		price: (stand: Stand) => nextCost(camp, STANDS[stand].building),
-		buy: (stand: Stand, shown?: number) => build(STANDS[stand].building, shown),
-		label: (stand: Stand) => {
-			const id = STANDS[stand].building;
+		locked: Object.fromEntries((Object.keys(BOOTHS) as Booth[]).flatMap((stand) => { const why = locked(BOOTHS[stand].building); return why ? [[stand, why]] : []; })) as Partial<Record<Booth, string>>,
+		price: (stand: Booth) => nextCost(camp, BOOTHS[stand].building),
+		buy: (stand: Booth, shown?: number) => build(BOOTHS[stand].building, shown),
+		label: (stand: Booth) => {
+			const id = BOOTHS[stand].building;
 			const price = nextCost(camp, id);
 			return price === null ? null : `${t(`camp.hire.${stand}`)} · ${t(`camp.building.${id}`)}`;
 		},
