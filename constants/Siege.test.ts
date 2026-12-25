@@ -263,7 +263,7 @@ describe("a run", () => {
 		expect(out[5]).toBe("###.....");
 	});
 
-	it("takes a run coin before the harvest and loses the crown only on an unpaid breach", () => {
+	it("takes a run coin before the harvest and ends the run only on an unpaid breach", () => {
 		const board = boardOf(["#.......", ...EMPTY8.slice(1)]);
 		const rich = { ...initialSiegeState(), nights: 2, movesToNight: 1, coins: 1, farms: 1, builders: 1 };
 		const paid = siegeAfterMove(rich, board, false, walk(0.5));

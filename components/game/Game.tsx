@@ -24,9 +24,8 @@ import { GameModeType, activeComboAtom, nightDepthAtom } from '@/hooks/useAppSta
 import { nightDepth } from '@/constants/NightSky';
 import { applyPerk, buyPerk, initialSiegeState, perkPrice, pickPerkOffer, siegeLines, siegeAfterMove, siegeDifficulty, type SiegePerk, type SiegeState } from '@/constants/Siege';
 import { recordNights } from '@/constants/SiegeRecord';
-import { forfeitShopCoins, shopStateAtom } from "@/constants/Shop";
-import { frontAtom, freshFront } from '@/constants/CampFront';
-import { bankRun, closeRun, loadCamp, loseCamp, nightPay, viewAtom } from '@/constants/CampStore';
+import { frontAtom } from '@/constants/CampFront';
+import { bankRun, closeRun, loadCamp, nightPay } from '@/constants/CampStore';
 import { NIGHT_MS, type Strike } from '../camp/BoardBattle';
 import { syncSiegeNights } from '@/constants/SiegeSync';
 import { START_PERK_EXCLUDE, siegeBonuses, sortieAid, type SortieAid } from '@/constants/Camp';
@@ -233,9 +232,6 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 	const scoreStorageId = useSharedValue<HighScoreId | undefined>(validInitialState ? validInitialState.scoreStorageId : undefined);
 	const { playSfx, playComboSound, initialize } = useSoundSettings();
 
-	const setShop = useSetAtom(shopStateAtom);
-	const setCampView = useSetAtom(viewAtom);
-	const setFront = useSetAtom(frontAtom);
 	const setActiveCombo = useSetAtom(activeComboAtom);
 	// The background darkens as a Classic or Chaos run grows (a few updates per run: the depth moves in steps).
 	const setNightDepth = useSetAtom(nightDepthAtom);
@@ -509,12 +505,8 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 				if (isMountedRef.current) setSiegeRecord(isRecord);
 				return syncSiegeNights();
 			});
-			if (reason === "crown") {
-				setFront(freshFront);
-				setCampView(null);
-				void forfeitShopCoins().then(setShop);
-				void loseCamp().catch(() => track("siege_reset_offline", {}));
-			} else closeRun({ nights: survived, coins: siegeHaul.current.coins, bonus: siegeHaul.current.bonus });
+			// however a sortie ends, the camp and its islands stay as they are: the crown is lost only in the camp itself
+			closeRun({ nights: survived, coins: siegeHaul.current.coins, bonus: siegeHaul.current.bonus });
 			track("siege_over", { nights: survived, score: Math.floor(score.value), reason: reason ?? null });
 		}
 		recordSeasonPassGame(sourceForGameMode(gameMode), { score: Math.floor(score.value), durationMs: Date.now() - gameStartedAtRef.current });
@@ -853,7 +845,7 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 			
 			// Проверка игры на окончание после обновления руки
 			if (siegeOver) {
-				runOnJS(finishGame)("crown");
+				runOnJS(finishGame)("breach");
 			} else if (isMoveLimitComplete(gameMode, nextMovesRemaining)) {
 				runOnJS(finishGame)("move_limit");
 			} else if (!hasAnyPossibleMove(newBoard, nextHand)) {

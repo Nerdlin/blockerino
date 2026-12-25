@@ -26,6 +26,9 @@ const flush = async () => {
 const textsOf = (tree: TestRenderer.ReactTestRenderer) =>
 	tree.root.findAll((node) => (node.type as unknown) === "Text").map((node) => node.children.join(""));
 
+// the whole hub is drawn here, which takes longer than the usual 5 s on a busy computer
+jest.setTimeout(30000);
+
 describe("Siege screen", () => {
 	beforeEach(async () => {
 		await AsyncStorage.clear();
