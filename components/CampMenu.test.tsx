@@ -1,6 +1,7 @@
 import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { View } from "react-native";
 import CampMenu from "./CampMenu";
 import { loadCamp, saveCamp } from "@/constants/CampStore";
 import { emptyCamp } from "@/constants/Camp";
@@ -48,7 +49,7 @@ describe("camp screen", () => {
 		await saveCamp({ ...emptyCamp(), stones: 7, earned: 7 });
 		let tree!: TestRenderer.ReactTestRenderer;
 		await act(async () => {
-			tree = TestRenderer.create(<CampMenu onPlaySiege={() => {}} />);
+			tree = TestRenderer.create(<CampMenu />);
 		});
 		await flush();
 		expect(textsOf(tree).some((line) => line.includes("7"))).toBe(true);
@@ -111,7 +112,7 @@ describe("camp screen", () => {
 		await saveCamp({ ...emptyCamp(), stones: 10, earned: 10 });
 		let tree!: TestRenderer.ReactTestRenderer;
 		await act(async () => {
-			tree = TestRenderer.create(<CampMenu onPlaySiege={() => {}} />);
+			tree = TestRenderer.create(<CampMenu />);
 		});
 		await flush();
 		const press = pressIn(tree, "camp-building-wall");
@@ -129,7 +130,7 @@ describe("camp screen", () => {
 		await saveCamp({ ...emptyCamp(), stones: 2, earned: 2 });
 		let tree!: TestRenderer.ReactTestRenderer;
 		await act(async () => {
-			tree = TestRenderer.create(<CampMenu onPlaySiege={() => {}} />);
+			tree = TestRenderer.create(<CampMenu />);
 		});
 		await flush();
 		const press = pressIn(tree, "camp-building-tower");
@@ -143,15 +144,16 @@ describe("camp screen", () => {
 		await act(async () => tree.unmount());
 	});
 
-	it("starts a Siege run from the camp", async () => {
-		const onPlay = jest.fn();
+	it("opens the camp first; the way to the board stands under it", async () => {
 		let tree!: TestRenderer.ReactTestRenderer;
 		await act(async () => {
-			tree = TestRenderer.create(<CampMenu onPlaySiege={onPlay} />);
+			tree = TestRenderer.create(<CampMenu sortie={<View testID="way-to-the-board" />} />);
 		});
 		await flush();
-		const buttons = tree.root.findAll((node) => node.props?.onPress === onPlay);
-		expect(buttons.length).toBeGreaterThan(0);
+		expect(tree.root.findAll((node) => node.props?.testID === "way-to-the-board").length).toBeGreaterThan(0);
+		expect(tree.root.findAll((node) => node.props?.testID === "camp-fullscreen").length).toBe(0);
+		await act(async () => { pressIn(tree, "camp-enter")(); });
+		expect(tree.root.findAll((node) => node.props?.testID === "camp-fullscreen").length).toBeGreaterThan(0);
 		await act(async () => tree.unmount());
 	});
 });

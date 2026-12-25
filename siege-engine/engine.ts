@@ -188,6 +188,7 @@ export class SiegeEngine {
 	private phase: PhaseId = "day";
 	private look: Look = lookOf("day");
 	private stage = "";
+	private dayGone = 0;
 	private stageAge = 0;
 	private disc = { x: 0, y: 60, moon: false };
 	/** seconds since the rider went under the hill or came out of it, or landed on another island: until then the light changes at once */
@@ -343,7 +344,12 @@ export class SiegeEngine {
 	}
 
 	private age(dt: number) {
-		const { stage, n } = this.state.day;
+		const { stage, n, gone = 0 } = this.state.day;
+		// opened in the middle of a day
+		if (gone !== this.dayGone) {
+			this.dayGone = gone;
+			if (stage === "away") { this.stage = stage; this.dayNo = n; this.stageAge = gone; return; }
+		}
 		if (this.stage !== stage || this.dayNo !== n) {
 			// the count of the days goes up in the middle of the dawn: that is the same morning
 			if (this.stage === stage && stage !== "away") { this.dayNo = n; this.stageAge += dt; return; }

@@ -24,15 +24,17 @@ export function ShopTabs<T extends string>({ items, value, onChange }: { items: 
 }
 
 /** A price, or what is done with a thing one has already. */
-export function ShopButton({ label, text, price, short, tone, onPress, testID, style, disabled }: {
+export function ShopButton({ label, text, detail, big, price, short, tone, onPress, testID, style, disabled }: {
+	/** a second, quieter line */ detail?: string; /** the first thing to do on its screen */ big?: boolean;
 	/** for the reader of the screen */ label?: string; text: string; /** a coin is drawn before the number */ price?: boolean; /** there is not enough for it */ short?: boolean;
 	tone?: HudTone; onPress?: () => void; testID?: string; style?: StyleProp<ViewStyle>; disabled?: boolean;
 }) {
 	const name = tone ?? (short ? "short" : "pay");
 	return <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label ?? text} disabled={disabled} {...AT_ONCE} onPress={onPress} hitSlop={4} style={style}>
-		{({ pressed }) => <PixelFrame tone={name} pressed={pressed} style={{ minHeight: 40, minWidth: 74, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingHorizontal: 10 }}>
+		{({ pressed }) => <PixelFrame tone={name} pressed={pressed} style={{ minHeight: big ? 62 : 40, minWidth: 74, flexDirection: detail ? "column" : "row", alignItems: "center", justifyContent: "center", gap: detail ? 2 : 6, paddingHorizontal: 10, paddingVertical: detail ? 6 : 0 }}>
 			{price && <PixelIcon name="coin" size={18} />}
-			<Text numberOfLines={1} style={{ fontFamily: "SilkscreenBold", fontSize: 13, color: HUD_TONES[name].text }}>{text}</Text>
+			<Text numberOfLines={1} style={{ fontFamily: "SilkscreenBold", fontSize: big ? 20 : 13, color: HUD_TONES[name].text }}>{text}</Text>
+			{!!detail && <Text numberOfLines={2} style={{ fontFamily: "Silkscreen", fontSize: 11, lineHeight: 14, textAlign: "center", color: HUD_TONES[name].text, opacity: 0.85 }}>{detail}</Text>}
 		</PixelFrame>}
 	</Pressable>;
 }

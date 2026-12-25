@@ -65,7 +65,7 @@ export const shouldDraw = (elapsed: number) => elapsed >= 1 / SIEGE_CONFIG.loop.
 export const clampCamera = (centre: number, view: number, lo: number, hi: number) =>
 	hi - lo <= view ? (lo + hi) / 2 : Math.max(lo + view / 2, Math.min(hi - view / 2, centre));
 
-export type DayInput = { stage: "away" | "walk" | "attack" | "die"; /** seconds since the stage began */ age: number; blood: boolean; /** a scene without its own raids: how near the night is, 0..1 */ threat?: number; dark: boolean; cave?: boolean; /** which day it is: a quiet night has no stages of its own, so a new day is told by its number */ n?: number };
+export type DayInput = { stage: "away" | "walk" | "attack" | "die"; /** seconds since the stage began */ age: number; blood: boolean; /** a scene without its own raids: how near the night is, 0..1 */ threat?: number; dark: boolean; cave?: boolean; /** seconds of the day that were over when the scene was opened */ gone?: number; /** which day it is: a quiet night has no stages of its own, so a new day is told by its number */ n?: number };
 
 /** Where the sun or the moon is: `x` in widths of the view from its middle, `y` from the top of the sky (0) to the horizon (1). */
 export function skyAt(d: DayInput, moon: boolean): { x: number; y: number } {

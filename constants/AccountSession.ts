@@ -38,13 +38,17 @@ async function readSavedSession(): Promise<Session | null | undefined> {
 	}
 }
 
-/** The session of a signed-in player; a guest's anonymous session reads as none. Same shape as auth.getSession(). */
-export async function getAccountSession(): ReturnType<typeof supabase.auth.getSession> {
+/**
+ * The session of a signed-in player; a guest's anonymous session reads as none. Same shape as auth.getSession().
+ * `saved`: only who the player is, as this device knows it. Never asks the network, not even for a token that has run out.
+ */
+export async function getAccountSession({ saved: here = false }: { saved?: boolean } = {}): ReturnType<typeof supabase.auth.getSession> {
 	// Offline, supabase.auth.getSession() tries to refresh an expired token and waits ~30 s before giving up, which
 	// freezes every screen that asks who the player is. Use the saved session as it is instead.
 	// A guest and a token that is still good need no server at all, and so no question about the network either: that
 	// question took up to two seconds of every purchase in the camp.
 	const saved = await readSavedSession();
+	if (here && saved !== undefined) return { data: { session: isAnonymousSession(saved) ? null : saved }, error: null } as Awaited<ReturnType<typeof supabase.auth.getSession>>;
 	if (saved === undefined || needsRefresh(saved)) {
 		if (!(await isOnline()) && saved) return { data: { session: isAnonymousSession(saved) ? null : saved }, error: null } as Awaited<ReturnType<typeof supabase.auth.getSession>>;
 	}

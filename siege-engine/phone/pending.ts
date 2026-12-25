@@ -33,3 +33,32 @@ export function createPending(limit = 6000) {
 	};
 }
 export const pendingPurchases = createPending();
+
+/**
+ * The page is a world of its own: what happened there in the last moment is still on its way when its window closes. Before a
+ * window goes, its page is asked to tell everything, and the window waits for the answer. A page that does not answer is not
+ * waited for longer than `limit`.
+ */
+export function createFarewell(limit = 700) {
+	const pages = new Set<(n: number) => void>();
+	const waiting = new Map<number, () => void>();
+	let asked = 0;
+	return {
+		/** A page that can be asked: `ask` hands it the number of the question. */
+		join(ask: (n: number) => void) {
+			pages.add(ask);
+			return () => void pages.delete(ask);
+		},
+		answered: (n: number) => waiting.get(n)?.(),
+		all: async (): Promise<void> => {
+			await Promise.all([...pages].map((ask) => new Promise<void>((done) => {
+				const n = ++asked;
+				const over = () => { clearTimeout(timer); waiting.delete(n); done(); };
+				const timer = setTimeout(over, limit);
+				waiting.set(n, over);
+				ask(n);
+			})));
+		},
+	};
+}
+export const farewell = createFarewell();

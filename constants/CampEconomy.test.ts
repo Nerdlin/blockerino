@@ -17,11 +17,12 @@ jest.mock("./CampApi", () => ({
 import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { emptyCamp, stonesForRun, potOn, FIRST_RUN_BONUS, SCENE_POT_DAILY, SCENE_POT_MAX } from "./Camp";
-import { buyStones, collectRaidCoin, earnRunStones, loadCamp, loadScenePot, onCampChange, saveCamp, saveVillageAction, syncCamp, takeRunReport, upgradeSavedBuilding, useRunReport } from "./CampStore";
+import { emptyCamp, stonesForRun, FIRST_RUN_BONUS } from "./Camp";
+import { buyStones, collectRaidCoin, earnRunStones, loadCamp, bankRun, closeRun, nightPay, onCampChange, saveCamp, saveVillageAction, syncCamp, takeRunReport, upgradeSavedBuilding, useRunReport } from "./CampStore";
 
 const server = (stones: number) => ({ camp: { ...emptyCamp(), stones, earned: stones }, boughtToday: 0, buyLimit: 3, stonePrice: 150 });
 const at = (iso: string) => jest.setSystemTime(new Date(iso));
+const book = async () => JSON.parse((await AsyncStorage.getItem("CAMP_LEDGER_V1:u1")) ?? "null");
 const signIn = () => mockSession.mockResolvedValue({ data: { session: { user: { id: "u1" } } } });
 
 beforeEach(async () => {
@@ -59,32 +60,48 @@ it("two taps on buying a coin spend the player's coins once", async () => {
 
 it("more than a hundred waiting coins are sent in parts, none dropped", async () => {
 	signIn();
-	await AsyncStorage.setItem("CAMP_PENDING_STONES_V1", "250");
+	await bankRun(250);
 	mockFetch.mockResolvedValue({ kind: "ok", server: server(0) });
 	mockAdd.mockResolvedValue({ kind: "ok", server: server(150) });
 	await syncCamp();
 	expect(mockAdd.mock.calls.map(([n]) => n)).toEqual([100, 100, 50]);
-	expect(await AsyncStorage.getItem("CAMP_PENDING_STONES_V1")).toBeNull();
+	expect((await book()).ops).toEqual([]);
 });
 
 it("a part that does not arrive keeps waiting", async () => {
 	signIn();
-	await AsyncStorage.setItem("CAMP_PENDING_STONES_V1", "130");
+	await bankRun(130);
 	mockFetch.mockResolvedValue({ kind: "ok", server: server(0) });
 	mockAdd.mockResolvedValueOnce({ kind: "ok", server: server(100) }).mockResolvedValue({ kind: "error" });
 	const view = await syncCamp();
 	expect(view.camp.stones).toBe(130);
-	expect(await AsyncStorage.getItem("CAMP_PENDING_STONES_V1")).toContain('"amount":30');
+	expect((await book()).ops).toMatchObject([{ k: "add", n: 30, sent: { amount: 30 } }]);
 });
 
-it("the coins of a run wait for the server before the device camp shows them (app closed between the two)", async () => {
+it("the camp and the book of what the server has not heard are stored in one write (app closed in between)", async () => {
 	signIn();
-	mockFetch.mockResolvedValue({ kind: "error" });
-	const set = AsyncStorage.setItem as jest.Mock;
+	const set = AsyncStorage.multiSet as jest.Mock;
 	set.mockClear();
-	await earnRunStones(3);
-	const keys = set.mock.calls.map(([key]) => key);
-	expect(keys.indexOf("CAMP_PENDING_STONES_V1")).toBeLessThan(keys.indexOf("CAMP_STATE_V1"));
+	await bankRun(9);
+	expect(set).toHaveBeenCalledTimes(1);
+	expect(set.mock.calls[0][0].map(([key]: [string]) => key)).toEqual(["CAMP_LEDGER_V1:u1", "CAMP_STATE_V1"]);
+});
+
+it("what the server does not take in a day stays in the book and goes the next day", async () => {
+	signIn();
+	mockFetch.mockResolvedValue({ kind: "ok", server: server(0) });
+	mockAdd.mockResolvedValueOnce({ kind: "ok", server: server(20), granted: 20 });
+	await bankRun(60);
+	// nothing is lost for the player: he has all sixty and can spend them
+	expect((await syncCamp()).camp.stones).toBe(60);
+	mockFetch.mockResolvedValue({ kind: "ok", server: server(20) });
+	await syncCamp();
+	expect(mockAdd).toHaveBeenCalledTimes(1);
+	at("2026-12-03T00:01:00Z");
+	mockAdd.mockResolvedValue({ kind: "ok", server: server(60), granted: 40 });
+	expect((await syncCamp()).camp.stones).toBe(60);
+	expect(mockAdd.mock.calls.map(([n]) => n)).toEqual([60, 40]);
+	expect((await book()).ops).toEqual([]);
 });
 
 it("a night pays three coins, rounded up in a richer week", () => {
@@ -100,23 +117,34 @@ it("the first real run of a day pays a bonus once", async () => {
 	expect(await earnRunStones(2)).toBe(6 + FIRST_RUN_BONUS);
 });
 
-it("the island's scene pays only what is in its pot, which a run fills and a new day refills", async () => {
-	for (let i = 0; i < SCENE_POT_DAILY + 5; i++) await collectRaidCoin();
-	expect((await loadCamp()).stones).toBe(SCENE_POT_DAILY);
-	expect(await loadScenePot()).toBe(0);
-	await earnRunStones(1);
-	expect(await loadScenePot()).toBe(1);
-	await collectRaidCoin();
-	await collectRaidCoin();
-	expect((await loadCamp()).stones).toBe(SCENE_POT_DAILY + 3 + 1);
-	at("2026-12-03T00:00:00Z");
-	expect(await loadScenePot()).toBe(SCENE_POT_DAILY);
+it("the island pays for every coin picked up there, without a single run over the board", async () => {
+	for (let i = 0; i < 40; i++) await collectRaidCoin();
+	expect((await loadCamp()).stones).toBe(40);
 });
 
-it("the pot is bounded and survives junk", () => {
-	expect(potOn({ day: "x", left: 999 }, "2026-12-02").left).toBe(SCENE_POT_MAX);
-	expect(potOn({ day: "2026-12-02", left: -4 }, "2026-12-02").left).toBe(0);
-	expect(potOn(null, "2026-12-02").left).toBe(SCENE_POT_DAILY);
+it("a run plays with the camp's own purse: what it earns and spends is there at once", async () => {
+	await saveCamp({ ...emptyCamp(), stones: 50, earned: 80 });
+	const seen: number[] = [];
+	const stop = onCampChange((change) => seen.push(change.camp.stones));
+	await bankRun(3);
+	await bankRun(0, 6);
+	await bankRun(2, 1);
+	stop();
+	expect(seen).toEqual([53, 47, 48]);
+	expect(await loadCamp()).toMatchObject({ stones: 48, earned: 85 });
+	// more than there is cannot be spent
+	expect((await bankRun(0, 500)).stones).toBe(0);
+});
+
+it("a night pays as it is survived, and the nights together pay what a finished run did", async () => {
+	const nights = [];
+	for (let n = 1; n <= 4; n++) nights.push(await nightPay(n));
+	expect(nights.map((night) => night.coins)).toEqual([3, 3, 3, 3]);
+	// the bonus of the first run of a day comes with its second night, once
+	expect(nights.map((night) => night.bonus)).toEqual([0, FIRST_RUN_BONUS, 0, 0]);
+	expect((await nightPay(2)).bonus).toBe(0);
+	closeRun({ nights: 4, coins: 31, bonus: FIRST_RUN_BONUS });
+	expect(takeRunReport()).toEqual({ nights: 4, coins: 31, bonus: FIRST_RUN_BONUS });
 });
 
 it("a finished run tells an open hub the new balance and leaves a note of what it brought", async () => {
@@ -125,7 +153,7 @@ it("a finished run tells an open hub the new balance and leaves a note of what i
 	await earnRunStones(4);
 	stop();
 	expect(seen).toEqual([18]);
-	expect(takeRunReport()).toEqual({ nights: 4, coins: 18, bonus: FIRST_RUN_BONUS, pot: 4 });
+	expect(takeRunReport()).toEqual({ nights: 4, coins: 18, bonus: FIRST_RUN_BONUS });
 	expect(takeRunReport()).toBeNull();
 });
 

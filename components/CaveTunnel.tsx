@@ -4,6 +4,7 @@ import {HudStrip,PixelFrame} from "./camp/PixelHud";
 import {Image,View,Text,Pressable,Platform} from "react-native";
 import Animated,{useAnimatedStyle,useSharedValue,withTiming} from "react-native-reanimated";
 import {useAtom} from "jotai";
+import {onFlush} from "@/constants/CampStay";
 import {frontAtom,ISLANDS,islandNumber,lostFront} from "@/constants/CampFront";
 import {FUSE,HALL,FUSE_SPOT,SHOT_FLIGHT,volleyReady,raidStep,settleRaid,lineOf,nestsOf,heartOf,incubatorOpen,SEA,type Brood} from "@/constants/CaveRaid";
 import {CaveHall,PlainHall,PlainWater,PlainFire,FallingStones,cavePlates} from "./camp/CaveArt";
@@ -157,7 +158,9 @@ export default function CaveTunnel(props:Props){
     }
    }
   },40);
+  const stop=onFlush(save);
   return ()=>{
+   stop();
    clearInterval(timer);
    emitFx({t:"rumble",level:0});
    save();
