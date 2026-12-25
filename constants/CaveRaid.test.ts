@@ -1,4 +1,4 @@
-import {enterTunnel,settleRaid,raidStep,raidValid,incubators,incubatorOpen,caveLayout,lineOf,heartOf,HEART,NESTS,FUSE_SPOT,OPEN_S,type Raid} from "./CaveRaid";
+import {enterTunnel,firePace,settleRaid,raidStep,raidValid,incubators,incubatorOpen,caveLayout,lineOf,heartOf,HEART,NESTS,FUSE_SPOT,OPEN_S,type Raid} from "./CaveRaid";
 const move=(r:Raid,hold=false,left=false,mount="chestnut",archers=4,knights=1)=>raidStep(r,.05,{hold,left},mount,archers,knights);
 /** he leads on and calls a volley whenever the core is bare */
 const lead=(r:Raid,archers=4,knights=1)=>raidStep(r,.05,{hold:false,left:false,right:true,strike:incubatorOpen(r)>.3},"chestnut",archers,knights);
@@ -128,40 +128,57 @@ test("a fresh raid takes its island's hall, a saved one keeps its own",()=>{
 	expect(r.lit).toBeCloseTo(.05);
 });
 
-test.each(["chestnut","bone","unicorn","wolf","fire","crocodile"])("escape after a short delay on %s",mount=>{
-	let r=atHeart();
-	for(let i=0;i<40;i++)r=move(r,true);
-	expect(r.phase).toBe("escape");
-	expect(raidValid(JSON.parse(JSON.stringify(r)))).toBeTruthy();
-	for(let i=0;i<600;i++)r=move(r,false,true,mount);
-	expect(r.phase).toBe("escaped");
-});
-
-// The chase from the heart to the mouth, with the rein let go for `rest` seconds after `from` seconds of it.
-function chase(mount:string,island:number,rest=0,from=0){
-	const base=enterTunnel(island);
-	let r:Raid={...base,phase:"escape",x:base.heart!-FUSE_SPOT};
-	let min=Infinity,t=0;
-	while(r.phase==="escape"&&t<60){
-		r=raidStep(r,.04,{hold:false,left:!(t>=from&&t<from+rest)},mount,4,1);
-		t+=.04;
+const MOUNTS=["chestnut","bone","unicorn","wolf","fire","crocodile","stag","griffin"];
+type Rider=(r:Raid,t:number)=>boolean;
+/** lets go before he is winded, and gallops on once he has his breath */
+const sparing=():Rider=>{ let eased=false; return r=>!(eased=eased?r.ride.stamina<.5:r.ride.stamina<.15); };
+function chase(mount:string,island:number,hold:Rider){
+	const base=enterTunnel(island), x=base.heart!-FUSE_SPOT;
+	let r:Raid={...base,phase:"escape",x,pace:firePace(island,mount,x)}, min=Infinity;
+	for(let t=0;r.phase==="escape"&&t<60;t+=.04){
+		r=raidStep(r,.04,{hold:false,left:hold(r,t)},mount,4,1,island);
 		min=Math.min(min,r.blast-r.x);
 	}
 	return {phase:r.phase,min};
 }
-describe.each(["chestnut","bone","unicorn","wolf","fire","crocodile"])("the fire behind %s",mount=>{
-	test.each([1,3,5])("a held rein gets out of island %i with the fire close behind",island=>{
-		const run=chase(mount,island);
+describe.each(MOUNTS)("the fire behind %s",mount=>{
+	test.each([1,2,3,4,5])("lets a rider who spares his horse out of island %i, with little to spare",island=>{
+		const run=chase(mount,island,sparing());
 		expect(run.phase).toBe("escaped");
-		expect(run.min).toBeGreaterThanOrEqual(6);
-		expect(run.min).toBeLessThanOrEqual(24);
+		expect(run.min).toBeLessThan(26);
 	});
-	test.each([1,3,5,7])("a short rest %i s in is survived",from=>{
-		expect(chase(mount,5,1.5,from).phase).toBe("escaped");
+	test.each([1,3,5])("catches whoever dawdles on island %i",island=>{
+		expect(chase(mount,island,()=>false).phase).toBe("caught");
+		expect(chase(mount,island,(_,t)=>t>4.5).phase).toBe("caught");
 	});
-	test.each([1,3,5,7])("a long rest %i s in loses the crown",from=>{
-		expect(chase(mount,5,4,from).phase).toBe("caught");
-	});
+});
+test("the last caves do not forgive a second look, the first one does",()=>{
+	const late=(wait:number):Rider=>{ const go=sparing(); return (r,t)=>t>wait&&go(r,t); };
+	expect(chase("chestnut",1,late(1.5)).phase).toBe("escaped");
+	expect(chase("chestnut",5,late(.6)).phase).toBe("escaped");
+	expect(chase("chestnut",5,late(2)).phase).toBe("caught");
+});
+test("a horse driven until he drops is caught in the long caves",()=>{
+	for(const island of [3,4,5])expect(chase("chestnut",island,()=>true).phase).toBe("caught");
+	// the first cave is short enough for one breath
+	expect(chase("chestnut",1,()=>true).phase).toBe("escaped");
+});
+test("the fire goes at a pace of its own, whatever the rider does",()=>{
+	const at=(left:boolean)=>{
+		const base=enterTunnel(5), x=base.heart!-FUSE_SPOT;
+		let r:Raid={...base,phase:"escape",x,pace:firePace(5,"chestnut",x)};
+		for(let t=0;t<1.6;t+=.04)r=raidStep(r,.04,{hold:false,left},"chestnut",4,1);
+		return r.blast;
+	};
+	expect(at(true)).toBeCloseTo(at(false),5);
+	// it gathers first
+	let r:Raid={...enterTunnel(5),phase:"escape",x:156,pace:10};
+	const from=r.blast;
+	r=raidStep(r,.1,{hold:false,left:true},"chestnut",4,1);
+	expect(from-r.blast).toBeLessThan(.3);
+	// a flight saved before the fire had a pace goes on
+	expect(raidValid({...r,pace:undefined})).toBeTruthy();
+	expect(raidStep({...r,pace:undefined},.1,{hold:false,left:true},"chestnut",4,1).blast).toBeLessThan(r.blast);
 });
 
 test("an archer's harm arrives with the arrow, a knight's at once",()=>{

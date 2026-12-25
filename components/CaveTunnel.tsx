@@ -1,6 +1,6 @@
 import React, {useEffect,useRef,useState} from "react";
 import {ActionButton} from "./camp/ActionButton";
-import {HudStrip,PixelFrame} from "./camp/PixelHud";
+import {HudStamina,HudStrip,PixelFrame} from "./camp/PixelHud";
 import {Image,View,Text,Pressable,Platform} from "react-native";
 import Animated,{useAnimatedStyle,useSharedValue,withTiming} from "react-native-reanimated";
 import {useAtom} from "jotai";
@@ -102,7 +102,7 @@ export default function CaveTunnel(props:Props){
    let next=prev;
    while(dt>0){
     const part=Math.min(dt,.05);
-    next=raidStep(next,part,input.current,hero.mount,archers,knights);
+    next=raidStep(next,part,input.current,hero.mount,archers,knights,front.island??1);
     dt-=part;
     // one press, one volley
     input.current.strike=false;
@@ -225,6 +225,7 @@ export default function CaveTunnel(props:Props){
    bounds:[-200,WORLD_W+200],village:[0,WORLD_W],pier:-999,hero:x,offset:cells/2-back,still:quiet,running:true,sound:true,ride:mounted,wave:escape||r.phase==="caught"?wave:undefined,
   }}>{world}</SiegeStage>:world}
   {ended?<Animated.View testID="cave-veil" style={[{...abs,inset:0,backgroundColor:r.phase==="caught"?"#3a0a14":"#0a0614"},dusk]}/>:<>
+  {escape&&<HudStamina ride={mounted}/>}
   {(escape||fuse)&&<ActionButton key={r.phase} testID="cave-action" icon={escape?"horse":"flame"} tone="fight" big={width>600} label={label}
     onPressIn={()=>{input.current[escape?"left":"hold"]=true;}} onPressOut={()=>{input.current={left:false,hold:false};}}
     title={t(escape?"camp.act.flee":"camp.act.light")+(escape?"  "+Math.ceil(r.x):"")} detail={touch?label:undefined} keys={touch?undefined:escape?"A":"S"}>
