@@ -45,6 +45,8 @@ jest.mock("@/constants/RoomSocket", () => ({
 }));
 
 jest.mock("@/constants/Sound", () => ({ useSoundSettings: () => ({ playSfx: jest.fn() }) }));
+const mockAlert = jest.fn();
+jest.mock("@/constants/GameDialog", () => ({ gameAlert: (...args: unknown[]) => mockAlert(...args) }));
 jest.mock("expo-haptics", () => ({
 	notificationAsync: jest.fn(() => Promise.resolve()),
 	impactAsync: jest.fn(() => Promise.resolve()),
@@ -382,10 +384,27 @@ describe("BackgammonGame", () => {
 			expect(sentEvents("turn")[0].payload.moves).toEqual([{ from: 6, to: 0, die: 6 }, { from: 3, to: 0, die: 3 }]);
 		});
 
+		it("has no room panel under the board and no way to wipe the game of two, only a way out that asks first", async () => {
+			const renderer = await hostAndJoin();
+			expect(renderer.root.findAll((node) => node.props.testID === "room-line")).toHaveLength(0);
+			expect(renderer.root.findByProps({ testID: "backgammon-board" }).props.style[1].width).toBe(m.outerW);
+			expect(texts(renderer)).not.toContain("Reset");
+			expect(texts(renderer)).not.toContain("Host");
+
+			press(renderer, "Leave");
+			expect(mockAlert).toHaveBeenCalledTimes(1);
+			expect(sentEvents("system_left")).toHaveLength(0);
+			const buttons = mockAlert.mock.calls[0][2];
+			await act(async () => buttons[1].onPress());
+			expect(sentEvents("system_left")).toHaveLength(1);
+			// back in the lobby
+			expect(texts(renderer)).toContain("Host");
+		});
+
 		it("takes the opponent's win as a win when the opponent leaves", async () => {
 			const renderer = await hostAndJoin();
 			await deliver("system_left", { playerName: "Guest" });
-			expect(texts(renderer)).toContain("P2 left. You win.");
+			expect(texts(renderer)).toContain("Your opponent left. You win!");
 		});
 
 		it("reports a lost game to the server as a mars with the winner's side", async () => {

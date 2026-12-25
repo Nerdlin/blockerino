@@ -13,7 +13,7 @@ import { chooseTicTacToeMove } from "@/constants/bots/TicTacToeBot";
 import { BotPanel, useBotSettings } from "./BotPanel";
 import { HintButton } from "./HintButton";
 import { OnlineRole, TicMark } from "./types";
-import { LocalDuoLine, OnlineRoomControls, isDuelRole, normalizeStoredPlayerName, roleLabel, useMiniGameRoom } from "./shared";
+import { LeaveGameButton, LocalDuoLine, OnlineRoomControls, isDuelRole, normalizeStoredPlayerName, roleLabel, useMiniGameRoom } from "./shared";
 import { styles } from "./styles";
 import { useIncomingGameInvite } from "@/constants/GameInvite";
 import { buzz, useGameSfx, useOutcomeSound } from "./feedback";
@@ -83,7 +83,7 @@ export function TicTacToeGame({ playerName, onRatingChange }: { playerName: stri
 		}
 		if (event === "system_left" && senderRole && roomRef.current.role) {
 			setOpponentName(normalizeStoredPlayerName(payload?.playerName || roleLabel(senderRole)));
-			setRemoteResult(t("moregames.leftYouWin", { name: roleLabel(senderRole) }));
+			setRemoteResult(t("moregames.leftYouWin"));
 			return;
 		}
 		if (event === "sync" && Array.isArray(payload.board)) {
@@ -177,6 +177,11 @@ export function TicTacToeGame({ playerName, onRatingChange }: { playerName: stri
 		ratingSubmittedRef.current = null;
 		room.send("sync", { board: nextBoard, turn: "X" });
 	};
+	/** Out of the room, back to an empty board: the game that was left is not played on. */
+	const leaveGame = () => {
+		room.disconnect();
+		reset();
+	};
 
 	const play = (index: number) => {
 		if (winner || isDraw || remoteResult || board[index]) return;
@@ -194,7 +199,7 @@ export function TicTacToeGame({ playerName, onRatingChange }: { playerName: stri
 		room.send("move", { board: nextBoard, turn: nextTurn });
 	};
 
-	const status = remoteResult || (winner ? t("moregames.wins", { name: winner }) : isDraw ? t("moregames.draw") : room.role && !opponentReady ? t("moregames.waitingOpponent") : botActive && turn === "O" ? t("bot.thinking") : t("moregames.turn", { name: turn }));
+	const status = remoteResult || (winner ? t("moregames.wins", { name: winner }) : isDraw ? t("moregames.draw") : room.role && !opponentReady ? t("moregames.waitingOpponent") : room.role && !room.isConnected ? t("moregames.noLink") : botActive && turn === "O" ? t("bot.thinking") : t("moregames.turn", { name: turn }));
 
 	useEffect(() => {
 		if (!room.isConnected || !isDuelRole(room.role)) return;
@@ -257,7 +262,8 @@ export function TicTacToeGame({ playerName, onRatingChange }: { playerName: stri
 				))}
 			</View>
 			<View style={{ flexDirection: "row", gap: 10, alignItems: "center", justifyContent: "center", flexWrap: "wrap" }}>
-				<StylizedButton text={gameFinished ? t(room.role ? "moregames.rematch" : "bot.newGame") : t("moregames.reset")} onClick={reset} backgroundColor={gameFinished ? "#16A34A" : currentTheme.buttonPrimary} style={styles.resetButton} textStyle={styles.smallButtonText} />
+				{room.role && <LeaveGameButton finished={gameFinished} onLeave={leaveGame} />}
+				{(!room.role || gameFinished) && <StylizedButton text={gameFinished ? t(room.role ? "moregames.rematch" : "bot.newGame") : t("moregames.reset")} onClick={reset} backgroundColor={gameFinished ? "#16A34A" : currentTheme.buttonPrimary} style={styles.resetButton} textStyle={styles.smallButtonText} />}
 				{!room.role && botActive && <HintButton disabled={gameFinished || turn !== "X"} onHint={showHint} />}
 				{!room.role && botActive && !gameFinished && <AdminWinButton onWin={() => setBoard((current) => ["X", "X", "X", ...current.slice(3)])} />}
 			</View>
@@ -268,7 +274,7 @@ export function TicTacToeGame({ playerName, onRatingChange }: { playerName: stri
 				</>
 			)}
 			<View style={{ alignItems: "center", width: "100%" }}>
-				<Collapsible visible={Boolean(room.role) || (!vsBot && !localDuo)}>
+				<Collapsible visible={!room.role && !vsBot && !localDuo}>
 <OnlineRoomControls inviteGame="tictactoe" inviteHostName={playerName}
 					roomCode={room.roomCode}
 					setRoomCode={room.setRoomCode}
