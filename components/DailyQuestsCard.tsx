@@ -17,6 +17,9 @@ import {
 	subscribeToDailyQuests,
 } from "@/constants/DailyQuests";
 
+// The card's height the last time it was drawn: its place is kept while the tasks load, so the list below does not jump.
+let lastHeight = 147;
+
 // Today's three tasks, shown above the achievement chains. Progress is counted on the device; the coins are
 // paid by the server (claim_daily_quests), so guests see the tasks but have to sign in to collect.
 export default function DailyQuestsCard() {
@@ -87,11 +90,14 @@ export default function DailyQuestsCard() {
 		await refresh();
 	};
 
-	if (!view) return null;
+	if (!view) return <View style={[styles.card, { height: lastHeight, borderColor: "rgba(255, 255, 255, 0.12)" }]} />;
 	const doneCount = view.quests.filter((quest) => quest.complete).length;
 
 	return (
-		<View style={[styles.card, { borderColor: view.claimableIds.length > 0 ? "#4ADE80" : currentTheme.accent }]}>
+		<View
+			onLayout={(event) => { lastHeight = event.nativeEvent.layout.height; }}
+			style={[styles.card, { borderColor: view.claimableIds.length > 0 ? "#4ADE80" : currentTheme.accent }]}
+		>
 			<View style={styles.headRow}>
 				<Text style={[styles.title, { color: currentTheme.textPrimary }]} numberOfLines={1}>
 					{t("quest.title")}

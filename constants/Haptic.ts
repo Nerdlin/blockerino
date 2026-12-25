@@ -4,7 +4,8 @@ import { createPersistedSetting, parseBoolean, parseIntIn } from "./PersistedSet
 
 // Every vibration of the game goes through buzz(), so the Options screen can switch it off or scale it.
 
-export type Buzz = "light" | "medium" | "heavy" | "success" | "warning" | "error";
+/** "tap" is the faint tick of a button, softer than anything a game does. */
+export type Buzz = "tap" | "light" | "medium" | "heavy" | "success" | "warning" | "error";
 
 /** 0 gentle, 1 as designed (the default), 2 strong. */
 export const HAPTIC_LEVELS = 3;
@@ -28,6 +29,7 @@ export function buzz(kind: Buzz): void {
 	try {
 		const styles = { light: Haptics.ImpactFeedbackStyle?.Light, medium: Haptics.ImpactFeedbackStyle?.Medium, heavy: Haptics.ImpactFeedbackStyle?.Heavy };
 		const types = { success: Haptics.NotificationFeedbackType?.Success, warning: Haptics.NotificationFeedbackType?.Warning, error: Haptics.NotificationFeedbackType?.Error };
+		if (kind === "tap") return void Promise.resolve(Haptics.selectionAsync()).catch(() => undefined);
 		const notification = kind === "success" || kind === "warning" || kind === "error";
 		// the gentlest level turns every vibration into a light tap
 		const run = notification && level > 0 ? Haptics.notificationAsync(types[kind]) : Haptics.impactAsync(styles[impactFor(notification ? "light" : (kind as "light" | "medium" | "heavy"), level)]);

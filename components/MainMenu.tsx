@@ -5,6 +5,7 @@ import { Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions
 import Animated, { ZoomIn, BounceInUp, Easing, useAnimatedStyle, useDerivedValue, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from "react-native-reanimated";
 import { MenuStateType, useSetAppState } from "@/hooks/useAppState";
 import { cssColors } from "@/constants/Color";
+import { buzz } from "@/constants/Haptic";
 import { GameModeType } from '@/hooks/useAppState';
 import { loadCamp, viewAtom } from "@/constants/CampStore";
 import { shopStateAtom } from "@/constants/Shop";
@@ -111,20 +112,28 @@ export default function MainMenu() {
 	}, []);
 
 	const profileCount = badgeTotal(profileBadge);
+	const open = (screen: MenuStateType) => {
+		buzz("tap");
+		appendAppState(screen);
+	};
+	const openReward = () => {
+		buzz("tap");
+		setDailyRewardOpen(true);
+	};
 
 	return <View style={styles.container}>
 
 		<Pressable
-			onPress={() => appendAppState(MenuStateType.SHOP)}
-			style={styles.shopButton}
+			onPress={() => open(MenuStateType.SHOP)}
+			style={({ pressed }) => [styles.shopButton, pressed && styles.chipPressed]}
 		>
 			<Text style={styles.shopButtonText}>{t("mainmenu.shop")}</Text>
 			<Text style={styles.shopBalanceText}>{shopBalance}{boosted ? "  ×2" : ""}</Text>
 		</Pressable>
 
 		<Pressable
-			onPress={() => appendAppState(MenuStateType.CHAT)}
-			style={[styles.chatButton, chatInTopRow && styles.chatButtonShort]}
+			onPress={() => open(MenuStateType.CHAT)}
+			style={({ pressed }) => [styles.chatButton, chatInTopRow && styles.chatButtonShort, pressed && styles.chipPressed]}
 			accessibilityRole="button"
 			accessibilityLabel={t("chat.menuButton")}
 		>
@@ -134,13 +143,13 @@ export default function MainMenu() {
 		</Pressable>
 
 		{streakStatus ? (
-			<Pressable onPress={() => setDailyRewardOpen(true)} style={styles.streakButton}>
+			<Pressable onPress={openReward} style={({ pressed }) => [styles.streakButton, pressed && styles.chipPressed]}>
 				<StreakFlame size={18} dimmed={streakStatus.streak === 0} />
 				<Text style={[styles.streakText, streakStatus.claimedToday ? styles.streakDone : styles.streakPending]}>{streakStatus.streak}</Text>
 			</Pressable>
 		) : signedIn && offlineKey ? (
 			// the reward cannot be fetched without a network: keep the chip, say why when it is tapped
-			<Pressable onPress={() => setDailyRewardOpen(true)} style={styles.streakButton} accessibilityLabel={t("offline.dailyChip")}>
+			<Pressable onPress={openReward} style={({ pressed }) => [styles.streakButton, pressed && styles.chipPressed]} accessibilityLabel={t("offline.dailyChip")}>
 				<StreakFlame size={18} dimmed />
 				<Text style={[styles.streakText, styles.streakPending]}>?</Text>
 			</Pressable>
@@ -154,8 +163,8 @@ export default function MainMenu() {
 		)}
 
 		<Pressable
-			onPress={() => appendAppState(MenuStateType.PROFILE)}
-			style={styles.profileButton}
+			onPress={() => open(MenuStateType.PROFILE)}
+			style={({ pressed }) => [styles.profileButton, pressed && styles.chipPressed]}
 			accessibilityLabel={t("mainmenu.profile")}
 		>
 			<UiIcon name="people" size={27} />
@@ -167,8 +176,8 @@ export default function MainMenu() {
 		</Pressable>
 
 		<Pressable
-			onPress={() => appendAppState(MenuStateType.ACHIEVEMENTS)}
-			style={styles.achievementsButton}
+			onPress={() => open(MenuStateType.ACHIEVEMENTS)}
+			style={({ pressed }) => [styles.achievementsButton, pressed && styles.chipPressed]}
 			accessibilityLabel={t("ach.header")}
 		>
 			<PixelIcon name="medal" size={27} color="#F0AF0C" secondaryColor="#FFFFFF" />
@@ -260,7 +269,7 @@ function MainTile({ title, note, color, onClick }: { title: string; note: string
 	const { height } = useWindowDimensions();
 	return (
 		<Pressable
-			onPress={onClick}
+			onPress={() => { buzz("tap"); onClick(); }}
 			style={({ pressed }) => [
 				styles.tile,
 				{ borderColor: color, backgroundColor: "#1C1626" }, // opaque: falling pieces must not show through
@@ -279,7 +288,7 @@ function QuietButton({ title, onClick, dot, size, short }: { title: string; onCl
 	return (
 		<Pressable
 			accessibilityRole="button"
-			onPress={onClick}
+			onPress={() => { buzz("tap"); onClick(); }}
 			style={({ pressed }) => [styles.quietButton, short && { minHeight: 36 }, pressed && { opacity: 0.7 }]}
 		>
 			<Text style={[styles.quietText, { fontSize: size }]}>{title}</Text>
@@ -376,6 +385,7 @@ function MainButton({
 	}, [allowIdleMotion, idleAnimTranslateY, idleBounce, idleBounceRotate, rotationDeg]);
 
 	const onPress = () => {
+		buzz("tap");
 		if (!reduced) scale.value = withSequence(withTiming(0.96, { duration: 80 }), withTiming(1, { duration: 120 }));
 		if (onClick)
 			onClick();
@@ -475,6 +485,8 @@ const styles = StyleSheet.create({
 		borderColor: "#1C1626",
 	},
 	startTagText: { fontFamily: "Silkscreen", fontSize: 11, color: "#1C1626" },
+	/** The small buttons of the corners give under the finger. */
+	chipPressed: { opacity: 0.75, transform: [{ scale: 0.94 }] },
 	buttonPressable: {
 		width: "80%",
 		height: 56,

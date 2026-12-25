@@ -1,5 +1,6 @@
 import { Platform, Pressable, StyleSheet, Text } from "react-native";
 import { useSoundSettings } from "@/constants/Sound";
+import { buzz } from "@/constants/Haptic";
 
 // Dark text on light fills: white text on bright yellow, cyan or green is hard to read. Returns undefined for colours it
 // cannot read (names, transparent, translucent) so those keep the default white text.
@@ -93,6 +94,7 @@ export default function StylizedButton({
             hitSlop={disabled ? undefined : 6}
             onPress={() => {
                 if (!disabled && onClick) {
+                    buzz("tap");
                     onClick();
                 }
             }} 
