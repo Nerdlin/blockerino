@@ -8,11 +8,12 @@ import { type FolkRole } from "@/constants/CampFolk";
 import { type HeroWear } from "@/constants/CampHero";
 import { type PeopleSheet } from "@/constants/CampPeople";
 import { BREAK_MS, FIRE_REACH, MONSTER_SIZE, RAID_RUN, OPEN_MS, RIFT_EAST, RIFT_WEST, SPAWN_GAP_MS, coinHeight, type RiftHealth } from "@/constants/CampWorld";
+import { pikemanAt } from "@/constants/SceneScale";
 import { emitFx } from "@/siege-engine/fx";
 import type { Season } from "@/siege-engine/scenery";
 import { siegeTag } from "@/siege-engine/tag";
 import { CoinArt } from "./drops";
-import { BombTrain, type Convoy, MilitaryPosts, Pikeman, PIKE_POST, Sortie } from "./military";
+import { BombTrain, type Convoy, MilitaryPosts, Pikeman, Sortie } from "./military";
 import { GROUND, styles } from "./parts";
 import { Floater, type Talons } from "./Floater";
 import { Blast, BurnPatch, CaveGuard, CounterWave, Greed, HeroLoot, type Contact, type GreedStage } from "./raiders";
@@ -21,15 +22,15 @@ import { Blast, BurnPatch, CaveGuard, CounterWave, Greed, HeroLoot, type Contact
 export const SECOND_SHOT_MS = 3700;
 /** the brute stops so far before the wall */
 const BRUTE_STANDS = 9;
-export type Bow = { x: number; row: number; side: "west" | "east"; delay: number; /** how far he shoots, when that is less than the archers on the wall */ reach?: number };
+export type Bow = { x: number; row: number; /** cells of wall over his bow */ over?: number; side: "west" | "east"; delay: number; /** how far he shoots, when that is less than the archers on the wall */ reach?: number };
 type Props = {
 	/** where the people of each side hide once the last wall is lost */ cover?: { west: number; east: number };
 	/** a wall lost this night, and how long the raiders run to the next */ fell?: Partial<Record<"west" | "east", number>>;
 	/** an outer wall that cannot be held tonight: the last of the wave live to break it */ stubborn?: Partial<Record<"west" | "east", boolean>>;
 	season: Season;
-	front: Front; tier: number; stations?: Record<Station, number>; assault?: Assault;
+	front: Front; tier: number; /** the height of the hall, in cells */ keep?: number; stations?: Record<Station, number>; assault?: Assault;
 	/** the walls that stand between the raid and the village, and what is left of them */
-	leftWall: number; rightWall: number; westDown?: boolean; eastDown?: boolean; westWear: number; eastWear: number;
+	leftWall: number; rightWall: number; westDown?: boolean; eastDown?: boolean; westWear: number; eastWear: number; /** how deep they are: the level of all of them */ wallLevel?: number;
 	rifts?: RiftHealth; fallen?: Partial<Record<"west" | "east", number>>;
 	night: number; blood: boolean; burning: boolean; daylight: boolean;
 	stage: GreedStage; /** the wall the raid hits first */ side: "left" | "right";
@@ -38,7 +39,7 @@ type Props = {
 	scale: number; quiet: boolean; folk: (role: FolkRole) => PeopleSheet;
 	contact?: Contact; clashHit?: (side: "west" | "east") => void;
 	/** where each raider is, for the archers; called without a place when he is gone */ aim: (id: number, at?: number) => void;
-	disarm: (at: number, high: boolean) => void; /** what the flyers may do to the people */ talons?: Talons; /** the bomb on the road tells where it is */ convoy?: Convoy; /** the top of the wall over the ground */ deck?: number;
+	disarm: (at: number, high: boolean) => void; /** what the flyers may do to the people */ talons?: Talons; /** the bomb on the road tells where it is */ convoy?: Convoy; /** the top of the wall over the ground */ deck?: number; /** where archer `i` of a side stands */ bowman?: (flank: "west" | "east", i: number) => number;
 	/** every archer who may shoot now, and whom each side shoots at */ bows: Bow[]; westTarget?: number; eastTarget?: number; alert: boolean;
 };
 
@@ -92,7 +93,7 @@ function LostCoin({ x, back, scale, done }: { x: number; back: number; scale: nu
 }
 
 /** The night itself: raiders of both flanks, the men and the arrows that meet them, the sortie, the bomb and the thief. */
-export function Invaders({ cover, fell, stubborn, season, front, tier, stations, assault, leftWall, rightWall, westDown, eastDown, westWear, eastWear, rifts, fallen, night, blood, burning, daylight, stage, side, hero, heroX, gallop, strike, manual, pickup, scale, quiet, folk, contact, clashHit, aim, disarm, talons, convoy, deck = 0, bows, alert }: Props) {
+export function Invaders({ cover, fell, stubborn, season, front, tier, keep, stations, assault, leftWall, rightWall, westDown, eastDown, westWear, eastWear, wallLevel = 4, rifts, fallen, night, blood, burning, daylight, stage, side, hero, heroX, gallop, strike, manual, pickup, scale, quiet, folk, contact, clashHit, aim, disarm, talons, convoy, deck = 0, bowman, bows, alert }: Props) {
 	/** the bomb that is close to the cave by now */
 	const [closing, setClosing] = React.useState<number>();
 	const drops = { quiet, manual, pickup, heroX, scale };
@@ -135,8 +136,8 @@ export function Invaders({ cover, fell, stubborn, season, front, tier, stations,
 	// what flies has set out before the wall falls: it keeps to its way
 	const held = useRef({ left: leftWall, right: rightWall });
 	if (stage !== "attack") held.current = { left: leftWall, right: rightWall };
-	/** how far from the wall he stops: the brute throws from a distance, the hunter needs a run-up, the others queue up */
-	const back = (kind: string, i: number) => kind === "brute" ? BRUTE_STANDS + i % 3 * 1.5 : kind === "hunter" ? 6 : i * 2.65;
+	/** how far from the wall he stops: the brute throws from a distance, the hunter needs a run-up, the others crowd before it so that every one of them can strike */
+	const back = (kind: string, i: number) => kind === "brute" ? BRUTE_STANDS + i % 3 * 1.5 : kind === "hunter" ? 6 : i % 4 * 2.3 + Math.floor(i / 4) * .9;
 	const westEnd = (kind: string, i: number) => westDown ? leftWall + 10 + i : leftWall - MONSTER_SIZE - back(kind, i);
 	const eastEnd = (kind: string, i: number) => eastDown ? rightWall - 12 - i : rightWall + back(kind, i);
 	const flyer = (i: number, flank: "west" | "east") => <Floater flank={flank} stage={stage} portal={portalX(front, flank)} hover={flank === "west" ? held.current.left - 7 : held.current.right + 7} delay={OPEN_MS + i * SPAWN_GAP_MS}
@@ -149,10 +150,10 @@ export function Invaders({ cover, fell, stubborn, season, front, tier, stations,
 		{burning && !quiet && <Blast x={leftWall - FIRE_REACH / 2} scale={scale} />}
 		{front.bomb && <CaveGuard key={front.bomb} near={closing === front.bomb} heart={portalX(front, "east")} {...drops} strike={strike} contact={contact}/>}
 		{front.bomb && <BombTrain key={"train" + front.bomb} escorts={Math.min(2, front.squads?.filter(team => team.knight).length ?? 0)} at={front.convoy ?? BOMB_FROM} target={bombTarget(front)} heroX={manual ? heroX : undefined} scale={scale} quiet={quiet} sheet={folk("builder")} {...convoy} near={() => setClosing(front.bomb)} />}
-		{stations && <MilitaryPosts {...{ front, stations, scale, tier, quiet, alert, season }} sheet={folk("archer")} villager={folk("villager")} />}
+		{stations && <MilitaryPosts {...{ front, stations, scale, tier, keep, quiet, alert, season }} sheet={folk("archer")} villager={folk("villager")} />}
 		{pikemen && <>
-			<Pikeman side="west" {...drops} gate={leftWall} post={westDown ? cover?.west ?? leftWall + 10 : leftWall + PIKE_POST} daylight={daylight} alert={alert} />
-			<Pikeman side="east" {...drops} gate={rightWall} post={eastDown ? cover?.east ?? rightWall - 10 : rightWall - PIKE_POST} daylight={daylight} alert={alert} />
+			<Pikeman side="west" {...drops} gate={leftWall} post={westDown ? cover?.west ?? leftWall + 10 : leftWall + pikemanAt(wallLevel)} daylight={daylight} alert={alert} />
+			<Pikeman side="east" {...drops} gate={rightWall} post={eastDown ? cover?.east ?? rightWall - 10 : rightWall - pikemanAt(wallLevel)} daylight={daylight} alert={alert} />
 		</>}
 		{assault && <Sortie scale={scale} order={assault} quiet={quiet} />}
 		{assault?.squad && <ShieldCoins key={assault.start} order={assault} scale={scale} quiet={quiet} />}
@@ -160,8 +161,8 @@ export function Invaders({ cover, fell, stubborn, season, front, tier, stations,
 		{rifts?.east === 0 && <CounterWave portal={portalX(front,"east")} since={fallen?.east} west={false} end={rightWall} {...{ quiet, manual, pickup, strike, heroX, scale }} />}
 		{stage !== "away" && (wave.map((kind, i) => (
 				<React.Fragment key={i}>
-					{rifts?.west !== 0 && (kind === "flyer" ? flyer(i, "west") : <Greed mount={hero?.legend==="none"?hero.mount:""} galloping={gallop} disarm={disarm} aim={aim} combat={{front,side:"west",hit:clashHit,gate:leftWall,pikes:!!pikemen,night,down:westDown,deck}} contact={contact} kind={kind} burning={burning && !westDown && back(kind, i) + MONSTER_SIZE / 2 <= FIRE_REACH} quiet={quiet} manual={manual} pickup={pickup} strike={strike} heroX={hero ? heroX : undefined} stage={stage} scale={scale} delay={OPEN_MS + i * SPAWN_GAP_MS} dieAfter={guardTime(i, "left")} startAt={portalX(front,"west") - MONSTER_SIZE / 2} bow={bowFor(i, "west", westEnd(kind, i) + MONSTER_SIZE / 2)} endAt={westEnd(kind, i)} />)}
-					{rifts?.east !== 0 && (kind === "flyer" ? flyer(i, "east") : <Greed mount={hero?.legend==="none"?hero.mount:""} galloping={gallop} disarm={disarm} aim={aim} combat={{front,side:"east",hit:clashHit,gate:rightWall,pikes:!!pikemen,night,down:eastDown,deck}} contact={contact} kind={kind} quiet={quiet} manual={manual} pickup={pickup} strike={strike} heroX={hero ? heroX : undefined} stage={stage} scale={scale} delay={OPEN_MS + i * SPAWN_GAP_MS + 300} dieAfter={guardTime(i, "right")} startAt={portalX(front,"east") - MONSTER_SIZE / 2} bow={bowFor(i, "east", eastEnd(kind, i) + MONSTER_SIZE / 2)} endAt={eastEnd(kind, i)} />)}
+					{rifts?.west !== 0 && (kind === "flyer" ? flyer(i, "west") : <Greed mount={hero?.legend==="none"?hero.mount:""} galloping={gallop} disarm={disarm} aim={aim} combat={{front,side:"west",hit:clashHit,gate:leftWall,pikes:!!pikemen,night,down:westDown,deck,archer:bowman?.("west",0)}} contact={contact} kind={kind} burning={burning && !westDown && i < 6 && back(kind, i) + MONSTER_SIZE / 2 <= FIRE_REACH} quiet={quiet} manual={manual} pickup={pickup} strike={strike} heroX={hero ? heroX : undefined} stage={stage} scale={scale} delay={OPEN_MS + i * SPAWN_GAP_MS} dieAfter={guardTime(i, "left")} startAt={portalX(front,"west") - MONSTER_SIZE / 2} bow={bowFor(i, "west", westEnd(kind, i) + MONSTER_SIZE / 2)} endAt={westEnd(kind, i)} />)}
+					{rifts?.east !== 0 && (kind === "flyer" ? flyer(i, "east") : <Greed mount={hero?.legend==="none"?hero.mount:""} galloping={gallop} disarm={disarm} aim={aim} combat={{front,side:"east",hit:clashHit,gate:rightWall,pikes:!!pikemen,night,down:eastDown,deck,archer:bowman?.("east",0)}} contact={contact} kind={kind} quiet={quiet} manual={manual} pickup={pickup} strike={strike} heroX={hero ? heroX : undefined} stage={stage} scale={scale} delay={OPEN_MS + i * SPAWN_GAP_MS + 300} dieAfter={guardTime(i, "right")} startAt={portalX(front,"east") - MONSTER_SIZE / 2} bow={bowFor(i, "east", eastEnd(kind, i) + MONSTER_SIZE / 2)} endAt={eastEnd(kind, i)} />)}
 				</React.Fragment>
 			)))}
 	</>;

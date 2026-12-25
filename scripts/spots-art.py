@@ -327,64 +327,37 @@ def stump(season):
     for x, l in ((1, -1), (3, 1), (14, 2), (16, 1)): blade(p, x, 9, 3 + x % 3, l, g, .5)
     return p
 
+# ---------- arms and signs painted by SpriteCook ----------
+PROPS = Image.open("scripts/art/siege/props.png").convert("RGBA")
+def prop(col, row, k, turn=0, box=None):
+    """one thing of the sheet of six by two, at `k` of its size, cut to its own box"""
+    w, h = PROPS.width / 6, PROPS.height / 2
+    im = PROPS.crop((round(col * w), round(row * h), round((col + 1) * w), round((row + 1) * h)))
+    im = im.crop(im.getchannel("A").point(lambda v: 255 if v > 90 else 0).getbbox())
+    if box: im = im.crop(box)
+    im = shrink(im, k, turn); return im.crop(im.getbbox())
+def lay(p, im, x, y): p.im.alpha_composite(im, (x, y)); p.p = p.im.load()
+
 def post(season, f):
-    # the border: a banner on a long pole, and a guide post with an arrow and a lantern; it points to the right
-    p = Pic(46, 50); base = 49
-    for y in range(3, 50): p.put(9, y, WOOD[4]); p.put(10, y, WOOD[2])
-    p.rect(8, 0, 4, 3, GOLD[3]); p.put(8, 0, GOLD[4]); p.put(11, 2, GOLD[1])
-    for x in range(20):
-        u = x / 19; wave = 1.7 * u * math.sin(f / 4 * 2 * math.pi - x * .55)
-        top = 5 + wave; tall = 15 - (0 if x < 14 else (x - 13) * 1.2 if True else 0)
-        for y in range(16):
-            # a swallow's tail
-            if x > 13 and abs(y - 7.5) < (x - 13) * .9: continue
-            shade = .55 + .3 * math.cos(f / 4 * 2 * math.pi - x * .55) - .02 * y
-            p.tone(11 + x, top + y, CLOTH, shade)
-            if y in (1, 14): p.put(11 + x, top + y, GOLD[3 if shade > .5 else 2])
-    crown = "#.#.#\n#####\n.###."
-    for j, row in enumerate(crown.split("\n")):
-        for i, ch in enumerate(row):
-            if ch == "#": x = 4 + i; p.put(11 + x, 5 + 1.7 * (x / 19) * math.sin(f / 4 * 2 * math.pi - x * .55) + 6 + j, GOLD[3])
-    # the guide post
-    for y in range(24, 50): p.put(33, y, WOOD[4]); p.put(34, y, WOOD[3]); p.put(35, y, WOOD[2])
-    for x in range(16):
-        half = 3 if x < 12 else 15 - x
-        for y in range(-half, half + 1): p.put(28 + x, 31 + y, WOOD[5 if y == -half else 2 if y == half else 4 if (x + y) % 6 else 3])
-    for x in range(3, 11): p.put(28 + x, 31, WOOD[1])
-    for d in (1, 2): p.put(28 + 11 - d, 31 - d, WOOD[1]); p.put(28 + 11 - d, 31 + d, WOOD[1])
-    p.rect(26, 24, 9, 1, WOOD[3]); p.put(26, 25, IRON[1])
-    p.outline(WOOD[0])
-    # the lantern hangs from the arm
-    p.rows(23, 26, ".iii.\niyyyi\niywyi\niyyyi\n.iii.", {"i": IRON[1], "y": hexc("#ffc14a"), "w": hexc("#fff6cf")})
-    for x, l in ((5, -1), (7, 1), (12, 2), (31, -2), (37, 1), (38, 2)): blade(p, x, base, 4 + x % 3, l, GRASS[season], .5)
+    # the border: a pennon on a thin iron pole and a low guide post with a lantern; it points to the right
+    p = Pic(34, 40); base = 39
+    flag = prop(4, 0, .52); a = flag.load(); y0 = base + 1 - flag.height
+    for x in range(flag.width):
+        # the cloth ripples, the pole stands still
+        u = max(0, x - 5) / max(1, flag.width - 6); dy = round(1.4 * u * math.sin(f / 4 * 2 * math.pi - x * .6))
+        for y in range(flag.height):
+            if a[x, y][3]: p.put(2 + x, y0 + y + (dy if x > 4 and y < flag.height * .5 else 0), a[x, y])
+    guide = prop(3, 0, .42); lay(p, guide, 33 - guide.width, base + 1 - guide.height)
+    for x, l in ((2, -1), (6, 1), (8, 2), (21, -2), (25, 1)): blade(p, x, base, 3 + x % 3, l, GRASS[season], .5)
     return p
 
 def shield(season):
-    p = Pic(13, 15)
-    for y in range(13):
-        half = 5.5 if y < 6 else 5.5 * math.sqrt(max(0, 1 - ((y - 5.5) / 7.6) ** 2))
-        for x in range(11):
-            dx = x - 5
-            if abs(dx) > half: continue
-            rim = abs(dx) > half - 1.1 or y == 0
-            p.put(1 + x, 1 + y, (GOLD[4 if dx < 0 else 2] if rim else CLOTH[3 if dx < 0 else 2]))
-    for y in range(3, 11): p.put(6, y, GOLD[3])
-    for x in range(3, 10): p.put(x, 5, GOLD[3])
-    p.put(6, 5, GOLD[4]); p.outline(CLOTH[0], True)
-    return p
+    # an empty hook for a squad to come: a plain wooden board on the wall
+    im = prop(2, 1, .30); p = Pic(im.width, im.height); lay(p, im, 0, 0); return p
 
 def banner(season):
-    # hung from the wall when the shield has found its man
-    p = Pic(15, 27)
-    p.rect(1, 1, 13, 2, WOOD[4]); p.rect(1, 2, 13, 1, WOOD[2])
-    for y in range(20):
-        for x in range(9):
-            if y > 15 and abs(x - 4) < (y - 15) * 1.1: continue
-            p.tone(3 + x, 3 + y, CLOTH, .62 - .07 * abs(x - 2.5) + .1 * math.sin(y * .7), dither=.3)
-        if y < 17: p.put(3, 3 + y, GOLD[3]); p.put(11, 3 + y, GOLD[2])
-    p.rows(5, 8, "#.#.#\n#####\n.###.\n..#..\n.###.\n..#..", {"#": GOLD[3]})
-    p.outline(CLOTH[0], True)
-    return p
+    # the arms of a squad that has its captain, small on the big wall
+    im = prop(0, 1, .30); p = Pic(im.width, im.height); lay(p, im, 0, 0); return p
 
 def sword(season):
     # a new blade on the rack
@@ -402,11 +375,11 @@ def sword(season):
     return p
 
 def ring(season):
-    p = Pic(9, 9)
-    for y in range(9):
-        for x in range(9):
-            r = math.hypot(x - 4, y - 4)
-            if r < 4.6: p.put(x, y, hexc("#24161c", 170) if r < 2.9 else GOLD[3 if x + y < 7 else 2 if x + y < 10 else 1] if r < 3.8 else hexc("#2a1512"))
+    p = Pic(7, 7)
+    for y in range(7):
+        for x in range(7):
+            r = math.hypot(x - 3, y - 3)
+            if r < 3.6: p.put(x, y, hexc("#24161c", 170) if r < 1.9 else GOLD[3 if x + y < 5 else 2 if x + y < 8 else 1] if r < 2.8 else hexc("#2a1512"))
     return p
 
 HARE = ramp("#2c1d1c #5d4233 #8c6847 #b99266 #e6cfa4")
@@ -464,12 +437,16 @@ def hare(season, f):
 
 def scaffold(season):
     # one bay of the builders' scaffold: two poles, a plank walk and a brace; bays stand side by side and on each other
+    # thin poles, no two alike: every storey is half a bay high, its laths lean this way and that, a few boards lie on it
     p = Pic(24, 24)
-    for k in range(20): p.put(2 + k, 21 - k, WOOD[3]); p.put(3 + k, 21 - k, WOOD[1])
-    for x in (0, 22): p.rect(x, 0, 1, 24, WOOD[5]); p.rect(x + 1, 0, 1, 24, WOOD[2])
-    p.rect(0, 2, 24, 1, WOOD[5]); p.rect(0, 3, 24, 1, WOOD[4]); p.rect(0, 4, 24, 1, WOOD[1])
-    for x in (6, 13, 19): p.put(x, 3, WOOD[2])
-    for x in (0, 22): p.put(x, 6, GOLD[2]); p.put(x + 1, 6, GOLD[1]); p.put(x, 7, GOLD[1])
+    for k in range(11): p.put(1 + 2 * k, 11 - k, WOOD[2]); p.put(2 + 2 * k, 11 - k, WOOD[2])
+    for k in range(10): p.put(1 + k, 14 + k, WOOD[2])
+    for k in range(12): p.put(11 + k, 23 - (k * 9) // 11, WOOD[3])
+    p.rect(11, 12, 1, 12, WOOD[3])
+    p.rect(0, 1, 24, 1, WOOD[4]); p.rect(3, 2, 15, 1, WOOD[1])
+    p.rect(0, 12, 24, 1, WOOD[3]); p.rect(9, 13, 12, 1, WOOD[1])
+    p.rect(0, 0, 1, 24, WOOD[4]); p.rect(23, 0, 1, 24, WOOD[2])
+    for y in (1, 12): p.put(0, y, WOOD[5]); p.put(23, y, WOOD[4])
     return p
 
 def alarm(season):
@@ -633,29 +610,8 @@ def waterwheel(season, f):
     beam(q, 5, 35, 16, 16, 3); beam(q, 29, 35, 19, 16, 3)
     q.rect(3, 33, 8, 3, MASON[3]); q.rect(3, 33, 8, 1, MASON[5]); q.rect(25, 33, 8, 3, MASON[2]); q.rect(25, 33, 8, 1, MASON[4])
     selout(q); p.im.alpha_composite(q.im); p.p = p.im.load()
-    q = Pic(36, 36); turn = f / FRAMES * math.tau / 8
-    for y in range(36):
-        for x in range(36):
-            dx, dy = x + .5 - cx - .5, y + .5 - cy
-            r = math.hypot(dx, dy); a = math.atan2(dy, dx)
-            lit = -(dx + dy) / max(1, r)   # toward the upper left
-            if 10.5 <= r < 14: q.put(x, y, OAK[max(1, min(5, int(2.9 + 1.5 * lit + (r > 12.8) * .8 - (r < 11.5) * .9)))])
-            elif r < 10.5:
-                spoke = abs(math.sin((a - turn) * 4)) * r
-                if spoke < 1.5: q.put(x, y, OAK[4 if lit > 0 else 3])
-                elif 4.6 <= r < 6: q.put(x, y, OAK[3 if lit > 0 else 2])
-    for k in range(8):   # the paddles: little buckets standing out of the rim
-        a = turn + k * math.tau / 8 + math.tau / 16
-        ux, uy = math.cos(a), math.sin(a)
-        for t in range(13, 18):
-            for s in (-1.5, -.5, .5, 1.5):
-                q.put(math.floor(18 + ux * t - uy * s), math.floor(cy + uy * t + ux * s), OAK[5 if s < 0 and -(ux + uy) > -.4 else 4 if s < 0 else 2])
-    for y in range(36):
-        for x in range(36):
-            r = math.hypot(x - 17.5, y - 17.5)
-            if r < 3.2: q.put(x, y, OAK[5] if x + y < 33 else OAK[4] if r < 2.4 else OAK[2])
-    q.rect(17, 17, 2, 2, IRON[2]); q.put(17, 17, IRON[4])
-    selout(q); p.im.alpha_composite(q.im); p.p = p.im.load()
+    wheel = prop(4, 1, .50, -f / FRAMES * 45)
+    lay(p, wheel, round(17.5 - wheel.width / 2), round(18 - wheel.height / 2))
     if winter:
         for x in range(4, 32):
             for y in range(0, 14):
@@ -981,48 +937,13 @@ def runes(season, f):
     return p
 
 def ballista(season, f):
-    """the great crossbow on its swivel for the tower top, shooting east: loaded, loosed, being wound"""
-    p = Pic(46, 28)
-    q = Pic(46, 28)   # the swivel and its foot
-    beam(q, 13, 27, 19, 17, 3); beam(q, 29, 27, 23, 17, 3); beam(q, 20, 17, 20, 27, 4)
-    q.rect(11, 26, 23, 2, OAK[2]); q.rect(11, 26, 23, 1, OAK[4])
-    q.rect(18, 15, 8, 3, IRON[2]); q.rect(18, 15, 8, 1, IRON[4])
-    selout(q); p.im.alpha_composite(q.im); p.p = p.im.load()
-    tip = (33, 28, 30)[f]   # the arms spring forward when loosed
-    nut = (12, tip, 21)[f]
-    q = Pic(46, 28)   # the far limb of the bow, behind the stock
-    pts = [(37, 11), (36, 6), (tip + (1 if f == 1 else 0), 2)]
-    for (ax, ay), (bx, by) in zip(pts, pts[1:]): line(q, ax, ay, bx, by, OAK[2], 2)
-    line(q, tip, 2, nut, 10, hexc("#a8987a"))
-    selout(q); p.im.alpha_composite(q.im); p.p = p.im.load()
-    q = Pic(46, 28)   # the stock
-    q.rect(5, 11, 36, 4, OAK[3]); q.rect(5, 11, 36, 1, OAK[5]); q.rect(5, 14, 36, 1, OAK[1])
-    q.rect(5, 15, 10, 1, OAK[2])
-    for x in (10, 25, 36): q.rect(x, 11, 2, 4, IRON[2]); q.put(x, 11, IRON[4])
-    q.rect(39, 10, 3, 6, IRON[2]); q.rect(39, 10, 3, 1, IRON[4])
-    if f != 1:   # the bolt in its groove
-        x0 = nut
-        q.rect(x0, 9, 42 - x0, 2, OAK[4]); q.rect(x0, 9, 42 - x0, 1, OAK[5])
-        q.rows(41, 7, "i...\nii..\nwiii\nii..\ni...", {"i": IRON[2], "w": IRON[4]})
-        q.rect(x0, 8, 4, 1, RED[3]); q.rect(x0, 11, 4, 1, RED[2])
-    q.rect(nut - 1, 9, 2, 3, IRON[1])
-    # the windlass at the butt, its handle turned while winding
-    for y in range(9):
-        for x in range(9):
-            r = math.hypot(x - 4, y - 4)
-            if r < 4.4: q.put(2 + x, 10 + y, IRON[3 if x + y < 8 else 2] if r > 2.9 else OAK[4] if r > 1.2 else IRON[4])
-    hx, hy = ((0, -5), (4, -3), (-4, -3))[f]
-    line(q, 6, 14, 6 + hx, 14 + hy, IRON[3]); q.rect(5 + hx, 13 + hy, 3, 2, OAK[5])
-    selout(q); p.im.alpha_composite(q.im); p.p = p.im.load()
-    q = Pic(46, 28)   # the near limb
-    pts = [(37, 14), (36, 20), (tip + (1 if f == 1 else 0), 24)]
-    for (ax, ay), (bx, by) in zip(pts, pts[1:]): line(q, ax, ay, bx, by, OAK[4], 2)
-    q.rect(int(pts[-1][0]), 23, 2, 3, IRON[3])
-    line(q, tip, 24, nut, 13, hexc("#d8caa8"))
-    selout(q); p.im.alpha_composite(q.im); p.p = p.im.load()
-    if season == "winter":
-        for x in range(8, 39, 1):
-            if (x * 5) % 7 < 4: p.put(x, 11, SNOW[4 if x < 24 else 3])
+    """the great crossbow on its post for the tower top, shooting east: loaded, loosed, being wound"""
+    p = Pic(30, 24)
+    col = (1, 2, 0)[f]; im = prop(col, 0, .42)
+    # the three were painted on one post: it stays where it is
+    feet = [x for x in range(im.width) if im.getpixel((x, im.height - 1))[3]]
+    lay(p, im, 13 - round(sum(feet) / len(feet)), 24 - im.height)
+    if season == "winter": snowcap(p, season, 3, 20, 4, 14, deep=1)
     return p
 
 def bolt(season):

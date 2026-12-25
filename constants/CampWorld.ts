@@ -15,9 +15,7 @@ export const RIFT_WIDTH = 12;
 export const RIFT_HEIGHT = 10.8;
 export const RIFT_WEST = 18;
 export const RIFT_EAST = WORLD_W - RIFT_WEST;
-/** daylight between the end of one night and the first march of the next */
-export const DAY_MS = 40000;
-export const MARCH_MS = 26000;
+export { DAY_MS, DUSK_MS, MARCH_MS, ATTACK_MS } from "./CampClock";
 // Keep the homestead clear of the west gate kill zone even with the deepest wall.
 export const FARM_X = VILLAGE_OFFSET - 17;
 export const FIRE_REACH = 17;
@@ -31,14 +29,13 @@ export const RAID_RUN = 9, FOLK_RUN = 14, ENGINE_ROLL = 5;
 export const BREAK_MS = 700;
 /** from a wall that has fallen to the next one */
 export const pursuitMs = (from: number, to: number) => BREAK_MS + Math.abs(to - from) / RAID_RUN * 1000;
-/** So long before the night the people outside the walls drop everything and run. */
-export const DUSK_MS = 7500;
 export function siegeProjectile(progress: number, from: number = ENGINE_X) {
 	"worklet";
 	const t = Math.max(0, Math.min(1, progress));
 	// Coordinates relative to the outside of the wall and the ground.
-	return { x: from + 2.25 - (from + 2.25 + FIRE_REACH / 2) * t,
-		height: .75 + 6.75 * (1 - t) + 52 * t * (1 - t) };
+	// it leaves the cup at the top of the swing (components/SiegeMachine.tsx)
+	return { x: from + 5.9 - (from + 5.9 + FIRE_REACH / 2) * t,
+		height: .75 + 7.15 * (1 - t) + 52 * t * (1 - t) };
 }
 
 export const TENT_X = VILLAGE_OFFSET + 268;
@@ -194,10 +191,10 @@ export function coinHeight(ms: number): number {
 }
 
 /** Position and tangent of a shot in screen coordinates, where down is positive. */
-export function arrowFlight(dx: number, dy: number, progress: number) {
+export function arrowFlight(dx: number, dy: number, progress: number, /** cells it has to climb over */ over = 0) {
 	"worklet";
 	const t = Math.max(0, Math.min(1, progress));
-	const arc = Math.min(15, 6 + Math.abs(dx) * 0.35);
+	const arc = Math.max(Math.min(15, 6 + Math.abs(dx) * 0.35), over * 4);
 	return {
 		x: dx * t,
 		y: dy * t - arc * t * (1 - t),
@@ -210,9 +207,11 @@ export function leadTarget(x: number, speed: number, flightMs: number, from: num
 	return Math.max(Math.min(from, to), Math.min(Math.max(from, to), x + speed * flightMs / 1000));
 }
 
-export function canCollectDrop(manual: number, rider: number, coin: number, elapsed: number) {
+/** How long a coin lies on the road, ms: long enough to ride to it from the other wall. */
+export const DROP_MS = 28000;
+export function canCollectDrop(manual: number, rider: number, coin: number, elapsed: number, life = DROP_MS) {
 	"worklet";
-	return manual === 1 && elapsed >= 450 && elapsed < 4200 && Math.abs(rider - coin) <= 3.5;
+	return manual === 1 && elapsed >= 450 && elapsed < life && Math.abs(rider - coin) <= 3.5;
 }
 /** `cold`: nobody has lit the fire yet, and it is bought at the hearth itself as well as at the scythe. */
 export function standAt(x: number, cold = false): Stand | null {

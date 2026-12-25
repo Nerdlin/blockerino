@@ -3,7 +3,9 @@ import TestRenderer, { act } from "react-test-renderer";
 import { freshFront, type Front } from "@/constants/CampFront";
 import { FoesContext, type Foes, type Sweep } from "@/constants/CampFoes";
 import { onFx, type SiegeFx } from "@/siege-engine/fx";
+import { towerFloor, towerRail } from "@/constants/SceneScale";
 import { CampWorldLife } from "../CampLife";
+import { Perch } from "./parts";
 
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
 jest.mock("@/constants/CampStore", () => ({ loadCamp: async () => ({ stones: 0, earned: 0, levels: { wall: 0, tower: 0, fire: 0, flag: 0 }, styles: {}, ownedStyles: [] }) }));
@@ -40,8 +42,8 @@ it("sends a vagrant after every loaf on the shelf", async () => {
 	await close(tree);
 });
 
-it("works a farm with two men, and with four once its house is of stone", async () => {
-	for (const [manor, hands] of [[0, 2], [1, 4]] as const) {
+it("works a farm with one man, and with two once its house is of stone", async () => {
+	for (const [manor, hands] of [[0, 1], [1, 2]] as const) {
 		const tree = await show(scene({ land: { cleared: 1, built: 1, manor } }));
 		expect(["", "-1", "-2", "-3"].filter(hand => count(tree, "camp-plot-farmer-0" + hand)).length).toBe(hands);
 		await close(tree);
@@ -66,6 +68,23 @@ it("looses the heavy bolt only with the ballista, and through where they stand",
 		await close(tree);
 		stop();
 	}
+});
+
+it("gives the top of a tower to the ballista alone, and under a roof leaves no room for its man", async () => {
+	const men = (tree: TestRenderer.ReactTestRenderer) => tree.root.findAll(n => n.type === Perch && n.props.row === towerFloor(3, "classic")).length;
+	for (const trained of [false, true]) {
+		const tree = await show(scene({ guides: trained ? ["watch"] : [], land: { cleared: 2, built: 2 } }, { trained, loose: () => {} }));
+		expect(men(tree)).toBe(Number(!trained));
+		expect(count(tree, "ballista-builder")).toBe(trained ? 2 : 0);
+		await close(tree);
+	}
+	const roofed = await show(scene({ guides: ["watch"] }, { trained: true, loose: () => {}, camp: { earned: 24, levels: { wall: 3, tower: 5, fire: 2, flag: 1 } } }));
+	expect(count(roofed, "camp-ballista")).toBe(1);
+	expect(count(roofed, "ballista-builder")).toBe(0);
+	await close(roofed);
+	// the man under the roof stands behind the rail, and his head clears it
+	for (const level of [5, 6]) expect(towerFloor(level, "classic") - towerRail(level)!).toBeGreaterThan(.5);
+	expect(towerRail(4)).toBeNull();
 });
 
 it("puts a ballista on the outer towers too, so that it reaches the foe at the outer wall", async () => {

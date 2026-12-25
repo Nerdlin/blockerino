@@ -15,11 +15,20 @@ export type ActionTone = keyof typeof TONES;
 
 type Props = {
 	icon: ActionIcon; title: string; /** on what, in small letters */ detail?: string; tone: ActionTone; label: string;
+	/** the key that does the same, drawn as a key; `held` when it is to be held */ keys?: string;
 	/** pressed in: held, or the blow is on its way */ active?: boolean; big?: boolean; /** beside another button instead of the middle */ place?: object;
 	testID?: string; onPress?: () => void; onPressIn?: () => void; onPressOut?: () => void; children?: React.ReactNode;
 };
 
-export function ActionButton({ icon, title, detail, tone, label, active, big, place, testID, onPress, onPressIn, onPressOut, children }: Props) {
+/** A key of the keyboard: what is pressed instead of the button. */
+export function KeyCap({ text, big }: { text: string; big?: boolean }) {
+	const size = big ? 26 : 22;
+	return <View testID="key-cap" style={{ minWidth: size, height: size, paddingHorizontal: 5, alignItems: "center", justifyContent: "center", backgroundColor: "#F0E6D2", borderBottomWidth: 3, borderRightWidth: 2, borderColor: "#9A8468" }}>
+		<Text style={{ color: "#2A1C28", fontFamily: "SilkscreenBold", fontSize: big ? 14 : 12, lineHeight: big ? 18 : 15 }}>{text}</Text>
+	</View>;
+}
+
+export function ActionButton({ icon, title, detail, tone, label, keys, active, big, place, testID, onPress, onPressIn, onPressOut, children }: Props) {
 	const c = HUD_TONES[TONES[tone]];
 	return (
 		<Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} {...AT_ONCE} {...{ onPress, onPressIn, onPressOut }}
@@ -30,9 +39,10 @@ export function ActionButton({ icon, title, detail, tone, label, active, big, pl
 						(pressed || active) && { transform: [{ translateY: 2 }] }]}>
 					<PixelIcon name={icon} size={big ? 36 : 27} />
 					<View style={{ flexShrink: 1 }}>
-						<Text numberOfLines={1} style={{ color: c.text, fontFamily: "SilkscreenBold", fontSize: big ? 17 : 14 }}>{title}</Text>
-						{!!detail && <Text numberOfLines={1} style={{ color: "#D9CFE6", fontFamily: "Silkscreen", fontSize: big ? 11 : 9 }}>{detail}</Text>}
+						<Text numberOfLines={1} style={{ color: c.text, fontFamily: "SilkscreenBold", fontSize: big ? 18 : 15 }}>{title}</Text>
+						{!!detail && <Text numberOfLines={1} style={{ color: "#E4DAF0", fontFamily: "Silkscreen", fontSize: big ? 14 : 12 }}>{detail}</Text>}
 					</View>
+					{!!keys && <KeyCap text={keys} big={big} />}
 					{children}
 				</PixelFrame>
 			)}

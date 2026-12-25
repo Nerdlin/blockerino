@@ -358,5 +358,21 @@
   {
     "label": "still: dog",
     "asset_id": "76b7b715-bb97-44d6-a630-16c9d6300eff"
+  },
+  {
+    "label": "still: slim walls",
+    "asset_id": "1e540c97-c762-43f6-af85-01f1f6acd933"
+  },
+  {
+    "label": "still: arms and signs",
+    "asset_id": "b35acc2f-a460-43ab-8363-96f86df8da43"
+  },
+  {
+    "label": "still: cave nests",
+    "asset_id": "1bb1cadc-a558-48a7-9a1e-6a31808a5508"
+  },
+  {
+    "label": "still: ghost of the king",
+    "asset_id": "238db842-f409-4e5d-b0e8-69e3803f2b28"
   }
 ]

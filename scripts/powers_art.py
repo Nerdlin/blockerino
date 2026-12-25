@@ -10,7 +10,7 @@ from PIL import Image
 
 SHEET = Image.open("scripts/art/siege/mount-powers.png").convert("RGBA")
 # box on the sheet, scale, frames
-PIECES = {"aegis": ((15, 98, 106, 169), .76, 6), "breath": ((117, 109, 245, 167), .62, 4), "blaze": ((252, 119, 358, 168), .56, 6), "gloom": ((368, 129, 465, 169), .62, 6)}
+PIECES = {"breath": ((117, 109, 245, 167), .62, 4), "blaze": ((252, 119, 358, 168), .56, 6), "gloom": ((368, 129, 465, 169), .62, 6)}
 
 
 def small(box, k):

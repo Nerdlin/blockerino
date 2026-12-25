@@ -17,6 +17,8 @@ import { Spot } from "./camp/Spot";
 import type { Season } from "@/siege-engine/scenery";
 import type { PeopleSheet } from "@/constants/CampPeople";
 
+/** the rows of the little gem: from, width, colour */
+const GEM_ROWS = [[1, 2, "#D8FFFF"], [0, 4, "#7FE3E6"], [0, 4, "#4DB6C4"], [1, 2, "#2C7F96"]] as const;
 export function Sage({ scale, guide="watch" }: { scale: number; riding?: boolean; guide?:Guide }) {
 	return <CoastArt id={guideIds.indexOf(guide)} x={scale*1.5} y={scale*5} h={scale*5}/>;
 }
@@ -70,9 +72,10 @@ const guide=islandOf(front).sage;
   {[SITE.forestChest, SITE.gemChest, SITE.firstChest].map((x, i) => (i < 2 || (front.island??1) === 1) && <Treasure key={(front.island??1)+":"+x} x={x} index={i} open={!!((front.chests??0)&(1<<i))} hoard={hoard(front.island, i)} scale={scale} quiet={quiet} heroX={heroX}/>)}
     <View testID="gem-keeper" {...siegeTag({ siegeGlow: "yes" })} style={{ position: "absolute", left: (front.boat ? SITE.keeper + islandOf(front).inset - 1.5 : CORE_X + 15) * scale, top: (24-SIZE.foot) * scale }}>
 			<Alive ms={2300}><View style={{ width: 3 * scale, height: SIZE.foot * scale }}><CoastArt id={8} x={1.5 * scale} y={SIZE.foot * scale} h={SIZE.foot * scale} flip/></View></Alive>
-			<Svg width={scale} height={scale} viewBox="0 0 8 8" style={{ position: "absolute", left: 2 * scale, top: -1.4 * scale }}>
-				<Path fill={front.vault ? "#93FFFF" : "#3CB8BA"} d="M0 3l2-3h4l2 3-4 5z"/>
-			</Svg>
+			{/* a small gem over his lantern says that he keeps something of yours */}
+			{!!front.vault && <View testID="gem-kept" style={{ position: "absolute", left: .5 * scale, top: -.9 * scale }}>
+				{GEM_ROWS.map(([from, wide, fill], row) => <View key={row} style={{ position: "absolute", left: from * scale / 6, top: row * scale / 6, width: wide * scale / 6, height: scale / 6 + .5, backgroundColor: fill }}/>)}
+			</View>}
 		</View>
 		{!front.sailing && front.hermit !== "riding" && <View testID="forest-sage" {...siegeTag({ siegeGlow: "yes" })} style={{ position: "absolute", left: sage * scale, top: (24-SIZE.foot) * scale }}>
 			<Alive sway={!quiet} ms={3000}><Sage guide={guide} scale={scale * SIZE.foot/5} /></Alive>

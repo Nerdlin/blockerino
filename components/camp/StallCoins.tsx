@@ -11,11 +11,11 @@ import { SpotArt } from "./Spot";
 const ROW = 14.6, HAND = 17, FLY = 190, FALL = 450, BACK = 250, APART = 40;
 const coin = { position: "absolute", left: 0, top: 0 } as const;
 /** a coin in the price and the thin ring that waits for it, cells */
-const COIN = 7 / 6, RING = 9 / 6;
+const COIN = 5 / 6, RING = 7 / 6;
 
 /** how many of the slots the coins paid so far fill */
 export const slotsFilled = (count: number, price: number) => Math.floor(count * Math.min(price, 10) / Math.max(1, price) + 1e-9);
-const slotX = (target: number, slots: number, i: number) => target + (i - (slots - 1) / 2) * 1.75;
+const slotX = (target: number, slots: number, i: number) => target + (i - (slots - 1) / 2) * 1.5;
 /** the rings hang in a shallow arc: the middle ones higher */
 const slotRow = (slots: number, i: number) => ROW + .11 * (i - (slots - 1) / 2) ** 2;
 

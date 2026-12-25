@@ -5,7 +5,7 @@ import type { FlameSheet } from "@/constants/CampFlames";
 import { PIXELATED } from "./parts";
 
 /** The flame of a fire or a torch: eight frames of its dance, shown ten times a second. */
-export function Flame({ sheet, scale, animate, dx = 0, torch = false }: { torch?: boolean; sheet: FlameSheet; scale: number; animate: boolean; dx?: number }) {
+export function Flame({ sheet, scale, animate, dx = 0, torch = false, near = false }: { torch?: boolean; /** nearer than the road */ near?: boolean; sheet: FlameSheet; scale: number; animate: boolean; dx?: number }) {
 	const t = useSharedValue(0);
 	useEffect(() => {
 		if (!animate) return;
@@ -15,7 +15,7 @@ export function Flame({ sheet, scale, animate, dx = 0, torch = false }: { torch?
 	const w = sheet.w * scale;
 	const style = useAnimatedStyle(() => ({ transform: [{ translateX: -Math.min(sheet.frames - 1, Math.floor(t.value * sheet.frames)) * w }] }));
 	return (
-		<Animated.View {...siegeTag({ siege: "fire", siegeLight: torch ? "torch" : "fire" })} style={{ position: "absolute", left: (sheet.x + dx) * scale, top: sheet.y * scale, width: w, height: sheet.h * scale, overflow: "hidden" }}>
+		<Animated.View {...siegeTag({ siege: near ? "front" : "fire", siegeLight: torch ? "torch" : "fire" })} style={{ position: "absolute", left: (sheet.x + dx) * scale, top: sheet.y * scale, width: w, height: sheet.h * scale, overflow: "hidden" }}>
 			<Animated.Image source={sheet.src} resizeMode="stretch" style={[{ width: w * sheet.frames, height: sheet.h * scale }, PIXELATED, style]} />
 		</Animated.View>
 	);

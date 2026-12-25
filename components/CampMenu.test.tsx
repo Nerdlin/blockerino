@@ -150,7 +150,7 @@ describe("camp screen", () => {
 			tree = TestRenderer.create(<CampMenu onPlaySiege={onPlay} />);
 		});
 		await flush();
-		const buttons = tree.root.findAll((node) => typeof node.props?.onClick === "function" && node.props.onClick === onPlay);
+		const buttons = tree.root.findAll((node) => node.props?.onPress === onPlay);
 		expect(buttons.length).toBeGreaterThan(0);
 		await act(async () => tree.unmount());
 	});

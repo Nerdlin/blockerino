@@ -5,6 +5,7 @@ import { FOLK, FOLK_LOOKS, FOLK_UNLOCK, FOLK_ROLES, type FolkLook, type FolkRole
 import { folkLookFor, folkUnlocked, useFolkLook } from "@/constants/CampFolkStore";
 import { useLanguage } from "@/constants/Localization";
 import { useTheme } from "@/constants/Theme";
+import { ShopPlate } from "./camp/ShopPlate";
 
 const GOLD = "#E3B341";
 const PREVIEW = 40;
@@ -28,7 +29,7 @@ export default function CampFolkLooks({ earned }: { earned: number }) {
 	const [chosen, choose] = useFolkLook();
 	const worn = folkLookFor(chosen, earned);
 	return (
-		<View testID="camp-folk" style={styles.wrap}>
+		<ShopPlate testID="camp-folk" style={styles.wrap}>
 			<Text style={[styles.title, { color: GOLD }]}>{t("camp.folk.title")}</Text>
 			<Text style={[styles.hint, { color: currentTheme.textSecondary }]}>{t("camp.folk.hint")}</Text>
 			{FOLK_LOOKS.map((look) => {
@@ -44,7 +45,7 @@ export default function CampFolkLooks({ earned }: { earned: number }) {
 						accessibilityLabel={`${t(`camp.folk.${look}`)}, ${state}`}
 						accessibilityState={{ selected: on, disabled: !open }}
 						onPress={() => choose(look)}
-						style={[styles.row, { borderColor: on ? GOLD : "rgba(255,255,255,0.18)", opacity: open ? 1 : 0.55 }]}
+						style={[styles.row, { borderColor: on ? "#FFD469" : "#5A4636", opacity: open ? 1 : 0.55 }]}
 					>
 						<View style={styles.figures}>
 							{FOLK_ROLES.map((role) => (
@@ -58,19 +59,19 @@ export default function CampFolkLooks({ earned }: { earned: number }) {
 					</Pressable>
 				);
 			})}
-		</View>
+		</ShopPlate>
 	);
 }
 
 
 
 const styles = StyleSheet.create({
-	wrap: { gap: 8, marginTop: 10 },
+	wrap: { gap: 8 },
 	title: { fontFamily: "SilkscreenBold", fontSize: 14 },
-	hint: { fontFamily: "Silkscreen", fontSize: 10 },
-	row: { alignItems: "center", gap: 8, borderWidth: 2, borderRadius: 10, padding: 6, backgroundColor: "rgba(0,0,0,0.28)" },
+	hint: { fontFamily: "Silkscreen", fontSize: 11, lineHeight: 15 },
+	row: { alignItems: "center", gap: 8, borderWidth: 2, padding: 6, backgroundColor: "#14121F" },
 	figures: { flexDirection: "row", gap: 0 },
 	info: { alignItems: "center", gap: 4 },
 	name: { fontFamily: "SilkscreenBold", fontSize: 12 },
-	state: { fontFamily: "Silkscreen", fontSize: 10 },
+	state: { fontFamily: "Silkscreen", fontSize: 11 },
 });

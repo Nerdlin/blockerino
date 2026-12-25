@@ -12,6 +12,13 @@ const ART = {
 	portal: { src: require("../../assets/camp/cave-portal.png"), w: 34, h: 66, frames: 8 },
 	incubator: { src: require("../../assets/camp/cave-incubator.png"), w: 128, h: 104, frames: 11 },
 	core: { src: require("../../assets/camp/cave-core.png"), w: 30, h: 30, frames: 4 },
+	// the second and the third nest of an island are of another kind (scripts/cave_nests.py)
+	incubator1: { src: require("../../assets/camp/cave-incubator-1.png"), w: 128, h: 104, frames: 11 },
+	core1: { src: require("../../assets/camp/cave-core-1.png"), w: 30, h: 30, frames: 4 },
+	curtain1: { src: require("../../assets/camp/cave-curtain-1.png"), w: 40, h: 56, frames: 4 },
+	incubator2: { src: require("../../assets/camp/cave-incubator-2.png"), w: 128, h: 104, frames: 11 },
+	core2: { src: require("../../assets/camp/cave-core-2.png"), w: 30, h: 30, frames: 4 },
+	curtain2: { src: require("../../assets/camp/cave-curtain-2.png"), w: 40, h: 56, frames: 4 },
 	curtain: { src: require("../../assets/camp/cave-curtain.png"), w: 40, h: 56, frames: 4 },
 	dome: { src: require("../../assets/camp/cave-dome.png"), w: 180, h: 74, frames: 7 },
 	node: { src: require("../../assets/camp/cave-node.png"), w: 46, h: 24, frames: 4 },
@@ -89,18 +96,19 @@ export function CaveHall({ r, camera, cells, scale, quiet }: { r: Raid; camera: 
 		{near(1, 4) && <Sprite testID="cave-exit" art="portal" x={1} foot={24.3} scale={scale} frame={tick(9, 8)} light="rift" />}
 		{nestsOf(r).map((x, i) => {
 			if (!near(x, 12)) return null;
-			const current = i === r.nest;
+			const current = i === r.nest, kind = (["", "1", "2"] as const)[i % 3];
 			const slump = current && r.broke !== undefined ? r.time - r.broke : undefined;
 			const husk = i < r.nest;
 			const wide = current ? open : 0;
 			const bob = husk || slump !== undefined || wide > .05 ? 0 : quiet ? 0 : [0, 1, 2, 1][Math.floor(r.time * 4 + i) % 4];
 			const frame = husk ? 10 : slump !== undefined ? 6 + Math.min(3, Math.floor(slump * 4 / SLUMP_S)) : wide > .05 ? (wide > .6 ? 5 : 4) : quiet ? 0 : Math.floor(r.time * 4 + i) % 4;
 			// the core hangs under the cap: lower while it gives birth, going out as the body slumps
-			const coreRow = 24 - (104 - 52 - bob - 4 * wide) / 6 + (slump ?? 0) * 5;
+			const coreRow = 24 - ([52, 52, 40][i % 3] - bob - 4 * wide) / 6 + (slump ?? 0) * 5;
 			return <React.Fragment key={x}>
-				<Sprite testID={husk ? "cave-husk" : "cave-incubator"} art="incubator" x={x} foot={24.2} scale={scale} frame={frame} />
-				{wide > .05 && <Sprite testID="cave-curtain" art="curtain" x={x} foot={24.3} scale={scale} frame={tick(12, 4)} opacity={wide} />}
-				{!husk && (slump ?? 0) < SLUMP_S * .7 && <Sprite art="core" x={x} foot={coreRow + 2.5} scale={scale} light="rift"
+				<Sprite testID={husk ? "cave-husk" : "cave-incubator"} art={`incubator${kind}`} x={x} foot={24.2} scale={scale} frame={frame} />
+				{wide > .05 && <Sprite testID="cave-curtain" art={`curtain${kind}`} x={x} foot={24.3} scale={scale} frame={tick(12, 4)} opacity={wide} />}
+				{/* the hive and the thorns keep theirs shut in: it is seen only through the open mouth */}
+				{!husk && (kind === "" || wide > .6 || slump !== undefined) && (slump ?? 0) < SLUMP_S * .7 && <Sprite art={`core${kind}`} x={x} foot={coreRow + 2.5} scale={scale} light="rift"
 					frame={wide > .6 ? 2 : tick(5, 4)} opacity={1 - (slump ?? 0) / SLUMP_S} />}
 				{current && r.phase === "fight" && !!r.hp && <View style={{ ...abs, left: (x - 4) * scale, top: (24 - 17.6) * scale, width: scale * 8 * r.hp / hpOf(r, i), height: 3, backgroundColor: "#ff558d" }} />}
 			</React.Fragment>;

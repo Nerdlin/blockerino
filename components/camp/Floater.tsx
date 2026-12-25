@@ -1,15 +1,15 @@
 import React, { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useFrameCallback, useSharedValue, withRepeat, withTiming, type SharedValue } from "react-native-reanimated";
-import { FoesContext } from "@/constants/CampFoes";
+import { FoesContext, SweepContext } from "@/constants/CampFoes";
 import type { PeopleSheet } from "@/constants/CampPeople";
 import { FLOAT_H, HANG, HOVER_MS, awayAt, fallMs, floatAt, gripAt, type Flight, type Prey } from "@/constants/Floater";
-import { MARCH_MS, MONSTER_SIZE, type Flank } from "@/constants/CampWorld";
+import { GUST_REACH, MARCH_MS, MONSTER_SIZE, type Flank } from "@/constants/CampWorld";
 import { STRIKE_REACH } from "@/constants/HeroHit";
 import { emitFx } from "@/siege-engine/fx";
 import { AbyssCreature } from "../IslandArt";
 import { Arrow } from "./arrow";
-import { CoinDrop } from "./drops";
+import { type CoinDrop, Litter } from "./drops";
 import { GROUND, SheetView, styles } from "./parts";
 import type { GreedStage } from "./raiders";
 
@@ -33,7 +33,7 @@ export function Floater({ stage, flank, portal, hover, delay, dieAfter, bows, ta
 }) {
 	const [prey, setPrey] = useState<Prey>();
 	const [holding, setHolding] = useState(false);
-	const [end, setEnd] = useState<{ x: number; h: number } | "gone">();
+	const [end, setEnd] = useState<{ x: number; h: number; flees?: boolean } | "gone">();
 	const [shot, setShot] = useState<{ key: number; from: number; row: number; x: number; h: number }>();
 	const flight = useSharedValue<Flight>({ from: hover, portal });
 	const start = useSharedValue(0);
@@ -46,7 +46,7 @@ export function Floater({ stage, flank, portal, hover, delay, dieAfter, bows, ta
 	const plan = useRef<Flight>({ from: hover, portal });
 	const place = () => floatAt(plan.current, start.value ? Date.now() - start.value : 0);
 
-	const settle = useRef<(how: "shot" | "gone") => void>(() => {});
+	const settle = useRef<(how: "shot" | "gone" | "flees") => void>(() => {});
 	settle.current = how => {
 		const { prey: man, holding: held, end: over, talons: camp } = now.current;
 		if (over) return;
@@ -55,7 +55,7 @@ export function Floater({ stage, flank, portal, hover, delay, dieAfter, bows, ta
 			if (how === "gone") camp?.lose(man);
 			else camp?.drop(man, at.x, Math.max(0, at.h - HANG));
 		}
-		const next = how === "gone" ? "gone" as const : { x: at.x, h: at.h };
+		const next = how === "gone" ? "gone" as const : { x: at.x, h: at.h, flees: how === "flees" };
 		now.current = { ...now.current, end: next, holding: false };
 		setHolding(false);
 		setShot(undefined);
@@ -78,8 +78,8 @@ export function Floater({ stage, flank, portal, hover, delay, dieAfter, bows, ta
 	}, [frame, quiet]);
 	useEffect(() => {
 		if (stage === "die") {
-			// the morning finds it over the camp, or it has got away with its prey
-			settle.current(now.current.holding && Math.abs(place().x - hover) > SAFE_CELLS ? "gone" : "shot");
+			// the morning finds it over the camp: it lets go of whoever it holds and makes for the dark. Or it has got away with its prey
+			settle.current(now.current.holding && Math.abs(place().x - hover) > SAFE_CELLS ? "gone" : "flees");
 			return;
 		}
 		if (stage !== "attack") return;
@@ -124,6 +124,15 @@ export function Floater({ stage, flank, portal, hover, delay, dieAfter, bows, ta
 		const at = place();
 		if (stage === "attack" && heroX && at.h < 9 && Math.abs(heroX.value - at.x) <= STRIKE_REACH) settle.current("shot");
 	}, [strike, stage, heroX]);
+	// a beat of the griffin's wings, or a tongue of fire under it, and it drops what it holds
+	const sweep = React.useContext(SweepContext), felt = useRef(sweep?.id);
+	useEffect(() => {
+		if (!sweep || felt.current === sweep.id) return;
+		felt.current = sweep.id;
+		if (stage !== "attack" || (sweep.kind !== "gust" && sweep.kind !== "fire")) return;
+		const at = place();
+		if (sweep.kind === "gust" ? Math.abs(at.x - sweep.x) <= GUST_REACH : at.h < 9 && (at.x - sweep.x) * (at.x - sweep.to) <= 0) settle.current("shot");
+	}, [sweep, stage]);
 	// the sword reaches it only while it is down among the people
 	const foes = React.useContext(FoesContext), foeKey = React.useId();
 	useEffect(() => {
@@ -136,12 +145,16 @@ export function Floater({ stage, flank, portal, hover, delay, dieAfter, bows, ta
 	useEffect(() => {
 		if (!end || end === "gone" || quiet) return;
 		fall.value = 0;
-		fall.value = withTiming(1, { duration: fallMs(end.h), easing: Easing.in(Easing.quad) });
+		fall.value = withTiming(1, { duration: end.flees ? 1700 : fallMs(end.h), easing: Easing.in(Easing.quad) });
 		return () => cancelAnimation(fall);
 	}, [end, fall, quiet]);
-	const down = end && end !== "gone" ? end : undefined;
+	const down = end && end !== "gone" && !end.flees ? end : undefined, off = end && end !== "gone" && end.flees ? end : undefined;
 	const style = useAnimatedStyle(() => {
 		if (down) return { opacity: 1, transform: [{ translateX: (down.x - MONSTER_SIZE / 2) * scale }, { translateY: -(down.h - 1) * (1 - (quiet ? 1 : fall.value)) * scale }, { scaleX: 1 }] };
+		if (off) {
+			const u = quiet ? 1 : fall.value, way = portal < off.x ? -1 : 1;
+			return { opacity: Math.min(1, (1 - u) * 2.5), transform: [{ translateX: (off.x + way * 26 * u - MONSTER_SIZE / 2) * scale }, { translateY: -(off.h + 7 * u) * scale }, { scaleX: way }] };
+		}
 		if (!start.value) {
 			const u = inbound.value;
 			const x = portal + (hover - portal) * u;
@@ -160,7 +173,7 @@ export function Floater({ stage, flank, portal, hover, delay, dieAfter, bows, ta
 			</View>}
 		</Animated.View>
 		{shot && !end && !quiet && <Arrow key={shot.key} once flight={FLIGHT_MS} fromX={shot.from} target={shot.x} row={shot.row} targetRow={GROUND - shot.h - 1.5} dir={shot.x > shot.from ? 1 : -1} scale={scale} delay={0} />}
-		{down && <CoinDrop quiet={quiet} manual={manual} heroX={heroX} pickup={pickup} scale={scale} x={down.x} />}
+		{down && <Litter quiet={quiet} manual={manual} heroX={heroX} pickup={pickup} scale={scale} x={down.x} />}
 	</>;
 }
 

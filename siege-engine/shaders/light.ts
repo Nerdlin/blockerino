@@ -37,6 +37,8 @@ void main() {
 		lamps += uColors[i].rgb * l.w * fall * side;
 		air += uColors[i].rgb * uColors[i].a * l.w * fall * fall;
 	}
+	// many flames close together make the air bright, never of another colour: clipped channel by channel, orange would turn green
+	air /= 1.0 + 1.5 * max(0.0, max(max(air.r, air.g), air.b) - 0.12);
 	float strength = max(max(lamps.r, lamps.g), lamps.b);
 	if (strength > 0.0) lamps *= stepped(min(strength, 2.0), uSteps, p) / strength;
 	// feet and walls darken the ground right under them
@@ -44,7 +46,11 @@ void main() {
 	if (p.y >= uGround && p.y < uGround + 4.0) shade = step(0.9, at(uWorld, vec2(p.x, uGround - 5.0)).a) * uShadow * (1.0 - (p.y - uGround) * 0.25);
 	float deep = thicket(p.x);
 	sky *= 1.0 - uDusk.x * deep;
-	vec3 lit = world.rgb * (uAmbient * (1.0 - shade) * (1.0 - uDusk.y * deep) + lamps);
+	// white feathers and linen drink less of a lamp than wood and earth: their folds have to stay
+	float pale = smoothstep(0.52, 0.92, dot(world.rgb, vec3(0.34, 0.5, 0.16)));
+	// bright dyes drink less too: a violet banner by a torch stays violet instead of going pink, a red horse stays a horse
+	float vivid = smoothstep(0.16, 0.5, max(max(world.r, world.g), world.b) - min(min(world.r, world.g), world.b)) * (world.b > world.g ? 1.0 : 0.6);
+	vec3 lit = world.rgb * (uAmbient * (1.0 - shade) * (1.0 - uDusk.y * deep) + mix(lamps, vec3(min(strength, 1.0)), 0.5 * vivid) * (1.0 - 0.5 * pale) * (1.0 - 0.5 * vivid));
 	// a white coat right under a lamp keeps its folds and its hue: what a lamp would burn out is held back
 	float top = max(max(lit.r, lit.g), lit.b);
 	if (strength > 0.0 && top > 0.75) lit *= mix(1.0, (0.75 + 0.25 * (1.0 - exp((0.75 - top) * 1.6))) / top, min(1.0, strength * 2.0));

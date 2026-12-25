@@ -5,6 +5,7 @@ import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, wi
 import { STYLE_IDS, type StyleId } from "@/constants/Camp";
 import { campFlame } from "@/constants/CampFlames";
 import { WALL_DECK, WALL_FOOT, WALL_ROWS, WALL_WIDE } from "@/constants/BuildingArt";
+import { wallDepth } from "@/constants/SceneScale";
 import { emitFx } from "@/siege-engine/fx";
 import { siegeTag } from "@/siege-engine/tag";
 import { Flame } from "./Flame";
@@ -15,7 +16,7 @@ const TILE_W = 96, TILE_H = 108;
 /** the walkway, and the two faces of the wall, by level */
 const BODY = WALL_WIDE.slice(1).map((wide, i) => [WALL_DECK[i + 1], WALL_FOOT, WALL_FOOT + wide] as const);
 /** how wide a wall of this level is, in cells */
-export const rampartWidth = (level: number) => (level ? BODY[level - 1][2] / 6 : 0);
+export const rampartWidth = wallDepth;
 /** dark, main and light of each look, for what breaks off it: the two palisades, then the masonry */
 const WOOD = ["#4d3220", "#7a5230", "#b07c46"];
 const PALETTE: Record<StyleId, readonly [readonly string[], readonly string[]]> = {
@@ -26,9 +27,10 @@ const PALETTE: Record<StyleId, readonly [readonly string[], readonly string[]]> 
 	royal: [WOOD, ["#5d5a55", "#a39a82", "#cfc6a8"]],
 	crystal: [["#4d4a5c", "#8a8396", "#c3cad8"], ["#2f4d6b", "#5f93b0", "#b4ecf4"]],
 };
-const DARK = "#171019", EDGE = "#281828";
+/** a crack is a shade of the boards or the stone, not a black line */
+const CRACK = ["#3a271c", "#4a4650"], EDGE = "#281828";
 
-/** 0 whole, 1 hairline cracks, 2 battlements gone, 3 holes and leaning boards, 4 near ruin, 5 a heap */
+/** 0 whole, 1 hairline cracks, 2 battlements gone, 3 broken off, 4 near ruin, 5 a heap */
 export function wallStage(damage: number) {
 	return damage <= 0 ? 0 : damage <= .3 ? 1 : damage <= .55 ? 2 : damage <= .8 ? 3 : damage < 1 ? 4 : 5;
 }
@@ -42,7 +44,7 @@ const CRACKS: readonly (readonly (readonly [number, number])[])[][] = [
 /** squares along the lines, so that the crack keeps to the pixels of the wall */
 function crackPath(level: number, stage: number) {
 	const [deck, x0, x1] = BODY[level - 1];
-	const size = stage === 1 ? 1.5 : 2;
+	const size = 1;
 	let d = "";
 	for (const set of CRACKS.slice(0, Math.min(3, stage))) for (const line of set) for (let i = 1; i < line.length; i++) {
 		const [ax, ay] = line[i - 1], [bx, by] = line[i];
@@ -55,27 +57,15 @@ function crackPath(level: number, stage: number) {
 	}
 	return d;
 }
-const hole = (x: number, y: number, rx: number, ry: number) =>
-	`M${x - rx} ${y - ry * .3}l${rx * .5} -${ry * .7}h${rx * .6}l${rx * .3} ${ry * .4}l${rx * .5} -${ry * .1}l${rx * .1} ${ry}l-${rx * .5} ${ry * .7}h-${rx * .9}l-${rx * .6} -${ry * .6}z`;
-function holes(level: number, stage: number) {
-	const [deck, x0, x1] = BODY[level - 1];
-	const at = (u: number, v: number) => [x0 + u * (x1 - x0), TILE_H - v * deck] as const;
-	const spots: [number, number, number, number][] = stage === 3 ? [[.3, .6, 6, 5], [.72, .3, 5, 6]] : [[.3, .62, 7, 6], [.72, .34, 6, 7], [.42, .16, 9, 6], [.8, .74, 5, 4]];
-	return spots.map(([u, v, rx, ry]) => { const [x, y] = at(u, v); return { rim: hole(x, y, rx + 1.5, ry + 1.5), dark: hole(x, y, rx, ry) }; });
-}
-
 /** The parts of the tile still standing: left, right, bottom and top of each, in art pixels. */
 export function standing(level: number, stage: number): [number, number, number, number][] {
 	const [deck, x0] = BODY[level - 1];
 	if (stage >= 5) return [];
-	if (stage < 2) return [[0, TILE_W, 0, TILE_H]];
-	if (stage === 4) {
-		// the last wall before the heap is still held: the struck corner is gone and so is all that stood on the deck, not the deck under the archers
-		return [[0, x0 + 5, 0, deck * .52], [x0 + 4.5, x0 + 10, 0, deck * .76], [x0 + 9.5, TILE_W, 0, deck + .5]];
-	}
+	// a broken wall has a picture of its own
+	if (stage !== 2) return [[0, TILE_W, 0, TILE_H]];
 	// the band of the battlements (the points of a palisade) with pieces knocked out of it
 	const lo = deck, hi = WALL_ROWS[level] + 10, wide = WALL_WIDE[level];
-	const gaps = ([[.16, .32], [.52, .74]] as const).slice(stage === 2 ? 1 : 0).map(([from, to]) => [Math.round(x0 + wide * from), Math.round(x0 + wide * to)] as [number, number]);
+	const gaps = ([[.16, .32], [.52, .74]] as const).slice(1).map(([from, to]) => [Math.round(x0 + wide * from), Math.round(x0 + wide * to)] as [number, number]);
 	const parts: [number, number, number, number][] = [[0, TILE_W, 0, lo + .5], [0, TILE_W, hi, TILE_H]];
 	let x = 0;
 	for (const [from, to] of gaps) { parts.push([x, from, lo, hi + .5]); x = to; }
@@ -176,6 +166,8 @@ export function Rampart({ damage = 0, level, look, scale, left, right = false, a
 	const stage = wallStage(damage);
 	const [deck, x0, x1] = BODY[level - 1];
 	const row = STYLE_IDS.indexOf(look);
+	/** which of the three pictures: whole, broken off, or nearly gone */
+	const torn = Math.max(0, stage - 2);
 	// art pixels (x from the outer face, y up from the ground) to the box
 	const box = (x: number, y: number, bw: number, bh: number) => at(x * a, h - 2 - (y + bh) * a, bw * a, bh * a);
 	const block = (b: { x: number; y: number; w: number; h: number; turn: number; color: number }, key: React.Key, testID?: string) =>
@@ -186,25 +178,14 @@ export function Rampart({ damage = 0, level, look, scale, left, right = false, a
 				{standing(level, stage).map(([from, to, lo, hi], i) => {
 					const win = box(from, lo, to - from, hi - lo);
 					return <View key={i} testID="rampart-wall" style={[win, { overflow: "hidden" }]}>
-						<Image source={require("../../assets/camp/ramparts.png")} resizeMode="stretch" style={[at(-(level - 1) * w - from * a, -row * h - 2 - win.top, 6 * w, 6 * h), PIXELATED]} />
+						<Image source={require("../../assets/camp/ramparts.png")} resizeMode="stretch" style={[at(-(level - 1) * w - from * a, -(row + torn * 6) * h - 2 - win.top, 6 * w, 18 * h), PIXELATED]} />
 					</View>;
 				})}
 				{stage > 0 && stage < 5 && <View testID="rampart-impact" style={at(0, -2, w, h)}>
-					<Svg width={w} height={h} viewBox={`0 0 ${TILE_W} ${TILE_H}`}>
-						<Path fill={DARK} d={crackPath(level, stage)} />
-						{stage >= 3 && holes(level, stage).map((spot, i) => <React.Fragment key={i}>
-							<Path fill={colors[2]} d={spot.rim} />
-							<Path fill={DARK} d={spot.dark} />
-						</React.Fragment>)}
-					</Svg>
+					{stage < 3 && <Svg width={w} height={h} viewBox={`0 0 ${TILE_W} ${TILE_H}`}><Path fill={CRACK[level <= 2 ? 0 : 1]} d={crackPath(level, stage)} /></Svg>}
 				</View>}
-				{stage >= 3 && stage < 5 && <>
-					{[[x0 - 2, 22, 17], ...(stage === 4 ? [[x1 - 5, 26, -24]] : [])].map(([x, long, turn], i) =>
-						<View key={"board" + i} testID="rampart-board" style={[box(x, 0, 3.5, long), { backgroundColor: PALETTE.classic[0][1], borderColor: EDGE, borderWidth: Math.max(1, a * .8), transform: [{ rotate: `${turn}deg` }] }]} />)}
-					{rubble(level).filter((b, i) => b.y === 0 && i < (stage === 4 ? 4 : 2)).map((b, i) => block({ ...b, w: b.w * .7, h: b.h * .8 }, "foot" + i))}
-				</>}
 				{stage === 5 && rubble(level).map((b, i) => block(b, i, i ? "rampart-rubble" : "rampart-impact"))}
-				{stage < 4 && torch && level >= 4 && <Flame torch animate={animate} scale={scale} sheet={{ ...torch, x: (x1 - 6.5) / 6 - 1.43, y: 18 - (WALL_ROWS[level] + 5) / 6 - 3.2, w: 2.8, h: 3.6 }} />}
+				{stage < 3 && torch && level >= 4 && <Flame torch animate={animate} scale={scale} sheet={{ ...torch, x: (x1 - 6.5) / 6 - 1.43, y: 18 - (WALL_ROWS[level] + 5) / 6 - 3.2, w: 2.8, h: 3.6 }} />}
 			</Animated.View>
 			{animate && blow.n > 0 && <Chips key={"chips" + blow.n} x={edge} out={right ? 1 : -1} scale={scale} colors={colors} />}
 			{animate && blow.fell > 0 && stage === 5 && <Dust key={"fall" + blow.fell} x={edge + (right ? -1 : 1) * rampartWidth(level) / 2} y={GROUND - 1} wide={rampartWidth(level)} scale={scale} color={colors[2]} ms={800} />}

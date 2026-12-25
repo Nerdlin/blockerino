@@ -2,10 +2,10 @@ import React, {useEffect,useRef,useState} from "react";
 import {ActionButton} from "./camp/ActionButton";
 import {HudStrip,PixelFrame} from "./camp/PixelHud";
 import {Image,View,Text,Pressable,Platform} from "react-native";
-import {useSharedValue} from "react-native-reanimated";
+import Animated,{useAnimatedStyle,useSharedValue,withTiming} from "react-native-reanimated";
 import {useAtom} from "jotai";
 import {frontAtom,ISLANDS,islandNumber,lostFront} from "@/constants/CampFront";
-import {FUSE,HALL,FUSE_SPOT,SHOT_FLIGHT,raidStep,settleRaid,lineOf,nestsOf,heartOf,incubatorOpen,SEA,type Brood} from "@/constants/CaveRaid";
+import {FUSE,HALL,FUSE_SPOT,SHOT_FLIGHT,volleyReady,raidStep,settleRaid,lineOf,nestsOf,heartOf,incubatorOpen,SEA,type Brood} from "@/constants/CaveRaid";
 import {CaveHall,PlainHall,PlainWater,PlainFire,FallingStones,cavePlates} from "./camp/CaveArt";
 import {emitFx} from "@/siege-engine/fx";
 import {onGlass} from "@/siege-engine/phone/shell";
@@ -66,7 +66,7 @@ export default function CaveTunnel(props:Props){
  const current=useRef(r);
  const latest=useRef(props);
  latest.current=props;
- const input=useRef({left:false,hold:false});
+ const input=useRef<{left:boolean;hold:boolean;right?:boolean;strike?:boolean}>({left:false,hold:false});
  const [plates]=useState(cavePlates);
  const teams=front.squads??[];
  const archers=teams.reduce((n,a)=>n+a.archers,0);
@@ -76,10 +76,11 @@ export default function CaveTunnel(props:Props){
   const keys=new Set<string>();
   const release=()=>{keys.clear();input.current={hold:false,left:false};};
   const key=(e:KeyboardEvent)=>{
-   if(!["ArrowLeft","KeyA","KeyS","Space"].includes(e.code))return;
+   if(!["ArrowLeft","KeyA","ArrowRight","KeyD","KeyS","Space"].includes(e.code))return;
    e.preventDefault();
    if(e.type==="keydown")keys.add(e.code);else keys.delete(e.code);
-   input.current={hold:keys.has("KeyS")||keys.has("Space"),left:keys.has("KeyA")||keys.has("ArrowLeft")};
+   input.current={hold:keys.has("KeyS")||keys.has("Space"),left:keys.has("KeyA")||keys.has("ArrowLeft"),right:keys.has("KeyD")||keys.has("ArrowRight"),
+    strike:input.current.strike||(e.type==="keydown"&&e.code==="Space"&&!e.repeat)};
   };
   if(Platform.OS==="web"){
    window.addEventListener("keydown",key);
@@ -102,6 +103,8 @@ export default function CaveTunnel(props:Props){
     const part=Math.min(dt,.05);
     next=raidStep(next,part,input.current,hero.mount,archers,knights);
     dt-=part;
+    // one press, one volley
+    input.current.strike=false;
    }
    // a twang for every volley; knights alone sound like blades on wood
    if(next.shot&&next.shot.at!==prev.shot?.at)latest.current.sound?.("bowLoose");
@@ -127,7 +130,10 @@ export default function CaveTunnel(props:Props){
      if(!quiet)emitFx({t:"shake",px:Math.max(1,Math.min(3,4-gap/15))});
      emitFx({t:"rumble",level:.1+.2*Math.max(0,Math.min(1,1-gap/40))});
     }
-   }else if(prev.phase==="escape")emitFx({t:"rumble",level:0});
+   }else if(next.phase==="fuse"&&next.lit){
+    // it gathers under the dome while the fuse burns
+    if(now-shook>=260){shook=now;if(!quiet)emitFx({t:"shake",px:1+Math.round(next.lit)});emitFx({t:"rumble",level:.06+.12*next.lit});}
+   }else if(prev.phase==="escape"||prev.lit)emitFx({t:"rumble",level:0});
    if(next.phase!==prev.phase&&(next.phase==="escape"||next.phase==="escaped"))latest.current.sound?.("caveBlast");
    current.current=next;
    x.value=next.x;
@@ -179,22 +185,27 @@ export default function CaveTunnel(props:Props){
  const living=r.enemies.find(e=>e.hp);
  const target=living?.x??(combat&&r.hp?nests[r.nest]:undefined);
  const touch=onGlass();
+ // the way out goes dark, not white: the picture of the camp comes up out of it
+ const veil=useSharedValue(0);
+ useEffect(()=>{veil.value=ended?withTiming(1,{duration:quiet?0:560}):0;},[ended,quiet,veil]);
+ const dusk=useAnimatedStyle(()=>({opacity:veil.value}));
+ const marching=r.phase==="advance", leading=marching||r.phase==="hold", ordering=combat||holding, armed=volleyReady(r);
  const label=escape?t(touch?"camp.raid.escape.touch":"camp.raid.escape"):fuse?t(touch?"camp.raid.fuse.touch":"camp.raid.fuse")
-  :r.phase==="hold"?t("camp.raid.hold"):combat?t("camp.raid.fight"):t("camp.raid.advance");
+  :t(("camp.raid."+(combat?"fight":marching?"advance":"hold")+(touch?".touch":"")) as Parameters<typeof t>[0]);
  const ground=Math.round(rows*.71);
  const world=<>
   <View style={{...abs,top:Math.round(((zoom?ground:rows*.71)-24)*s)+(escape&&!quiet?Math.round(2*Math.sin(r.time*38)):0),left:zoom?0:-Math.round(camera*s)}}>
    <CaveHall r={r} camera={camera} cells={cells} scale={s} quiet={quiet}/>
    {!escape&&!ended&&<View style={{...abs,left:0,top:0}} {...siegeTag({siege:"units"})}>
     <View style={{...abs,left:(cart-2.5)*s,top:19*s}}><FrontArt name="bomb" height={5*s}/></View>
-    {[0,2].map(i=><View key={i} style={{...abs,left:(cart-6-i)*s,top:(24-62/12)*s}}><SheetView sheet={folk.builder} frame={step} scale={s}/></View>)}
+    {[0,2].map(i=><View key={i} style={{...abs,left:(cart-6-i)*s,top:(24-folk.builder.h/(folk.builder.ppc??6))*s}}><SheetView sheet={folk.builder} frame={step} scale={s}/></View>)}
     {Array.from({length:Math.min(4,archers)},(_,i)=><React.Fragment key={i}>
      <Perch left={r.x-5-i*2.5-(i>0?12:0)} row={24} scale={s} delay={i*110} alert={(combat||holding)&&!quiet} sheet={folk.archer}/>
-     {target!==undefined&&!quiet&&r.shot&&r.time-r.shot.at<SHOT_FLIGHT&&r.spawned%Math.min(4,archers)===i&&
+     {target!==undefined&&!quiet&&r.shot&&r.time-r.shot.at<SHOT_FLIGHT&&(r.shot.volley||r.spawned%Math.min(4,archers)===i)&&
       // one arrow a volley; its release is already heard from `sound`
       <Arrow key={r.shot.at} once flight={SHOT_FLIGHT*1000} heard="hit" fromX={r.x-3.5-i*2.5-(i>0?12:0)} target={target} row={22} scale={s} delay={0} dir={1}/>}
     </React.Fragment>)}
-    {teams.map((team,i)=><Guard key={i} x={r.x+4.8*(1+rolled)-i*2} knight={team.knight} scale={s} walking={!combat&&!fuse} attack={!!living&&living.x<=line+.1} quiet={quiet}/>)}
+    {teams.map((team,i)=><Guard key={i} x={r.x+4.8*(1+rolled)-i*2} knight={team.knight} scale={s} walking={!!r.going} attack={!!living&&living.x<=line+.1} quiet={quiet}/>)}
     {r.enemies.map((e,i)=><Defender key={e.id??i} e={e} time={r.time} scale={s} quiet={quiet} line={line}/>)}
    </View>}
    <Rider sprite={heroSheets(hero)} scale={s} quiet={quiet} x={x} gallop={gallop} fighting={false}/>
@@ -210,15 +221,19 @@ export default function CaveTunnel(props:Props){
    ground,water:ground+2.5,cave:{plates},width:cells*6,height:rows*6,day:{stage:"walk",blood:false,dark:true,cave:true},season:"winter",weather:"clear",
    bounds:[-200,WORLD_W+200],village:[0,WORLD_W],pier:-999,hero:x,offset:cells/2-back,still:quiet,running:true,sound:true,ride:mounted,wave:escape||r.phase==="caught"?wave:undefined,
   }}>{world}</SiegeStage>:world}
-  {ended?<View style={{...abs,inset:0,backgroundColor:r.phase==="caught"?"#651122cc":quiet?"#fc872850":"#ffdfa8"}}/>:
-   escape||fuse?<ActionButton key={r.phase} testID="cave-action" icon={escape?"horse":"flame"} tone="fight" big={width>600} label={label}
+  {ended?<Animated.View testID="cave-veil" style={[{...abs,inset:0,backgroundColor:r.phase==="caught"?"#3a0a14":"#0a0614"},dusk]}/>:<>
+  {(escape||fuse)&&<ActionButton key={r.phase} testID="cave-action" icon={escape?"horse":"flame"} tone="fight" big={width>600} label={label}
     onPressIn={()=>{input.current[escape?"left":"hold"]=true;}} onPressOut={()=>{input.current={left:false,hold:false};}}
-    title={t(escape?"camp.act.flee":"camp.act.light")+(escape?"  "+Math.ceil(r.x):"")} detail={label}>
+    title={t(escape?"camp.act.flee":"camp.act.light")+(escape?"  "+Math.ceil(r.x):"")} detail={touch?label:undefined} keys={touch?undefined:escape?"A":"S"}>
     {fuse&&<HudStrip color="#ffaa45" fill={{width:Math.min(100,(r.lit??0)/FUSE*100)+"%"}}/>}
-   </ActionButton>
-  // what goes on by itself is told in words, not on a button
-  :<PixelFrame testID="cave-task" pointerEvents="none" style={{...abs,bottom:12,alignSelf:"center",maxWidth:"86%",paddingHorizontal:12,paddingVertical:7}}>
+   </ActionButton>}
+  {!escape&&!fuse&&<PixelFrame testID="cave-task" pointerEvents="none" style={{...abs,top:12,alignSelf:"center",maxWidth:"86%",paddingHorizontal:12,paddingVertical:7}}>
     <Text style={{color:"#ffe1a5",fontFamily:"Silkscreen",fontSize:10,textAlign:"center"}}>{label}{combat&&nests.length>1?"  "+(r.nest+1)+"/"+nests.length:""}</Text>
    </PixelFrame>}
+  {ordering&&<ActionButton testID="cave-volley" icon="swords" tone={armed?"fight":"short"} active={!armed} big={width>600} label={t("camp.act.volley")} title={t("camp.act.volley")} keys={touch?undefined:t("camp.act.space")}
+    place={fuse?{bottom:5,right:"3%"}:leading?{bottom:5,right:"12%"}:undefined} onPress={()=>{input.current.strike=true;}}/>}
+  {leading&&<ActionButton key={r.phase} testID="cave-forward" icon="horse" tone="find" big={width>600} label={t("camp.act.forward")} title={t("camp.act.forward")} keys={touch?undefined:"D"}
+    place={ordering?{bottom:5,left:"12%"}:undefined} onPressIn={()=>{input.current.right=true;}} onPressOut={()=>{input.current.right=false;}}/>}
+  </>}
  </View>;
 }

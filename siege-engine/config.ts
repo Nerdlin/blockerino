@@ -1,3 +1,4 @@
+import { DAY_MS, GOLDEN_MS, MARCH_MS } from "@/constants/CampClock";
 import type { SelOut } from "./selout";
 
 // Every number worth tuning in the Siege renderer. Lengths are virtual pixels of the 480x270 canvas unless a name says
@@ -12,7 +13,9 @@ export const SIEGE_CONFIG = {
 		strideWalk: 4.2, strideRun: 7, bobTrot: 0.7, bobGallop: 1.5, /** a layered mount has no gallop sheet: a longer bounce tells it is running */ bobLayered: 2,
 		/** the rider's own colours are a little brighter than the art, so he is found at a glance */ lift: 1.22 },
 	/** By night people, beasts and raiders are lifted out of the dark: brighter colours and a rim of moonlight. */
-	moonlit: { lift: 1.7, rim: 0x9fb6ee, bloodRim: 0xff8a78, rimAmount: 0.62, /** smaller things than this get no rim, grid pixels */ minHeight: 8 },
+	moonlit: { lift: 1.7, rim: 0x9fb6ee, bloodRim: 0xff8a78, rimAmount: 0.62, /** smaller things than this get no rim, grid pixels */ minHeight: 8,
+		/** the raiders are of the colour of the night: they are lifted further out of it, and their edge is paler */ foe: { lift: 2.35, rim: 0xd2bcff, bloodRim: 0xffd0b8, rimAmount: 0.8 },
+		/** by day the sun lies on the shoulders of the people */ sun: { rim: 0xfff0c8, amount: 0.24 } },
 	/** The black line round every sprite takes the sprite's own colour (siege-engine/selout.ts). */
 	selOut: {
 		/** 0 leaves the art as it was drawn, 1 has no black line at all */ selOutStrength: 0.92,
@@ -61,10 +64,14 @@ export const SIEGE_CONFIG = {
 		kinds: {
 			fire: { radius: 15, power: 1.35, flicker: 0.16, halo: 0.2 },
 			torch: { radius: 9, power: 1.05, flicker: 0.2, halo: 0.16 },
+			/** a tongue of dragon's fire: bright itself, a small light round it */
+			blaze: { radius: 6, power: 0.55, flicker: 0.22, halo: 0.1 },
 			forge: { radius: 10, power: 1.1, flicker: 0.12, halo: 0.14 },
 			window: { radius: 6.5, power: 0.95, flicker: 0.03, halo: 0.12 },
 			/** the open door of a house */
 			door: { radius: 8, power: 0.55, flicker: 0.05, halo: 0.08 },
+			/** the small lantern on a signpost: it must not burn out the banner over it */
+			lantern: { radius: 5, power: 0.4, flicker: 0.05, halo: 0.08 },
 			beacon: { radius: 26, power: 1.5, flicker: 0.05, halo: 0.3 },
 			rift: { radius: 13, power: 0.95, flicker: 0.1, halo: 0.2 },
 			gem: { radius: 6, power: 0.8, flicker: 0.06, halo: 0.16 },
@@ -97,10 +104,14 @@ export const SIEGE_CONFIG = {
 		blood: { top: 0x16030d, mid: 0x460d20, low: 0x94293a, ambient: 0x8d4a56, haze: 0x51182a, tint: 0xffe2dc, stars: 0.35, fog: 1.3, sun: 0xff6a5a, water: 0x2a0a1c },
 		cave: { top: 0x05030c, mid: 0x0b0716, low: 0x130c22, ambient: 0x5c5286, haze: 0x2a1c44, tint: 0xfff4ea, stars: 0, fog: 0.8, sun: 0, water: 0 },
 	},
-	/** How quickly one look turns into another (share a second). */
-	phaseSpeed: 0.85,
+	/** How quickly one look turns into another (share a second, twice over): the hours glide, a night falls quicker, the light of a cave is there at once. */
+	phaseSpeed: { hours: 0.09, night: 0.2, sudden: 0.85 },
 	/** Seconds of the daytime spent on the sunrise and, before the raid, on the golden sunset. */
-	dawnSeconds: 5, duskFrom: 32, duskIntoNight: 3.5,
+	dawnSeconds: 9, duskFrom: (DAY_MS - GOLDEN_MS) / 1000, duskIntoNight: 2,
+	/** Seconds from morning to the march and from the march to the first blow: the way of the sun and of the moon. */
+	daySeconds: DAY_MS / 1000, marchSeconds: MARCH_MS / 1000, nightSeconds: MARCH_MS / 1000 + 8,
+	/** A new season comes over the land from tree to tree, seconds; the snow on the roofs grows as long. */
+	seasonSeconds: 14,
 
 	/** The number of the day: its top edge (a share of the picture's height) and the share of the width it may take. */
 	dawn: { top: 0.135, room: 0.7 },
@@ -153,7 +164,7 @@ export const SIEGE_CONFIG = {
 				rock: { far: [0xa06048, 0x6a5460, 0x444254], farSecond: 0xc0764a, near: [0x5e4a4a, 0x443a42, 0x2e2a34], nearSecond: 0x8a5a40 },
 			},
 			{ // 5. the last crown
-				sky: { top: [0x1e1450, 0.9, 0.55], mid: [0x74203c, 0.88, 0.66], low: [0xf2a638, 0.9, 0.94], haze: [0x5c3058, 0.84, 0.62], water: [0x2e1438, 0.75, 0.8] },
+				sky: { top: [0x2c2c50, 0.85, 0.56], mid: [0x5a4c62, 0.8, 0.68], low: [0xd8a26a, 0.8, 0.9], haze: [0x564660, 0.8, 0.64], water: [0x2a2040, 0.7, 0.8] },
 				ambient: 0xf0e2f0, sun: 0xffc05a, grade: 0xfff2f4, fog: 0.62,
 				clouds: { cover: 0.03, height: 0.5, spread: 0.42, stretch: 0.45, dark: 0.66, bright: 1.05, alpha: 1.3 },
 				lift: [20, 44], air: [0.16, 0.1, 0.46, 0.3], sink: [62, 40], wood: [0x3c2a5c, 0.7, 0.62],
@@ -166,7 +177,7 @@ export const SIEGE_CONFIG = {
 	/** Share of the camera's movement each distant row follows. */
 	parallax: { clouds: 0.03, mountains: 0.06, hills: 0.13, farForest: 0.26, midForest: 0.46, /** the trees behind the road and the wall of leaves behind them */ wall: 0.74 },
 
-	particles: { embersPerSecond: 5, motes: 26, fireflies: 14, rain: 110, snow: 120, leaves: 10, rainSpeed: 300, snowSpeed: 21, max: 420 },
+	particles: { embersPerSecond: 5, motes: 26, fireflies: 14, rain: 210, snow: 120, leaves: 10, rainSpeed: 300, snowSpeed: 21, max: 420 },
 } as const;
 
 /** The settings of the line for one picture. */

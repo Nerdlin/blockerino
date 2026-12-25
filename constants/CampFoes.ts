@@ -12,8 +12,10 @@ export function foeInReach(places: Iterable<number | null>, rider: number, was: 
 	return false;
 }
 
-/** One blow that sweeps the road from `x` to `to`: the heavy bolt of the ballista goes through everybody in its way, a beat of the griffin's wings throws them back, the breath of the crocodile leaves the ground burning (constants/MountPowers.ts). */
-export type Sweep = { id: number; kind: "bolt" | "gust" | "fire"; x: number; to: number; /** the bolt and the fire: ms from end to end */ ms: number };
+/** One blow that sweeps the road from `x` to `to`: the heavy bolt of the ballista goes through everybody in its way, a beat of the griffin's wings throws them back, the breath of the crocodile leaves the ground burning, a stone of the catapult comes down on whoever stands there (constants/MountPowers.ts). */
+export type Sweep = { id: number; kind: "bolt" | "gust" | "fire" | "stone"; x: number; to: number; /** the bolt and the fire: ms from end to end; the stone: ms until it is down at `x` */ ms: number };
+/** How wide a stone of the catapult lands, cells to either side. */
+export const STONE_REACH = 3.2;
 export const SweepContext = createContext<Sweep | null>(null);
 /** The blows of one bolt; it goes on through so many cells after the first man it meets. */
 export const BOLT_DAMAGE = 2, BOLT_THROUGH = 15;

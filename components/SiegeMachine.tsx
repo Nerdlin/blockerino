@@ -1,9 +1,9 @@
 import React from "react";
-import {Image,View} from "react-native";
-export const companions = require("../scripts/art/siege/siege-companions.png");
-export function SiegeMachine({scale}:{scale:number}){
- const k=scale*5.4/69;
- return <View style={{width:k*127,height:k*69,overflow:"hidden"}}>
-  <Image source={companions} resizeMode="stretch" style={[{width:128*k,height:120*k},{imageRendering:"pixelated"} as object]}/>
- </View>;
+import { SheetView } from "./camp/parts";
+import type { PeopleSheet } from "@/constants/CampPeople";
+
+/** 0 loaded, 1 empty, 2..6 the arm on its way up (scripts/catapult_art.py). */
+export const CATAPULT: PeopleSheet = { src: require("../assets/camp/catapult.png"), frames: 7, w: 136, h: 105, ppc: 69 / 5.4 };
+export function SiegeMachine({ scale, frame }: { scale: number; frame: { value: number } }) {
+	return <SheetView full sheet={CATAPULT} scale={scale} frame={frame as React.ComponentProps<typeof SheetView>["frame"]} />;
 }

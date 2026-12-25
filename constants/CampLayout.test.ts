@@ -1,5 +1,5 @@
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
-import { BOARD_MS, CAMERA_WEST, DOG_X, GUIDE_HOME, RIDER_WEST, SHORE_SLOPE, SHORE_X, SITE, VOYAGE_MS, voyageX } from "./CampLayout";
+import { BOARD_MS, CAMERA_WEST, DOG_X, OPEN_SEA, GUIDE_HOME, RIDER_WEST, SHORE_SLOPE, SHORE_X, SITE, VOYAGE_MS, voyageX } from "./CampLayout";
 import { districtWidth } from "@/components/camp/Districts";
 import { DISTRICTS } from "./Camp";
 import { DISTRICT_X } from "./DistrictArt";
@@ -7,7 +7,7 @@ import { borders, engineAt, keepFor, KEEPS, KEEP_X, SCAFFOLD, constructionSites,
 import { frontier, plots } from "./Frontier";
 import { ISLANDS, posts, stationAt } from "./CampFront";
 import { SPOTS } from "./SpotArt";
-import { SIZE } from "./SceneScale";
+import { SIZE, bowmanAt } from "./SceneScale";
 import { WALL_FOOT, WALL_WIDE } from "./BuildingArt";
 
 type Foot = { name: string; from: number; to: number };
@@ -36,7 +36,7 @@ function footprints({ wall, built, district, engine, ring }: { wall: number; bui
 		around("caravan", SITE.caravan, 10.6), around("wild mount", SITE.wildMount, 5), around("chest", SITE.forestChest, 3.2),
 		around("fire of the vagrants", SITE.hearth, 9.8), { name: "tent", from: TENT_X, to: TENT_X + 9.8 },
 		// at the border, outside the walls
-		{ name: "west post", from: west - 1.5 - (SPOTS.post[2] - 9) / 6, to: west }, { name: "east post", from: east, to: east + 1.5 + (SPOTS.post[2] - 9) / 6 }, around("gem chest", SITE.gemChest, 3.2),
+		{ name: "west post", from: west - 1.5 - (SPOTS.post[2] - 3) / 6, to: west }, { name: "east post", from: east, to: east + 1.5 + (SPOTS.post[2] - 3) / 6 }, around("gem chest", SITE.gemChest, 3.2),
 		around("first chest", SITE.firstChest, 3.2), around("ship", SITE.stocks, 25), around("mine", SITE.mine, 14),
 		prop("west flag", SITE.stable - 8.7),
 		...(district ? DISTRICTS.map((id) => around(id, DISTRICT_X[id], districtWidth(id, district)))
@@ -60,6 +60,12 @@ it("never puts one structure on top of another, whatever has been built", () => 
 			// a village without a wall has nothing but its keep and its stands yet
 			overlaps(footprints({ wall, built, district, engine, ring }).filter((t) => wall || !["workshop", "treasury", "barrel", "bomb", "anvil", "pikes", "caravan", "west post", "east post"].includes(t.name)), .35).forEach((o) => found.add(o));
 	expect([...found]).toEqual([]);
+});
+
+it("leaves the hermit a glade of his own, clear of the caravan, the field and the archers behind the wall", () => {
+	const man = { from: SITE.hermit + .4, to: SITE.hermit + 2.6 };
+	for (const [x, w] of [[SITE.caravan, 10.6], [SITE.eastFarm, 11.4], [SITE.eastTower, 8.6]]) expect(man.to <= x - w / 2 + .35 || man.from >= x + w / 2 - .35).toBe(true);
+	expect(man.to).toBeLessThan(SITE.outerEastWall - bowmanAt(5, 2) - 2);
 });
 
 it("keeps the shape of every keep: as wide as its own picture says", () => {
@@ -129,7 +135,7 @@ it("leaves nothing that stands on the ground in the sea, and nothing but water w
 	}
 });
 
-it("sails from the deck westward, out of every view", () => {
+it("sails from the deck westward, and the camera goes with her", () => {
 	for (const { inset } of ISLANDS) {
 		const deck = voyageX(0, inset);
 		expect(deck).toBeGreaterThan(SITE.pier + inset - 12);
@@ -141,11 +147,11 @@ it("sails from the deck westward, out of every view", () => {
 			expect(way).toBeGreaterThan(step);
 			before = x; step = way;
 		}
-		// the camera stops at its west bound whatever the width of the view: by the end her stern is past that edge
-		const stern = SITE.pier + inset + 12 + voyageX(VOYAGE_MS, inset) - deck;
+		// whatever the width of the view, the bound under way never holds the camera back, and the shore is long out of sight
 		for (let view = 54; view <= 80; view++) {
-			const left = Math.max(CAMERA_WEST + inset, voyageX(VOYAGE_MS, inset) - view / 2);
-			expect(stern).toBeLessThan(left);
+			const left = voyageX(VOYAGE_MS, inset) - view / 2;
+			expect(left).toBeGreaterThan(CAMERA_WEST - OPEN_SEA + inset);
+			expect(left + view).toBeLessThan(SHORE_X + inset);
 		}
 	}
 });

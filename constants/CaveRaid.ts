@@ -13,9 +13,13 @@ export const OPEN_S = .9;
 const BIRTH_GAP = 2.4;
 /** seconds a struck incubator takes to slump down */
 export const SLUMP_S = 1;
-const HP = [8,9,11];
-/** cells a second of the convoy, and of the bomb cart while the line is held */
-const WALK = 6, ROLL = 2.5;
+const HP = [14,18,22];
+/** cells a second of the convoy, and of the bomb cart while the line is held; both go only while the rider leads them */
+const WALK = 7, ROLL = 3.4;
+/** Seconds between two volleys the rider orders. */
+export const VOLLEY_S = 1.1;
+/** What a volley does to an incubator that is open, and to a shut one. */
+const CORE_HIT = 3, SHELL_HIT = 1;
 /** the last hall: the convoy halts this far before the Overmind, the cart rolls on until the rider is this far */
 export const HALL = 20, FUSE_SPOT = 4;
 /** the sea mouth lies this far past the Overmind */
@@ -41,7 +45,9 @@ export type Raid = {
 	x:number; nest:number; hp:number; time:number; spawned:number;
 	cooldown:number; enemies:Brood[]; ride:RideState; blast:number;
 	/** the volley in the air, or the last one; absent in saves made before arrows took time */
-	shot?:{at:number; landed?:boolean};
+	shot?:{at:number; landed?:boolean; /** ordered by the rider: at the core, or at whoever is out */ volley?:boolean; /** what it does to the incubator */ harm?:number};
+	/** when he last ordered one, and whether they are on the way now */
+	ordered?:number; going?:boolean;
 	/** where the incubators stand and the Overmind; absent in old saves */
 	nests?:number[]; heart?:number;
 	/** when the incubator was broken, on the fight's clock */
@@ -75,7 +81,7 @@ export function raidValid(r:Raid) {
 		&& Number.isFinite(r.x) && (r.phase!=="fight"||r.nest<count)
 		&& r.x>=0 && r.x<=heartOf(r) && !!r.ride && [r.cooldown,r.hp,r.time,r.spawned,r.blast,r.ride.stamina,r.ride.held,r.ride.speed].every(Number.isFinite)
 		&& (r.shot===undefined || Number.isFinite(r.shot?.at))
-		&& [r.broke,r.lit].every(v=>v===undefined||Number.isFinite(v))
+		&& [r.broke,r.lit,r.ordered].every(v=>v===undefined||Number.isFinite(v))
 		&& Array.isArray(r.enemies) && r.enemies.length<=12
 		&& r.enemies.every(e=>e&&["raider","mask","brute"].includes(e.kind)&&Number.isFinite(e.x)&&Number.isFinite(e.hp)&&e.hp>=0&&(e.hp>0||Number.isFinite(e.death)));
 }
@@ -87,14 +93,15 @@ export const lineOf=(r:Raid)=>r.x+(r.phase==="fight"?6:11);
 export function incubatorOpen(r:Raid):number {
 	if(r.phase!=="fight"||!r.hp)return 0;
 	const clamp=(v:number)=>Math.max(0,Math.min(1,v));
-	const due=OPEN_S+r.spawned*BIRTH_GAP;
-	const opening=r.spawned<broodCap(r.nest)?clamp((r.time-due+OPEN_S)/OPEN_S):0;
-	const closing=r.spawned?clamp(1-(r.time-(due-BIRTH_GAP))/.6):0;
-	return Math.max(opening,closing);
+	// it goes on gasping when the last of the brood is out
+	const beat=r.time-OPEN_S, n=Math.floor(beat/BIRTH_GAP), into=beat-n*BIRTH_GAP;
+	return Math.max(clamp((into-BIRTH_GAP+OPEN_S)/OPEN_S-1e-9), beat>=0?clamp(1-into/.6):0);
 }
 
-/** Cells a second of the fire behind him, by how far it is. */
-export const caveFireSpeed=(gap:number)=>Math.max(6,Math.min(16,9.7+(gap-22)*.4));
+/** Cells a second of the fire behind him, by how far it is; `age` seconds after the fuse has burnt down it is still gathering. */
+export const caveFireSpeed=(gap:number,age=9)=>Math.max(6,Math.min(16,9.7+(gap-22)*.4))*Math.min(1,.12+age/SWELL_S);
+/** So long the fire takes to fill the hall from the floor to the vault. */
+export const SWELL_S=1.5;
 
 function strike(r:Raid,e:Brood,damage:number) {
 	e.hp=Math.max(0,e.hp-damage);
@@ -110,18 +117,29 @@ function battle(r:Raid,dt:number,archers:number,knights:number,nest:boolean) {
 	// the volley does its harm when it arrives, not when it is loosed
 	if(r.shot && !r.shot.landed && r.time-r.shot.at>=SHOT_FLIGHT-1e-6){
 		r.shot={...r.shot,landed:true};
-		const aim=r.enemies.find(e=>e.hp>0);
-		if(aim)strike(r,aim,archers>4?2:1);
-		else if(nest) r.hp=Math.max(0,r.hp-1);
+		const [aim,next]=r.enemies.filter(e=>e.hp>0);
+		if(r.shot.volley){
+			if(aim)strike(r,aim,2);
+			if(next)strike(r,next,2);
+			if(nest)r.hp=Math.max(0,r.hp-(r.shot.harm??SHELL_HIT));
+		}else if(aim)strike(r,aim,archers>4?2:1);
 	}
 	r.cooldown-=dt;
 	if(r.cooldown<=0){
 		const target=r.enemies.find(e=>e.hp>0);
 		if(target && target.x<=line+.1)strike(r,target,Math.max(1,knights));
-		if(archers>0){ if(target||nest) r.shot={at:r.time}; }
-		else if(!target&&nest)r.hp=Math.max(0,r.hp-1);
+		if(archers>0&&target&&(!r.shot||r.shot.landed))r.shot={at:r.time};
 		r.cooldown=.62;
 	}
+}
+/** May he order a volley now? */
+export const volleyReady=(r:Raid)=>(r.phase==="fight"&&r.hp>0||r.phase==="hold"||r.phase==="fuse")&&(r.ordered===undefined||r.time-r.ordered>=VOLLEY_S);
+/** The incubators do not fall by themselves: the rider picks the moment when the core is bare. */
+function volley(r:Raid,strike?:boolean) {
+	if(!strike||!volleyReady(r))return;
+	r.ordered=r.time;
+	r.shot={at:r.time,volley:true,harm:incubatorOpen(r)>.25?CORE_HIT:SHELL_HIT};
+	r.cooldown=Math.max(r.cooldown,.62);
 }
 
 /** The sea never runs dry and no arrow reaches it: it only goes with the cave. */
@@ -134,19 +152,20 @@ function sea(r:Raid) {
 	r.seaDue=r.time+SEA_GAP;
 }
 
-export function raidStep(prev:Raid, dt:number, input:{hold:boolean;left:boolean}, mount:string, archers:number, knights:number):Raid {
+export function raidStep(prev:Raid, dt:number, input:{hold:boolean;left:boolean;/** he leads the column on */right?:boolean;/** he orders a volley */strike?:boolean}, mount:string, archers:number, knights:number):Raid {
 	if(prev.phase==="escaped"||prev.phase==="caught") return prev;
 	// in the last hall the clock runs on through the fuse, so the dead and the arrows keep their times
-	const r={...prev,time:prev.time+dt};
+	const r={...prev,time:prev.time+dt,going:false};
 	const nests=nestsOf(r), heart=heartOf(r);
 	switch(r.phase){
 		case "advance": {
 			const last=r.nest>=nests.length;
 			const stop=last?heart-HALL:nests[r.nest]-14;
-			r.x=Math.max(r.x,Math.min(stop,r.x+dt*WALK));
+			if(input.right&&r.x<stop){r.x=Math.min(stop,r.x+dt*WALK);r.going=true;}
 			if(r.x>=stop){
 				r.phase=last?"hold":"fight";
 				r.time=0;
+				r.ordered=undefined;
 				r.seaDue=last?0:undefined;
 			}
 			break;
@@ -158,6 +177,7 @@ export function raidStep(prev:Raid, dt:number, input:{hold:boolean;left:boolean}
 				r.enemies=[...r.enemies,{kind,x:nest,hp:kind==="brute"?6:kind==="mask"?3:2,id:r.spawned}];
 				r.spawned++;
 			}
+			volley(r,input.strike);
 			battle(r,dt,archers,knights,r.hp>0);
 			if(!r.hp){
 				r.broke??=r.time;
@@ -166,21 +186,23 @@ export function raidStep(prev:Raid, dt:number, input:{hold:boolean;left:boolean}
 					r.nest++;
 					r.phase="advance";
 					r.time=r.spawned=r.cooldown=0;
-					r.shot=r.broke=undefined;
+					r.shot=r.broke=r.ordered=undefined;
 					r.hp=r.nest<nests.length?hpOf(r,r.nest):0;
 				}
 			}
 			break;
 		}
 		case "hold": {
-			r.x=Math.max(r.x,Math.min(heart-FUSE_SPOT,r.x+dt*ROLL));
+			if(input.right){r.x=Math.max(r.x,Math.min(heart-FUSE_SPOT,r.x+dt*ROLL));r.going=true;}
 			sea(r);
+			volley(r,input.strike);
 			battle(r,dt,archers,knights,false);
 			if(r.x>=heart-FUSE_SPOT){r.phase="fuse";r.lit=0;}
 			break;
 		}
 		case "fuse": {
 			sea(r);
+			volley(r,input.strike);
 			battle(r,dt,archers,knights,false);
 			r.lit=input.hold?(r.lit??0)+dt:0;
 			if(r.lit>=FUSE){r.phase="escape";r.time=0;r.enemies=[];r.shot=undefined;}
@@ -190,7 +212,7 @@ export function raidStep(prev:Raid, dt:number, input:{hold:boolean;left:boolean}
 			r.ride=rideStep(r.ride,input.left,dt,true,mountStats(mount));
 			if(input.left)r.x=Math.max(0,r.x-r.ride.speed*dt);
 			// the fire hurries when he is far ahead and eases off at his heels: a held rein gets out, a long rest does not
-			r.blast-=caveFireSpeed(r.blast-r.x)*dt;
+			r.blast-=caveFireSpeed(r.blast-r.x,r.time)*dt;
 			if(r.x>=r.blast)r.phase="caught";
 			else if(!r.x)r.phase="escaped";
 			break;

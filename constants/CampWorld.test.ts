@@ -2,7 +2,7 @@ import { engineAt, FIRE_REACH, KEEP_X, siegeProjectile, WALL_DECK } from "./Camp
 import { SITE } from "./CampLayout";
 import { BARRELS_MOST, engineBlow, manned, shopStands, type Front, portalX, finishSword, SMITH_MS, gateDamage, settleAtDawn, BANK_MOST, wantsGem, chasePosition, resolveChase, purchaseAt, stationAt, posts, canPayAt, advanceExpedition, expeditionAction, gems, ASSAULT_MS, orderAssault, resolveAssault, freshFront, damageFront } from "./CampFront";
 import { fallWall, plots } from "./Frontier";
-import { RIFT_HP, TENT_X, hitRift, coast, leadTarget, HERO_TIRED, mountStats, arrowFlight, coinHeight, freshRide, rideStep, borders, RIFT_WEST, RIFT_EAST, RIFT_HEIGHT, MARCH_MS, SPAWN_GAP_MS, OPEN_MS, constructionSites, SCAFFOLD, hireRoute, canCollectDrop, STANDS, standAt, CAMERA_MARGIN, CORE_X, HERO_ROUTE, HERO_RUN, HERO_TROT, WORLD_PROPS, WORLD_W, cameraStops, keepFor } from "./CampWorld";
+import { RIFT_HP, TENT_X, hitRift, coast, leadTarget, HERO_TIRED, mountStats, arrowFlight, coinHeight, freshRide, rideStep, borders, RIFT_WEST, RIFT_EAST, RIFT_HEIGHT, MARCH_MS, SPAWN_GAP_MS, OPEN_MS, constructionSites, SCAFFOLD, hireRoute, canCollectDrop, DROP_MS, STANDS, standAt, CAMERA_MARGIN, CORE_X, HERO_ROUTE, HERO_RUN, HERO_TROT, WORLD_PROPS, WORLD_W, cameraStops, keepFor } from "./CampWorld";
 
 describe("the wide camp", () => {
 	it("places the handover next to the rider and sends each worker into their district", () => {
@@ -21,7 +21,8 @@ describe("the wide camp", () => {
 		expect(canCollectDrop(1, 40, 40, 200)).toBe(false);
 		expect(canCollectDrop(1, 40, 44, 1000)).toBe(false);
 		expect(canCollectDrop(1, 40, 43, 1000)).toBe(true);
-		expect(canCollectDrop(1, 40, 40, 4200)).toBe(false);
+		expect(canCollectDrop(1, 40, 40, 20000)).toBe(true);
+		expect(canCollectDrop(1, 40, 40, DROP_MS)).toBe(false);
 	});
 	it("leaves a clear approach to each shop and a gap between payment zones", () => {
 		expect(standAt(STANDS.hammer.x + 4)).toBeNull();
@@ -186,8 +187,9 @@ it("leaves room for the catapult behind every western wall without moving the ot
 		if (level) expect(engineAt(west) + 10).toBeLessThan(SITE.treasury - 3);
 		expect(west).toBeGreaterThan(STANDS.scythe.x);
 	}
-	// behind the outer wall the pikemen come first, and the watchtower after it
-	expect(engineAt(115)).toBeGreaterThan(SITE.pikes + 2.6);
+	// behind the outer wall the squads have the road to themselves, then the engine, the watchtower and the stall of the pikemen
+	expect(engineAt(115)).toBeGreaterThan(115 + 3.2 + 4 * 2.7);
+	expect(SITE.pikes - 2.6).toBeGreaterThan(plots[1].x + 3.5);
 	expect(engineAt(115) + 9.9).toBeLessThan(plots[1].x - 4.4);
 });
 

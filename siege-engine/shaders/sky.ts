@@ -109,9 +109,9 @@ void main() {
 	float foot = smoothstep(uHorizon - 70.0, uHorizon, p.y) * 0.24;
 	// by night dark rock is lost against a dark sky: it takes more of the air
 	vec2 air = mix(max(uAir.xy, vec2(0.74, 0.56)), uAir.xy, uDay);
-	c = mix(c, mix(m.rgb * dim, uHaze, stepped(air.x + foot, 14.0, p)), m.a);
+	c = mix(c, mix(m.rgb * dim, uHaze, floor((air.x + foot) * 28.0 + 0.5) / 28.0), m.a);
 	m = strip(uMountains, p.x + uScroll.y + 300.0, p.y, uHorizon + 12.0 - uLift.y, 1.0);
-	c = mix(c, mix(m.rgb * dim, uHaze, stepped(air.y + foot, 14.0, p)), m.a);
+	c = mix(c, mix(m.rgb * dim, uHaze, floor((air.y + foot) * 28.0 + 0.5) / 28.0), m.a);
 	float sea = 0.0;
 	if (uShore.w > 0.5 && p.y >= uHorizon - 5.0 && p.x < uShore.x + uShore.z + bayer(p) * 24.0) {
 		c = openSea(p, uHorizon - 5.0);

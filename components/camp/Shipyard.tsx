@@ -57,15 +57,24 @@ export function Shipyard({ front, stage, busy, scale, quiet, builder }: { front:
 		return { transform: [{ translateX: (x - 12.5) * scale }, { translateY: wet * 1.6 * scale }, { rotate: (Math.sin(wet * Math.PI) * -5 + (quiet ? 0 : Math.sin(roll.value * 90) * .5 * (1 - wet))) + "deg" }] };
 	});
 	if (front.boat) return null;
-	const men = front.launch ? [] : busy ? [SITE.stocks - 8, SITE.stocks + 6] : [];
+	// from the first coin until she rolls three men belong to her: one astern, one at the bow, one up on the staging. While a stage is
+	// being raised their hammers ring; between two coins they look her over
+	const men = front.launch || !front.ship ? [] : [{ x: SITE.stocks - 11.5, up: 0, flip: false }, { x: SITE.stocks + 9, up: 0, flip: true }, { x: SITE.stocks + 1.5, up: 4, flip: false }];
 	return <>
 		<Animated.View testID={"stocks-" + stage} pointerEvents="none" {...siegeTag({ siege: "back", siegeGlow: "yes" })} style={[{ position: "absolute", left: 0, top: (GROUND - 15) * scale, transformOrigin: "50% 100%" }, way]}>
 			<Sprite name="ship" frame={stage} k={scale / 6} />
 		</Animated.View>
 		{front.launch && !quiet ? <Pushers way={roll} inset={inset} scale={scale} sheet={builder} /> : null}
 		{busy && <Scaffold x={SITE.stocks} w={24} h={12} scale={scale} />}
-		{!quiet && men.map((x, i) => <Knocker key={i} sheet={builder} scale={scale} x={x} phase={i * .4} />)}
+		{!quiet && men.map(({ x, up, flip }, i) => (busy || !up) && <View key={i} testID="shipwright" pointerEvents="none" style={{ position: "absolute", left: 0, top: -up * scale }}>
+			{busy ? <Knocker sheet={builder} scale={scale} x={x} phase={i * .3} flip={flip} /> : <Loiterer sheet={builder} scale={scale} x={x} flip={flip} />}
+		</View>)}
 	</>;
+}
+/** Waits for the next coin. */
+function Loiterer({ sheet, scale, x, flip }: { sheet: PeopleSheet; scale: number; x: number; flip: boolean }) {
+	const still = useSharedValue(0), ppc = sheet.ppc ?? 6;
+	return <View style={{ position: "absolute", left: x * scale, top: (GROUND - sheet.h / ppc) * scale, transform: [{ scaleX: flip ? -1 : 1 }] }}><SheetView sheet={sheet} scale={scale} frame={still} /></View>;
 }
 /** Two builders put their shoulders to her stern. */
 function Pushers({ way, inset, scale, sheet }: { way: { value: number }; inset: number; scale: number; sheet: PeopleSheet }) {

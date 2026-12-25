@@ -42,7 +42,7 @@ it("tints every hour without turning night into day, and leaves the cave alone",
 
 it("draws five different lands, the same every time, solid along the foot", () => {
 	const [w, h] = MOUNTAIN_SIZE;
-	const lands = ISLANDS.map(mountainPixels);
+	const lands = ISLANDS.map((n) => mountainPixels(n));
 	const skylines = lands.map((pixels) => Array.from({ length: w }, (_, x) => {
 		let y = 0;
 		while (y < h && !pixels[(y * w + x) * 4 + 3]) y++;

@@ -31,6 +31,8 @@ export type SiegeWorld = {
 	/** when the ship casts off (ms, as Date.now): from then on the rider stands on her deck */
 	castOff?: number;
 	hero: SharedValue<number>;
+	/** how much lower than on a horse he sits, virtual pixels: his torch goes down with him */
+	saddle?: number;
 	/** his strength and gait as the rules know them: a tired mount breathes hard */
 	ride?: SharedValue<RideState>;
 	/** this scene is heard: the hub and the cave, not a picture of a camp */

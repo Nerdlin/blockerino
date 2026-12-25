@@ -1,12 +1,14 @@
 import {enterTunnel,settleRaid,raidStep,raidValid,incubators,incubatorOpen,caveLayout,lineOf,heartOf,HEART,NESTS,FUSE_SPOT,OPEN_S,type Raid} from "./CaveRaid";
 const move=(r:Raid,hold=false,left=false,mount="chestnut",archers=4,knights=1)=>raidStep(r,.05,{hold,left},mount,archers,knights);
+/** he leads on and calls a volley whenever the core is bare */
+const lead=(r:Raid,archers=4,knights=1)=>raidStep(r,.05,{hold:false,left:false,right:true,strike:incubatorOpen(r)>.3},"chestnut",archers,knights);
 /** walks in until the fuse is at hand; says what came out and how long it took */
 function walkIn(island:number,archers=4,knights=1){
 	let r=enterTunnel(island);
 	const brood=new Set<string>();
 	let steps=0;
 	while(r.phase!=="fuse"&&steps<4000){
-		r=move(r,false,false,"chestnut",archers,knights);
+		r=lead(r,archers,knights);
 		r.enemies.forEach(e=>brood.add(e.kind));
 		expect(raidValid(r)).toBeTruthy();
 		steps++;
@@ -24,7 +26,7 @@ test("the islands have one, two and three incubators",()=>{
 	}
 });
 
-test.each([[1,28,45],[3,45,68],[5,60,90]])("the way in on island %i takes %i to %i seconds",(island,least,most)=>{
+test.each([[1,24,45],[3,45,68],[5,60,90]])("the way in on island %i takes %i to %i seconds",(island,least,most)=>{
 	const run=walkIn(island);
 	expect(run.r.phase).toBe("fuse");
 	expect(run.r.nest).toBe(incubators(island).length);
@@ -63,6 +65,34 @@ test("release cancels ignition, standing still loses the crown",()=>{
 	expect(r.enemies).toEqual([]);
 	for(let i=0;i<100;i++)r=move(r,true);
 	expect(r.phase).toBe("caught");
+});
+
+test("nothing goes forward by itself: the rider leads the column and calls the volleys",()=>{
+	let r=enterTunnel(1);
+	for(let i=0;i<200;i++)r=move(r);
+	expect(r).toMatchObject({phase:"advance",x:8,going:false});
+	r=raidStep(r,.05,{hold:false,left:false,right:true},"chestnut",4,1);
+	expect(r.x).toBeGreaterThan(8);
+	expect(r.going).toBe(true);
+	r={...enterTunnel(1),phase:"fight",x:caveLayout(1).nests[0]-14};
+	const whole=r.hp;
+	for(let i=0;i<400;i++)r=move(r);
+	expect(r).toMatchObject({phase:"fight",hp:whole});
+	r={...enterTunnel(1),phase:"hold",nest:1,x:caveLayout(1).heart-20};
+	for(let i=0;i<100;i++)r=move(r);
+	expect(r).toMatchObject({phase:"hold",x:caveLayout(1).heart-20});
+});
+
+test("a volley bites deepest while the core is bare, and the bows need a moment to be drawn again",()=>{
+	const volley=(time:number)=>{
+		let r:Raid={...enterTunnel(1),phase:"fight",x:caveLayout(1).nests[0]-14,time,spawned:3};
+		const whole=r.hp;
+		for(let i=0;i<9;i++)r=raidStep(r,.05,{hold:false,left:false,strike:true},"chestnut",4,0);
+		return whole-r.hp;
+	};
+	expect(incubatorOpen({...enterTunnel(1),phase:"fight",time:.8})).toBeGreaterThan(.8);
+	expect(volley(.8)).toBe(3);
+	expect(volley(2)).toBe(1);
 });
 
 test("an incubator opens before each birth and slumps before the column goes on",()=>{
@@ -147,10 +177,10 @@ test("an archer's harm arrives with the arrow, a knight's at once",()=>{
 	expect(r.shot?.landed).toBe(true);
 });
 
-test("the incubator is hurt by the arrow too, and a save from before shots still loads",()=>{
+test("the incubator is hurt when the volley arrives, and a save from before shots still loads",()=>{
 	let r:Raid={...enterTunnel(),phase:"fight",x:NESTS[0]-14,spawned:3};
 	expect(raidValid(r)).toBeTruthy();
-	r=raidStep(r,.01,{hold:false,left:false},"chestnut",4,0);
+	r=raidStep(r,.01,{hold:false,left:false,strike:true},"chestnut",4,0);
 	expect(r.hp).toBe(5);
 	for(let i=0;i<7;i++)r=raidStep(r,.05,{hold:false,left:false},"chestnut",4,0);
 	expect(r.hp).toBe(4);

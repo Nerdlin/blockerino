@@ -11,7 +11,7 @@ const REST_MS = 1500;
  * An arrow on its way to `target` (cells): once, or over and over. It tells the world when it leaves the bow and when it lands;
  * `heard` "hit" keeps the release quiet for a caller that sounds it himself, false keeps both (places that are not cells of the world).
  */
-export function Arrow({ targetRow = GROUND - 2, fromX, row, scale, delay, dir = -1, target, once = false, flight = 650, heard = true }: { targetRow?: number; target?: number; fromX: number; row: number; scale: number; delay: number; dir?: number; once?: boolean; flight?: number; heard?: boolean | "hit" }) {
+export function Arrow({ targetRow = GROUND - 2, fromX, row, scale, delay, dir = -1, target, once = false, flight = 650, heard = true, over = 0 }: { /** the top of the wall it is shot across, cells over the bow */ over?: number; targetRow?: number; target?: number; fromX: number; row: number; scale: number; delay: number; dir?: number; once?: boolean; flight?: number; heard?: boolean | "hit" }) {
 	const t = useSharedValue(0);
 	const shot = useRef({ fromX, to: target ?? fromX + dir * 34, heard });
 	shot.current = { fromX, to: target ?? fromX + dir * 34, heard };
@@ -43,7 +43,7 @@ export function Arrow({ targetRow = GROUND - 2, fromX, row, scale, delay, dir = 
 		};
 	}, [delay, once, flight]);
 	const style = useAnimatedStyle(() => {
-		const point = arrowFlight((target ?? fromX + dir * 34) - fromX, targetRow - row, t.value);
+		const point = arrowFlight((target ?? fromX + dir * 34) - fromX, targetRow - row, t.value, over);
 		return {
 			opacity: t.value > 0 && t.value < 1 ? 1 : 0,
 			transform: [{ translateX: (fromX + point.x) * scale }, { translateY: point.y * scale }, { rotate: `${point.degrees}deg` }, { scaleX: dir }],

@@ -159,7 +159,7 @@ export default function CampPayment({ flag, big, label, price, animate, width, d
 			<ActionButton testID="camp-hire" icon={flag ? "swords" : "coin"} tone={affordable ? flag ? "fight" : "pay" : "short"} big={big} active={count !== null}
 				label={label + ", " + price} onPressIn={() => start("touch")} onPressOut={() => cancel("touch")}
 				title={count !== null ? `${count} / ${price}` : !affordable ? t("camp.act.need", { n: price }) : hasty ? t("camp.act.hold") : flag ? t("camp.act.assault", { n: price }) : t("camp.act.pay", { n: price })}
-				detail={label + (onGlass() ? "" : flag ? " [S/F]" : " [S]")}>
+				detail={label} keys={onGlass() ? undefined : flag ? "F" : "S"}>
 				{animate && <HudStrip testID="camp-hold-progress" fill={fill} />}
 			</ActionButton>
 		</>

@@ -9,7 +9,7 @@ import { CoinArt } from "./drops";
 import { Sprite, SpriteLoop } from "./Sprite";
 
 /** Cells from the grass to the hem of his robe, and his height. */
-const LIFT = .7, SIZE = .75, TALL = 8 * SIZE, WIDE = 34 / 6 * SIZE;
+const LIFT = .7, SIZE = 1, TALL = 6 * SIZE, WIDE = 40 / 6 * SIZE;
 
 /**
  * The spirit of the old king: he floats ahead of the rider to the place of the next lesson and waits there, a small arrow over

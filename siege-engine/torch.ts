@@ -38,7 +38,7 @@ function draw(rows: readonly string[]): Texture {
 	return textureOf(canvas);
 }
 
-/** How far in front of the middle of the rider the fist is, and how high above the ground, pixels. */
-export const TORCH = { reach: 9, fist: 22 } as const;
+/** How far in front of the middle of the rider the fist is, and how high above the ground on the chestnut's back, pixels. */
+export const TORCH = { reach: 6, fist: 22 } as const;
 export type TorchArt = { stick: Texture; flames: Texture[] };
 export const torchArt = (): TorchArt => ({ stick: draw(STICK), flames: FLAMES.map(draw) });

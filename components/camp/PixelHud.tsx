@@ -134,7 +134,7 @@ export function PixelButton({ icon, label, text, size = TOUCH, onPress, onPressI
 				<PixelFrame tone={name} pressed={pressed || active}
 					style={[{ minWidth: size, height: size, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, paddingHorizontal: text ? 10 : 0 }, (pressed || active) && SUNK]}>
 					{!!icon && <PixelIcon name={icon} size={iconIn(size)} />}
-					{!!text && <Text numberOfLines={1} style={{ color: HUD_TONES[name].text, fontFamily: "SilkscreenBold", fontSize: size >= 44 ? 15 : 11 }}>{text}</Text>}
+					{!!text && <Text numberOfLines={1} style={{ color: HUD_TONES[name].text, fontFamily: "SilkscreenBold", fontSize: size >= 44 ? 15 : 13 }}>{text}</Text>}
 				</PixelFrame>
 			)}
 		</Pressable>
@@ -181,7 +181,7 @@ export function HudLink({ text, icon, testID, onPress, style }: { text: string; 
 			{({ pressed }) => (
 				<PixelFrame pressed={pressed} style={[{ minHeight: 32, flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 9, paddingVertical: 6 }, pressed && SUNK]}>
 					{!(onward && !icon) && picture}
-					<Text numberOfLines={1} style={{ color: HUD_TONES.slate.text, fontFamily: "SilkscreenBold", fontSize: 11 }}>{words}</Text>
+					<Text numberOfLines={1} style={{ color: HUD_TONES.slate.text, fontFamily: "SilkscreenBold", fontSize: 13 }}>{words}</Text>
 					{onward && !icon && picture}
 				</PixelFrame>
 			)}
@@ -191,7 +191,7 @@ export function HudLink({ text, icon, testID, onPress, style }: { text: string; 
 
 /** Crystals (and those in the vault), the island, and how many of its five deeds are done. */
 export function HudStats({ gems, vault, island, done, small, style }: { gems: number; vault?: number; island: number; done: number; small?: boolean; style?: StyleProp<ViewStyle> }) {
-	const size = small ? 9 : 11, art = small ? 9 : 18;
+	const size = small ? 11 : 13, art = small ? 9 : 18;
 	const item = (icon: HudIconName, value: string, color: string) => (
 		<View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
 			<PixelIcon name={icon} size={art} />
@@ -242,10 +242,12 @@ export function HudStrip({ fill, testID, color = "#FFD469" }: { fill: object; te
 /** What the game has to say: under the rider's eyes, or out of the right thumb's way on glass. */
 export function HudHint({ text, big, pad }: { text: string; big?: boolean; pad?: boolean }) {
 	return (
-		<PixelFrame testID="camp-hint" pointerEvents="none"
-			style={{ position: "absolute", bottom: pad ? 34 : 12, ...(pad ? { right: 24 } : { alignSelf: "center" as const }), maxWidth: "70%", paddingHorizontal: 12, paddingVertical: 7 }}>
-			<Text style={{ color: HUD_TONES.slate.text, fontFamily: "Silkscreen", textAlign: "center", fontSize: big ? 12 : 10, lineHeight: big ? 16 : 13 }}>{text}</Text>
-		</PixelFrame>
+		// between the two arrows, never over them
+		<View pointerEvents="none" style={{ position: "absolute", bottom: pad ? 34 : 8, ...(pad ? { right: 24, maxWidth: "60%" } : { left: TOUCH + 16, right: TOUCH + 16, alignItems: "center" }) }}>
+			<PixelFrame testID="camp-hint" style={{ paddingHorizontal: 12, paddingVertical: 7 }}>
+				<Text style={{ color: HUD_TONES.slate.text, fontFamily: "Silkscreen", textAlign: "center", fontSize: big ? 14 : 12, lineHeight: big ? 19 : 16 }}>{text}</Text>
+			</PixelFrame>
+		</View>
 	);
 }
 

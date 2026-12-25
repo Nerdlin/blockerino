@@ -1,6 +1,6 @@
 import { siegeTag } from "@/siege-engine/tag";
 import { BREATH_BITE_MS, BREATH_BURNS, burnsAt, GLOOM_LAG, GLOOM_PACE, GLOOM_REACH, pounce, POUNCE_DAMAGE, POUNCE_REACH, small } from "@/constants/MountPowers";
-import { BOLT_DAMAGE, boltReaches, FoesContext, SweepContext } from "@/constants/CampFoes";
+import { BOLT_DAMAGE, STONE_REACH, boltReaches, FoesContext, SweepContext } from "@/constants/CampFoes";
 import { blessing, portalX, type Attacker, type Front } from "@/constants/CampFront";
 import { SAFE_MS, WINDUP_MS, freshHunt, huntStep, landingFor, sees, vault, type Attack, type Hunt } from "@/constants/HeroHit";
 import { Spot } from "./Spot";
@@ -16,7 +16,7 @@ import { BREAK_MS, GUST_MS, gustLanding, MARCH_MS, RAID_RUN, leadTarget, MONSTER
 import { emitFx } from "@/siege-engine/fx";
 import { GROUND, seeded, PIXELATED, SheetView, styles } from "./parts";
 import { Arrow } from "./arrow";
-import { CoinDrop } from "./drops";
+import { Litter } from "./drops";
 
 export { GREED, IvoryMask };
 
@@ -26,7 +26,7 @@ export type GreedStage = "away" | "walk" | "attack" | "die";
  * One of the creatures that come out of the dark at the walls: it walks in, hits the wall and is struck down, with its own sheet for each
  * (greed-walk, greed-attack, greed-death). `stage` is set from outside so a whole raid moves together.
  */
-export function Greed({ bow, mount,galloping,disarm, spat = false, aim, combat, contact, kind = "raider", burning = false, elapsed = 0, quiet, stage, scale, startAt, endAt, delay, dieAfter, heroX, strike, manual, pickup }: { /** the nearest archer of this flank, who is seen to kill it; without one the blow is shown where it falls */ bow?: { x: number; row: number }; /** what the rider sits on */ mount?:string;galloping?:SharedValue<number>;/** a blow lands at `x`; `high` is one that reaches the men on the walls */ disarm?:(x:number,high:boolean)=>void; /** the brute has just spat it out */ spat?: boolean; aim?:(id:number,at?:number)=>void; combat?: {front:Front; side:"west"|"east"; hit?:(side:"west"|"east")=>void; gate:number; pikes:boolean; night?:number; down?:boolean; /** how high the top of the wall is */ deck?: number}; contact?: Contact; kind?: Attacker; burning?: boolean; elapsed?: number; quiet: boolean; manual?: SharedValue<number>; pickup?: () => void; strike?: number; /** the monarch: a creature he stands next to in the fight is cut down by him */ heroX?: SharedValue<number>; stage: GreedStage; scale: number; startAt: number; endAt: number; delay: number; /** ms into the attack when it is struck down */ dieAfter: number }) {
+export function Greed({ bow, mount,galloping,disarm, spat = false, aim, combat, contact, kind = "raider", burning = false, elapsed = 0, quiet, stage, scale, startAt, endAt, delay, dieAfter, heroX, strike, manual, pickup }: { /** the nearest archer of this flank, who is seen to kill it; without one the blow is shown where it falls */ bow?: { x: number; row: number; over?: number }; /** what the rider sits on */ mount?:string;galloping?:SharedValue<number>;/** a blow lands at `x`; `high` is one that reaches the men on the walls */ disarm?:(x:number,high:boolean)=>void; /** the brute has just spat it out */ spat?: boolean; aim?:(id:number,at?:number)=>void; combat?: {front:Front; side:"west"|"east"; hit?:(side:"west"|"east")=>void; gate:number; pikes:boolean; night?:number; down?:boolean; /** how high the top of the wall is */ deck?: number; /** where the first archer behind it stands */ archer?: number}; contact?: Contact; kind?: Attacker; burning?: boolean; elapsed?: number; quiet: boolean; manual?: SharedValue<number>; pickup?: () => void; strike?: number; /** the monarch: a creature he stands next to in the fight is cut down by him */ heroX?: SharedValue<number>; stage: GreedStage; scale: number; startAt: number; endAt: number; delay: number; /** ms into the attack when it is struck down */ dieAfter: number }) {
 	const [fallen, setFallen] = React.useState(false);
 	const [hits, setHits] = React.useState(0);
 	const hp = kind === "brute" ? 3 : kind === "mask" ? 2 : 1;
@@ -65,7 +65,7 @@ export function Greed({ bow, mount,galloping,disarm, spat = false, aim, combat, 
 		return () => clearTimeout(timer);
 	}, [burning, hp, fallen]);
 	// the arrow in the air, and the flash of a blow that had no bow behind it
-	const [shot, setShot] = React.useState<{ key: number; from: number; row: number; at: number; flight: number }>();
+	const [shot, setShot] = React.useState<{ key: number; from: number; row: number; over?: number; at: number; flight: number }>();
 	const [impact, setImpact] = React.useState<{ key: number; at: number }>();
 	const latestBow = useRef(bow);
 	latestBow.current = bow;
@@ -101,7 +101,7 @@ export function Greed({ bow, mount,galloping,disarm, spat = false, aim, combat, 
 				const archer = latestBow.current;
 				if (dead.current || quiet || !archer) return;
 				loosed = true;
-				setShot({ key: n, from: archer.x, row: archer.row, at: centre(land), flight });
+				setShot({ key: n, from: archer.x, row: archer.row, over: archer.over, at: centre(land), flight });
 			});
 			later(land, () => {
 				// cut down or burnt before this one arrived: there is nothing to show
@@ -187,7 +187,7 @@ export function Greed({ bow, mount,galloping,disarm, spat = false, aim, combat, 
 					dragged.value = 0;
 				}
 				const step = huntStep(h, held ? dt * GLOOM_PACE : dt, {
-					seen, rider, ready: !busy && Date.now() >= heroSafe.value, hunter: kind === "hunter",
+					seen, rider, big: kind === "brute", ready: !busy && Date.now() >= heroSafe.value, hunter: kind === "hunter",
 					home: endAt + half, late: Math.abs(endAt + half - h.x) > 28 && stage === "attack" ? RAID_RUN : undefined, lo: Math.min(nearPortal, farWall), hi: Math.max(nearPortal, farWall), wall: deck ? { x: gate, deck } : undefined,
 				});
 				h = step.hunt;
@@ -285,6 +285,14 @@ export function Greed({ bow, mount,galloping,disarm, spat = false, aim, combat, 
 			}, ms));
 			return;
 		}
+		if (sweep.kind === "stone") {
+			fallBack.current.push(setTimeout(() => {
+				const man = current.current, now = x.value + half + blown.value + dragged.value;
+				if (man.fallen || (man.stage !== "walk" && man.stage !== "attack") || Math.abs(now - sweep.x) > STONE_REACH) return;
+				if (man.hits + 1 >= hp) { setDropX(now); setFallen(true); } else setHits(n => n + 1);
+			}, sweep.ms));
+			return;
+		}
 		const land = gustLanding(at, sweep, portal);
 		if (land === null) return;
 		const h = hunt.value;
@@ -378,7 +386,9 @@ export function Greed({ bow, mount,galloping,disarm, spat = false, aim, combat, 
 		struck.current = hits;
 	}, [hits]);
 	const eff: GreedStage = fallen && stage !== "away" ? "die" : stage;
-	const sheet = eff === "attack" ? running ? GREED.walk : GREED.attack : eff === "die" ? GREED.die : GREED.walk;
+	/** the day has come and he is still on his feet: back into the dark with him */
+	const flees = eff === "die" && !fallen;
+	const sheet = eff === "attack" ? running ? GREED.walk : GREED.attack : eff === "die" && !flees ? GREED.die : GREED.walk;
 	useEffect(()=>{
     if(!aim || eff!=="attack") return;
     if(running){
@@ -454,12 +464,17 @@ export function Greed({ bow, mount,galloping,disarm, spat = false, aim, combat, 
 			if (running) setRunning(false);
 			x.value = breach && way < 28 ? withTiming(endAt, {duration: 950, easing: Easing.linear}) : endAt;
 			frame.value = withRepeat(withTiming(sheet.frames - 0.51, { duration: sheet.frames * 100, easing: Easing.linear }), -1, false);
+		} else if (flees) {
+			fade.value = 1;
+			frame.value = withRepeat(withTiming(sheet.frames - 0.51, { duration: sheet.frames * 65, easing: Easing.linear }), -1, false);
+			x.value = withTiming(x.value - (endAt > startAt ? 1 : -1) * DAWN_RUN, { duration: DAWN_MS, easing: Easing.in(Easing.quad) });
+			fade.value = withDelay(DAWN_MS * .55, withTiming(0, { duration: DAWN_MS * .45 }));
 		} else {
 			frame.value = 0;
 			frame.value = withTiming(sheet.frames - 0.51, { duration: sheet.frames * 110, easing: Easing.linear });
 			fade.value = withDelay(sheet.frames * 100, withTiming(0, { duration: 500 }));
 		}
-	}, [quiet, eff, startAt, endAt, delay, elapsed, strideTime, sheet.frames, x, frame, fade, running]);
+	}, [quiet, eff, flees, startAt, endAt, delay, elapsed, strideTime, sheet.frames, x, frame, fade, running]);
 	const style = useAnimatedStyle(() => ({
 		opacity: fade.value,
 		transform: [{ translateX: (x.value + recoil.value + blown.value + dragged.value) * scale },
@@ -481,8 +496,8 @@ export function Greed({ bow, mount,galloping,disarm, spat = false, aim, combat, 
 		BRUTE_THROWS.forEach((ms, n) => later(ms, () => {
 			const c = battle.current;
 			if (!able.current || !c || c.down) return;
-			// the first at the archer on the wall, the next at the wall itself
-			const to = c.gate + (n % 2 ? 0 : dirX * 2.5), row = GROUND - (n % 2 ? (c.deck ?? 0) * .5 : (c.deck ?? 0) + 1);
+			// the first over the wall at the archer behind it, the next at the wall itself
+			const to = n % 2 ? c.gate : c.archer ?? c.gate + dirX * 7, row = GROUND - (n % 2 ? (c.deck ?? 0) * .5 : 1.4);
 			if (!quiet) setStone({ key: n, x: x.value + half, to, row });
 			later(LIFT_MS, () => { if (able.current && !quiet) emitFx({ t: "stoneThrow", x: x.value + half, toX: to, flightMs: STONE_MS }); });
 			later(LIFT_MS + STONE_MS, () => {
@@ -512,9 +527,9 @@ export function Greed({ bow, mount,galloping,disarm, spat = false, aim, combat, 
 		<>
 			<Animated.View testID={dirX === 1 ? "camp-invader-west" : "camp-invader-east"} style={[styles.actor, { transformOrigin: "50% 100%", top: (GROUND - sheet.h / ppc) * scale, width: (sheet.w / ppc) * scale, height: (sheet.h / ppc) * scale }, style]}>
 				<View testID={"camp-"+kind}>
-          {special ? <AbyssCreature kind={kind} scale={scale} frame={frame} attack={striking || exchange?.weapon==="blade"} dying={eff==="die"}/> :
+          {special ? <AbyssCreature kind={kind} scale={scale} frame={frame} attack={striking || exchange?.weapon==="blade"} dying={eff==="die" && !flees}/> :
             <SheetView full sheet={shown} scale={scale} frame={frame}/>}
-          {kind==="mask" && !hits && <IvoryMask frame={frame} stage={pose && !fallen ? pose : eff} unit={scale/ppc}/>}
+          {kind==="mask" && !hits && <IvoryMask frame={frame} stage={pose && !fallen ? pose : flees ? "walk" : eff} unit={scale/ppc}/>}
           {warn && !fallen && <View testID="raider-warning" style={{ position: "absolute", left: 1.2 * scale, top: -1.2 * scale }}><Bang scale={scale} /></View>}
 				</View>
 			</Animated.View>
@@ -523,18 +538,20 @@ export function Greed({ bow, mount,galloping,disarm, spat = false, aim, combat, 
 				<View testID="melee-impact" style={[styles.actor,{left:(exchange.at-1)*scale,top:21*scale}]}>
 					<Impact scale={scale} />
 				</View>)}
-			{shot && !fallen && !quiet && <Arrow key={"shot" + shot.key} once flight={shot.flight} fromX={shot.from} target={shot.at} row={shot.row} targetRow={GROUND - 2} dir={shot.at > shot.from ? 1 : -1} scale={scale} delay={0} />}
+			{shot && !fallen && !quiet && <Arrow key={"shot" + shot.key} once flight={shot.flight} fromX={shot.from} target={shot.at} row={shot.row} over={shot.over} targetRow={GROUND - 2} dir={shot.at > shot.from ? 1 : -1} scale={scale} delay={0} />}
 			{impact && !quiet && <View testID="melee-impact" style={[styles.actor, { left: (impact.at - 1) * scale, top: 21 * scale }]}>
 				<Impact scale={scale} />
 			</View>}
 			{fallen && scorched.current && !quiet && eff === "die" && <Ablaze scale={scale} x={(dropX ?? endAt + MONSTER_SIZE / 2) - 1} />}
 			{escort}
-			{eff === "die" && <CoinDrop quiet={quiet} manual={manual} heroX={heroX} pickup={pickup} scale={scale} x={dropX ?? endAt + sheet.w / ppc / 2} />}
+			{eff === "die" && <Litter quiet={quiet} manual={manual} heroX={heroX} pickup={pickup} scale={scale} x={dropX ?? endAt + sheet.w / ppc / 2} />}
 		</>
 	);
 }
 
 /** The brute's work before a wall, ms into the attack: he heaves a stone, spits out a small one, and so on until he falls. */
+/** how far a raider gets with the first light behind him, and how long it takes */
+const DAWN_RUN = 17, DAWN_MS = 1700;
 const BRUTE_THROWS = [700, 3100, 5500], BRUTE_SPITS = [1700, 4200];
 const LIFT_MS = 420, STONE_MS = 820;
 /** A stone over his head, then on its way in a high arc. */

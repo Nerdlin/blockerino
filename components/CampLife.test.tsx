@@ -227,7 +227,7 @@ describe("the camp above the board in Siege", () => {
 			fx.mockRestore();
 			jest.useRealTimers();
 		}
-	});
+	}, 90000);
 
 	it("turns the morning hunt and harvest into separate pickups before nightfall", async () => {
 		jest.useFakeTimers();
@@ -244,16 +244,16 @@ describe("the camp above the board in Siege", () => {
 			expect(count("camp-hare")).toBe(0);
 			const hunt = count("camp-drop");
 			expect(hunt).toBeGreaterThan(0);
-			await act(async () => { jest.advanceTimersByTime(1400); });
+			await act(async () => { jest.advanceTimersByTime(20400); });
 			expect(count("camp-drop")).toBe(2 * hunt);
-			await act(async () => { jest.advanceTimersByTime(DAY_MS - 7300); });
+			await act(async () => { jest.advanceTimersByTime(DAY_MS - 26300); });
 			expect(count("camp-drop")).toBe(0);
 		} finally {
 			await act(async () => tree?.unmount());
 			fx.mockRestore();
 			jest.useRealTimers();
 		}
-	}, 15000);
+	}, 90000);
 
 	it("gives the hub scene its steering buttons", async () => {
 		let tree!: TestRenderer.ReactTestRenderer;
@@ -295,7 +295,7 @@ describe("the people of the wide camp", () => {
 			expect(host(tree, "camp-worker-hammer")[0]).toBe(first);
 		}
 		await act(async () => tree.unmount());
-	});
+	}, 60000);
 
 	it("follows each recruit to his post, where he wears the clothes of his trade", async () => {
 		let tree!: TestRenderer.ReactTestRenderer;

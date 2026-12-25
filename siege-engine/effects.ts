@@ -152,7 +152,12 @@ export class Effects {
 				const leaves = LEAF[stage.season];
 				for (let i = 0; i < 22; i++) this.launch(this.dust, "dust", x + this.span(-60, 60), ground - this.span(2, 60), e.dir * this.span(50, 150), this.span(-35, 10), this.span(0.7, 1.5), 2, 1, this.pick(leaves), 1, 45, ground - 1, 0, 0.9);
 				// the air itself is seen as a few long thin strokes
-				for (let i = 0; i < 9; i++) this.launch(this.dust, "dust", x + this.span(-50, 30), ground - this.span(6, 70), e.dir * this.span(150, 260), 0, this.span(0.18, 0.4), 6 + Math.floor(this.random() * 9), 1, 0xe8eef6, 0.45, 0, 1e9, 0, 1, this.random() * 0.2);
+				for (let i = 0; i < 16; i++) this.launch(this.dust, "dust", x + e.dir * this.span(4, 40), ground - this.span(3, 52), e.dir * this.span(130, 230), 0, this.span(0.3, 0.6), 7 + Math.floor(this.random() * 11), 1, 0xf2f6fc, 0.8, 0, 1e9, 0, 1, this.random() * 0.25);
+				// and its front runs out as two curved walls of white, one after the other
+				for (let wave = 0; wave < 2; wave++) for (let i = 0; i < 12; i++) {
+					const up = i / 11, bow = Math.sin(up * Math.PI) * 9;
+					this.launch(this.dust, "dust", x + e.dir * (10 + bow), ground - 3 - up * 42, e.dir * 215, 0, 0.5, i % 3 ? 2 : 3, 4, 0xffffff, wave ? 0.45 : 0.8, 0, 1e9, 0, 0.9, wave * 0.16);
+				}
 				return 0;
 			}
 			case "splash": {
@@ -399,7 +404,7 @@ export class Effects {
 			// it leaves the flue straight and leans into the wind higher up
 			p.x += (i.wind * 13 * Math.min(1, p.age) + Math.sin(i.time * 1.3 + p.seed) * 2.5) * i.dt;
 			p.y -= (10 - 5 * k) * i.dt;
-			this.blob(n, p.x, p.y, 3 + Math.floor(k * 4.5), (i.night ? 0.8 : 0.85) * Math.min(1, p.age * 4) * (1 - k * k), color);
+			this.blob(n, p.x, p.y, 3 + Math.floor(k * 4.5), (i.night ? 0.42 : 0.55) * Math.min(1, p.age * 4) * (1 - k * k), color);
 		}
 	}
 }
