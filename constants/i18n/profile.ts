@@ -146,7 +146,7 @@ export const profile: ScreenDictionary = {
 		"profile.linkedState": "Привязан",
 		"profile.linkAction": "Привязать",
 		"profile.linkOnWeb": "Google и Discord привязываются на сайте, в профиле.",
-		"profile.linkFailed": "Не удалось начать привязку. Попробуйте позже.",
+		"profile.linkFailed": "Не удалось начать привязку. Попробуй позже.",
 		"profile.back": "Назад",
 		"profile.logIn": "Войти",
 		"profile.register": "Регистрация",

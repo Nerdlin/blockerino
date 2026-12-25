@@ -126,7 +126,7 @@ export interface AdminSeasonRow {
 }
 
 export const GAME_TITLES: Record<string, string> = {
-	versus: "Дуэль 1на1", chess: "Шахматы", battleship: "Морской бой", durak: "Дурак", tictactoe: "Крестики-нолики",
+	versus: "Дуэль 1 на 1", chess: "Шахматы", battleship: "Морской бой", durak: "Дурак", tictactoe: "Крестики-нолики",
 	sudoku: "Судоку", mahjong: "Маджонг", checkers: "Шашки", backgammon: "Нарды",
 };
 /** Games that have an online rating of their own (more_game_ratings) and games that count wins and losses (player_game_records). */

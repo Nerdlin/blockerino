@@ -735,6 +735,7 @@ export default function ProfileMenu() {
 						{session ? <StreakCard /> : null}
 						<SeasonTitleBadges titles={seasonTitles} />
 						<MonthlyMedalsRow medals={monthlyQuest?.medals ?? []} />
+						<View style={{ height: 10 }} />
 
 						<SegmentedControl
 							small

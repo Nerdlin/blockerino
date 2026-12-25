@@ -225,7 +225,7 @@ export default function MoreGamesMenu() {
 			>
 				{activeCard ? t(`moregames.help.${activeCard.id}`) : ratingPanel !== "list" ? t("moregames.subtitleRatings", { game: t(`moregames.label.${ratingGame}`) }) : t("moregames.subtitleList")}
 			</Text>}
-			{activeCard ? (
+			{activeCard && activeCard.id !== "shop" ? (
 				<Text
 					testID="moregames-rules-toggle"
 					accessibilityRole="button"

@@ -15,7 +15,7 @@ export const shop: ScreenDictionary = {
 		"shop.equippedMsg": "{name} equipped.",
 		"shop.boughtMsg": "{name} bought and equipped.",
 		"shop.category.pieces": "Pieces",
-		"shop.category.background": "Backdrop",
+		"shop.category.background": "Scenes",
 		"shop.category.music": "Music",
 		"shop.category.sounds": "Sounds",
 		"shop.equipped": "Equipped",
@@ -50,7 +50,7 @@ export const shop: ScreenDictionary = {
 		"shop.close": "Закрыть",
 		"shop.notEnough": "Пока не хватает монет.",
 		"shop.buy": "Купить {price}",
-		"shop.price": "{price} монет",
+		"shop.price": "{price} {price:монета|монеты|монет}",
 		"shop.catalogCount": "Доступно скинов: {count}",
 	},
 };

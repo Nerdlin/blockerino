@@ -206,7 +206,7 @@ export default function DailyRewardHost() {
 			<View style={styles.hero}>
 				<View style={styles.heroText}>
 					<CountUp value={shownStreak} style={styles.heroNumber} />
-					<Text style={styles.heroLabel}>{t("streak.days")}!</Text>
+					<Text style={styles.heroLabel}>{t("streak.days", { n: shownStreak })}!</Text>
 				</View>
 				<StreakFlame size={72} dimmed={shownStreak === 0} />
 			</View>

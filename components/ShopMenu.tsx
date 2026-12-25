@@ -294,7 +294,7 @@ function ShopItemCard({
 			<Text style={[styles.itemTitle, { color: currentTheme.textPrimary }]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.75}>
 				{shopItemText(item, language).title}
 			</Text>
-			<Text style={[styles.itemDescription, { color: currentTheme.textSecondary }]} numberOfLines={2}>
+			<Text style={[styles.itemDescription, { color: currentTheme.textSecondary }]} numberOfLines={3}>
 				{shopItemText(item, language).description}
 			</Text>
 			<Text style={[styles.itemStatus, { color: isOwned ? item.accent : chestOnly || seasonOnly ? "#FFC93C" : currentTheme.textSecondary }]}>
@@ -543,7 +543,7 @@ const styles = StyleSheet.create({
 		fontSize: 9,
 		lineHeight: 13,
 		textAlign: "center",
-		minHeight: 28,
+		minHeight: 40,
 	},
 	itemStatus: {
 		fontFamily: "Silkscreen",

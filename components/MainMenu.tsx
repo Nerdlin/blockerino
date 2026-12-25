@@ -174,8 +174,9 @@ export default function MainMenu() {
 			<PixelIcon name="medal" size={27} color="#F0AF0C" secondaryColor="#FFFFFF" />
 			{questReady && signedIn && <View style={styles.badgeDot} />}
 		</Pressable>
-		<Text pointerEvents="none" numberOfLines={1} style={[styles.iconCaption, { right: 70 }]}>{t("mainmenu.profileCaption")}</Text>
-		<Text pointerEvents="none" numberOfLines={1} style={[styles.iconCaption, { right: 16 }]}>{t("mainmenu.awardsCaption")}</Text>
+		{/* a tap on the word opens the screen as well */}
+		<Text onPress={() => appendAppState(MenuStateType.PROFILE)} numberOfLines={1} style={[styles.iconCaption, { right: 70 }]}>{t("mainmenu.profileCaption")}</Text>
+		<Text onPress={() => appendAppState(MenuStateType.ACHIEVEMENTS)} numberOfLines={1} style={[styles.iconCaption, { right: 16 }]}>{t("mainmenu.awardsCaption")}</Text>
 
 		{isWinterEventActive() && <SnowOverlay />}
 		<Image source={require("../assets/images/icon.png")} style={styles.cornerLogo} accessibilityLabel="Blockerino" />

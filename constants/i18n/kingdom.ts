@@ -22,8 +22,8 @@ export const kingdom: ScreenDictionary = {
 		"kingdom.restart": "New realm",
 		"kingdom.exit": "Menu",
 		"kingdom.over.title": "The crown is lost",
-		"kingdom.over.text": "A greed took the crown from an empty pouch. You held {days} days.",
-		"kingdom.over.best": "Best: {n} days",
+		"kingdom.over.text": "A greed took the crown from an empty pouch. You held {days} {days:day|days}.",
+		"kingdom.over.best": "Best: {n} {n:day|days}",
 		"kingdom.win.title": "The land is yours",
 		"kingdom.win.text": "Day {n}: the portals fall silent. You may keep ruling.",
 		"kingdom.win.keep": "Keep ruling",
@@ -63,6 +63,6 @@ export const kingdom: ScreenDictionary = {
 		"kingdom.controls": "Стрелки или A/D: скакать · Shift: бег · Пробел: платить",
 		"kingdom.intro": "Скачи к бродягам и плати им монету. Раздай крестьянам инструменты на стойках. Оплачивай стены и башни и держи ночь. Не оставляй кошель пустым.",
 		"kingdom.start": "В путь",
-		"kingdom.stones": "+{n} монет Осады",
+		"kingdom.stones": "+{n} {n:монета|монеты|монет} Осады",
 	},
 };

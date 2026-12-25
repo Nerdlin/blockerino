@@ -3,6 +3,7 @@ import { useTheme } from "@/constants/Theme";
 import { useLanguage } from "@/constants/Localization";
 import { useState } from "react";
 import { ScrollView, View, Text, Pressable } from "react-native";
+import PixelAnim from "../PixelAnim";
 import SegmentedControl from "../SegmentedControl";
 import CosmeticPreview from "../CosmeticPreview";
 import StylizedButton from "../StylizedButton";
@@ -49,7 +50,8 @@ export function ExtraGameShop() {
 	return (
 		<ScrollView style={styles.moreList} contentContainerStyle={styles.shopContent}>
 				<View style={{ width: '100%', alignItems: 'center', marginBottom: 12, gap: 6 }}>
-					<View style={[styles.refreshIconButton, { width: undefined, minWidth: 74, paddingHorizontal: 10, borderColor: currentTheme.accent }]}>
+					<View style={[styles.refreshIconButton, { width: undefined, minWidth: 74, paddingHorizontal: 10, flexDirection: "row", gap: 6, borderColor: currentTheme.accent }]}>
+						<PixelAnim name="coin" size={16} />
 						<Text style={[styles.shopHint, { color: currentTheme.accent, fontSize: 14 }]}>{state.balance}</Text>
 					</View>
 					<Text style={[styles.shopHint, { color: currentTheme.textSecondary, alignSelf: "stretch", textAlign: "center", paddingHorizontal: 8 }]}>{message}</Text>

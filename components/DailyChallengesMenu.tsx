@@ -321,6 +321,7 @@ const styles = StyleSheet.create({
         alignItems: "center",
         justifyContent: "space-between",
         gap: 10,
+        marginBottom: 8,
     },
     backBtn: {
         width: 78,

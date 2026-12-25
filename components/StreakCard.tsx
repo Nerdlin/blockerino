@@ -20,7 +20,7 @@ export default function StreakCard() {
 			<StreakFlame size={54} dimmed={!alive} />
 			<View style={styles.text}>
 				<CountUp value={status.streak} style={[styles.number, { color: alive ? "#FB4B5B" : currentTheme.textSecondary }]} />
-				<Text style={[styles.label, { color: alive ? "#FB4B5B" : currentTheme.textSecondary }]}>{t("streak.days")}</Text>
+				<Text style={[styles.label, { color: alive ? "#FB4B5B" : currentTheme.textSecondary }]}>{t("streak.days", { n: status.streak })}</Text>
 				<View style={styles.freezeRow}>
 					<FreezeCrystal size={18} dimmed={status.freezes === 0} />
 					<Text style={[styles.freeze, { color: status.freezes > 0 ? "#C084FC" : currentTheme.textSecondary }]}>{t("streak.freezes", { have: status.freezes, cap: status.freezeCap })}</Text>
