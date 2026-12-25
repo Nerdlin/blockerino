@@ -9,6 +9,7 @@ describe("backgammon board layout", () => {
 			[390, 844, 287, 362],
 			[412, 915, 362, 384],
 			[1440, 900, 261, 378],
+			[820, 1180, 304, 480],
 		];
 		for (const [width, height, lobby, playing] of windows) {
 			expect([backgammonBoardWidth(width, height, true), backgammonBoardWidth(width, height, false)]).toEqual([lobby, playing]);

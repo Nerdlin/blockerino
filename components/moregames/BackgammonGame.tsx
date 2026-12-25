@@ -16,7 +16,7 @@ import {
 import { BotPanel, useBotSettings } from "./BotPanel";
 import { HintButton } from "./HintButton";
 import { OnlineRole } from "./types";
-import { LocalDuoLine, OnlineRoomControls, isDuelRole, normalizeStoredPlayerName, roleLabel, useMiniGameRoom } from "./shared";
+import { LeaveGameButton, LocalDuoLine, OnlineRoomControls, isDuelRole, normalizeStoredPlayerName, roleLabel, useMiniGameRoom } from "./shared";
 import { styles } from "./styles";
 import { BACKGAMMON_SKINS, type ExtraGameCosmetics } from "./cosmetics";
 import { useIncomingGameInvite } from "@/constants/GameInvite";
@@ -155,7 +155,7 @@ export function BackgammonGame({ cosmetics, playerName, onRatingChange }: { cosm
 		}
 		if (event === "system_left" && senderRole && roomRef.current.role) {
 			setOpponentName(normalizeStoredPlayerName(payload?.playerName || roleLabel(senderRole)));
-			setRemoteResult(t("moregames.leftYouWin", { name: roleLabel(senderRole) }));
+			setRemoteResult(t("moregames.leftYouWin"));
 			return;
 		}
 		if (event === "sync" && isValidState(payload?.state)) {
@@ -209,6 +209,11 @@ export function BackgammonGame({ cosmetics, playerName, onRatingChange }: { cosm
 		setRemoteResult(null);
 		ratingSubmittedRef.current = null;
 		room.send("sync", { state: next });
+	};
+	/** Out of the room, back to an empty board: the game that was left is not played on. */
+	const leaveGame = () => {
+		room.disconnect();
+		reset();
 	};
 
 	// an accepted invitation from a friend: join their room right away
@@ -447,6 +452,7 @@ export function BackgammonGame({ cosmetics, playerName, onRatingChange }: { cosm
 	const status = remoteResult
 		|| (result ? (youMode ? t(result.winner === mySide ? "backgammon.youWin" : "backgammon.youLose") : t(result.winner === "w" ? "backgammon.whiteWins" : "backgammon.blackWins"))
 			: room.role && !opponentReady ? t("moregames.waitingOpponent")
+				: !connectionOk ? t("moregames.noLink")
 				: botActive && state.turn === "b" ? t("bot.thinking")
 					: youMode ? t(state.turn === mySide ? (state.dice ? "backgammon.yourTurn" : "backgammon.yourRoll") : (state.dice ? "backgammon.theirTurn" : "backgammon.theirRoll"))
 						: t(state.turn === "w" ? "backgammon.turnWhite" : "backgammon.turnBlack"));
@@ -610,8 +616,8 @@ export function BackgammonGame({ cosmetics, playerName, onRatingChange }: { cosm
 				<View style={{ gap: 6 }}>
 					<StylizedButton text={t("backgammon.roll")} onClick={rollNow} disabled={!canRoll} backgroundColor="#16A34A" style={[styles.resetButton, local.actionButton]} textStyle={styles.smallButtonText} />
 					<View style={{ flexDirection: "row", gap: 6 }}>
-						<StylizedButton text={t("backgammon.undo")} onClick={undo} disabled={!canAct || played.length === 0} backgroundColor={currentTheme.buttonSecondary} style={[styles.resetButton, local.halfButton]} textStyle={styles.smallButtonText} />
-						<StylizedButton text={gameFinished ? t(room.role ? "moregames.rematch" : "bot.newGame") : t("moregames.reset")} onClick={reset} backgroundColor={gameFinished ? "#16A34A" : currentTheme.buttonPrimary} style={[styles.resetButton, local.halfButton]} textStyle={styles.smallButtonText} />
+						{room.role && gameFinished ? <LeaveGameButton finished onLeave={leaveGame} style={[styles.resetButton, local.halfButton]} /> : <StylizedButton text={t("backgammon.undo")} onClick={undo} disabled={!canAct || played.length === 0} backgroundColor={currentTheme.buttonSecondary} style={[styles.resetButton, local.halfButton]} textStyle={styles.smallButtonText} />}
+						{room.role && !gameFinished ? <LeaveGameButton finished={false} onLeave={leaveGame} style={[styles.resetButton, local.halfButton]} /> : <StylizedButton text={gameFinished ? t(room.role ? "moregames.rematch" : "bot.newGame") : t("moregames.reset")} onClick={reset} backgroundColor={gameFinished ? "#16A34A" : currentTheme.buttonPrimary} style={[styles.resetButton, local.halfButton]} textStyle={styles.smallButtonText} />}
 					</View>
 				</View>
 			</View>
@@ -627,7 +633,7 @@ export function BackgammonGame({ cosmetics, playerName, onRatingChange }: { cosm
 				<BotPanel compact vsBot={vsBot} onVsBotChange={(next) => { setVsBot(next); reset(); }} difficulty={difficulty} onDifficultyChange={(next) => { setDifficulty(next); reset(); }} />
 			)}
 			<View style={{ alignItems: "center", width: "100%" }}>
-				<Collapsible visible={Boolean(room.role) || (!vsBot && !localDuo)}>
+				<Collapsible visible={!room.role && !vsBot && !localDuo}>
 					<OnlineRoomControls inviteGame="backgammon" inviteHostName={playerName}
 						roomCode={room.roomCode}
 						setRoomCode={room.setRoomCode}
