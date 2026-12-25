@@ -154,7 +154,7 @@ function AppContent({ bootLanguage }: { bootLanguage: Language }) {
 	const useCyrillicPixelFont = bootLanguage === "ru";
 	// and gentler sizes for it (constants/RuTypography.ts), set before the first screen draws
 	setRussianTypography(useCyrillicPixelFont);
-	const [loaded] = useFonts({
+	const [loaded, fontError] = useFonts({
 		"Press-Start-2P": swapOnWeb(require("../assets/fonts/PressStart2P-Regular.ttf")),
 		// For nicknames with Cyrillic letters in the English app (see constants/NameFont.ts).
 		PixelifySans: swapOnWeb(require("../assets/fonts/PixelifySans-Ru.ttf")),
@@ -261,7 +261,8 @@ function AppContent({ bootLanguage }: { bootLanguage: Language }) {
 		presenceMultiplayerVisible ? multiplayerGameMode : (presenceModeSearch?.current as GameModeType | undefined),
 	);
 
-	if (Platform.OS !== "web" && !loaded) return null;
+	// A font that cannot be loaded must not leave the player with an empty screen: the system face is used instead.
+	if (Platform.OS !== "web" && !loaded && !fontError) return null;
 
 	const gameModeSearch = appState?.containsGameMode();
 	const gameMode = gameModeSearch ? gameModeSearch.current as GameModeType : undefined;
