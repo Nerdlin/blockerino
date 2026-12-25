@@ -112,15 +112,37 @@ self.addEventListener('fetch', (event) => {
   }
 });
 
+/** The other script files a saved script names, in the folder it came from itself. */
+async function screenFiles(cache, url) {
+  if (!/\/_expo\/static\/js\/web\/[^/]+\.js$/.test(url)) return [];
+  const script = await cache.match(url);
+  const text = script ? await script.text() : '';
+  return [...text.matchAll(/_expo\/static\/js\/web\/[\w.@-]+\.js/g)].map(([name]) => url.replace(/_expo\/static\/js\/web\/[^/]+\.js$/, name));
+}
+
 // The page tells the worker what it loaded (scripts, fonts, images), so a first visit is complete offline too.
 self.addEventListener('message', (event) => {
   const data = event.data;
   if (!data || data.type !== 'cache-urls' || !Array.isArray(data.urls)) return;
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) =>
-      Promise.all(data.urls.map((url) =>
-        cache.match(url).then((hit) => hit || cache.add(url).catch(() => undefined))
-      ))
-    )
+    caches.open(CACHE_NAME).then(async (cache) => {
+      const keep = (url) => cache.match(url).then((hit) => hit || cache.add(url).catch(() => undefined));
+      await Promise.all(data.urls.map(keep));
+      // The screens that open on demand are files of their own, named inside the main script. Without them a player who
+      // went offline after the first visit could open the menu and nothing else.
+      if (data.everything === false) return;
+      const skip = Array.isArray(data.skip) ? data.skip : [];
+      const known = new Set(data.urls);
+      const queue = [...data.urls];
+      // a screen names files of its own (the chess engine), so every new file is looked into as well
+      while (queue.length > 0) {
+        for (const url of await screenFiles(cache, queue.shift())) {
+          if (known.has(url) || skip.some((name) => url.includes(`/${name}`))) continue;
+          known.add(url);
+          await keep(url);
+          queue.push(url);
+        }
+      }
+    })
   );
 });

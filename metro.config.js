@@ -25,13 +25,26 @@ if (process.env.EXPO_PUBLIC_SIEGE === "1" && argv.includes("export") && !webOnly
 // Without the Siege switch the page is not part of the app at all. The `process.env` check in PhoneCamp.tsx cannot do
 // this alone: an unset variable is not inlined, so the bundler would still find the page and build it.
 const resolve = config.resolver.resolveRequest;
+
+// PixiJS loads these on demand by itself, and the Siege's engine never asks for them (it makes its own WebGLRenderer
+// with skipExtensionImports). But code that several on-demand pieces share is put into what the page loads at start: with
+// them every visitor downloaded 600 KB of PixiJS with the main menu.
+const PIXI_UNUSED = [
+	["environment-browser/browserExt.mjs", "./browserAll.mjs"],
+	["environment-webworker/webworkerExt.mjs", "./webworkerAll.mjs"],
+	["rendering/renderers/autoDetectRenderer.mjs", "./gpu/WebGPURenderer.mjs"],
+	["rendering/renderers/autoDetectRenderer.mjs", "./gl/WebGLRenderer.mjs"],
+	["rendering/renderers/autoDetectRenderer.mjs", "./canvas/CanvasRenderer.mjs"],
+	["scene/text-bitmap/asset/loadBitmapFont.mjs", "../BitmapFont.mjs"],
+];
 config.resolver.resolveRequest = (context, moduleName, platform) => {
 	if (process.env.EXPO_PUBLIC_SIEGE !== "1" && moduleName === "./SiegeCampDom") return { type: "empty" };
+	if (PIXI_UNUSED.some(([from, name]) => name === moduleName && context.originModulePath.replace(/\\/g, "/").endsWith(`/pixi.js/lib/${from}`))) return { type: "empty" };
 	return (resolve ?? context.resolveRequest)(context, moduleName, platform);
 };
 
 // The bundler writes the value of the switch into the files it keeps in its cache. With one cache for both kinds of build
 // a release exported after a Siege build would get the Siege: each kind has a cache of its own.
-config.cacheVersion = `${config.cacheVersion ?? ""}-siege-${process.env.EXPO_PUBLIC_SIEGE === "1" ? 1 : 0}`;
+config.cacheVersion = `${config.cacheVersion ?? ""}-siege-${process.env.EXPO_PUBLIC_SIEGE === "1" ? 1 : 0}-2`;
 
 module.exports = config;

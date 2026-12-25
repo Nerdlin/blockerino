@@ -19,7 +19,7 @@ import { useShopState } from "@/constants/Shop";
 import { GameOverReason, hasGlobalBoard } from "@/constants/GameModes";
 import { campPayout, stonesForRun } from "@/constants/Camp";
 import { SIEGE_ENABLED } from "@/constants/SiegeFlag";
-import SiegeCampStrip from "./game/SiegeCampStrip";
+import { siegeParts } from "@/constants/SiegeLoader";
 import { siegeEventAt } from "@/constants/SiegeEvent";
 import { claimFirstGameOfDay, loadCamp } from "@/constants/CampStore";
 import { calculateCoinsForScore } from "@/constants/Shop";
@@ -58,6 +58,8 @@ export default function GameOverModal({ score, gameMode, reason, nights, newReco
     const { playSfx } = useSoundSettings();
     const { currentTheme } = useTheme();
     const { t } = useLanguage();
+    // a Siege run has loaded its panels before it began
+    const [SiegeCampStrip] = useState(() => siegeParts()?.SiegeCampStrip);
     const [playerName, setPlayerName] = useState('');
     const [submitStatus, setSubmitStatus] = useState<'idle' | 'submitting' | 'success' | 'queued' | 'failed' | 'needs_name' | 'local'>('idle');
     const [coinsAwarded, setCoinsAwarded] = useState(0);
@@ -259,7 +261,7 @@ export default function GameOverModal({ score, gameMode, reason, nights, newReco
         <>
         <Animated.View pointerEvents="none" entering={FadeIn.duration(380)} style={styles.backdrop} />
         <SimplePopupView style={[{ backgroundColor: opaqueColor(currentTheme.menuBackground) }]} contentStyle={styles.content} entrance="pop">
-            {nights !== undefined && <SiegeCampStrip fallen={reason === "crown"} summary width={256} nights={nights} movesToNight={40} surge={0} farms={crew?.farms} builders={crew?.builders} />}
+            {nights !== undefined && SiegeCampStrip && <SiegeCampStrip fallen={reason === "crown"} summary width={256} nights={nights} movesToNight={40} surge={0} farms={crew?.farms} builders={crew?.builders} />}
             {/* header */}
             <Animated.Text entering={rise(100)} style={[styles.title, { color: titleColor }]}>
                 {t("over.gameOver")}
