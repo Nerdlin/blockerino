@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useTheme } from "@/constants/Theme";
 
@@ -8,6 +8,14 @@ export interface SegmentItem<T extends string> {
 	label: string;
 	/** Fill of the selected segment; defaults to the theme's primary button colour. */
 	color?: string;
+}
+
+/** The web does not know adjustsFontSizeToFit: a long single word gets the size that fits its segment, never under 70%. */
+export function fitted(label: string, size: number, slot: number) {
+	if (Platform.OS !== "web" || slot <= 0 || label.includes(" ")) return null;
+	const letter = /[a-z]/i.test(label) ? 0.8 : 0.68;
+	const fits = (slot - 9) / (label.length * letter);
+	return fits < size ? { fontSize: Math.max(size * 0.7, fits) } : null;
 }
 
 // One bar with a few options instead of a row of separate buttons: calmer to look at and easier to scan.
@@ -64,7 +72,7 @@ export default function SegmentedControl<T extends string>({
 						]}
 					>
 						{/* several words may take two lines; one word only shrinks a little (a word is never split) */}
-						<Text android_hyphenationFrequency="none" numberOfLines={item.label.includes(" ") ? 2 : 1} adjustsFontSizeToFit minimumFontScale={item.label.includes(" ") ? 0.85 : 0.7} style={[styles.label, small ? styles.labelSmall : styles.labelLarge, selected ? styles.labelSelected : styles.labelIdle]}>
+						<Text android_hyphenationFrequency="none" numberOfLines={item.label.includes(" ") ? 2 : 1} adjustsFontSizeToFit minimumFontScale={item.label.includes(" ") ? 0.85 : 0.7} style={[styles.label, small ? styles.labelSmall : styles.labelLarge, selected ? styles.labelSelected : styles.labelIdle, fitted(item.label, small ? 11 : 14, slot)]}>
 							{item.label}
 						</Text>
 					</Pressable>

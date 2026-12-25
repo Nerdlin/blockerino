@@ -170,7 +170,7 @@ export default function DailyChallengesMenu() {
                     <Text style={[styles.cardTitle, isMobile && styles.mobileCardTitle, { color }]} numberOfLines={1} adjustsFontSizeToFit>
                         {t(`ch.title.${card.mode}`)}
                     </Text>
-                    <Text style={[styles.cardDesc, { color: currentTheme.textPrimary }]} numberOfLines={2}>
+                    <Text style={[styles.cardDesc, { color: currentTheme.textPrimary }]} numberOfLines={3}>
                         {t(`ch.desc.${card.mode}`)}
                     </Text>
                     <View style={styles.starRow}>
