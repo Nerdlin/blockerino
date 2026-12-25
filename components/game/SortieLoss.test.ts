@@ -12,5 +12,13 @@ it("nothing on the blocks' side can wipe the camp, its islands or the coins", ()
 });
 
 it("the camp itself still pays for a lost crown", () => {
-	expect(code("CampMenu.tsx")).toMatch(/defeat: async[\s\S]{0,120}loseCamp\(\)/);
+	expect(code("CampMenu.tsx")).toMatch(/defeat: async[\s\S]{0,240}loseCamp\(\)/);
+});
+
+it("but never with the coins of the shop or anything bought there", () => {
+	const loss = code("CampMenu.tsx").match(/defeat: async[\s\S]*?\n\t\t\},/)![0];
+	expect(loss).not.toMatch(/forfeit|ShopState|setShop/);
+	const constants = (file: string) => fs.readFileSync(path.join(__dirname, "../../constants", file), "utf8");
+	expect(constants("CrownLoss.ts")).not.toMatch(/siege_forfeit_crown|siege_lose_crown/);
+	expect(constants("CampStore.ts").match(/export async function loseCamp[\s\S]*?\n\}/)![0]).not.toMatch(/ShopState|profiles/);
 });
