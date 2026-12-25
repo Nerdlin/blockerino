@@ -52,6 +52,7 @@ export default function SiegeCampDom({ scene, shop: data, link, env, paused, cal
 
 	// the page makes its own sounds, and they follow the switch and the slider of the app
 	useLayoutEffect(() => siegeAudio.setVolume(env.sfx), [env.sfx]);
+	useLayoutEffect(() => siegeAudio.trust(), []);
 	useLayoutEffect(() => siegeAudio.setMusicVolume(env.music), [env.music]);
 	useLayoutEffect(() => (env.awake ? siegeAudio.resume() : siegeAudio.suspend()), [env.awake]);
 	// while the page has music of its own, the songs of the app keep still
