@@ -136,8 +136,8 @@ it("clears the camp at crown loss, keeps cosmetics and retries only for the same
 	const reset = await loadCamp();
 	expect(reset.districts).toBeUndefined();
 	// the coins of the old camp are gone; the purse of the new campaign waits for the server
-	expect((await book()).ops).toMatchObject([{ k: "add", n: STARTER_COINS, gift: true }]);
-	expect(reset).toMatchObject({ levels: camp.levels, earned: STARTER_COINS, stones: STARTER_COINS, ownedStyles: ["fire:ember"], ownedHero: ["legend:fire"] });
+	expect((await book()).ops).toMatchObject([{ k: "spend", n: 100 }, { k: "add", n: STARTER_COINS }]);
+	expect(reset).toMatchObject({ levels: camp.levels, stones: STARTER_COINS, ownedStyles: ["fire:ember"], ownedHero: ["legend:fire"] });
 	// as long as the server has not heard of the loss it is asked nothing else, and the new campaign goes on
 	expect((await syncCamp()).camp.stones).toBe(STARTER_COINS);
 	expect(mockFetch).not.toHaveBeenCalled();
@@ -152,7 +152,29 @@ it("clears the camp at crown loss, keeps cosmetics and retries only for the same
 	mockLoss.mockClear();
 	mockLoss.mockResolvedValue({ data: true });
 	await syncCamp();
-	expect(mockLoss).toHaveBeenLastCalledWith("siege_forfeit_crown", event);
+	expect(mockLoss).toHaveBeenLastCalledWith("siege_reset_buildings", event);
+});
+
+it("never takes the coins of the shop nor what was bought there with the crown", async () => {
+	const shop = JSON.stringify({ balance: 275, ownedItemIds: ["skin_x"], updatedAt: 5 });
+	await AsyncStorage.setItem("SHOP_STATE_V1", shop);
+	signIn();
+	await saveCamp({ ...emptyCamp(), stones: 40, earned: 90, ownedHero: ["mount:wolf"], ownedStyles: ["fire:ember"] });
+	mockLoss.mockResolvedValue({ data: true });
+	// the server still has thirty coins in the treasury: the heir gives them back one by one and keeps his own purse
+	mockFetch.mockResolvedValue({ kind: "ok", server: serverCamp(30) });
+	await syncCamp();
+	mockFetch.mockResolvedValue({ kind: "error" });
+	await loseCamp();
+	expect(await loadCamp()).toMatchObject({ stones: STARTER_COINS, levels: emptyCamp().levels });
+	expect((await book()).ops).toMatchObject([{ k: "spend", n: 30 }, { k: "add", n: STARTER_COINS }]);
+	await syncCamp();
+	expect(await AsyncStorage.getItem("SHOP_STATE_V1")).toBe(shop);
+	// an event of the harsher days is settled by the mild rule too
+	await AsyncStorage.setItem("SIEGE_LOSS_V1:u1", "v2-old");
+	await syncCamp();
+	expect(mockLoss.mock.calls.map(([name]) => name)).not.toContain("siege_forfeit_crown");
+	expect(await AsyncStorage.getItem("SHOP_STATE_V1")).toBe(shop);
 });
 
 describe("the purse of a new campaign", () => {

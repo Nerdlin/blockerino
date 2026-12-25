@@ -329,9 +329,9 @@ export async function collectRaidCoin(): Promise<CampView> {
 	return view;
 }
 
-/** One coin for whoever or whatever asks for it on the island: a recruit, a stall, a repair. */
-export async function payRecruit(): Promise<CampView | null> {
-	const { done, ...view } = await act((camp) => (camp.stones < 1 ? null : coinsOut(1)));
+/** Coins for whoever or whatever asks for them on the island: a recruit, a stall, a repair. All of them or none. */
+export async function payRecruit(coins = 1): Promise<CampView | null> {
+	const { done, ...view } = await act((camp) => (camp.stones < coins ? null : coinsOut(coins)));
 	return done ? view : null;
 }
 
@@ -522,7 +522,11 @@ export async function loseCamp(): Promise<CampState> {
 		if (owner) {
 			// the server first hears of the loss, and only then of anything after it
 			await queueCrownLoss(owner);
-			await saveBoth(owner, { ...(await loadLedger(owner)), base: camp, ops: [] }, camp);
+			// what is left in the treasury there is spent like any other coin, and the heir starts with the purse of a new campaign
+			const book = await loadLedger(owner), left = book.base?.stones ?? 0;
+			const base = { ...camp, stones: left, earned: book.base?.earned ?? 0 };
+			const ops = [...(left > 0 ? [coinsOut(left)] : []), coinsIn(STARTER_COINS)];
+			await saveBoth(owner, { ...book, base, ops }, replay(base, ops));
 		} else await saveCamp(camp);
 	});
 	const { camp } = await fillPurse();
@@ -555,8 +559,8 @@ export function useCamp() {
 		if (result) setView(result);
 		return !!result;
 	}, [setView]);
-	const hire = useCallback(async () => {
-		const result = await payRecruit();
+	const hire = useCallback(async (coins?: number) => {
+		const result = await payRecruit(coins);
 		if (result) setView(result);
 		return !!result;
 	}, [setView]);

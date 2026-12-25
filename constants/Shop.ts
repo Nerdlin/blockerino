@@ -995,19 +995,6 @@ export async function loadShopState(): Promise<ShopState> {
 	}
 }
 
-export function afterCrownLoss(state: ShopState): ShopState {
-	const dirtyProfileFields = state.dirtyProfileFields.filter(field => field !== "coins");
-	return normalizeShopState({
-		...state, balance: 0, starterGrantClaimed: true, updatedAt: Date.now(),
-		dirtyProfileFields, pendingProfileSync: dirtyProfileFields.length > 0,
-	});
-}
-
-export async function forfeitShopCoins(): Promise<ShopState> {
-	const next = afterCrownLoss(await loadShopState());
-	await saveShopState(next);
-	return next;
-}
 
 export async function saveShopState(state: ShopState): Promise<void> {
 	noteCoinBalance(state.balance);
