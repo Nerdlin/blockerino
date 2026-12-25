@@ -651,6 +651,8 @@ export function Meadow({x,since,scale,season,hare=false,prey,dens=[-5.6,5.6]}:{x
  </>;
 }
 
+/** The boar of the winter wood: a meal for the whole village. He has to be led to the archers at the eastern wall. */
+const BOAR_COINS=6;
 const BARK_MS=6000;
 /** scripts/npc_sheets.py: a frame, and how much of it is the standing dog */
 const DOG={src:require("../../assets/camp/dog.png"),w:118,h:84,stands:72};
@@ -771,7 +773,7 @@ export function Wildlife({eating,front,day,stage,side,winter,gate,mount,gallop,a
   {eating&&winter&&mount==="griffin"&&heroX&&<Mice heroX={heroX} scale={scale} quiet={quiet}/>}
   {winter&&front.boarDay!==today&&<CoastArt id={7} x={boar*scale} y={24*scale} flip={boarWest.current} h={scale*3.2}/>}
   {aim&&<><Perch sheet={archer} left={gate-4} row={24} alert scale={scale} delay={0}/><Arrow fromX={gate-2} row={22} target={boar} dir={1} delay={100} scale={scale}/></>}
-  {dead&&winter&&Array.from({length:10},(_,i)=><CoinDrop key={i} x={boar-5+i} {...drops}/>)}
+  {dead&&winter&&Array.from({length:BOAR_COINS},(_,i)=><CoinDrop key={i} x={boar-(BOAR_COINS-1)/2+i} {...drops}/>)}
  </>;
 }
 

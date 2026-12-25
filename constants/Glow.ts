@@ -1,7 +1,7 @@
 import type { Front, Landmark, Station } from "./CampFront";
 import { canPayAt, expeditionAction, islandOf, portalX } from "./CampFront";
 import { DOG_X, SITE } from "./CampLayout";
-import { HEARTH_X, STANDS, type Stand } from "./CampWorld";
+import { BOOTHS, HEARTH_X, type Booth } from "./CampWorld";
 import { campGone, emptyLand, houseHires, houseStands, plots, treeOf } from "./Frontier";
 
 /**
@@ -15,12 +15,12 @@ const SPOTS: Partial<Record<Landmark, number>> = { mount: SITE.wildMount, treasu
 
 /** Everything that can be bought, built, felled or taken now. */
 export function glowTargets({ front, stands, stations, tier, flag, tower, wall, ready }: {
-	front: Front; /** the stands that have something for sale */ stands: readonly Stand[]; stations: Record<Station, number>;
+	front: Front; /** the stands that have something for sale */ stands: readonly Booth[]; stations: Record<Station, number>;
 	tier: number; flag: number; tower: number; wall: number; /** the reward of the account can be fetched */ ready: boolean;
 }): Glow[] {
 	if (front.sailing || front.tunnel || front.defeated) return [];
 	const list: Glow[] = [], inset = islandOf(front).inset;
-	for (const id of stands) list.push({ x: STANDS[id].x, reach: 6 });
+	for (const id of stands) list.push({ x: BOOTHS[id].x, reach: 6 });
 	if (stands.includes("scythe") && !flag && !tower && !wall) list.push({ x: HEARTH_X, reach: 7 });
 	const land = front.land ?? emptyLand;
 	if (wall && !land.job && !front.assault && !front.bomb) plots.forEach(({ x }, i) => {

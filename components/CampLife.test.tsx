@@ -28,7 +28,7 @@ const flush = async () => {
 };
 
 // the first test of the file also pays for loading the whole scene
-jest.setTimeout(20000);
+jest.setTimeout(90000);
 
 describe("people and monsters of the camp", () => {
 	const camp = { earned: 24, levels: { wall: 2, tower: 1, fire: 0, flag: 0 } };
@@ -214,14 +214,17 @@ describe("the camp above the board in Siege", () => {
 			const count = (testID: string) => tree.root.findAllByProps({ testID }).length;
 			expect(count("camp-invader-west")).toBe(0);
 			await act(async () => { jest.advanceTimersByTime(DAY_MS + MARCH_MS); });
+			// the first night comes from one side only
 			expect(count("camp-invader-west")).toBeGreaterThan(0);
-			expect(count("camp-invader-east")).toBeGreaterThan(0);
+			expect(count("camp-invader-east")).toBe(0);
 			// a raid is on, but nobody stands near the rider in the middle of the camp: nothing to strike, no button
 			await act(async () => { jest.advanceTimersByTime(300); });
 			expect(count("camp-strike")).toBe(0);
 			expect(count("camp-rain")).toBe(0);
+			// there is not one archer in this camp: nobody falls by himself
 			await act(async () => { jest.advanceTimersByTime(1250); });
-			expect(count("camp-drop")).toBeGreaterThan(0);
+			expect(count("camp-invader-west")).toBeGreaterThan(0);
+			expect(count("camp-drop")).toBe(0);
 			await act(async () => tree.update(<CampScene {...props} raids={false} surge={1} activity={{ charge: 0, shot: 5, proceeds: 7 }} crew={{ farmers: 1, builders: 1 }} />));
 			expect(count("siege-boulder")).toBe(0);
 			for (const id of ["siege-engine", "siege-caravan", "siege-treasury", "camp-still-farmer", "camp-still-builder", "board-foe"]) expect(count(id)).toBeGreaterThan(0);

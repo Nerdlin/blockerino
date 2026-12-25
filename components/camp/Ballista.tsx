@@ -1,7 +1,7 @@
 import React, { useContext, useEffect } from "react";
 import { View } from "react-native";
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
-import { boltAt, FoesContext, type Sweep } from "@/constants/CampFoes";
+import { boltAt, FoesContext, placesOf, type Sweep } from "@/constants/CampFoes";
 import type { PeopleSheet } from "@/constants/CampPeople";
 import { emitFx } from "@/siege-engine/fx";
 import { siegeTag } from "@/siege-engine/tag";
@@ -37,7 +37,7 @@ export function Ballista({ x, row, rail = null, battle, sheet, season, scale, qu
 		const watch = setInterval(() => {
 			const now = Date.now();
 			if (now < next) return;
-			const to = boltAt(x, [...foes.values()].flatMap(place => place() ?? []), REACH);
+			const to = boltAt(x, placesOf(foes).flatMap(at => at ?? []), REACH);
 			if (to === null) return;
 			next = now + WIND_MS;
 			const sweep: Sweep = { id: now + x / 1000, kind: "bolt", x, to, ms: Math.round(Math.abs(to - x) / BOLT_SPEED * 1000) };

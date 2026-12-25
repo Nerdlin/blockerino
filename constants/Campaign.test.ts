@@ -1,4 +1,4 @@
-import { advanceExpedition as act, campaignStats, cavesDown, chart, chestCoins, crownSafe, expeditionAction, freshFront, GRACE_NIGHTS, launchShip, LAUNCH_MS, mineOf, raiders, settleLaunch, SHIP_COINS, SHIP_WORK_MS, shipReady, shipStage, techFor, techOf, triumph, type Front } from "./CampFront";
+import { advanceExpedition as act, campaignStats, cavesDown, chart, chestCoins, crownSafe, expeditionAction, freshFront, GRACE_NIGHTS, launchShip, LAUNCH_MS, RIFTS_ALL, mineOf, settleLaunch, SHIP_COINS, SHIP_WORK_MS, shipReady, shipStage, techFor, techOf, triumph, type Front } from "./CampFront";
 import { encodeFront, restoreFront } from "./FrontStorage";
 
 const clear: Front = { ...freshFront, hp: { west: 0, east: 0 }, fallen: { west: 1, east: 1 } };
@@ -49,11 +49,13 @@ it("an island left alone decays, a lighthouse keeps it and the ship", () => {
 		const away = sailTo({ ...clear, land, beacon, gates: 2 }, 2);
 		return sailTo({ ...away, days }, 1);
 	};
-	expect(back(0, 8)).toMatchObject({ island: 1, decay: 5, boat: false, wreck: true, ship: SHIP_COINS / 2, gates: 2 });
-	expect(back(0, 0).decay).toBe(3);
-	expect(back(2, 0).decay).toBe(1);
-	expect(back(3, 40)).toMatchObject({ decay: 0, boat: true, wreck: false });
-	expect(back(3, 40).land?.built).toBe(63);
+	expect(back(0, 10)).toMatchObject({ island: 1, decay: 5, boat: false, wreck: true, ship: SHIP_COINS / 2, gates: 2 });
+	// a day or two away does no harm, and every level of the lighthouse gives two more
+	expect(back(0, 1).decay).toBe(0);
+	expect(back(0, 4).decay).toBe(2);
+	expect(back(2, 4).decay).toBe(0);
+	expect(back(3, 6)).toMatchObject({ decay: 0, boat: true, wreck: false });
+	expect(back(3, 6).land?.built).toBe(63);
 	expect(back(0, 8).land!.built).toBeLessThan(63);
 	// the chart says so beforehand
 	const away = { ...sailTo({ ...clear, land, beacon: 1 }, 2), days: 2 };
@@ -72,15 +74,7 @@ it("stone comes from the second island and iron from the fourth", () => {
 	expect(techOf(freshFront, { wall: 6 })).toBe(2);
 });
 
-it("every island sends more than the one before", () => {
-	const waves = [1, 2, 3, 4, 5].map((island) => raiders(8, false, island));
-	for (let night = 0; night < 40; night++) for (let island = 2; island <= 5; island++)
-		expect(raiders(night, false, island).length).toBeGreaterThan(raiders(night, false, island - 1).length - Number(night > 16));
-	expect(waves[0]).not.toContain("flyer");
-	expect(waves[2]).toContain("flyer");
-	expect(waves[1]).not.toContain("brute");
-	expect(waves[3]).toEqual(expect.arrayContaining(["brute", "hunter"]));
-	expect(raiders(0, false, 1)).toHaveLength(1);
+it("spares the crown in the first nights, and pays more from the chests of later islands", () => {
 	expect(crownSafe(freshFront)).toBe(true);
 	expect(crownSafe({ ...freshFront, days: GRACE_NIGHTS })).toBe(false);
 	expect(crownSafe({ ...freshFront, island: 2 })).toBe(false);
@@ -98,6 +92,6 @@ it("celebrates the last island once and all five once more", () => {
 	const all = { ...last, hailed: 1, coasts: { ...last.coasts, 3: down } };
 	expect(triumph(all)).toBe(2);
 	expect(triumph({ ...all, hailed: 2 })).toBe(0);
-	expect(campaignStats(all)).toMatchObject({ days: 31, caves: 5, portals: 10 });
+	expect(campaignStats(all)).toMatchObject({ days: 31, caves: 5, portals: RIFTS_ALL });
 	expect(restoreFront(encodeFront(all), 0)).toMatchObject({ hailed: 1, island: 5 });
 });

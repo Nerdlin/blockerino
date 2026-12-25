@@ -4,7 +4,7 @@ import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanima
 import type { PeopleSheet } from "@/constants/CampPeople";
 import { GUNNERS, type Front } from "@/constants/CampFront";
 import { ENGINE_ROLL, FIRE_REACH, FOLK_RUN, IMPACT_MS, engineAt } from "@/constants/CampWorld";
-import { FoesContext } from "@/constants/CampFoes";
+import { FoesContext, placesOf } from "@/constants/CampFoes";
 import { SITE } from "@/constants/CampLayout";
 import type { Season } from "@/siege-engine/scenery";
 import { emitFx } from "@/siege-engine/fx";
@@ -92,7 +92,7 @@ export function Catapult({ front, line, shelter, battle, asleep, shot, incendiar
 		const watch = setInterval(() => {
 			const now = Date.now();
 			if (now < next || !strike.current) return;
-			const near = [...foes.values()].some(place => { const x = place(); return x !== null && x > at.value - 1.5 && x < at.value + WIDE + 1.5; });
+			const near = placesOf(foes).some(x => { return x !== null && x > at.value - 1.5 && x < at.value + WIDE + 1.5; });
 			if (!near) return;
 			next = now + BLOW_MS;
 			setJolt(now);

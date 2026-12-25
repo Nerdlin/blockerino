@@ -1,7 +1,7 @@
 import React, { useEffect } from "react";
 import { Image, ScrollView, Text, View } from "react-native";
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withTiming } from "react-native-reanimated";
-import { campaignStats, MOUNTS_ALL, type Front } from "@/constants/CampFront";
+import { campaignStats, MOUNTS_ALL, RIFTS_ALL, type Front } from "@/constants/CampFront";
 import { CAMPAIGN } from "@/constants/CampaignArt";
 import { roman } from "@/constants/DawnCounter";
 import { useLanguage } from "@/constants/Localization";
@@ -16,7 +16,7 @@ export default function CampFinale({ front, kind, width, height, quiet, done, re
 	const big = width >= 640 && height >= 480;
 	const stats = campaignStats(front);
 	const lines: [string, string][] = [
-		[t("camp.finale.days"), roman(Math.min(3999, stats.days))], [t("camp.finale.caves"), stats.caves + "/5"], [t("camp.finale.portals"), stats.portals + "/10"],
+		[t("camp.finale.days"), roman(Math.min(3999, stats.days))], [t("camp.finale.caves"), stats.caves + "/5"], [t("camp.finale.portals"), stats.portals + "/" + RIFTS_ALL],
 		[t("camp.finale.beacons"), stats.beacons + "/5"], [t("camp.finale.guides"), stats.guides + "/4"], [t("camp.finale.shrines"), stats.shrines + "/4"], [t("camp.finale.mounts"), stats.mounts + "/" + MOUNTS_ALL],
 	];
 	const k = big ? Math.max(1, Math.min(2, Math.floor(height / 260))) : .7;

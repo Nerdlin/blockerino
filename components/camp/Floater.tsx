@@ -5,12 +5,12 @@ import { FoesContext, SweepContext } from "@/constants/CampFoes";
 import type { PeopleSheet } from "@/constants/CampPeople";
 import { FLOAT_H, HANG, HOVER_MS, awayAt, fallMs, floatAt, gripAt, type Flight, type Prey } from "@/constants/Floater";
 import { GUST_REACH, MARCH_MS, MONSTER_SIZE, type Flank } from "@/constants/CampWorld";
-import { STRIKE_REACH } from "@/constants/HeroHit";
+
 import { emitFx } from "@/siege-engine/fx";
 import { AbyssCreature } from "../IslandArt";
-import { Arrow } from "./arrow";
 import { type CoinDrop, Litter } from "./drops";
 import { GROUND, SheetView, styles } from "./parts";
+import { hpOf } from "@/constants/Raids";
 import type { GreedStage } from "./raiders";
 
 /** What the camp answers a flyer: whom it may take, and what becomes of him. */
@@ -21,30 +21,31 @@ export type Talons = {
 	/** carried into the portal */ lose: (prey: Prey) => void;
 	sheet: (prey: Prey) => PeopleSheet;
 };
-type Shooter = { x: number; row: number; side: Flank; reach?: number };
-const FLIGHT_MS = 650, AGAIN_MS = 900;
+/** as high as the sword reaches */
+const LOW = 9;
 /** beyond this no archer reaches it, and the dawn does not either */
 const SAFE_CELLS = 30;
 
 /** A flyer of the raid: over the wall, down on somebody of the camp and away with him, unless an archer brings it down (constants/Floater.ts). */
-export function Floater({ stage, flank, portal, hover, delay, dieAfter, bows, talons, strike, heroX, manual, pickup, scale, quiet }: {
-	stage: GreedStage; flank: Flank; portal: number; /** before the wall */ hover: number; delay: number; dieAfter: number; bows: Shooter[]; talons?: Talons;
-	strike?: number; heroX?: SharedValue<number>; manual?: SharedValue<number>; pickup?: () => void; scale: number; quiet: boolean;
+export function Floater({ stage, flank, portal, hover, delay, march = MARCH_MS, level, slain, talons, heroX, manual, pickup, scale, quiet }: {
+	stage: GreedStage; flank: Flank; portal: number; /** before the wall */ hover: number; delay: number; /** ms from the call to the wall */ march?: number; /** how seasoned it is */ level?: number; talons?: Talons; slain?: (kind: "flyer") => void;
+	heroX?: SharedValue<number>; manual?: SharedValue<number>; pickup?: () => void; scale: number; quiet: boolean;
 }) {
 	const [prey, setPrey] = useState<Prey>();
 	const [holding, setHolding] = useState(false);
 	const [end, setEnd] = useState<{ x: number; h: number; flees?: boolean } | "gone">();
-	const [shot, setShot] = useState<{ key: number; from: number; row: number; x: number; h: number }>();
 	const flight = useSharedValue<Flight>({ from: hover, portal });
 	const start = useSharedValue(0);
 	const clock = useSharedValue(0);
 	const inbound = useSharedValue(0);
 	const frame = useSharedValue(0);
 	const fall = useSharedValue(0);
-	const now = useRef({ bows, talons, prey, holding, end, stage });
-	now.current = { bows, talons, prey, holding, end, stage };
+	const now = useRef({ talons, prey, holding, end, stage });
+	now.current = { talons, prey, holding, end, stage };
 	const plan = useRef<Flight>({ from: hover, portal });
-	const place = () => floatAt(plan.current, start.value ? Date.now() - start.value : 0);
+	/** where it is on its way in, and over the camp */
+	const place = () => start.value ? floatAt(plan.current, Date.now() - start.value) : { x: portal + (hover - portal) * inbound.value, h: 3 + (FLOAT_H - 3) * Math.min(1, inbound.value * 3) };
+	const wounds = useRef(0);
 
 	const settle = useRef<(how: "shot" | "gone" | "flees") => void>(() => {});
 	settle.current = how => {
@@ -58,8 +59,8 @@ export function Floater({ stage, flank, portal, hover, delay, dieAfter, bows, ta
 		const next = how === "gone" ? "gone" as const : { x: at.x, h: at.h, flees: how === "flees" };
 		now.current = { ...now.current, end: next, holding: false };
 		setHolding(false);
-		setShot(undefined);
 		setEnd(next);
+		if (how === "shot") slain?.("flyer");
 	};
 
 	// in out of the dark
@@ -67,10 +68,10 @@ export function Floater({ stage, flank, portal, hover, delay, dieAfter, bows, ta
 		if (stage !== "walk") return;
 		inbound.value = quiet ? 1 : 0;
 		if (!quiet) {
-			const timer = setTimeout(() => { inbound.value = withTiming(1, { duration: MARCH_MS - delay, easing: Easing.linear }); }, delay);
+			const timer = setTimeout(() => { inbound.value = withTiming(1, { duration: Math.max(1, march - delay), easing: Easing.linear }); }, delay);
 			return () => { clearTimeout(timer); cancelAnimation(inbound); };
 		}
-	}, [stage, delay, quiet, inbound]);
+	}, [stage, delay, march, quiet, inbound]);
 	useEffect(() => {
 		if (quiet) return;
 		frame.value = withRepeat(withTiming(5.49, { duration: 620, easing: Easing.linear }), -1, false);
@@ -103,27 +104,12 @@ export function Floater({ stage, flank, portal, hover, delay, dieAfter, bows, ta
 			});
 			later(awayAt(plan.current) - HOVER_MS + 50, () => settle.current("gone"));
 		});
-		// the archers try when they are ready, and again for as long as one of them can reach it
-		const aim = (at: number, n: number) => later(at - FLIGHT_MS - (Date.now() - start.value), () => {
-			const target = floatAt(plan.current, at);
-			const bow = now.current.bows.filter(b => b.side === flank && Math.abs(b.x - target.x) < (b.reach ?? 34)).sort((a, b) => Math.abs(a.x - target.x) - Math.abs(b.x - target.x))[0];
-			if (!bow) { aim(at + AGAIN_MS, n + 1); return; }
-			if (!quiet) setShot({ key: n, from: bow.x, row: bow.row, x: target.x, h: target.h });
-			later(FLIGHT_MS, () => settle.current("shot"));
-		});
-		aim(Math.max(FLIGHT_MS, dieAfter), 0);
 		return () => timers.forEach(clearTimeout);
 	}, [stage]);
 	// the night is over for this picture: whoever it still holds is lost
 	useEffect(() => () => { if (now.current.holding && now.current.prey && !now.current.end) now.current.talons?.lose(now.current.prey); }, []);
 
-	const handled = useRef(strike);
-	useEffect(() => {
-		if (handled.current === strike) return;
-		handled.current = strike;
-		const at = place();
-		if (stage === "attack" && heroX && at.h < 9 && Math.abs(heroX.value - at.x) <= STRIKE_REACH) settle.current("shot");
-	}, [strike, stage, heroX]);
+
 	// a beat of the griffin's wings, or a tongue of fire under it, and it drops what it holds
 	const sweep = React.useContext(SweepContext), felt = useRef(sweep?.id);
 	useEffect(() => {
@@ -131,15 +117,16 @@ export function Floater({ stage, flank, portal, hover, delay, dieAfter, bows, ta
 		felt.current = sweep.id;
 		if (stage !== "attack" || (sweep.kind !== "gust" && sweep.kind !== "fire")) return;
 		const at = place();
-		if (sweep.kind === "gust" ? Math.abs(at.x - sweep.x) <= GUST_REACH : at.h < 9 && (at.x - sweep.x) * (at.x - sweep.to) <= 0) settle.current("shot");
+		if (sweep.kind === "gust" ? Math.abs(at.x - sweep.x) <= GUST_REACH : at.h < LOW && (at.x - sweep.x) * (at.x - sweep.to) <= 0) settle.current("shot");
 	}, [sweep, stage]);
-	// the sword reaches it only while it is down among the people
+	// the archers see it all the way; the sword reaches it only while it is down among the people
 	const foes = React.useContext(FoesContext), foeKey = React.useId();
 	useEffect(() => {
-		if (!foes || !heroX || stage !== "attack" || end) return;
-		foes.set(foeKey, () => { const at = place(); return at.h < 9 ? at.x : null; });
+		if (!foes || (stage !== "attack" && stage !== "walk") || end) return;
+		foes.set(foeKey, { kind: "flyer", at: () => { const at = place(); return start.value && at.h < LOW ? at.x : null; }, air: () => place(),
+			urgent: () => now.current.holding, left: () => hpOf("flyer", level) - wounds.current, hurt: n => { if ((wounds.current += n) >= hpOf("flyer", level)) settle.current("shot"); } });
 		return () => { foes.delete(foeKey); };
-	}, [foes, foeKey, heroX, stage, end]);
+	}, [foes, foeKey, stage, end]);
 
 	useFrameCallback(() => { if (start.value) clock.value = Date.now() - start.value; }, !quiet);
 	useEffect(() => {
@@ -172,7 +159,7 @@ export function Floater({ stage, flank, portal, hover, delay, dieAfter, bows, ta
 				<SheetView sheet={sheet} scale={scale} frame={frame} />
 			</View>}
 		</Animated.View>
-		{shot && !end && !quiet && <Arrow key={shot.key} once flight={FLIGHT_MS} fromX={shot.from} target={shot.x} row={shot.row} targetRow={GROUND - shot.h - 1.5} dir={shot.x > shot.from ? 1 : -1} scale={scale} delay={0} />}
+
 		{down && <Litter quiet={quiet} manual={manual} heroX={heroX} pickup={pickup} scale={scale} x={down.x} />}
 	</>;
 }

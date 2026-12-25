@@ -4,6 +4,7 @@ import { freshFront, type Front } from "@/constants/CampFront";
 import { FoesContext, type Foes } from "@/constants/CampFoes";
 import { BREAK_MS, FOLK_RUN, borders, engineAt, pursuitMs } from "@/constants/CampWorld";
 import { SITE } from "@/constants/CampLayout";
+import type { Party } from "@/constants/Raids";
 import { PEOPLE } from "@/constants/CampPeople";
 import { CampWorldLife } from "../CampLife";
 import { Catapult } from "./Catapult";
@@ -85,7 +86,7 @@ describe("the people outside the walls", () => {
 		const post = () => tree.root.findAll(n => n.props?.post !== undefined && n.props.gate !== undefined).map(n => n.props.post as number).sort((a, b) => a - b)[0];
 		expect(post()).toBeGreaterThan(whole.west);
 		expect(post()).toBeLessThan(whole.west + 11);
-		await act(async () => tree.update(life(lost, { ...night, fell: { west: pursuitMs(115, inner.west) } })));
+		await act(async () => tree.update(life(lost, { ...night })));
 		expect(post()).toBeGreaterThan(inner.west);
 		const [farmer] = walk(tree, "camp-plot-farmer-0");
 		if (farmer) expect(farmer.to).toBeGreaterThan(inner.west);
@@ -94,24 +95,18 @@ describe("the people outside the walls", () => {
 	});
 });
 
-it("lets the last of the wave outlive an outer wall, and gives them the time to run to the next", async () => {
-	const props = { season: "summer" as const, front: { ...freshFront, land: { cleared: 7, built: 7 } } as Front, tier: 4, leftWall: 115, rightWall: 376, westWear: 0, eastWear: 0, night: 7, blood: true, burning: false, daylight: false, rifts: { west: 3, east: 0 },
-		stage: "attack" as const, side: "left" as const, heroX: { value: 310 } as any, gallop: { value: 0 } as any, scale: 6, quiet: false, folk: () => PEOPLE.v0 as any, aim: () => {}, disarm: () => {}, alert: false,
-		bows: [{ x: 148, row: 10, side: "west" as const, delay: 0, reach: 34 }] };
-	const deaths = (tree: Tree) => tree.root.findAll(n => n.props?.dieAfter !== undefined && n.props.combat).map(n => ({ kind: n.props.kind as string, ms: n.props.dieAfter as number, bow: n.props.bow }));
+it("sends the wave on from a lost wall to the next one, and to the castle once there is none", async () => {
+	const props = { season: "summer" as const, front: { ...freshFront, land: { cleared: 7, built: 7 } } as Front, tier: 4, leftWall: 115, rightWall: 376, night: 7, burning: false, daylight: false, party: { west: ["raider", "mask", "brute"], east: [], level: 12 } as Party,
+		stage: "attack" as const, heroX: { value: 310 } as any, gallop: { value: 0 } as any, scale: 6, quiet: false, folk: () => PEOPLE.v0 as any, aim: () => {}, disarm: () => {}, alert: false, bows: [] };
+	const goals = (tree: Tree) => tree.root.findAll(n => n.props?.combat && n.props.endAt !== undefined).map(n => n.props.endAt as number);
 	const tree = await draw(<Invaders {...props} />);
-	expect(deaths(tree).filter(d => d.ms >= 6500)).toHaveLength(0);
-	await act(async () => tree.update(<Invaders {...props} stubborn={{ west: true }} />));
-	const last = deaths(tree).slice(-4).filter(d => d.kind !== "flyer");
-	expect(last.length).toBeGreaterThan(1);
-	for (const { ms } of last) expect(ms).toBeGreaterThanOrEqual(6500);
-	const run = pursuitMs(115, inner.west);
-	expect(run).toBe(BREAK_MS + (inner.west - 115) / 9 * 1000);
-	await act(async () => tree.update(<Invaders {...props} fell={{ west: run }} leftWall={inner.west} />));
-	const after = deaths(tree).slice(-4).filter(d => d.kind !== "flyer");
-	// the archer of the watchtower they run past brings one of them down; the others reach the next wall
-	expect(after.filter(d => d.ms < run && d.bow?.x === 148).length).toBeLessThanOrEqual(1);
-	expect(after.filter(d => d.ms > run).length).toBeGreaterThanOrEqual(after.length - 1);
+	expect(goals(tree)).toHaveLength(3);
+	for (const at of goals(tree)) expect(at).toBeLessThan(115);
+	await act(async () => tree.update(<Invaders {...props} leftWall={inner.west} />));
+	for (const at of goals(tree)) { expect(at).toBeGreaterThan(200); expect(at).toBeLessThan(inner.west); }
+	await act(async () => tree.update(<Invaders {...props} leftWall={inner.west} westDown />));
+	for (const at of goals(tree)) expect(Math.abs(at - SITE.keep)).toBeLessThan(20);
+	expect(pursuitMs(115, inner.west)).toBe(BREAK_MS + (inner.west - 115) / 9 * 1000);
 	await act(async () => tree.unmount());
 });
 
@@ -139,7 +134,7 @@ describe("the engine", () => {
 	});
 
 	it("is struck by raiders who reach it; at the first blow its men let go and run", async () => {
-		const blow = jest.fn(), foes: Foes = new Map([["a", () => engineAt(115) + 3]]);
+		const blow = jest.fn(), foes: Foes = new Map([["a", { kind: "raider", at: () => engineAt(115) + 3, left: () => 1, hurt: () => {} }]]);
 		const scene = (front: Front) => <FoesContext.Provider value={foes}>{engine(front, { battle: true, blow, shelter: 275 })}</FoesContext.Provider>;
 		const tree = await draw(scene({ ...grown, engine: true }));
 		await step(300);

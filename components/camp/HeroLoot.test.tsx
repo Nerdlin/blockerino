@@ -29,7 +29,7 @@ async function scene(chase: Chase, rider: number, pickup: jest.Mock, bows: React
 
 it("gives the coin back once to the rider who reaches it, as his own", async () => {
 	const pickup = jest.fn();
-	const s = await scene(hit(false), 100, pickup);
+	const s = await scene({ ...hit(false), coins: 2 }, 100, pickup);
 	try {
 		await step(900);
 		expect(count(s.tree, "camp-lost-coin")).toBe(1);
@@ -37,7 +37,7 @@ it("gives the coin back once to the rider who reaches it, as his own", async () 
 		s.heroX.value = 104;
 		await step(200);
 		expect(s.chase()).toBeUndefined();
-		expect(pickup.mock.calls).toEqual([[true]]);
+		expect(pickup.mock.calls).toEqual([[true], [true]]);
 		expect(count(s.tree, "camp-lost-coin")).toBe(0);
 		// the empty-handed raider makes off
 		expect(count(s.tree, "camp-thief-leaving")).toBe(1);

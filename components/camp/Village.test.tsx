@@ -1,7 +1,8 @@
 import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
 import { freshFront, type Front } from "@/constants/CampFront";
-import { FoesContext, type Foes, type Sweep } from "@/constants/CampFoes";
+import { FoesContext, type Foe, type Foes, type Sweep } from "@/constants/CampFoes";
+import type { Party } from "@/constants/Raids";
 import { onFx, type SiegeFx } from "@/siege-engine/fx";
 import { towerFloor, towerRail } from "@/constants/SceneScale";
 import { CampWorldLife } from "../CampLife";
@@ -25,6 +26,9 @@ const show = async (element: React.ReactElement) => {
 	await act(async () => { tree = TestRenderer.create(element); });
 	return tree;
 };
+const foe = (x: number): Foe => ({ kind: "raider", at: () => x, left: () => 1, hurt: () => {} });
+/** nobody comes: the only foes are those a test puts there */
+const nobody: Party = { west: [], east: [], level: 1 };
 const close = (tree: TestRenderer.ReactTestRenderer) => act(async () => tree.unmount());
 
 it("puts the merchant's camp on the first two islands, until his trees are cut", async () => {
@@ -54,8 +58,8 @@ it("looses the heavy bolt only with the ballista, and through where they stand",
 	for (const trained of [false, true]) {
 		const heard: SiegeFx[] = [], sweeps: Sweep[] = [];
 		const stop = onFx(e => heard.push(e));
-		const foes: Foes = new Map([["a", () => 262], ["b", () => 256]]);
-		const tree = await show(<FoesContext.Provider value={foes}>{scene({ guides: trained ? ["watch"] : [] }, { trained, stage: "attack", daylight: false, loose: sweep => sweeps.push(sweep) })}</FoesContext.Provider>);
+		const foes: Foes = new Map([["a", foe(262)], ["b", foe(256)]]);
+		const tree = await show(<FoesContext.Provider value={foes}>{scene({ guides: trained ? ["watch"] : [] }, { party: nobody, trained, stage: "attack", daylight: false, loose: sweep => sweeps.push(sweep) })}</FoesContext.Provider>);
 		expect(count(tree, "camp-ballista")).toBe(Number(trained));
 		await step(1200);
 		expect(sweeps).toHaveLength(Number(trained));
@@ -89,8 +93,8 @@ it("gives the top of a tower to the ballista alone, and under a roof leaves no r
 
 it("puts a ballista on the outer towers too, so that it reaches the foe at the outer wall", async () => {
 	const sweeps: Sweep[] = [];
-	const foes: Foes = new Map([["a", () => 112]]);
-	const tree = await show(<FoesContext.Provider value={foes}>{scene({ guides: ["watch"], land: { cleared: 6, built: 6 } }, { trained: true, stage: "attack", daylight: false, loose: sweep => sweeps.push(sweep) })}</FoesContext.Provider>);
+	const foes: Foes = new Map([["a", foe(112)]]);
+	const tree = await show(<FoesContext.Provider value={foes}>{scene({ guides: ["watch"], land: { cleared: 6, built: 6 } }, { party: nobody, trained: true, stage: "attack", daylight: false, loose: sweep => sweeps.push(sweep) })}</FoesContext.Provider>);
 	expect(count(tree, "camp-ballista")).toBe(2);
 	await step(1800);
 	expect(sweeps).toHaveLength(1);
