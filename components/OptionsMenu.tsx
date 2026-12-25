@@ -366,7 +366,7 @@ export default function OptionsMenu() {
 					/>
 
 					<Text style={[styles.settingTitle, { color: currentTheme.textPrimary, alignSelf: "flex-start", marginLeft: "4%", marginTop: 18 }]}>{t("settings.language")}</Text>
-					<Text style={[styles.settingDesc, { color: currentTheme.textSecondary, marginTop: 4, marginBottom: 10 }]}>{t("settings.languageDesc")}</Text>
+					<Text style={[styles.settingDesc, { color: currentTheme.textSecondary, marginTop: 4, marginBottom: 10, alignSelf: "stretch", marginHorizontal: "4%" }]}>{t("settings.languageDesc")}</Text>
 					<SegmentedControl
 						items={SUPPORTED_LANGUAGES.map((lang) => ({ key: lang, label: LANGUAGE_LABELS[lang] }))}
 						value={language}
