@@ -13,7 +13,7 @@ import { shopStateAtom } from "@/constants/Shop";
 import { SharedPoint, useDraggable } from "@mgcrea/react-native-dnd";
 import { useAtomValue } from "jotai";
 import { Platform, StyleSheet, View, useWindowDimensions } from "react-native";
-import Animated, { SharedValue, runOnJS, useAnimatedStyle, useAnimatedReaction, useDerivedValue } from "react-native-reanimated";
+import Animated, { Easing, SharedValue, runOnJS, useAnimatedStyle, useAnimatedReaction, useDerivedValue, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
 
 const NATIVE = Platform.OS !== "web";
 function isJsFirstRun() {
@@ -107,7 +107,7 @@ function HandPiecesView({ hand, boardSize }: HandProps) {
 
 		const id = String(i);
 
-		const animatedStyle = (dragging: boolean, acting: boolean, offset: SharedPoint, hand: Hand) => {
+		const animatedStyle = (dragging: boolean, acting: boolean, offset: SharedPoint, hand: Hand, lift: number, arrival: number) => {
 			"worklet";
 			const piece = hand[i];
 			if (piece == null) {
@@ -158,11 +158,11 @@ function HandPiecesView({ hand, boardSize }: HandProps) {
 					{
 						translateY:
 							dragging || acting
-								? offset.y.value - (dragging ? DRAG_JUMP_LENGTH : 0)
+								? offset.y.value - DRAG_JUMP_LENGTH * lift
 								: 0,
 					},
 					{
-						scale: dragging ? 1 : HAND_BLOCK_SIZE / GRID_BLOCK_SIZE
+						scale: (HAND_BLOCK_SIZE / GRID_BLOCK_SIZE + (1 - HAND_BLOCK_SIZE / GRID_BLOCK_SIZE) * lift) * arrival
 					},
 				]
 			};
@@ -178,6 +178,7 @@ function HandPiecesView({ hand, boardSize }: HandProps) {
 					createStyle={animatedStyle}
 					hand={hand}
 					startingHand={startingHand}
+					still={reducedFx}
 					trail={skinAnim && !reducedFx ? { anim: skinAnim, skinId: pieceSkinId, hand, index: i, slotSize: HAND_BLOCK_SIZE * 5, jump: DRAG_JUMP_LENGTH, gridSize: GRID_BLOCK_SIZE } : undefined}
 				>
 					{pieceBlocks}
@@ -281,17 +282,22 @@ export function ReadOnlyHandPieces({ hand, boardSize, scale = 1, pieceSkinId: ow
 interface PieceDraggableProps {
 	children: any;
 	id: string;
-	createStyle: (dragging: boolean, acting: boolean, offset: SharedPoint, hand: Hand) => object;
+	/** `lift` runs 0..1 as the piece is picked up, `arrival` up to 1 as a new piece takes its slot. */
+	createStyle: (dragging: boolean, acting: boolean, offset: SharedPoint, hand: Hand, lift: number, arrival: number) => object;
 	hand: SharedValue<Hand>;
 	startingHand: Hand;
+	/** No motion of its own: the piece jumps to its sizes at once. */
+	still: boolean;
 	/** The skin's drag trail, left behind this piece while it is dragged. */
 	trail?: Omit<React.ComponentProps<typeof SkinTrail>, "offset" | "state">;
 }
 
-function PieceDraggable({ children, id, createStyle, hand, startingHand, trail, ...otherProps }: PieceDraggableProps) {
+function PieceDraggable({ children, id, createStyle, hand, startingHand, still, trail, ...otherProps }: PieceDraggableProps) {
 	const { props, offset, state, setNodeLayout } = useDraggable({
 		id,
 	});
+	const lift = useSharedValue(0);
+	const arrival = useSharedValue(1);
 
 	const updateLayout = () => {
 		setTimeout(() => {
@@ -304,13 +310,26 @@ function PieceDraggable({ children, id, createStyle, hand, startingHand, trail, 
 	}, (cur, prev) => {
 		if (cur !== prev) {
 			runOnJS(updateLayout)();
+			if (prev === undefined) return;
+			lift.value = 0;
+			if (cur != null && !still) {
+				arrival.value = 0.5;
+				arrival.value = withDelay(Number(id) * 45, withTiming(1, { duration: 200, easing: Easing.out(Easing.back(1.6)) }));
+			}
 		}
-	});
+	}, [still]);
+
+	useAnimatedReaction(() => state.value === "dragging", (dragging, before) => {
+		if (dragging === (before ?? false)) return;
+		if (dragging) arrival.value = 1;
+		const to = dragging ? 1 : 0;
+		lift.value = still ? to : withTiming(to, { duration: dragging ? 90 : 140, easing: Easing.out(Easing.quad) });
+	}, [still]);
 
 	const animatedStyle = useAnimatedStyle(() => {
-		if (isJsFirstRun()) return createStyle(false, false, offset, startingHand);
+		if (isJsFirstRun()) return createStyle(false, false, offset, startingHand, 0, 1);
 		const phase = state.value;
-		return createStyle(phase === "dragging", phase === "acting", offset, hand.value);
+		return createStyle(phase === "dragging", phase === "acting", offset, hand.value, lift.value, arrival.value);
 	}, [state, hand, createStyle]);
 
 	return (

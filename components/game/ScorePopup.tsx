@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLanguage } from "@/constants/Localization";
 import { StyleSheet, Text, Platform } from "react-native";
 import Animated, {
@@ -42,6 +42,11 @@ function pickEncouragingText(points: number): string {
 	return "";
 }
 
+/** The points grow with the combo, up to a third larger. */
+export function popupFontSize(combo: number): number {
+	return Math.min(34, 26 + Math.max(0, combo - 1));
+}
+
 export function getEncouragingColor(points: number): string {
 	if (points >= 500) return "#FF1493"; // Deep pink
 	if (points >= 150) return "#FF00FF"; // Magenta / Orange
@@ -51,6 +56,8 @@ export function getEncouragingColor(points: number): string {
 
 interface ScorePopupProps {
 	points: number;
+	/** The combo this move made (0 when it cleared nothing): from two up its size replaces the word of praise. */
+	combo?: number;
 	x: number;
 	y: number;
 	gridBlockSize?: number;
@@ -62,6 +69,7 @@ interface ScorePopupProps {
 
 export function ScorePopup({
 	points,
+	combo = 0,
 	x,
 	y,
 	gridBlockSize = 46,
@@ -149,8 +157,10 @@ export function ScorePopup({
 		};
 	});
 
-	const { language } = useLanguage();
-	const encourages = getEncouragingText(points, language === "ru" ? "ru" : "en");
+	const { language, t } = useLanguage();
+	// one word per popup: a re-render must not pick another
+	const [praise] = useState(() => getEncouragingText(points, language === "ru" ? "ru" : "en"));
+	const encourages = combo >= 2 ? t("hud.comboTimes", { n: combo }) : praise;
 	const encourageColor = getEncouragingColor(points);
 
 	return (
@@ -166,7 +176,7 @@ export function ScorePopup({
 			]}
 		>
 			<Text
-				style={styles.text}
+				style={[styles.text, { fontSize: popupFontSize(combo) }]}
 				numberOfLines={1}
 				adjustsFontSizeToFit
 				minimumFontScale={0.7}

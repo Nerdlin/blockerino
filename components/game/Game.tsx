@@ -29,10 +29,7 @@ import { earnRunStones, loadCamp, loseCamp, viewAtom } from '@/constants/CampSto
 import { syncSiegeNights } from '@/constants/SiegeSync';
 import { START_PERK_EXCLUDE, siegeBonuses } from '@/constants/Camp';
 import { siegeEventAt } from '@/constants/SiegeEvent';
-import SiegeHud from './SiegeHud';
-import SiegeCampStrip from './SiegeCampStrip';
-import SiegePerkModal from './SiegePerkModal';
-import SiegeIntroModal from './SiegeIntroModal';
+import { siegeParts } from '@/constants/SiegeLoader';
 import { markSiegeIntroSeen, wasSiegeIntroSeen } from '@/constants/SiegeIntro';
 import { createHighScore, HighScoreId, updateHighScore, SavedGameState, saveActiveGame, clearActiveGame } from '@/constants/Storage';
 import { useSoundSettings } from '@/constants/Sound';
@@ -98,19 +95,17 @@ function decodeDndId(id: string): XYPoint {
 	};
 }
 
-function impactAsyncHelper() {
-	buzz("light");
-}
-
-function runPiecePlacedHaptic() {
-	"worklet";
-	runOnJS(impactAsyncHelper)();
+/** What a placed piece feels like: a tick, a push for a line, a thump for two lines at once or a long combo. */
+function placedHaptic(lines: number, combo: number) {
+	buzz(lines === 0 ? "light" : lines >= 2 || combo >= 4 ? "heavy" : "medium");
 }
 
 export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initialState?: SavedGameState}) => {
 	const modeConfig = getGameModeConfig(gameMode);
 	// Siege (constants/Siege.ts): night falls every few moves and raises rubble from below
 	const isSiege = gameMode === GameModeType.Siege;
+	// loaded before a Siege run opens (app/index.tsx)
+	const [siegeUi] = useState(() => (gameMode === GameModeType.Siege ? siegeParts() : null));
 	// A level of the map brings its own board, pieces, goal and limit (constants/Levels.ts).
 	const levelId = useAtomValue(currentLevelAtom);
 	const level = gameMode === GameModeType.Level && levelId ? getLevel(levelId) : undefined;
@@ -206,12 +201,12 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 			setMomentOffer({ id: momentOfferCount.current, log: recorder.snapshot() });
 		}
 	};
-	const [scorePopups, setScorePopups] = useState<{id: number, points: number, x: number, y: number}[]>([]);
+	const [scorePopups, setScorePopups] = useState<{id: number, points: number, x: number, y: number, combo: number}[]>([]);
 	const scorePopupIdCounter = useRef(0);
 
-	const addScorePopup = (points: number, x: number, y: number) => {
+	const addScorePopup = (points: number, x: number, y: number, comboNow: number) => {
 		const id = scorePopupIdCounter.current++;
-		setScorePopups(prev => [...prev, { id, points, x, y }]);
+		setScorePopups(prev => [...prev, { id, points, x, y, combo: comboNow }]);
 	};
 	
 	const removeScorePopup = (id: number) => {
@@ -662,10 +657,8 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 			}
 
 			// the block is gonna fit, let's place the block
-			// we'll do the haptics now
-			if (Platform.OS !== 'web') {
-				runPiecePlacedHaptic();
-			} else {
+			// (the phone's vibration waits for the lines, a few steps below)
+			if (Platform.OS === 'web') {
 				if (typeof navigator !== 'undefined' && navigator.vibrate) {
 					navigator.vibrate(15);
 				}
@@ -717,6 +710,8 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 				}
 			}
 
+			if (Platform.OS !== 'web') runOnJS(placedHaptic)(linesBroken, combo.value);
+
 			// Time Attack: +1s per 15 points
 			if (timeLimitSeconds !== undefined && !level) {
 				timeRemaining.value = Math.min(99, timeRemaining.value + Math.floor(pointsEarned / 15));
@@ -724,7 +719,7 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 			runOnJS(recordAchievementProgress)({ totalPiecesPlaced: 1, totalLinesCleared: linesBroken });
 			runOnJS(dismissCoach)();
 			
-			runOnJS(addScorePopup)(pointsEarned, dropX * GRID_BLOCK_SIZE, dropY * GRID_BLOCK_SIZE);
+			runOnJS(addScorePopup)(pointsEarned, dropX * GRID_BLOCK_SIZE, dropY * GRID_BLOCK_SIZE, linesBroken > 0 ? combo.value : 0);
 			if (!level) {
 				runOnJS(recordMoment)(packBoardCells(cleanBoard, BoardBlockType.FILLED, BoardBlockType.HOVERED_BREAK_FILLED), piece.matrix, packColor(piece.color), dropX, dropY, linesBroken, pointsEarned, score.value, combo.value);
 			}
@@ -887,8 +882,8 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 					<DndProvider dragGain={dragGain} shouldDropWorklet={pieceOverlapsRectangle} springConfig={SPRING_CONFIG_MISSED_DRAG} onBegin={handleBegin} onFinalize={handleFinalize} onDragEnd={handleDragEnd} onUpdate={handleUpdate}>
 						<StatsGameHud score={score} combo={combo} lastBrokenLine={lastBrokenLine} handSize={handSize} gameMode={gameMode} timeRemaining={timeRemaining} movesRemaining={movesRemaining} />
 						{level && <LevelHud level={level} score={score} lines={levelLines} bestCombo={levelBestCombo} gemsLeft={levelGems} movesRemaining={movesRemaining} timeRemaining={timeRemaining} width={GRID_BLOCK_SIZE * boardLength + 6} />}
-						{isSiege && !isGameOver && <SiegeCampStrip activity={{ charge: siegeView.charge, route: siegeView.route, deposit: siegeView.deposit, shot: siegeOffer?.shot, proceeds: siegeOffer?.proceeds }} coins={siegeView.coins} stolen={siegeOffer?.stolen} nights={siegeView.nights} movesToNight={siegeView.movesToNight} surge={siegeSurge} farms={siegeView.farms} builders={siegeView.builders} width={GRID_BLOCK_SIZE * boardLength + 6} />}
-						{isSiege && <SiegeHud share={shareMoment} orders={siegeView} relief={(siegeView.volley ?? 0) + (siegeView.repairs ?? 0)} coins={siegeView.coins} farms={siegeView.farms} builders={siegeView.builders} wall={siegeView.wallNext} nights={siegeView.nights} movesToNight={siegeView.movesToNight} width={GRID_BLOCK_SIZE * boardLength + 6} />}
+						{siegeUi && !isGameOver && <siegeUi.SiegeCampStrip activity={{ charge: siegeView.charge, route: siegeView.route, deposit: siegeView.deposit, shot: siegeOffer?.shot, proceeds: siegeOffer?.proceeds }} coins={siegeView.coins} stolen={siegeOffer?.stolen} nights={siegeView.nights} movesToNight={siegeView.movesToNight} surge={siegeSurge} farms={siegeView.farms} builders={siegeView.builders} width={GRID_BLOCK_SIZE * boardLength + 6} />}
+						{siegeUi && <siegeUi.SiegeHud share={shareMoment} orders={siegeView} relief={(siegeView.volley ?? 0) + (siegeView.repairs ?? 0)} coins={siegeView.coins} farms={siegeView.farms} builders={siegeView.builders} wall={siegeView.wallNext} nights={siegeView.nights} movesToNight={siegeView.movesToNight} width={GRID_BLOCK_SIZE * boardLength + 6} />}
 						{hasRunGoals(gameMode) && <RunGoalBar gameMode={gameMode} score={score} initialScore={validInitialState ? validInitialState.score : 0} width={GRID_BLOCK_SIZE * boardLength + 6} />}
 						<View style={{ position: 'relative', alignSelf: 'center' }}>
 							<BlockGrid board={board} placementPreview={placementPreview} lineClear={lineClear} possibleBoardDropSpots={possibleBoardDropSpots} hand={hand} draggingPiece={draggingPiece} combo={combo}></BlockGrid>
@@ -899,6 +894,7 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 									<ScorePopup 
 										key={popup.id} 
 										points={popup.points} 
+										combo={popup.combo}
 										x={popup.x} 
 										y={popup.y} 
 										gridBlockSize={GRID_BLOCK_SIZE}
@@ -936,9 +932,9 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 					{isGameOver && !level && (
 						<GameOverModal score={Math.floor(score.value)} gameMode={gameMode} reason={gameOverReason} nights={isSiege ? siege.value.nights : undefined} crew={isSiege ? siegeView : undefined} newRecord={isSiege && siegeRecord} />
 					)}
-					{isSiege && siegeIntro && !isGameOver && <SiegeIntroModal onDone={finishSiegeIntro} />}
-					{isSiege && siegeOffer && siegeOfferShown && !siegeIntro && !isGameOver && (
-						<SiegePerkModal orders={siegeView} proceeds={siegeOffer.proceeds} shot={siegeOffer.shot} stolen={siegeOffer.stolen} night={siegeOffer.night} perks={siegeOffer.perks} onPick={pickSiegePerk} coins={siegeView.coins} onBuy={buySiegePerk} />
+					{siegeUi && siegeIntro && !isGameOver && <siegeUi.SiegeIntroModal onDone={finishSiegeIntro} />}
+					{siegeUi && siegeOffer && siegeOfferShown && !siegeIntro && !isGameOver && (
+						<siegeUi.SiegePerkModal orders={siegeView} proceeds={siegeOffer.proceeds} shot={siegeOffer.shot} stolen={siegeOffer.stolen} night={siegeOffer.night} perks={siegeOffer.perks} onPick={pickSiegePerk} coins={siegeView.coins} onBuy={buySiegePerk} />
 					)}
 					{momentOpen && (
 						<MomentShareModal

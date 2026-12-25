@@ -96,7 +96,7 @@ function MoveLimitBar({ movesRemaining, moveLimit }: { movesRemaining: SharedVal
 	);
 }
 
-export const StatsGameHud = memo(function StatsGameHud({ score, lastBrokenLine, handSize, gameMode, timeRemaining, movesRemaining }: GameHudProps) {
+export const StatsGameHud = memo(function StatsGameHud({ score, combo, lastBrokenLine, handSize, gameMode, timeRemaining, movesRemaining }: GameHudProps) {
 	const { t } = useLanguage();
 	const [scoreText, setScoreText] = useState("0");
 	const [timeLeftText, setTimeLeftText] = useState("60");
@@ -135,6 +135,11 @@ export const StatsGameHud = memo(function StatsGameHud({ score, lastBrokenLine, 
 		color: recordOn.value === 0 ? "white" : lightEffects ? "#FFD700" : interpolateColor(hue.value, [0, 0.25, 0.5, 0.75, 1], RECORD_COLORS),
 	}));
 	const labelStyle = useAnimatedStyle(() => ({ opacity: labelOpacity.value }));
+	// a cleared line makes the score beat once, a big combo harder
+	useAnimatedReaction(() => combo.value, (current, previous) => {
+		if (previous === null || current <= previous) return;
+		pop.value = withSequence(withTiming(Math.min(1.3, 1.1 + current * 0.02), { duration: 90 }), withTiming(1, { duration: 220 }));
+	});
 	const { width, height } = useWindowDimensions();
 	const isMobile = width < 600 || height < 700;
 	const isShortScreen = height < 700;

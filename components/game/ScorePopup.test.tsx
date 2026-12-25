@@ -1,5 +1,5 @@
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
-import { getEncouragingText, getEncouragingColor } from "./ScorePopup";
+import { getEncouragingText, getEncouragingColor, popupFontSize } from "./ScorePopup";
 
 describe("ScorePopup text and styling", () => {
 	it("returns encouraging text appropriately based on points", () => {
@@ -14,6 +14,13 @@ describe("ScorePopup text and styling", () => {
 		expect(getEncouragingColor(60)).toBe("#00FFFF");
 		expect(getEncouragingColor(200)).toBe("#FF00FF");
 		expect(getEncouragingColor(600)).toBe("#FF1493");
+	});
+
+	it("grows the points with the combo, up to a limit", () => {
+		expect(popupFontSize(0)).toBe(26);
+		expect(popupFontSize(1)).toBe(26);
+		expect(popupFontSize(4)).toBe(29);
+		expect(popupFontSize(40)).toBe(34);
 	});
 
 	it("clamps coordinates within the board boundaries", () => {
