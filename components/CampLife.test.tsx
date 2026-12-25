@@ -11,6 +11,8 @@ import { FARM_X } from "@/constants/CampWorld";
 import { archerCount } from "@/constants/CampLife";
 import { freshFront, posts, type Front } from "@/constants/CampFront";
 import CampScene, { useBoardWave } from "./CampScene";
+import { NIGHT_MS } from "./camp/BoardBattle";
+import { Monster } from "./camp/raiders";
 import SiegeCampStrip from "./game/SiegeCampStrip";
 import { emptyCamp } from "@/constants/Camp";
 
@@ -140,19 +142,23 @@ describe("the camp above the board in Siege", () => {
 		await act(async () => tree.unmount());
 	});
 
-	it("sends the monsters at the wall in the strip as the night nears, and keeps them away by day", async () => {
-		const stageAt = async (movesToNight: number) => {
+	it("gathers the monsters before the wall as the night nears, sends a wave when it falls and keeps them away by day", async () => {
+		const foesAt = async (movesToNight: number, surge = 0) => {
 			let tree!: TestRenderer.ReactTestRenderer;
 			await act(async () => {
-				tree = TestRenderer.create(<SiegeCampStrip nights={0} movesToNight={movesToNight} surge={0} width={350} />);
+				tree = TestRenderer.create(<SiegeCampStrip nights={0} movesToNight={movesToNight} surge={surge} width={350} />);
 			});
 			await flush();
 			const stage = tree.root.findAllByType(CampWorldLife)[0]?.props.stage;
+			const count = { lurking: tree.root.findAllByType(Monster).length, wave: tree.root.findAll((n) => typeof n.type === "string" && n.props.testID === "board-foe").length };
 			await act(async () => tree.unmount());
-			return stage;
+			// the raid of the camp itself has its own nights: the strip never starts it
+			expect(stage).toBe("away");
+			return count;
 		};
-		expect(await stageAt(1)).toBe("attack");
-		expect(await stageAt(40)).toBe("away");
+		expect((await foesAt(1)).lurking).toBeGreaterThan(1);
+		expect(await foesAt(40)).toEqual({ lurking: 0, wave: 0 });
+		expect((await foesAt(10, 1)).wave).toBeGreaterThan(2);
 	});
 
 	it("finishes the night once, even when another move lands during the attack", async () => {
@@ -171,7 +177,7 @@ describe("the camp above the board in Siege", () => {
 			await act(async () => tree.update(scene(0, 1)));
 			expect(stage()).toBe("attack");
 			await act(async () => tree.update(scene(0.1, 1)));
-			await act(async () => { jest.advanceTimersByTime(800); });
+			await act(async () => { jest.advanceTimersByTime(NIGHT_MS - 600); });
 			expect(stage()).toBe("die");
 			await act(async () => { jest.advanceTimersByTime(1800); });
 			expect(stage()).toBe("away");
@@ -218,7 +224,7 @@ describe("the camp above the board in Siege", () => {
 			expect(count("camp-drop")).toBeGreaterThan(0);
 			await act(async () => tree.update(<CampScene {...props} raids={false} surge={1} activity={{ charge: 0, shot: 5, proceeds: 7 }} crew={{ farmers: 1, builders: 1 }} />));
 			expect(count("siege-boulder")).toBe(0);
-			for (const id of ["siege-engine", "siege-caravan", "siege-treasury", "camp-still-farmer", "camp-still-builder", "camp-invader-east"]) expect(count(id)).toBeGreaterThan(0);
+			for (const id of ["siege-engine", "siege-caravan", "siege-treasury", "camp-still-farmer", "camp-still-builder", "board-foe"]) expect(count(id)).toBeGreaterThan(0);
 			expect(count("camp-strike")).toBe(0);
 			await act(async () => tree.update(<CampScene {...props} lively={false} />));
 			expect(count("camp-quiet")).toBe(0);

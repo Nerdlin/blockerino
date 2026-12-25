@@ -15,8 +15,9 @@ import { useSoundSettings } from "@/constants/Sound";
 import { buzz } from "@/constants/Haptic";
 import { track } from "@/constants/Analytics";
 import { DISTRICT_ART } from "@/constants/DistrictArt";
-import { DISTRICTS, DISTRICT_COST, villagePower, CAVE_HP, caveOpen, BUILDING_IDS, CAMP_MAX_LEVEL, bonusAtLevel, canUpgrade, coinBonusAtLevel, firstGameCoinsAtLevel, medalBonusAtLevel, nextCost, stonePriceAtLevel, dailyBonusAtLevel, STYLE_IDS, ownedKey, styleCost, type BuildingId, type StyleId } from "@/constants/Camp";
+import { DISTRICTS, DISTRICT_COST, villagePower, caveOpen, BUILDING_IDS, CAMP_MAX_LEVEL, bonusAtLevel, canUpgrade, coinBonusAtLevel, firstGameCoinsAtLevel, medalBonusAtLevel, nextCost, stonePriceAtLevel, dailyBonusAtLevel, STYLE_IDS, ownedKey, styleCost, type BuildingId, type StyleId } from "@/constants/Camp";
 import { loseCamp, viewAtom, useCamp } from "@/constants/CampStore";
+import { campLoadingAtom } from "@/constants/CampStay";
 import { forfeitShopCoins, shopStateAtom, loadShopState, useShopState } from "@/constants/Shop";
 import UiIcon from "./UiIcon";
 import { CAMP_GRID_H, CAMP_GRID_W } from "@/constants/CampArt";
@@ -27,12 +28,14 @@ import { ShopButton, ShopPlate, ShopTabs } from "./camp/ShopPlate";
 const COLORS: Record<BuildingId, string> = { wall: "#B8793B", tower: "#7C8CF8", fire: "#FF8A3D", flag: "#4ADE80" };
 
 /** The camp: what the nights of Siege have built, and what the stones can still build. */
-export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => void; footer?: React.ReactNode } = {}) {
+export default function CampMenu({ sortie, footer }: { /** the way to the board, under the way into the camp */ sortie?: React.ReactNode; footer?: React.ReactNode } = {}) {
+	const enter = useRef<(() => void) | null>(null);
 	const { t } = useLanguage();
 	const { currentTheme } = useTheme();
 	const { playSfx } = useSoundSettings();
 	const front = useAtomValue(frontAtom);
-	const { pot, hire, villageAction, camp, meta, collect, upgrade, buy, buyLook, wearLook, buyHeroItem, wearHeroItem } = useCamp();
+	const loading = useAtomValue(campLoadingAtom);
+	const { hire, villageAction, camp, meta, collect, upgrade, buy, buyLook, wearLook, buyHeroItem, wearHeroItem } = useCamp();
 	const setShop = useSetAtom(shopStateAtom);
 	const setCamp = useSetAtom(viewAtom);
 	const { commit: commitShopState } = useShopState();
@@ -62,7 +65,8 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 		return () => clearTimeout(gone);
 	}, [note]);
 
-	if (!camp) return <View style={styles.wrapper} testID="camp-loading" />;
+	// a camp drawn before its save is read would be a new campaign, written over the old one
+	if (!camp || loading) return <View style={styles.wrapper} testID="camp-loading" />;
 
 	// what a building does for the whole game (economy only), at a level
 	const globalEffect = (id: BuildingId, level: number) =>
@@ -100,7 +104,7 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 		} else {
 			// sold a moment ago, here or in the scene: the new level is already on the screen
 			if (result.reason === "changed") return false;
-			setNote(result.reason === "stones" ? t("camp.notEnough", { n: nextCost(camp, id) ?? 0 }) : result.reason === "offline" ? t("camp.offline") : null);
+			setNote(result.reason === "stones" ? t("camp.notEnough", { n: nextCost(camp, id) ?? 0 }) : null);
 			void playSfx("invalidPlacement");
 		}
 		return result.ok;
@@ -121,8 +125,8 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 		expedition: {
 			pier: t("camp.toPier"), cave: t("camp.toHeart"),
 			victory: camp.caveUntil ? t("camp.cleared") + " · " + t("camp.cave.buff", { date: new Date(camp.caveUntil).toLocaleDateString() }) : undefined,
-			shields: CAVE_HP - (camp.caveHits ?? 0),
-			ready: !camp.caveUntil && camp.caveHits === CAVE_HP && caveOpen(camp),
+			// the bomb of his own smith is all he needs: no shield of the Overmind waits for coins from elsewhere
+			ready: !camp.caveUntil && caveOpen(camp),
 			finish: () => villageAction(),
 			labels: { mount: t("camp.mountLocal"), withdraw: t("camp.collectTrade"), treasure: t("camp.chest"), crystal: t("camp.chest"), vault: t("camp.vault"), sage: t("camp.sage"), tower: t("camp.watch"), shrine: t("camp.shrine"), heart: t("camp.cave.strike"), purse: t("camp.chest"), stocks: t("camp.ship"), ship: t("camp.ship"), bell: t("camp.bell"), boat: t("camp.sail"), mine: t("camp.mine"), sail: t("camp.sail") },
 		},
@@ -135,12 +139,11 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 		},
 		recruitLabel: t("camp.hire.recruit"),
 		coins: camp.stones,
-		pot: pot ?? undefined,
 		districts: camp.districts,
 		cavern: caveOpen(camp) && !camp.caveUntil,
 		sound: playSfx,
-		pickup: (own?: boolean) => {
-			void collect(!!own);
+		pickup: () => {
+			void collect();
 			void playSfx("coinIn");
 		},
 		locked: Object.fromEntries((Object.keys(STANDS) as Stand[]).flatMap((stand) => { const why = locked(STANDS[stand].building); return why ? [[stand, why]] : []; })) as Partial<Record<Stand, string>>,
@@ -168,7 +171,7 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 			buzz("success");
 			track("camp_buy_look", { building, style });
 		} else {
-			setNote(result.reason === "stones" ? t("camp.notEnough", { n: styleCost(building, style) }) : result.reason === "offline" ? t("camp.offline") : null);
+			setNote(result.reason === "stones" ? t("camp.notEnough", { n: styleCost(building, style) }) : null);
 			void playSfx("invalidPlacement");
 		}
 	};
@@ -191,7 +194,7 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 			buzz("success");
 			track("camp_buy_hero", { slot, item });
 		} else {
-			setNote(result.reason === "stones" ? t("camp.notEnough", { n: heroCost(slot, item) }) : result.reason === "offline" ? t("camp.offline") : null);
+			setNote(result.reason === "stones" ? t("camp.notEnough", { n: heroCost(slot, item) }) : null);
 			void playSfx("invalidPlacement");
 		}
 	};
@@ -208,7 +211,7 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 			buzz("success");
 			track("camp_buy_stone", { price: meta.stonePrice, bought_today: result.view.meta.boughtToday });
 		} else {
-			setNote(result.reason === "daily_limit" ? t("camp.dayLimit") : result.reason === "not_enough_coins" ? t("camp.notEnoughCoins", { n: meta.stonePrice }) : result.reason === "offline" ? t("camp.offline") : null);
+			setNote(result.reason === "daily_limit" ? t("camp.dayLimit") : result.reason === "not_enough_coins" ? t("camp.notEnoughCoins", { n: meta.stonePrice }) : result.reason === "offline" ? t("camp.tradeOffline") : null);
 			void playSfx("invalidPlacement");
 		}
 	};
@@ -219,7 +222,11 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 		<ScrollView style={styles.wrapper} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
 			<View style={styles.scene}>
 				<CampScene levels={camp.levels} earned={camp.earned} styles={camp.styles} width={sceneWidth} rows={sceneRows} hero={camp.hero} wide lively={expanded ? false : undefined} shop={shop} />
-				<CampFullscreen shop={shop} onVisibility={setExpanded} levels={camp.levels} earned={camp.earned} styles={camp.styles} hero={camp.hero} />
+				<CampFullscreen opener={enter} shop={shop} onVisibility={setExpanded} levels={camp.levels} earned={camp.earned} styles={camp.styles} hero={camp.hero} />
+			</View>
+			<View style={styles.ways}>
+				<ShopButton big testID="camp-enter" tone="gold" text={t("camp.enter")} detail={t("camp.enterHint")} onPress={() => enter.current?.()} />
+				{sortie}
 			</View>
 			<ShopTabs
 				items={[{ key: "build", label: t("camp.tab.build") }, { key: "looks", label: t("camp.tab.looks") }, { key: "hero", label: t("camp.tab.hero") }] as const}
@@ -235,21 +242,15 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 					<Image testID="camp-cave-art" source={require("../assets/camp/cave-card.png")} style={{ width: 80, height: 66, opacity: camp.caveUntil ? 0.35 : 1 }} />
 					<View style={{ flex: 1, gap: 6 }}>
 						<Text style={[styles.cardTitle, { color: "#DC9BFF" }]}>{t("camp.cave.title")}</Text>
-						{caveOpen(camp) && !camp.caveUntil && (
-							<View style={{ height: 6, overflow: "hidden", backgroundColor: "#372338" }}>
-								<View style={{ height: 6, backgroundColor: "#EB52C4", width: `${100 * (1 - (camp.caveHits ?? 0) / CAVE_HP)}%` }} />
-							</View>
-						)}
 						<Text style={[styles.effect, { color: currentTheme.textPrimary }]}>
 							{camp.caveUntil ? t("camp.cave.buff", { date: new Date(camp.caveUntil).toLocaleDateString() })
 								: !caveOpen(camp) ? t("camp.cave.locked", { n: villagePower(camp) })
-								: camp.caveHits !== CAVE_HP ? t("camp.cave.fight", { n: CAVE_HP - (camp.caveHits ?? 0) }) : !front.detonated ? t("camp.cave.convoy") : t("camp.cave.ready")}
+								: !front.detonated ? t("camp.cave.convoy") : t("camp.cave.ready")}
 						</Text>
-						{front.detonated && islandNumber(front.island) === ISLANDS.length && !front.hp.east && camp.caveHits === CAVE_HP && !camp.caveUntil && (
+						{front.detonated && islandNumber(front.island) === ISLANDS.length && !front.hp.east && caveOpen(camp) && !camp.caveUntil && (
 							<ShopButton testID="camp-cave-finish" tone="gold" text={t("camp.cave.strike")}
 								onPress={async () => {
 									const won = await villageAction().catch(() => false);
-									setNote(won ? null : t("camp.offline"));
 									if (won) void playSfx("menuClick");
 								}} />
 						)}
@@ -312,7 +313,6 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 						{price && <ShopButton testID={`camp-expand-${id}`} price text={String(price)} label={t("camp.lookPrice", { n: price })} short={camp.stones < price} disabled={camp.stones < price}
 							onPress={async () => {
 								const ok = await villageAction(id, price).catch(() => false);
-								setNote(ok ? null : t("camp.offline"));
 								if (ok) void playSfx("buildDone");
 							}} />}
 					</ShopPlate>
@@ -375,7 +375,6 @@ export default function CampMenu({ onPlaySiege, footer }: { onPlaySiege?: () => 
 			)}
 			{tab === "hero" && <CampHeroShop camp={camp} width={Math.min(width - 48, 420)} onChoose={(slot, item) => void chooseHero(slot, item)} />}
 			{footer}
-			{onPlaySiege && <ShopButton tone="gold" text={t("camp.play")} onPress={onPlaySiege} style={{ marginTop: 6 }} />}
 		</ScrollView>
 		{note && <View pointerEvents="none" style={styles.toast} testID="camp-note"><Text style={styles.note}>{note}</Text></View>}
 		</View>
@@ -387,6 +386,7 @@ const styles = StyleSheet.create({
 	toast: { position: "absolute", left: 12, right: 12, bottom: 12, alignItems: "center", borderWidth: 2, borderColor: "#EF9079", backgroundColor: "#2A1420F2", paddingVertical: 9, paddingHorizontal: 12 },
 	wrapper: { width: "100%", flexGrow: 1 },
 	content: { alignItems: "center", paddingBottom: 24, gap: 10 },
+	ways: { width: "100%", gap: 8 },
 	hint: { fontFamily: "Silkscreen", fontSize: 10, textAlign: "center", paddingHorizontal: 12 },
 	scene: { overflow: "hidden", borderWidth: 2, borderColor: "#715638" },
 	card: { flexDirection: "row", alignItems: "center", gap: 10 },

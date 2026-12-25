@@ -77,16 +77,19 @@ export async function breakHeartOnServer(): Promise<ServerCamp | null> {
 }
 
 export type CampCall = { kind: "ok"; server: ServerCamp } | { kind: "error" };
+/** `granted`: how many of the coins the server took; it has a limit for a day. */
+export type AddCall = { kind: "ok"; server: ServerCamp; granted?: number } | { kind: "error" };
 
 /**
  * The stones of finished runs. The server caps them per day and answers with the camp as it is now. The same `request`
  * asked for again (its answer was lost) is answered and not paid a second time.
  */
-export async function addServerStones(amount: number, request: string): Promise<CampCall> {
+export async function addServerStones(amount: number, request: string): Promise<AddCall> {
 	try {
 		const { data, error } = await supabase.rpc("camp_add_stones", { p_amount: Math.min(100, Math.max(1, Math.floor(amount))), p_request: request });
 		const server = error ? null : parseServerCamp(data);
-		return server ? { kind: "ok", server } : { kind: "error" };
+		const granted = (data as { granted?: unknown } | null)?.granted;
+		return server ? { kind: "ok", server, ...(typeof granted === "number" ? { granted: count(granted) } : {}) } : { kind: "error" };
 	} catch {
 		return { kind: "error" };
 	}

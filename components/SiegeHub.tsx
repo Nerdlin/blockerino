@@ -4,6 +4,7 @@ import Animated, { FadeIn } from "react-native-reanimated";
 import SimplePopupView from "./SimplePopupView";
 import { ShopButton, ShopPlate } from "./camp/ShopPlate";
 import CampMenu from "./CampMenu";
+import { settleCamp } from "@/siege-engine/phone/PhoneCamp";
 import SiegeBoard from "./SiegeBoard";
 import { GameModeType, useAppState } from "@/hooks/useAppState";
 import { useTheme } from "@/constants/Theme";
@@ -42,7 +43,8 @@ export default function SiegeHub() {
 	const [listening, setListening] = useState(false);
 	const sound = useSoundSettings();
 	const report = useRunReport();
-	const back = useCallback(() => popAppState(), [popAppState]);
+	// the camp of this window goes with it: first it tells where everything stands
+	const back = useCallback(() => void settleCamp().then(popAppState), [popAppState]);
 	useEscapeKey(back);
 	const event = siegeEventAt();
 	useEffect(() => {
@@ -50,8 +52,25 @@ export default function SiegeHub() {
 	}, [event.id]);
 	const play = () => {
 		track("siege_play_tap", { event: event.id });
-		setAppState(GameModeType.Siege);
+		void settleCamp().then(() => setAppState(GameModeType.Siege));
 	};
+
+	// The camp is the game; the board is a way out of it for gold, with its own rule of the week and its own risk.
+	const sortie = (
+		<ShopPlate testID="siege-sortie" style={styles.rules}>
+			<ShopButton testID="siege-play" text={t("camp.play")} onPress={play} />
+			<Text style={styles.earn} testID="siege-earn">{report ? t("siege.report", { n: report.coins }) : t("siege.earn")}</Text>
+			<View testID="siege-event">
+				<View style={styles.eventRow}>
+					<Text style={[styles.rulesTitle, { color: "#FACC15", flex: 1 }]} numberOfLines={1} adjustsFontSizeToFit>{t(`siege.event.${event.id}.name`)} · {t("siege.event.title")}</Text>
+					<Text style={[styles.rule, { color: currentTheme.textSecondary }]}>{t("siege.event.left", { n: event.daysLeft })}</Text>
+				</View>
+				<Text style={[styles.rule, { color: currentTheme.textPrimary }]}>{t(`siege.event.${event.id}.desc`)}</Text>
+			</View>
+			{/* a newcomer has nothing to lose yet: he reads what a sortie gives first */}
+			{bestNights > 0 && <Text style={styles.risk} testID="siege-risk">{t("siege.risk")}</Text>}
+		</ShopPlate>
+	);
 
 	return (
 		<SimplePopupView style={[
@@ -66,20 +85,9 @@ export default function SiegeHub() {
 						{bestNights > 0 ? t("siege.bestNights", { n: bestNights }) : t("siege.noNights")}
 					</Text>
 				</View>
-				<ShopPlate testID="siege-event" style={styles.rules}>
-					<View style={styles.eventRow}>
-						<Text style={[styles.rulesTitle, { color: "#FACC15", flex: 1 }]} numberOfLines={1} adjustsFontSizeToFit>{t(`siege.event.${event.id}.name`)} · {t("siege.event.title")}</Text>
-						<Text style={[styles.rule, { color: currentTheme.textSecondary }]}>{t("siege.event.left", { n: event.daysLeft })}</Text>
-					</View>
-					<Text style={[styles.rule, { color: currentTheme.textPrimary }]}>{t(`siege.event.${event.id}.desc`)}</Text>
-				</ShopPlate>
-				{/* a newcomer has nothing to lose yet: he reads what a run gives first */}
-				{bestNights > 0 && <Text style={styles.risk} testID="siege-risk">{t("siege.risk")}</Text>}
-				<ShopButton tone="gold" text={t("camp.play")} onPress={play} style={styles.play} />
-				<Text style={styles.earn} testID="siege-earn">{report ? t("siege.report", { n: report.coins, p: report.pot }) : t("siege.earn")}</Text>
 				{SoundStand && <ShopButton tone="slate" testID="siege-sound-open" text="♪ Проверка звука (dev)" onPress={() => setListening(true)} style={styles.stand} />}
 				{/* the camp of a phone has a synthesizer of its own: two pages must not sound at once */}
-				{!(listening && Platform.OS !== "web") && <CampMenu footer={<SiegeBoard />} />}
+				{!(listening && Platform.OS !== "web") && <CampMenu sortie={sortie} footer={<SiegeBoard />} />}
 			</Animated.View>
 			{SoundStand && listening && <Modal transparent={false} onRequestClose={() => setListening(false)}>
 				<View style={{ flex: 1, backgroundColor: "#141727", paddingTop: Platform.OS === "web" ? 0 : 36 }}>
@@ -100,9 +108,8 @@ const styles = StyleSheet.create({
 	eventRow: { flexDirection: "row", alignItems: "center", gap: 8 },
 	risk: { fontFamily: "Silkscreen", fontSize: 11, lineHeight: 14, color: "#FFBD84", textAlign: "center" },
 	earn: { fontFamily: "Silkscreen", fontSize: 11, lineHeight: 14, color: "#FACC15", textAlign: "center" },
-	rules: { paddingVertical: 8, gap: 2 },
+	rules: { paddingVertical: 9, gap: 6 },
 	rulesTitle: { fontFamily: "SilkscreenBold", fontSize: 11 },
 	rule: { fontFamily: "Silkscreen", fontSize: 11, lineHeight: 14 },
-	play: { width: 240 },
 	stand: { alignSelf: "center", marginBottom: 8 },
 });

@@ -114,28 +114,12 @@ export function normalizeCamp(raw: unknown): CampState {
 	return { ...caveFields(levels, source.caveHits, source.caveUntil, source.districts), stones, earned: Math.max(toCount(source.earned), stones), levels, styles: stylesOf(source.styles, ownedStyles), ownedStyles, hero: heroOf(source.hero, ownedHero), ownedHero };
 }
 
-// The board run is where stones are made; the island's own coins (hunting, harvest, raiders) are a top-up from a pot that
-// the runs fill, so riding about can never pay better than playing. The server only limits a day's total (camp_add_stones).
+// Both ways of playing fill one purse and neither waits for the other. The island pays by its own rules (a harvest, a hunt, a
+// raider brought down: so much a day and no more), a sortie over the board pays for lines and nights. For an account the
+// server limits what it takes in a day (camp_add_stones); the rest waits in the ledger.
 export const STONES_PER_NIGHT = 3;
 /** Extra stones for the first run of a UTC day that survives at least two nights. */
 export const FIRST_RUN_BONUS = 6;
-/** What the pot holds at least on a new day, what a survived night adds to it, and the most it holds. */
-export const SCENE_POT_DAILY = 10;
-export const SCENE_POT_PER_NIGHT = 1;
-export const SCENE_POT_MAX = 25;
-
-export interface ScenePot {
-	day: string;
-	left: number;
-}
-
-/** The pot on a UTC day: a new day tops it up to the daily amount and keeps what runs had put in above that. */
-export function potOn(raw: unknown, day: string): ScenePot {
-	const stored = raw && typeof raw === "object" ? (raw as Partial<ScenePot>) : null;
-	const left = Math.min(SCENE_POT_MAX, toCount(stored?.left));
-	return { day, left: stored?.day === day ? left : Math.max(SCENE_POT_DAILY, left) };
-}
-
 /** The stones a finished Siege run pays: three per night survived. */
 export function stonesForRun(nights: number, multiplier = 1): number {
 	const base = toCount(nights) * STONES_PER_NIGHT;
@@ -249,6 +233,33 @@ export function siegeBonuses(camp: CampState): SiegeBonuses {
 export function bonusAtLevel(id: BuildingId, level: number): number {
 	const at = clampLevel(level);
 	return id === "wall" ? WALL_EXTRA[at] : id === "tower" ? TOWER_PICKS[at] : id === "fire" ? FIRE_CALM[at] : 0;
+}
+
+// ---- a sortie over the board: what stands in the camp fights along ------------------------------------------------------
+
+export interface SortieAid {
+	/** Moves every day is longer by: the castle. */
+	longerDays: number;
+	/** The shield is used up only by a breach, not by every night: a wall of stone. */
+	sturdyShield: boolean;
+	/** Archers of the camp, on its walls and in its squads, and the rows the archers of the village clear because of them. */
+	archers: number;
+	archerRows: number;
+}
+export const ARCHER_ROWS = 2;
+/** From so many archers on they clear three rows, then four. */
+export const ARCHERS_FOR_ROWS = [4, 10] as const;
+/** Size of the castle, 0..6, as the scene counts it. */
+export const castleTier = (levels: Record<BuildingId, number>) => Math.ceil(BUILDING_IDS.reduce((n, id) => n + clampLevel(levels[id]), 0) / 4);
+export const wallArchers = (levels: Record<BuildingId, number>) => Math.min(4, Math.ceil(clampLevel(levels.tower) / 2));
+
+export function sortieAid(camp: Pick<CampState, "levels">, squads: readonly { archers: number }[] = []): SortieAid {
+	const tier = castleTier(camp.levels), archers = wallArchers(camp.levels) + squads.reduce((n, team) => n + team.archers, 0);
+	return {
+		longerDays: tier >= 5 ? 2 : tier >= 3 ? 1 : 0,
+		sturdyShield: camp.levels.wall >= 3,
+		archers, archerRows: ARCHER_ROWS + ARCHERS_FOR_ROWS.filter((n) => archers >= n).length,
+	};
 }
 
 // ---- Kingdom: what the camp gives a new realm ------------------------------------------------------------------------

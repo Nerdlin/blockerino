@@ -40,7 +40,11 @@ export function createHostSync(store: Store, publish: (link: FrontLink) => void)
 		link: () => link,
 		/** A change made in the page. False when it was out of date. */
 		receive(message: FrontLink): boolean {
-			if (message.rev !== link.rev) return false;
+			if (message.rev !== link.rev) {
+				// it has missed something: it is told how the camp stands now
+				if (message.rev < link.rev) publish({ ...link });
+				return false;
+			}
 			applying = true;
 			try {
 				store.set(frontAtom, unpackFront(message.packed));

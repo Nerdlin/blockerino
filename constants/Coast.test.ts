@@ -34,9 +34,9 @@ test("charge lunges toward the portal and returns to formation",()=>{
  const order=orderAssault({...freshFront,blessings:["charge"]},0,"west",240,{armour:2,archers:2,knight:true,side:"west"}).assault!;
  expect(squadPosition(order,24250)).toBe(squadPosition(order,24500)-5);
 });
-test("rejects malformed world data",()=>{
- expect(restoreFront(encodeFront({...freshFront,beacon:4}),0)).toBe(freshFront);
- expect(restoreFront(encodeFront({...freshFront,steed:"bad"}),0)).toBe(freshFront);
+test("leaves malformed world data out",()=>{
+ expect(restoreFront(encodeFront({...freshFront,beacon:4}),0)).toEqual(freshFront);
+ expect(restoreFront(encodeFront({...freshFront,steed:"bad"}),0)).toEqual(freshFront);
 });
 
 test.each([0,12,24,36,48])("gate maps the entire bar inside island inset %i", inset=>{

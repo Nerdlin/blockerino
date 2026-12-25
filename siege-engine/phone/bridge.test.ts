@@ -29,6 +29,22 @@ test("the marching squad stays one of the camp's squads across the bridge", () =
 	expect(back.assault!.squad).toBe(back.squads![1]);
 });
 
+test("a page that has missed the app's word is told again, and what it does from then on counts", () => {
+	const { app, page, host, guest, up, down } = pair();
+	// the save is read while the page is still loading: the news goes nowhere
+	app.set(frontAtom, { ...freshFront, days: 40, island: 4 });
+	down.length = 0;
+	page.set(frontAtom, days(1));
+	expect(host.receive(up.shift()!)).toBe(false);
+	// the camp of the app is not written over, and the page gets it
+	expect(app.get(frontAtom)).toMatchObject({ days: 40, island: 4 });
+	guest.adopt(down.shift()!);
+	expect(page.get(frontAtom)).toMatchObject({ days: 40, island: 4 });
+	page.set(frontAtom, days(1));
+	expect(host.receive(up.pop()!)).toBe(true);
+	expect(app.get(frontAtom)).toMatchObject({ days: 41, island: 4 });
+});
+
 test("an untouched expedition is the same constant again, so the storage forgets it", () => {
 	expect(unpackFront(wire(packFront(freshFront)))).toBe(freshFront);
 });

@@ -1,18 +1,18 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useSetAtom } from "jotai";
 import { Modal, Platform, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import CampScene from "./CampScene";
 import { PixelButton } from "./camp/PixelHud";
-import { phoneCampBusy, phoneCampIdle } from "@/siege-engine/phone/PhoneCamp";
+import { phoneCampBusy, phoneCampIdle, settleCamp } from "@/siege-engine/phone/PhoneCamp";
 import { useLanguage } from "@/constants/Localization";
 import type { BuildingId, CampStyles } from "@/constants/Camp";
 import { defaultHero, type HeroWear } from "@/constants/CampHero";
 import { COVER_MS, screenCoveredAtom } from "@/constants/ScreenCover";
 import { stagePlan } from "@/constants/StagePlan";
 
-type Props = { shop?: React.ComponentProps<typeof CampScene>["shop"]; onVisibility?: (open: boolean) => void; levels: Record<BuildingId, number>; earned: number; styles?: CampStyles; hero?: HeroWear };
+type Props = { shop?: React.ComponentProps<typeof CampScene>["shop"]; onVisibility?: (open: boolean) => void; levels: Record<BuildingId, number>; earned: number; styles?: CampStyles; hero?: HeroWear; /** gets the way to open it, for a button that stands somewhere else */ opener?: React.MutableRefObject<(() => void) | null> };
 
 const NO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
 
@@ -31,7 +31,7 @@ function browserFullscreen(on: boolean) {
  * A small button for the corner of a camp scene: it opens the camp full screen, to look at the village in peace. Put it
  * inside a positioned parent; it sits in the top left. The same piece serves your own camp and another player's.
  */
-export default function CampFullscreen({ levels, earned, styles: looks, hero, shop, onVisibility }: Props) {
+export default function CampFullscreen({ levels, earned, styles: looks, hero, shop, onVisibility, opener }: Props) {
 	const { t } = useLanguage();
 	const [open, show] = useState(false);
 	const [upright, setUpright] = useState(false);
@@ -43,8 +43,23 @@ export default function CampFullscreen({ levels, earned, styles: looks, hero, sh
 	}, [open, cover]);
 	const insets = React.useContext(SafeAreaInsetsContext) ?? NO_INSETS;
 	const apply = (value: boolean) => { show(value); browserFullscreen(value); onVisibility?.(value); };
-	// on a phone a purchase may still be on its way to the scene: closing waits for it, so nothing paid is lost
-	const setOpen = (value: boolean) => { if (!value && phoneCampBusy()) void phoneCampIdle().then(() => apply(false)); else apply(value); };
+	// The small window and this one are two scenes, on a phone even two pages. Whichever goes tells all it knows first, and the
+	// other opens the very same camp. A purchase that is still on its way is waited for as well.
+	const moving = useRef(false);
+	const setOpen = async (value: boolean) => {
+		if (moving.current) return;
+		moving.current = true;
+		try {
+			if (!value && phoneCampBusy()) await phoneCampIdle();
+			await settleCamp();
+		} finally {
+			moving.current = false;
+			apply(value);
+		}
+	};
+	useEffect(() => {
+		if (opener) opener.current = () => void setOpen(true);
+	});
 	const screen = useWindowDimensions();
 	// the window the system really gives: with or without its bars
 	const [box, setBox] = useState<{ width: number; height: number } | null>(null);
@@ -56,13 +71,13 @@ export default function CampFullscreen({ levels, earned, styles: looks, hero, sh
 	const edge = plan.turned ? { top: 12, left: 14 + insets.top } : { top: 12 + insets.top, left: 14 + insets.left };
 	return (
 		<>
-			<PixelButton testID="camp-fullscreen-open" icon="expand" label={t("camp.fullscreen")} size={28} onPress={() => setOpen(true)} style={styles.open} />
-			<Modal visible={open} transparent={false} animationType="fade" onRequestClose={() => setOpen(false)} statusBarTranslucent navigationBarTranslucent>
+			<PixelButton testID="camp-fullscreen-open" icon="expand" label={t("camp.fullscreen")} size={28} onPress={() => void setOpen(true)} style={styles.open} />
+			<Modal visible={open} transparent={false} animationType="fade" onRequestClose={() => void setOpen(false)} statusBarTranslucent navigationBarTranslucent>
 				{open && Platform.OS !== "web" && <StatusBar hidden />}
 				<View style={styles.stage} testID="camp-fullscreen" onLayout={measure}>
 					<View style={[styles.middle, plan.turned ? { position: "absolute", width: plan.w, height: plan.h, left: (width - plan.w) / 2, top: (height - plan.h) / 2, transform: [{ rotate: "90deg" }] } : StyleSheet.absoluteFill]}>
 						<CampScene levels={levels} earned={earned} styles={looks} width={plan.width} worldScale={plan.scale} rows={plan.h / plan.scale} hero={hero ?? defaultHero()} wide shop={shop} pad={pad} />
-						<PixelButton testID="camp-fullscreen-close" icon="close" label={t("camp.fullscreenClose")} onPress={() => setOpen(false)} style={[styles.close, edge]} />
+						<PixelButton testID="camp-fullscreen-close" icon="close" label={t("camp.fullscreenClose")} onPress={() => void setOpen(false)} style={[styles.close, edge]} />
 						{plan.tall && <PixelButton testID="camp-fullscreen-turn" icon="rotate" label={t("camp.turn")} onPress={() => setUpright(value => !value)} style={[styles.close, edge, { left: edge.left + 50 }]} />}
 					</View>
 				</View>

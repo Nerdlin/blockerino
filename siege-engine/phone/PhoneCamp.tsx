@@ -8,7 +8,8 @@ import { useFolkLook } from "@/constants/CampFolkStore";
 import { useLanguage } from "@/constants/Localization";
 import { fitView } from "../sim";
 import { createHostSync, type FrontLink } from "./bridge";
-import { pendingPurchases } from "./pending";
+import { flushScene, stayAtom, type CampStay } from "@/constants/CampStay";
+import { farewell, pendingPurchases } from "./pending";
 import { isPaid, runShopCall, serializeShop, type ShopMethod } from "./shop";
 import type { DomCall, DomEnv, DomScene } from "./SiegeCampDom";
 
@@ -41,6 +42,11 @@ export function usePhoneCamp(wanted: boolean): boolean {
 }
 export const phoneCampBusy = () => pendingPurchases.busy();
 export const phoneCampIdle = () => pendingPurchases.idle();
+/** Everything the scenes know is in the app's own store after this: a window may go, and another may open the camp as it was left. */
+export const settleCamp = async (): Promise<void> => {
+	flushScene();
+	await farewell.all();
+};
 
 type SceneProps = React.ComponentProps<typeof CampScene>;
 type Props = SceneProps & { Plain: React.ComponentType<any> };
@@ -73,6 +79,10 @@ function Window({ scene: { shop, ...scene }, width, height, cover }: { scene: Sc
 	const [active, setActive] = useState(AppState.currentState !== "background");
 	const [onScreen, setOnScreen] = useState(true);
 	const [link, setLink] = useState<FrontLink>();
+	/** the place and the hour this page begins with */
+	const [stay] = useState<CampStay | null>(() => store.get(stayAtom));
+	const [flush, askFlush] = useState(0);
+	const [heard, setHeard] = useState(false);
 	const host = useRef<ReturnType<typeof createHostSync> | null>(null);
 	const latest = useRef(shop);
 	latest.current = shop;
@@ -89,6 +99,7 @@ function Window({ scene: { shop, ...scene }, width, height, cover }: { scene: Sc
 		};
 	}, [store]);
 
+	useEffect(() => (ready ? farewell.join(askFlush) : undefined), [ready]);
 	// the page goes, and its music with it
 	useEffect(() => () => void effects!.soundManager.yieldMusic(false), []);
 	useEffect(() => {
@@ -111,6 +122,9 @@ function Window({ scene: { shop, ...scene }, width, height, cover }: { scene: Sc
 
 	const call = useCallback<DomCall>(async (kind, arg) => {
 		if (kind === "front") host.current?.receive(arg as FrontLink);
+		else if (kind === "hello") setHeard(true);
+		else if (kind === "stay") store.set(stayAtom, arg as CampStay);
+		else if (kind === "flushed") farewell.answered(arg as number);
 		else if (kind === "ready") setReady(true);
 		else if (kind === "fail") giveUp(arg);
 		else if (kind === "settled") pendingPurchases.end();
@@ -121,18 +135,18 @@ function Window({ scene: { shop, ...scene }, width, height, cover }: { scene: Sc
 			return runShopCall(latest.current, method, what);
 		}
 		return true;
-	}, []);
+	}, [store]);
 
 	const env: DomEnv = { language, quiet, folk, sfx: sounds ? volume : 0, music: music ? musicVolume : 0, awake: active };
 	const data = shop ? serializeShop(shop) : null;
 	const paused = !active || !onScreen;
 	// the page is told only when something differs: every render of the app would otherwise be sent across
-	const message = JSON.stringify([scene, data, link, env, paused, width, height]);
+	const message = JSON.stringify([scene, data, link, env, paused, width, height, flush, heard]);
 	const page = React.useMemo(() => {
 		if (!Page || !link) return null;
 		return (
 			<Page
-				scene={scene as DomScene} shop={data} link={link} env={env} paused={paused} call={call}
+				scene={scene as DomScene} shop={data} link={link} stay={stay} flush={flush} heard={heard} env={env} paused={paused} call={call}
 				dom={{
 					style: { width, height, backgroundColor: "#141727" },
 					containerStyle: { width, height, flex: 0 },

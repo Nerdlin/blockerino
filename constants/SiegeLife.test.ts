@@ -63,11 +63,11 @@ describe("the squads", () => {
 
 describe("the save", () => {
 	const strays = [{ key: "west", tool: "bow" as const, x: 260 }];
-	it("keeps the beggars and refuses broken ones", () => {
+	it("keeps the beggars and leaves broken ones out", () => {
 		expect(restoreFront(encodeFront({ ...freshFront, strays }), 0).strays).toEqual(strays);
-		expect(restoreFront(encodeFront({ ...freshFront, strays: [...strays, ...strays] }), 0)).toBe(freshFront);
-		expect(restoreFront(encodeFront({ ...freshFront, strays: [{ ...strays[0], tool: "spoon" as never }] }), 0)).toBe(freshFront);
-		expect(restoreFront(encodeFront({ ...freshFront, tamed: -1 }), 0)).toBe(freshFront);
+		expect(restoreFront(encodeFront({ ...freshFront, strays: [...strays, ...strays] }), 0)).toEqual(freshFront);
+		expect(restoreFront(encodeFront({ ...freshFront, strays: [{ ...strays[0], tool: "spoon" as never }] }), 0)).toEqual(freshFront);
+		expect(restoreFront(encodeFront({ ...freshFront, tamed: -1 }), 0)).toEqual(freshFront);
 	});
 });
 
