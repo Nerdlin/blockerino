@@ -52,6 +52,13 @@ test("nothing is made before the first touch, and nothing is kept for later", ()
 	expect(sources(ctx().nodes).length).toBeGreaterThan(0);
 });
 
+test("the page of the phone's app sounds without a touch", () => {
+	const { audio, ctx } = setup({ touched: false });
+	expect(ctx()).toBeUndefined();
+	audio.trust();
+	expect(ctx()?.state).toBe("running");
+});
+
 test("a page touched before the scene came needs no second touch", () => {
 	const p = page(), audio = createDirector({ ...p.host, activated: () => true }), owner = {};
 	audio.start(owner);

@@ -545,6 +545,11 @@ export function createDirector(host?: AudioHost) {
 		depart(owner: object) {
 			if (stays.delete(owner)) leave();
 		},
+		/** The page may sound without a touch: the phone's app allows it to its own pages, a browser never does. */
+		trust() {
+			gestured = true;
+			apply();
+		},
 		/** The player's effects volume, 0..1; 0 is off. */
 		setVolume(v: number) {
 			const next = clamp01(v);
