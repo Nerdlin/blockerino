@@ -1,6 +1,8 @@
 import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
+import { createStore, getDefaultStore, Provider } from "jotai";
 import ChatMenu from "./ChatMenu";
+import { chatRoomsAtom } from "@/constants/ChatInbox";
 
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
 jest.mock("@/constants/Sound", () => ({ useSoundSettings: () => ({ playSfx: jest.fn() }) }));
@@ -60,6 +62,9 @@ const press = async (tree: TestRenderer.ReactTestRenderer, label: string) => {
 };
 
 describe("messenger", () => {
+	// what one test has read is news again for the next
+	beforeEach(() => getDefaultStore().set(chatRoomsAtom, null));
+
 	it("asks to accept the rules before anything else, once", async () => {
 		chat.fetchChatTerms.mockResolvedValueOnce(false);
 		chat.fetchChatRooms.mockClear();
@@ -119,6 +124,26 @@ describe("messenger", () => {
 		expect(texts.some((line) => line.startsWith("Squad"))).toBe(true);
 		expect(texts).toContain("3");
 		expect(texts).toContain("see you in Versus");
+		await act(async () => tree.unmount());
+	});
+
+	it("counts a new message on its tab at once, and no longer once it was read", async () => {
+		const store = createStore();
+		let tree!: TestRenderer.ReactTestRenderer;
+		await act(async () => { tree = TestRenderer.create(<Provider store={store}><ChatMenu /></Provider>); });
+		await flush();
+		const count = () => tree.root.findAll((node) => (node.type as unknown) === "Text" && node.props.testID === "chat-count-chats").map((node) => node.children.join("")).join();
+		expect(count()).toBe("3");
+		// the watcher of the whole app heard of one more
+		await act(async () => { store.set(chatRoomsAtom, chat.parseRooms(mockRooms.map((room) => (room.id === "dm-1" ? { ...room, unread: 4, last_at: "2026-12-19T10:01:00Z" } : room)))); });
+		expect(count()).toBe("4");
+		await act(async () => { tabNamed(tree, "Chats").props.onPress(); });
+		const bob = tree.root.findAll((node) => typeof node.props?.onPress === "function" && node.findAll((inner) => (inner.type as unknown) === "Text" && inner.children.join("") === "Bob").length > 0).pop()!;
+		await act(async () => { bob.props.onPress(); });
+		await flush();
+		// back: the list is loaded again, and the server still says 3
+		await press(tree, "Back");
+		expect(count()).toBe("");
 		await act(async () => tree.unmount());
 	});
 

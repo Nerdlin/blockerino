@@ -1,5 +1,6 @@
 import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
+import { AppState } from "react-native";
 import { createStore, Provider } from "jotai";
 import ChatToastHost from "./ChatToastHost";
 import { boardDraggingAtom, chatRoomsAtom, openChatRoomAtom } from "@/constants/ChatInbox";
@@ -58,5 +59,27 @@ it("says nothing at launch, then announces a new message once, waits out a drag 
 	await act(async () => { store.set(chatRoomsAtom, parseRooms([room(4, "2026-12-24T10:02:00Z")])); });
 	await flush();
 	expect(shown(tree)).toBe(false);
+	act(() => { tree.unmount(); });
+});
+
+it("waits, without a sound, while nobody looks at the app", async () => {
+	const states: ((state: string) => void)[] = [];
+	jest.spyOn(AppState, "addEventListener").mockImplementation(((_: string, told: (state: string) => void) => { states.push(told); return { remove: () => {} }; }) as never);
+	mockPlay.mockClear();
+	const store = createStore();
+	mockList = [room(0, "2026-12-24T10:00:00Z")];
+	let tree!: TestRenderer.ReactTestRenderer;
+	await act(async () => { tree = TestRenderer.create(<Provider store={store}><ChatToastHost /></Provider>); });
+	await flush();
+	act(() => states.forEach((told) => told("background")));
+	mockList = [room(1, "2026-12-24T10:01:00Z")];
+	await act(async () => { store.set(chatRoomsAtom, parseRooms(mockList)); });
+	await flush();
+	act(() => { jest.advanceTimersByTime(30000); });
+	expect(shown(tree)).toBe(false);
+	expect(mockPlay).not.toHaveBeenCalled();
+	await act(async () => states.forEach((told) => told("active")));
+	await flush();
+	expect(shown(tree)).toBe(true);
 	act(() => { tree.unmount(); });
 });

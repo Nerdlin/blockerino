@@ -3,7 +3,9 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-
 import PixelLoader from "@/components/PixelLoader";
 import { PixelEmoji } from "@/components/PixelEmoji";
 import { ChatButton, EmptyCard } from "@/components/ChatParts";
+import { useAtomValue } from "jotai";
 import { CHAT_LOOK as L } from "@/constants/ChatLook";
+import { chatRoomsAtom, unreadCounts, unreadLabel } from "@/constants/ChatInbox";
 import ChatRoom from "@/components/ChatRoom";
 import { LeaderboardAvatar } from "@/components/LeaderboardPodium";
 import { useLanguage } from "@/constants/Localization";
@@ -240,6 +242,7 @@ function MyGuild({ details, onChange }: { details: GuildDetails; onChange: () =>
 	const { guild, myRole } = details;
 	const [view, setView] = useState<"chat" | "members">("chat");
 	const moderator = canModerate(myRole);
+	const unread = unreadCounts(useAtomValue(chatRoomsAtom), null).guild;
 
 	const leave = () => {
 		gameAlert(t("guild.leaveTitle"), myRole === "leader" ? t("guild.leaveLeader") : t("guild.leaveAsk", { name: guild.name }), [
@@ -261,7 +264,7 @@ function MyGuild({ details, onChange }: { details: GuildDetails; onChange: () =>
 			<View style={styles.subTabs}>
 				{(["chat", "members"] as const).map((id) => (
 					<Pressable key={id} onPress={() => setView(id)} accessibilityRole="tab" accessibilityState={{ selected: view === id }} style={[styles.subTab, view === id && styles.subTabOn]}>
-						<Text style={[styles.subTabText, view === id && { color: L.accentText }]}>{id === "chat" ? t("guild.tabChat") : t("guild.tabMembers")}</Text>
+						<Text style={[styles.subTabText, view === id && { color: L.accentText }]}>{id === "chat" ? t("guild.tabChat") : t("guild.tabMembers")}{id === "chat" && view !== "chat" && unread > 0 ? ` · ${unreadLabel(unread)}` : ""}</Text>
 					</Pressable>
 				))}
 			</View>

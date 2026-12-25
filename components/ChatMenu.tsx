@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
-import { useAtom, useSetAtom } from "jotai";
-import { chatRoomsAtom, unreadCounts, unreadLabel } from "@/constants/ChatInbox";
+import { useAtom, useAtomValue } from "jotai";
+import { chatRoomsAtom, openChatRoomAtom, unreadCounts, unreadLabel } from "@/constants/ChatInbox";
 import PixelLoader from "@/components/PixelLoader";
 import { EmojiText } from "@/components/PixelEmoji";
 import UiIcon from "@/components/UiIcon";
@@ -56,13 +56,14 @@ export default function ChatMenu() {
 	const keyboard = useKeyboardOverlap(scale > 1 ? scale : 1);
 	const [request, setRequest] = useAtom(chatOpenRequestAtom);
 	const [tab, setTab] = useState<Tab>("global");
-	const [rooms, setRooms] = useState<ChatRoomInfo[] | null>(null);
+	// the menu button, the notices and this screen read the same list, so a count never differs between them
+	const [rooms, setRooms] = useAtom(chatRoomsAtom);
+	const reading = useAtomValue(openChatRoomAtom);
 	const [failed, setFailed] = useState(false);
 	const [openRoom, setOpenRoom] = useState<ChatRoomInfo | null>(null);
 	const [picker, setPicker] = useState<Picker>(null);
 	const [terms, setTerms] = useState<"loading" | "needed" | "ok" | "failed">("loading");
 	const ready = signedIn && terms === "ok";
-	const setSharedRooms = useSetAtom(chatRoomsAtom);
 
 	const checkTerms = useCallback(async () => {
 		setTerms("loading");
@@ -81,10 +82,8 @@ export default function ChatMenu() {
 		if (list === null) { setFailed(true); return null; }
 		setFailed(false);
 		setRooms(list);
-		// the menu button and the notices read the same list
-		setSharedRooms(list);
 		return list;
-	}, [setSharedRooms]);
+	}, [setRooms]);
 
 	const back = useCallback(() => {
 		if (picker) { setPicker(null); return; }
@@ -118,7 +117,7 @@ export default function ChatMenu() {
 
 	const globalRoom = useMemo(() => (rooms ? globalRoomFor(rooms, language) : undefined), [rooms, language]);
 	const privateRooms = useMemo(() => (rooms ?? []).filter((room) => room.kind === "dm" || room.kind === "group"), [rooms]);
-	const unread = unreadCounts(rooms, null);
+	const unread = unreadCounts(rooms, reading);
 
 	const openGuestProfile = () => { setProfileAuthIntent("login"); appendAppState(MenuStateType.PROFILE); };
 
@@ -225,7 +224,7 @@ export default function ChatMenu() {
 					{tabs.map((item) => (
 						<Pressable key={item.id} onPress={() => setTab(item.id)} accessibilityRole="tab" accessibilityState={{ selected: tab === item.id }} style={[styles.tab, tab === item.id && styles.tabOn]}>
 							<Text style={[styles.tabText, tab === item.id && { color: L.accentText }]}>{item.label}</Text>
-							{item.count > 0 && tab !== item.id && <Text style={styles.tabCount}>{unreadLabel(item.count)}</Text>}
+							{item.count > 0 && <Text testID={`chat-count-${item.id}`} style={styles.tabCount}>{unreadLabel(item.count)}</Text>}
 						</Pressable>
 					))}
 				</View>
@@ -298,7 +297,7 @@ function RoomList({ rooms, loading, failed, onRetry, onOpen, onNewChat, onNewGro
 						<Text style={[styles.roomName, { color: L.text }]} numberOfLines={1}>{roomTitle(room, t)}{room.kind === "group" && room.members ? ` · ${room.members}` : ""}</Text>
 						<EmojiText style={[styles.roomLast, { color: L.muted }]} numberOfLines={1} text={room.lastImage ? `📷 ${previewText(room.lastBody) || t("chat.picture")}` : previewText(room.lastBody) || t("chat.emptyShort")} />
 					</View>
-					{room.unread > 0 && <Text style={styles.badge}>{room.unread > 99 ? "99+" : room.unread}</Text>}
+					{room.unread > 0 && <Text style={styles.badge}>{unreadLabel(room.unread)}</Text>}
 				</Pressable>
 			))}
 			<Text style={styles.quietLink} onPress={onBlocked} accessibilityRole="button">{t("chat.blockedList")}</Text>
