@@ -13,7 +13,11 @@ import { useLanguage } from "@/constants/Localization";
 import { useSoundSettings } from "@/constants/Sound";
 import { useAppState } from "@/hooks/useAppState";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
+import { emitFx } from "@/siege-engine/fx";
 import { imageArt } from "./KingdomSprite";
+
+// The themes and the wind of the Siege; a phone's app has no synthesizer outside of the camp's page and keeps its songs.
+const siegeAudio = process.env.EXPO_PUBLIC_SIEGE === "1" ? (require("@/siege-engine/audio") as typeof import("@/siege-engine/audio")).siegeAudio : null;
 
 const PIXELATED = { imageRendering: "pixelated" } as object;
 const GOLD = "#F6C646";
@@ -62,6 +66,26 @@ export default function KingdomGame() {
 	// `?kdebug` on the web exposes the state, so a tester can jump the clock or count things
 	useEffect(() => {
 		if (Platform.OS === "web" && typeof window !== "undefined" && window.location.search.includes("kdebug")) (window as unknown as { __kingdom: () => KingdomState }).__kingdom = () => state.current;
+	}, []);
+
+	// the music follows the hour of the realm
+	useEffect(() => {
+		if (!siegeAudio) return;
+		const seat = {};
+		siegeAudio.start(seat);
+		siegeAudio.stay(seat);
+		const tell = setInterval(() => {
+			const s = state.current, night = darkness(s), raid = s.night && !s.won;
+			siegeAudio.ambience({
+				wind: Math.sin(clock.current * 0.3) * 0.5, rain: 0, night, season: "summer", cave: false, fire: raid ? 0.4 : 0.15,
+				attack: raid && s.greed.length > 0, stage: raid ? (s.greed.length ? "attack" : "walk") : "away", blood: s.bloodMoon, lost: s.over,
+			}, seat);
+		}, 100);
+		return () => {
+			clearInterval(tell);
+			siegeAudio.release(seat);
+			siegeAudio.depart(seat);
+		};
 	}, []);
 
 	/** Pays the stones of the realm once: one per night survived, into the camp. */
@@ -122,8 +146,8 @@ export default function KingdomGame() {
 				case "dusk": sfx("siegeHorn"); say(t("kingdom.nightWarn"), "night"); break;
 				case "bloodmoon": sfx("siegeHorn"); say(t("kingdom.bloodWarn"), "blood"); break;
 				case "dawn": sfx("achievement"); say(t("kingdom.dawn"), "day"); break;
-				case "crown": sfx("gameOver"); break;
-				case "win": setWinOpen(true); break;
+				case "crown": sfx("gameOver"); emitFx({ t: "defeat" }); break;
+				case "win": setWinOpen(true); emitFx({ t: "victory" }); break;
 			}
 		}
 		if (s.over && !recorded.current) {

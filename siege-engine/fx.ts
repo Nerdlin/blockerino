@@ -38,7 +38,14 @@ export type SiegeFx =
 	/** the golden shield goes up */ | { t: "aegis"; x: number }
 	/** a jet of fire along the ground */ | { t: "breath"; x: number; toX: number; ms: number }
 	/** the wolf leaps at somebody */ | { t: "pounce"; x: number; dir: 1 | -1 }
-	/** sparks from under the hooves of the fire horse, going `dir` */ | { t: "hoofFire"; x: number; dir: 1 | -1 };
+	/** sparks from under the hooves of the fire horse, going `dir` */ | { t: "hoofFire"; x: number; dir: 1 | -1 }
+	/** the ship's bell calls the crew */ | { t: "bell"; x: number }
+	/** she casts off: ropes, canvas and the water along her side */ | { t: "castOff"; x: number }
+	/** the catapult lets go: a rock for the wall, or a barrel of fire */ | { t: "catapult"; x: number; toX: number; flightMs: number }
+	/** the barrel bursts and the ground goes on burning */ | { t: "fireBurst"; x: number }
+	/** the horse blows after a hard ride */ | { t: "snort"; x: number }
+	/** another horse is under him */ | { t: "neigh"; x: number }
+	/** the cave is gone, or the war is won; the crown is lost */ | { t: "victory" | "defeat" };
 
 type Handler = (e: SiegeFx) => void;
 const handlers = new Set<Handler>();

@@ -411,7 +411,9 @@ export class SiegeEngine {
 		this.heard = 0;
 		let fire = 0;
 		for (const l of this.mirror.lamps) fire += (CRACKLE[l.kind] ?? 0) * Math.max(0, 1 - Math.abs(l.x - VW / 2) / 260);
-		siegeAudio.ambience({ wind: windAt(this.time, this.drawnLeft), rain: s.weather === "rain" ? 1 : 0, night: 1 - this.look.day, season: s.season, cave: !!s.day.cave, fire: Math.min(1, fire), attack: s.day.stage === "attack" }, this);
+		siegeAudio.ambience({ wind: windAt(this.time, this.drawnLeft), rain: s.weather === "rain" ? 1 : 0, night: 1 - this.look.day, season: s.season, cave: !!s.day.cave, fire: Math.min(1, fire), attack: s.day.stage === "attack",
+			stage: s.day.stage, blood: s.day.blood, lost: s.lost, sea: s.shore === undefined || s.day.cave ? 0 : 1 - Math.max(0, this.camera.x - s.shore) / 55,
+			chase: s.wave ? Math.max(0.05, Math.min(1, 1 - (s.wave.value - this.hero.x) / 45)) : 0 }, this);
 	}
 
 	private footfalls(from: number, to: number, gait: Gait) {
@@ -468,7 +470,9 @@ export class SiegeEngine {
 		this.footfalls(rode, this.hero.ridden, this.hero.gait);
 		this.shine(dt);
 		const ride = s.ride?.value;
-		this.spent = !!ride && !s.watch && isSpent(ride);
+		const spent = !!ride && !s.watch && isSpent(ride);
+		if (spent && !this.spent && s.sound) emitFx({ t: "snort", x: this.hero.x });
+		this.spent = spent;
 		// the wolf in the air over his prey
 		if (this.leap < 0.42) {
 			this.leap += dt;

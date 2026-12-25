@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Modal, Platform, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import SimplePopupView from "./SimplePopupView";
 import { ShopButton, ShopPlate } from "./camp/ShopPlate";
@@ -13,8 +13,13 @@ import { loadBestNights } from "@/constants/SiegeRecord";
 import { siegeEventAt } from "@/constants/SiegeEvent";
 import { useRunReport } from "@/constants/CampStore";
 import { track } from "@/constants/Analytics";
+import { soundManager, useSoundSettings } from "@/constants/Sound";
 
 const SIEGE_COLOR = "#7C8CF8";
+
+// a stand for the ears, every theme and sound by itself: only for development, a finished build does not carry it
+const SoundStand = __DEV__ ? (require("@/siege-engine/audio/SoundStand") as typeof import("@/siege-engine/audio/SoundStand")).default : null;
+const giveMusic = async (on: boolean) => soundManager.yieldMusic(on);
 
 /** The Siege screen: the camp with its buildings, the best run so far and the way into a new run. */
 export default function SiegeHub() {
@@ -34,6 +39,8 @@ export default function SiegeHub() {
 		};
 	}, []);
 
+	const [listening, setListening] = useState(false);
+	const sound = useSoundSettings();
 	const report = useRunReport();
 	const back = useCallback(() => popAppState(), [popAppState]);
 	useEscapeKey(back);
@@ -70,8 +77,16 @@ export default function SiegeHub() {
 				{bestNights > 0 && <Text style={styles.risk} testID="siege-risk">{t("siege.risk")}</Text>}
 				<ShopButton tone="gold" text={t("camp.play")} onPress={play} style={styles.play} />
 				<Text style={styles.earn} testID="siege-earn">{report ? t("siege.report", { n: report.coins, p: report.pot }) : t("siege.earn")}</Text>
-				<CampMenu footer={<SiegeBoard />} />
+				{SoundStand && <ShopButton tone="slate" testID="siege-sound-open" text="♪ Проверка звука (dev)" onPress={() => setListening(true)} style={styles.stand} />}
+				{/* the camp of a phone has a synthesizer of its own: two pages must not sound at once */}
+				{!(listening && Platform.OS !== "web") && <CampMenu footer={<SiegeBoard />} />}
 			</Animated.View>
+			{SoundStand && listening && <Modal transparent={false} onRequestClose={() => setListening(false)}>
+				<View style={{ flex: 1, backgroundColor: "#141727", paddingTop: Platform.OS === "web" ? 0 : 36 }}>
+					<SoundStand sfx={sound.sfxEnabled ? sound.sfxVolume : 0} music={sound.musicEnabled ? sound.musicVolume : 0} close={async () => setListening(false)}
+						claim={Platform.OS === "web" ? undefined : giveMusic} dom={{ mediaPlaybackRequiresUserAction: false, allowsInlineMediaPlayback: true, style: { flex: 1, backgroundColor: "#141727" } }} />
+				</View>
+			</Modal>}
 		</SimplePopupView>
 	);
 }
@@ -89,4 +104,5 @@ const styles = StyleSheet.create({
 	rulesTitle: { fontFamily: "SilkscreenBold", fontSize: 11 },
 	rule: { fontFamily: "Silkscreen", fontSize: 11, lineHeight: 14 },
 	play: { width: 240 },
+	stand: { alignSelf: "center", marginBottom: 8 },
 });

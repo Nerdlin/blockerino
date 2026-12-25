@@ -107,8 +107,8 @@ export function Catapult({ front, line, shelter, battle, asleep, shot, incendiar
 		setCranking(true);
 		// it comes down before the wall in a cloud of its own rubble; a barrel has a fire of its own
 		const target = line - FIRE_REACH / 2;
-		emitFx({ t: "stoneThrow", x: at.value + 5.9, toX: target, flightMs: IMPACT_MS });
-		const down = setTimeout(() => { if (!incendiary) emitFx({ t: "stoneHit", x: target }); }, IMPACT_MS);
+		emitFx({ t: "catapult", x: at.value + 5.9, toX: target, flightMs: IMPACT_MS });
+		const down = setTimeout(() => emitFx({ t: incendiary ? "fireBurst" : "stoneHit", x: target }), IMPACT_MS);
 		const done = setTimeout(() => setCranking(false), 2100);
 		return () => { clearTimeout(done); clearTimeout(down); setCranking(false); };
 	}, [shot, quiet]);

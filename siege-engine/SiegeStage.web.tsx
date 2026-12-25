@@ -8,6 +8,9 @@ import type { SiegeStageProps } from "./SiegeStage";
 
 export type { SiegeStageProps };
 
+// behind the switch as a whole: a build without the Siege does not carry its synthesizer
+const audio = process.env.EXPO_PUBLIC_SIEGE === "1" ? (require("./audio") as typeof import("./audio")).siegeAudio : null;
+
 // The WebGL window of the Siege. The scene's components live on inside it, laid out but never painted: they are the game,
 // the canvas over them is the picture. If WebGL is missing or fails, the scene goes back to drawing itself.
 
@@ -110,6 +113,15 @@ export function SiegeStage({ width, height, zoom, scale, world, children }: Sieg
 			canvas.remove();
 		};
 	}, []);
+
+	// The music belongs to the open scene, not to its picture: it plays on while the scene is scrolled away or still loading.
+	const heard = !!world.sound;
+	useEffect(() => {
+		if (!heard) return;
+		const seat = {};
+		audio?.stay(seat);
+		return () => audio?.depart(seat);
+	}, [heard]);
 
 	useLayoutEffect(() => {
 		const e = engine.current;

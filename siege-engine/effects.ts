@@ -113,6 +113,7 @@ export class Effects {
 		const earth = stage.snow ? 0xe8f0fa : DUST[0];
 		switch (e.t) {
 			case "stoneThrow":
+			case "catapult":
 			case "bolt": {
 				const way = Math.sign(e.toX - e.x) || 1, x = e.x * 6;
 				this.cloud(x - way * 6, ground, 18, e.t === "bolt" ? 4 : 6, earth);

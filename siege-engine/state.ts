@@ -37,6 +37,8 @@ export type SiegeWorld = {
 	ride?: SharedValue<RideState>;
 	/** this scene is heard: the hub and the cave, not a picture of a camp */
 	sound?: boolean;
+	/** the crown is lost: the music is silent until a new reign begins */
+	lost?: boolean;
 	/** the camera looks here instead of at the rider (the strip over the board) */
 	watch?: SharedValue<number>;
 	/** cells between the rider and the middle of the picture, when the scene wants him off centre */
