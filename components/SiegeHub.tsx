@@ -62,7 +62,7 @@ export default function SiegeHub() {
 				<View style={styles.topRow}>
 					<ShopButton tone="slate" text={t("ch.back")} onPress={back} />
 					<Text style={[styles.header, { color: currentTheme.textPrimary }]} numberOfLines={1} adjustsFontSizeToFit>{t("ch.title.siege")}</Text>
-					<Text style={[styles.best, { color: bestNights > 0 ? SIEGE_COLOR : currentTheme.textSecondary }]} numberOfLines={2} testID="siege-hub-best">
+					<Text style={[styles.best, { color: bestNights > 0 ? SIEGE_COLOR : currentTheme.textSecondary }]} numberOfLines={3} testID="siege-hub-best">
 						{bestNights > 0 ? t("siege.bestNights", { n: bestNights }) : t("siege.noNights")}
 					</Text>
 				</View>

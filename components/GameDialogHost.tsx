@@ -107,7 +107,9 @@ const styles = StyleSheet.create({
 	button: {
 		flex: 1,
 		minWidth: 0,
-		height: 46,
+		// a long label takes two lines, and the button grows with it; its neighbour stays as tall
+		minHeight: 46,
+		alignSelf: "stretch",
 		margin: 0,
 		borderRadius: 12,
 	},

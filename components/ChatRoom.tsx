@@ -61,6 +61,7 @@ export default function ChatRoom({ roomId, canModerate = false, readMarks = true
 	// an open chat outlives midnight: what was "Today" becomes "Yesterday" by itself
 	const [today, setToday] = useState(() => dayNumber(Date.now())!);
 	const cursor = useRef(0);
+	const box = useRef<TextInput>(null);
 	const lastId = useRef(0);
 	const firstId = useRef(0);
 
@@ -145,6 +146,8 @@ export default function ChatRoom({ roomId, canModerate = false, readMarks = true
 	const send = useCallback(async () => {
 		const text = draft.trim();
 		if ((!text && !picture) || sending) return;
+		// a browser moves the focus to the button, which would hide the phone's keyboard after every message
+		if (Platform.OS === "web") box.current?.focus();
 		setSending(true);
 		const path = picture ? await uploadChatPicture(roomId, picture) : null;
 		if (picture && !path) {
@@ -300,6 +303,7 @@ export default function ChatRoom({ roomId, canModerate = false, readMarks = true
 					</Pressable>
 				)}
 				<TextInput
+					ref={box}
 					style={[styles.input, { color: L.text }]}
 					value={draft}
 					onChangeText={edit}
