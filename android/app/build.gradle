@@ -170,6 +170,15 @@ android {
     }
 }
 
+// The list of the pictures and fonts inside the APK (app.manifest) is made by expo-updates, whose task does not name them
+// as inputs: Gradle takes an old list for a fresh one, and the app then does not find a file that has changed since.
+// In December 2026 that was a font, and the app opened to an empty screen without the internet. So it is always made anew.
+tasks.configureEach { task ->
+    if (task.name ==~ /create\w+UpdatesResources/) {
+        task.outputs.upToDateWhen { false }
+    }
+}
+
 dependencies {
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
