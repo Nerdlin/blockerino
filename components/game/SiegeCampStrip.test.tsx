@@ -5,7 +5,8 @@ import SiegeCampStrip from "./SiegeCampStrip";
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
 
 let mockScenes = 0;
-jest.mock("../CampScene", () => () => { mockScenes++; return null; });
+let mockLast: { volley?: unknown } = {};
+jest.mock("../CampScene", () => (props: { volley?: unknown }) => { mockScenes++; mockLast = props; return null; });
 jest.mock("../SiegePurse", () => () => null);
 
 const props = { nights: 1, movesToNight: 5, surge: 0, width: 320, coins: 2 };
@@ -19,6 +20,17 @@ it("does not draw the scene again when the game draws with nothing new for it", 
 	expect(mockScenes).toBe(drawn);
 	await act(async () => tree.update(<SiegeCampStrip {...props} activity={{ charge: 2, route: 0 }} />));
 	expect(mockScenes).toBeGreaterThan(drawn);
+	await act(async () => tree.unmount());
+});
+
+it("hands every cleared line to the camp, and the purse is the one it is told", async () => {
+	let tree!: TestRenderer.ReactTestRenderer;
+	await act(async () => { tree = TestRenderer.create(<SiegeCampStrip {...props} />); });
+	const drawn = mockScenes;
+	const strike = { id: 1, lines: 1, combo: 2, coins: 1 };
+	await act(async () => tree.update(<SiegeCampStrip {...props} strike={strike} coins={3} />));
+	expect(mockScenes).toBeGreaterThan(drawn);
+	expect(mockLast.volley).toEqual(strike);
 	await act(async () => tree.unmount());
 });
 

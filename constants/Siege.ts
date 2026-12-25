@@ -38,6 +38,12 @@ export function farmIncome(completedNights: number) {
 }
 /** Rubble blocks one builder clears after a night. */
 export const SIEGE_BUILDER_BLOCKS = 2;
+/** What is hired again and again in one sortie costs half its first price more each time: the camp's whole purse is at hand now. */
+const DEARER: readonly SiegePerk[] = ["wall", "archers", "farm", "builders"];
+export function perkPrice(state: Pick<SiegeState, "bought">, perk: SiegePerk): number | undefined {
+	const price = SIEGE_SHOP[perk];
+	return price === undefined || !DEARER.includes(perk) ? price : price + Math.ceil(price / 2) * (state.bought?.[perk] ?? 0);
+}
 export const SIEGE_SHOP_PERKS: readonly SiegePerk[] = ["wall", "archers", "farm", "builders", "bank", "merchant", "catapult"];
 
 export interface VillageOrders {
@@ -67,8 +73,13 @@ export interface SiegeState extends VillageOrders {
 	wideNext: boolean;
 	/** The next night is held by a wall: a block pushed off the top is lost, but the run goes on (once). */
 	wallNext: boolean;
-	/** Coins earned by clearing lines this run; spent in the village after a night. */
+	/** The purse of the camp (constants/CampStore.bankRun): lines and nights fill it, the village between the nights is paid from it. */
 	coins: number;
+	/** How many times each thing of the village has been bought in this run. */
+	bought?: Partial<Record<SiegePerk, number>>;
+	/** From the camp (constants/Camp.sortieAid): only a breach uses the shield up, and the rows the archers clear. */
+	sturdy?: boolean;
+	archerRows?: number;
 	/** Farms bought this run: each pays coins when a night falls. */
 	farms: number;
 	/** Builders hired this run: each clears rubble blocks when a night has fallen. */
@@ -97,9 +108,9 @@ export function siegeLines(state: SiegeState, rows: number, columns: number): Si
 	};
 }
 
-export function initialSiegeState(bonus: { firstNightExtra?: number; calmHands?: number; nightShift?: number } = {}): SiegeState {
+export function initialSiegeState(bonus: { firstNightExtra?: number; calmHands?: number; nightShift?: number; coins?: number; sturdy?: boolean; archerRows?: number } = {}): SiegeState {
 	"worklet";
-	return { nights: 0, movesToNight: SIEGE_FIRST_NIGHT_MOVES + (bonus.firstNightExtra ?? 0), calmHands: bonus.calmHands ?? 0, wideNext: false, wallNext: false, coins: 0, farms: 0, builders: 0, nightShift: bonus.nightShift ?? 0 };
+	return { ...(bonus.sturdy ? { sturdy: true } : {}), ...(bonus.archerRows ? { archerRows: bonus.archerRows } : {}), nights: 0, movesToNight: SIEGE_FIRST_NIGHT_MOVES + (bonus.firstNightExtra ?? 0), calmHands: bonus.calmHands ?? 0, wideNext: false, wallNext: false, coins: bonus.coins ?? 0, farms: 0, builders: 0, nightShift: bonus.nightShift ?? 0 };
 }
 
 /** The wait between night n and night n + 1 (n nights survived): shrinks slowly, never below the floor. */
@@ -230,8 +241,9 @@ export function applyPerk(state: SiegeState, board: Board, perk: SiegePerk): { s
 		case "catapult":
 			return { state: { ...state, charge: 0 }, board };
 		case "archers": {
-			const first = sweepFullestRow(board);
-			return { state, board: sweepFullestRow(first.board).board };
+			let cleared = board;
+			for (let n = state.archerRows ?? 2; n > 0; n--) cleared = sweepFullestRow(cleared).board;
+			return { state, board: cleared };
 		}
 	}
 }
@@ -262,9 +274,9 @@ export function clearBlocks(board: Board, count: number): { board: Board; remove
 
 /** Buys a village perk with coins; null when it is not for sale or the purse is too thin. */
 export function buyPerk(state: SiegeState, board: Board, perk: SiegePerk): { state: SiegeState; board: Board } | null {
-	const price = SIEGE_SHOP[perk];
+	const price = perkPrice(state, perk);
 	if (price === undefined || state.coins < price || orderPlaced(state, perk)) return null;
-	const applied = applyPerk({ ...state, coins: state.coins - price }, board, perk);
+	const applied = applyPerk({ ...state, coins: state.coins - price, bought: { ...state.bought, [perk]: (state.bought?.[perk] ?? 0) + 1 } }, board, perk);
 	return applied;
 }
 
@@ -306,7 +318,7 @@ export function siegeAfterMove(state: SiegeState, board: Board, handRefilled: bo
 	const interest = state.deposit ? state.deposit + 1 : 0;
 	const delivery = state.route === 3 ? 3 : 0;
 	return {
-		state: { ...(state.charge === undefined ? {} : { charge: 0 }), ...(state.districts ? { districts: state.districts } : {}), nights: night, movesToNight: movesBetweenNights(night, state.nightShift), calmHands, wideNext: false, wallNext: false, coins: state.coins - stolen + interest + delivery + state.farms * farmIncome(state.nights), farms: state.farms, builders: state.builders, nightShift: state.nightShift },
+		state: { ...(state.sturdy ? { sturdy: true } : {}), ...(state.archerRows ? { archerRows: state.archerRows } : {}), ...(state.bought ? { bought: state.bought } : {}), ...(state.charge === undefined ? {} : { charge: 0 }), ...(state.districts ? { districts: state.districts } : {}), nights: night, movesToNight: movesBetweenNights(night, state.nightShift), calmHands, wideNext: false, wallNext: !!state.sturdy && state.wallNext && !raised.overflow, coins: state.coins - stolen + interest + delivery + state.farms * farmIncome(state.nights), farms: state.farms, builders: state.builders, nightShift: state.nightShift },
 		proceeds: interest + delivery, shot: shot?.removed ?? 0,
 		board: relief > 0 ? clearBlocks(raised.board, relief).board : raised.board,
 		night,

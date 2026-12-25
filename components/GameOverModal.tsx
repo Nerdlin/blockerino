@@ -17,10 +17,9 @@ import { recordSeasonScore } from "@/constants/SeasonScores";
 import { recordChallengeResult } from "@/constants/ChallengeProgress";
 import { useShopState } from "@/constants/Shop";
 import { GameOverReason, hasGlobalBoard } from "@/constants/GameModes";
-import { campPayout, stonesForRun } from "@/constants/Camp";
+import { campPayout } from "@/constants/Camp";
 import { SIEGE_ENABLED } from "@/constants/SiegeFlag";
 import { siegeParts } from "@/constants/SiegeLoader";
-import { siegeEventAt } from "@/constants/SiegeEvent";
 import { claimFirstGameOfDay, loadCamp } from "@/constants/CampStore";
 import { calculateCoinsForScore } from "@/constants/Shop";
 import { useLanguage } from "@/constants/Localization";
@@ -53,7 +52,7 @@ function coinsAwardedKey(n: number): string {
 	return "over.coinsAwarded";
 }
 
-export default function GameOverModal({ score, gameMode, reason, nights, newRecord, crew }: { crew?: { farms: number; builders: number }; score: number, gameMode: GameModeType, reason?: GameOverReason | null, nights?: number, newRecord?: boolean }) {
+export default function GameOverModal({ score, gameMode, reason, nights, newRecord, crew, haul }: { /** coins a sortie of the Siege has brought into the camp */ haul?: number; crew?: { farms: number; builders: number }; score: number, gameMode: GameModeType, reason?: GameOverReason | null, nights?: number, newRecord?: boolean }) {
     const [setAppState, appendAppState] = useSetAppState();
     const { playSfx } = useSoundSettings();
     const { currentTheme } = useTheme();
@@ -273,8 +272,8 @@ export default function GameOverModal({ score, gameMode, reason, nights, newReco
             {nights !== undefined && newRecord && (
                 <Animated.Text entering={FadeIn.delay(350).duration(400)} testID="siege-record" style={[styles.reason, { color: '#4ADE80' }]}>{t("over.newRecord")}</Animated.Text>
             )}
-            {reason !== "crown" && nights !== undefined && stonesForRun(nights, siegeEventAt().stoneMultiplier) > 0 && (
-                <Animated.Text entering={FadeIn.delay(380).duration(400)} testID="siege-stones" style={[styles.reason, { color: '#FACC15' }]}>{t("over.stones", { n: stonesForRun(nights, siegeEventAt().stoneMultiplier) })}</Animated.Text>
+            {reason !== "crown" && !!haul && (
+                <Animated.Text entering={FadeIn.delay(380).duration(400)} testID="siege-stones" style={[styles.reason, { color: '#FACC15' }]}>{t("over.stones", { n: haul })}</Animated.Text>
             )}
 
             {/* the score */}
