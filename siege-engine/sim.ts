@@ -65,7 +65,7 @@ export const shouldDraw = (elapsed: number) => elapsed >= 1 / SIEGE_CONFIG.loop.
 export const clampCamera = (centre: number, view: number, lo: number, hi: number) =>
 	hi - lo <= view ? (lo + hi) / 2 : Math.max(lo + view / 2, Math.min(hi - view / 2, centre));
 
-export type DayInput = { stage: "away" | "walk" | "attack" | "die"; /** seconds since the stage began */ age: number; blood: boolean; /** a scene without its own raids: how near the night is, 0..1 */ threat?: number; dark: boolean; cave?: boolean; /** seconds of the day that were over when the scene was opened */ gone?: number; /** which day it is: a quiet night has no stages of its own, so a new day is told by its number */ n?: number };
+export type DayInput = { stage: "away" | "walk" | "attack" | "die"; /** seconds since the stage began */ age: number; blood: boolean; /** a portal has been broken: this raid is the revenge for it, in the middle of the day */ wrath?: boolean; /** a scene without its own raids: how near the night is, 0..1 */ threat?: number; dark: boolean; cave?: boolean; /** seconds of the day that were over when the scene was opened */ gone?: number; /** which day it is: a quiet night has no stages of its own, so a new day is told by its number */ n?: number };
 
 /** Where the sun or the moon is: `x` in widths of the view from its middle, `y` from the top of the sky (0) to the horizon (1). */
 export function skyAt(d: DayInput, moon: boolean): { x: number; y: number } {
@@ -78,7 +78,7 @@ export function skyAt(d: DayInput, moon: boolean): { x: number; y: number } {
 /** How far the look goes towards the wanted one in `dt`. */
 export function phasePace(phase: PhaseId, sudden: boolean, dt: number): number {
 	const S = SIEGE_CONFIG.phaseSpeed;
-	return Math.min(1, dt * 2 * (sudden ? S.sudden : phase === "night" || phase === "blood" ? S.night : S.hours));
+	return Math.min(1, dt * 2 * (sudden ? S.sudden : phase === "wrath" ? S.wrath : phase === "night" || phase === "blood" ? S.night : S.hours));
 }
 export const nextSeason = (s: Season): Season => (s === "spring" ? "summer" : s === "summer" ? "autumn" : s === "autumn" ? "winter" : "spring");
 /** Rain closes the sky: greyer, and a little darker. */
@@ -95,6 +95,8 @@ export function overcast(look: Look, amount: number): Look {
 export function phaseFor(d: DayInput): PhaseId {
 	const C = SIEGE_CONFIG;
 	if (d.cave) return "cave";
+	// it takes the place of the hour, and the hour is there again after it
+	if (d.wrath) return d.stage === "walk" || d.stage === "attack" ? "wrath" : "day";
 	const night = d.blood ? "blood" : "night";
 	if (d.threat !== undefined) return d.dark ? night : d.threat > 0.2 ? "dusk" : "day";
 	// a quiet night without a raid stays a day, as the rules have it
@@ -103,8 +105,8 @@ export function phaseFor(d: DayInput): PhaseId {
 	return d.stage === "die" ? "dawn" : night;
 }
 
-export type Look = Record<"top" | "mid" | "low" | "ambient" | "haze" | "tint" | "sun" | "water", [number, number, number]> & { stars: number; fog: number; /** 1 by day, 0 at night */ day: number; /** 0..1 how warm the light of the hour is, whatever the season */ warm: number };
-const DAY: Record<PhaseId, number> = { dawn: 0.6, day: 1, dusk: 0.45, night: 0, blood: 0, cave: 0 };
+export type Look = Record<"top" | "mid" | "low" | "ambient" | "haze" | "tint" | "sun" | "water", [number, number, number]> & { stars: number; fog: number; /** red mist on the water, 0..1 */ mist: number; /** 1 by day, 0 at night */ day: number; /** 0..1 how warm the light of the hour is, whatever the season */ warm: number };
+const DAY: Record<PhaseId, number> = { dawn: 0.6, day: 1, dusk: 0.45, night: 0, blood: 0, wrath: 0, cave: 0 };
 export const rgb = (n: number): [number, number, number] => [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
 
 const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
@@ -127,7 +129,7 @@ export function lookOf(id: PhaseId, season?: Season, island?: number): Look {
 	// underground there is no season
 	const tone = season && id !== "cave" ? SIEGE_CONFIG.seasons[season] : undefined;
 	if (tone) for (let i = 0; i < 3; i++) { ambient[i] *= tone[i]; haze[i] *= tone[i]; }
-	const look: Look = { top: rgb(p.top), mid: rgb(p.mid), low: rgb(p.low), ambient, haze, tint: rgb(p.tint), sun: rgb(p.sun), water: rgb(p.water), stars: p.stars, fog: p.fog, day: DAY[id], warm };
+	const look: Look = { top: rgb(p.top), mid: rgb(p.mid), low: rgb(p.low), ambient, haze, tint: rgb(p.tint), sun: rgb(p.sun), water: rgb(p.water), stars: p.stars, fog: p.fog, mist: id === "blood" || id === "wrath" ? SIEGE_CONFIG.redMist[id] : 0, day: DAY[id], warm };
 	return id === "cave" ? look : biomeLook(look, SIEGE_CONFIG.biomes.strength[id], biomeOf(island));
 }
 function biomeLook(look: Look, strength: number, biome: (typeof SIEGE_CONFIG.biomes.list)[number]): Look {

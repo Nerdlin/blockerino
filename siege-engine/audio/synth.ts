@@ -317,6 +317,27 @@ export function bloodAlarm(k: Kit, t: number) {
 	}
 }
 
+/** Dusk: a big cracked bell in the yard, three slow strokes. Lower and duller than the ship's, so nobody takes one for the other. */
+export function duskBell(k: Kit, t: number) {
+	for (let i = 0; i < 3; i++)
+		for (const [times, share, dur] of [[0.5, 0.6, 2], [1, 1, 1.7], [1.19, 0.5, 1.2], [1.5, 0.35, 1], [2.01, 0.4, 0.7], [2.62, 0.2, 0.35]])
+			tone(k, { t: t + i * 1.05, peak: 0.1 * share * (1 - i * 0.18), attack: 0.004, dur, freq: 262 * times });
+}
+
+/** What lived behind the broken portal: the ground groans, a throat opens and closes, and far answers come back. About four seconds. */
+export function wrathRoar(k: Kit, t: number) {
+	hiss(k, { t, peak: 0.34, attack: 0.5, hold: 1.2, release: 2, brown: true, filters: [["lowpass", 170]] });
+	const throat = k.ctx.createBiquadFilter();
+	throat.type = "bandpass";
+	throat.Q.value = 2.2;
+	throat.frequency.setValueAtTime(260, t + 0.4);
+	throat.frequency.linearRampToValueAtTime(820, t + 1.1);
+	throat.frequency.linearRampToValueAtTime(300, t + 2.5);
+	throat.connect(k.out);
+	for (const freq of [58, 61.5, 87.5]) tone(k, { t: t + 0.4, peak: 0.24, attack: 0.35, hold: 0.9, release: 0.9, freq, to: freq * 0.72, glide: 2.1, type: "sawtooth", into: throat });
+	for (const [at, freq] of [[1.9, 233], [2.5, 196], [2.9, 175]]) tone(k, { t: t + at, peak: 0.03, attack: 0.15, hold: 0.35, release: 0.6, freq, to: freq * 0.8, glide: 1, type: "sawtooth" });
+}
+
 export function cricket(k: Kit, t: number) {
 	for (let i = 0; i < 3; i++) tone(k, { t: t + i * 0.032, peak: 0.018, attack: 0.003, hold: 0.012, release: 0.003, freq: 4400 });
 }

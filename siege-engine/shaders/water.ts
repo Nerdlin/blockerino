@@ -12,7 +12,7 @@ uniform float uShore;  // the column where the land meets the water: open sea to
 uniform vec4 uMirror;  // share of the rows out of place, how often a row changes, squash, darker at the bottom
 uniform vec4 uDash;    // share of the places taken, brightness, how often they change, pixels a second
 uniform vec4 uMix;     // lost at the bank, lost at the bottom, length of a dash at the bank, at the bottom
-uniform vec4 uTorch;   // the column of the rider's torch and how brightly it burns
+uniform vec4 uTorch;   // the column of the rider's torch and how brightly it burns; how much red mist lies on the water
 
 void main() {
 	vec2 p = pixel();
@@ -44,6 +44,14 @@ void main() {
 	float taken = step(1.0 - uDash.x * (k < 4.0 ? 1.5 : 0.85 + 0.4 * depth), luck);
 	float lit = max(max(mirror.r, mirror.g), mirror.b);
 	c = mix(c, max(uGlint, mirror * 1.15), inside * taken * uDash.y * (0.55 + 0.45 * lit) * (own > 0.6 ? 1.0 : 0.72));
+
+	// flat shreds of red mist creep over the water while the moon is red or a portal is avenged
+	if (uTorch.z > 0.01) {
+		float drift = p.x + uCamera + floor(uTime * 2.5);
+		float shred = fbm(vec2(drift * 0.017, k * 0.085 - uTime * 0.02)) * 0.72 + noise(vec2(drift * 0.05 + 9.0, k * 0.34)) * 0.28;
+		float lies = smoothstep(0.50, 0.66, shred);
+		c = mix(c, vec3(0.60, 0.17, 0.27) * (0.62 + 0.38 * lit), stepped(lies, 5.0, p) * 0.7 * uTorch.z);
+	}
 
 	// the torch lies on the water as a broken warm path: short dashes that sway and go out, wider and weaker further down
 	if (uTorch.y > 0.0) {

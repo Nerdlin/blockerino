@@ -418,7 +418,7 @@ export class SiegeEngine {
 		let fire = 0;
 		for (const l of this.mirror.lamps) fire += (CRACKLE[l.kind] ?? 0) * Math.max(0, 1 - Math.abs(l.x - VW / 2) / 260);
 		siegeAudio.ambience({ wind: windAt(this.time, this.drawnLeft), rain: s.weather === "rain" ? 1 : 0, night: 1 - this.look.day, season: s.season, cave: !!s.day.cave, fire: Math.min(1, fire), attack: s.day.stage === "attack",
-			stage: s.day.stage, blood: s.day.blood, lost: s.lost, sea: s.shore === undefined || s.day.cave ? 0 : 1 - Math.max(0, this.camera.x - s.shore) / 55,
+			stage: s.day.stage, blood: s.day.blood || !!s.day.wrath, lost: s.lost, sea: s.shore === undefined || s.day.cave ? 0 : 1 - Math.max(0, this.camera.x - s.shore) / 55,
 			chase: s.wave ? Math.max(0.05, Math.min(1, 1 - (s.wave.value - this.hero.x) / 45)) : 0 }, this);
 	}
 
@@ -498,7 +498,7 @@ export class SiegeEngine {
 				.map((l) => ({ x: l.x + this.drawnLeft, y: l.y - 3, rate: l.kind === "blast" ? 6 : l.kind === "torch" ? 0.5 : 1 })),
 			hoof: s.watch ? undefined : { x: this.hero.x * CELL, speed: this.hero.v, ridden: this.hero.ridden, gait: this.hero.gait, way: this.hero.way },
 			breath: this.spent ? { x: this.hero.x * CELL, way: this.hero.way, moving: this.hero.gait !== "idle" } : undefined,
-			blood: this.phase === "blood",
+			blood: this.phase === "blood" || this.phase === "wrath",
 		});
 		const n = this.weatherNow;
 		n.dt = dt; n.time = this.time; n.left = left; n.height = s.height; n.wind = windAt(this.time, left);
@@ -519,7 +519,7 @@ export class SiegeEngine {
 	/** The sun sets behind the mountains before the moon comes up. */
 	private settleDisc(dt: number) {
 		const horizon = this.state.ground * CELL - 4;
-		const moon = this.phase === "night" || this.phase === "blood";
+		const moon = this.phase === "night" || this.phase === "blood" || this.phase === "wrath";
 		const to = skyAt({ ...this.state.day, age: this.stageAge }, this.disc.moon), wide = this.state.width;
 		if (dt > 1) {
 			const at = skyAt({ ...this.state.day, age: this.stageAge }, moon);
@@ -589,7 +589,7 @@ export class SiegeEngine {
 			glow: on ? { at: (on.lit ?? [on.x]).map((x) => x * CELL - left), step: Math.round(amount * C.glow.steps), mark: !!on.mark } : null,
 			k: this.scale, camera: left, top: shake, time: this.time, still: s.still, gust,
 			hero: { ...this.hero, x: heroX }, ruleX: s.hero.value, heroScreen: VW / 2 + Math.round((heroX - middle) * CELL),
-			snow: s.day.cave ? 0 : Math.round(this.snow * 3), night: s.day.cave ? 0 : nightFactor(look.ambient), blood: this.phase === "blood", warm: s.day.cave ? 0 : look.warm,
+			snow: s.day.cave ? 0 : Math.round(this.snow * 3), night: s.day.cave ? 0 : nightFactor(look.ambient), blood: this.phase === "blood" || this.phase === "wrath", warm: s.day.cave ? 0 : look.warm,
 			forestShift: Math.round((middle - 320) * CELL * (1 - 0.74)), width: VW, height: VH,
 		};
 		this.mirror.collect(shot);
@@ -714,7 +714,7 @@ export class SiegeEngine {
 		else this.passes.water.set({
 			uDeep: look.water, uGlint: [0, 1, 2].map((i) => look.low[i] * 0.4 + look.sun[i] * 0.3 + (0.12 + 0.2 * look.day)), uTime: this.time, uLine: line, uBottom: s.height, uCamera: left, uShore: toe,
 			uMirror: [W.slip, W.slipRate, W.squash, W.darker], uDash: [W.dashes, W.dashLight, W.dashRate, W.dashDrift], uMix: [W.mixNear, W.mixFar, W.dashNear, W.dashFar],
-			uTorch: [this.torch.x, this.torch.lit * (1 - 0.5 * look.day), 0, 0],
+			uTorch: [this.torch.x, this.torch.lit * (1 - 0.5 * look.day), look.mist, 0],
 		});
 		this.renderer.render({ container: this.passes[s.day.cave ? "caveWater" : "water"].mesh, target: this.targets.wet, clear: true });
 		this.front.begin();
