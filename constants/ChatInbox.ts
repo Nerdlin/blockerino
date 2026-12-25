@@ -5,8 +5,36 @@ import type { ChatRoomInfo } from "./Chat";
 // (chat_members.last_read_id), so the counts survive a restart; nothing is stored on the device.
 // The global chat never counts: it is a crowd, not a message to the player.
 
-/** The player's rooms as last loaded, by the watcher (ChatToastHost) or by the chat screen. */
-export const chatRoomsAtom = atom<ChatRoomInfo[] | null>(null);
+/** Up to when each room is read on this device, in ms. An answer the server gave before it heard of it is corrected. */
+export type ReadUpTo = Record<string, number>;
+const timeOf = (at: string | null | undefined): number => (at ? Date.parse(at) || 0 : 0);
+
+/** The rooms with everything already read here no longer counted. The same list when there is nothing to correct. */
+export function withoutRead(rooms: ChatRoomInfo[] | null, read: ReadUpTo): ChatRoomInfo[] | null {
+	const done = (room: ChatRoomInfo) => room.unread > 0 && room.id in read && timeOf(room.lastAt) <= read[room.id];
+	return rooms?.some(done) ? rooms.map((room) => (done(room) ? { ...room, unread: 0 } : room)) : rooms;
+}
+
+const loadedRoomsAtom = atom<ChatRoomInfo[] | null>(null);
+const readUpToAtom = atom<ReadUpTo>({});
+/**
+ * The player's rooms as last loaded, by the watcher (ChatToastHost) or by the chat screen: the one list behind the
+ * menu button, the tabs, the conversations and the notices. null: not loaded, or signed out.
+ */
+export const chatRoomsAtom = atom(
+	(get) => withoutRead(get(loadedRoomsAtom), get(readUpToAtom)),
+	(_get, set, rooms: ChatRoomInfo[] | null) => {
+		set(loadedRoomsAtom, rooms);
+		if (!rooms) set(readUpToAtom, {});
+	},
+);
+/** The player has this conversation in front of them, up to the message written `at` (at least all the list knows of). */
+export const readRoomAtom = atom(null, (get, set, { room, at }: { room: string; at?: string }) => {
+	const known = get(loadedRoomsAtom)?.find((entry) => entry.id === room)?.lastAt;
+	const read = get(readUpToAtom);
+	const next = Math.max(read[room] ?? 0, timeOf(at), timeOf(known));
+	if (next > (read[room] ?? 0)) set(readUpToAtom, { ...read, [room]: next });
+});
 /** The conversation on screen: nothing about it is counted or announced. */
 export const openChatRoomAtom = atom<string | null>(null);
 /** The achievement banner is up, in the same place: a notice waits for it. */
@@ -26,6 +54,9 @@ export function unreadCounts(rooms: ChatRoomInfo[] | null, openRoom: string | nu
 	}
 	return { total: guild + chats, guild, chats };
 }
+
+/** The title of a browser tab with the count in front, "(3) Blockerino"; the count of before goes. */
+export const titleWithCount = (title: string, count: number): string => (count > 0 ? `(${unreadLabel(count)}) ` : "") + title.replace(/^\(\d+\+?\) /, "");
 
 export const unreadLabel = (count: number): string => (count > 99 ? "99+" : String(count));
 

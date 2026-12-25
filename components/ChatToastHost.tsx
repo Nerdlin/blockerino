@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { dailyRewardOpenAtom } from "@/constants/DailyReward";
-import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
+import { AppState, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, { FadeInUp, FadeOutUp } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
@@ -9,7 +9,7 @@ import { EmojiText } from "@/components/PixelEmoji";
 import { useStillMotion } from "@/components/PixelLoop";
 import UiIcon from "@/components/UiIcon";
 import { chatOpenRequestAtom, fetchChatHistory, fetchChatRooms, previewText, watchRooms, type ChatMessage } from "@/constants/Chat";
-import { addArrivals, bannerShownAtom, boardDraggingAtom, chatRoomsAtom, dropRoom, newArrivals, newMessagesKey, noticeTarget, openChatRoomAtom, watchedRoomIds, type PendingNotice, type SeenRooms } from "@/constants/ChatInbox";
+import { addArrivals, bannerShownAtom, boardDraggingAtom, chatRoomsAtom, dropRoom, newArrivals, newMessagesKey, noticeTarget, openChatRoomAtom, titleWithCount, unreadCounts, watchedRoomIds, type PendingNotice, type SeenRooms } from "@/constants/ChatInbox";
 import { CHAT_LOOK as L } from "@/constants/ChatLook";
 import { useLanguage } from "@/constants/Localization";
 import { subscribeToChatPushTaps } from "@/constants/Notifications";
@@ -30,8 +30,9 @@ export default function ChatToastHost() {
 	const dragging = useAtomValue(boardDraggingAtom);
 	const banner = useAtomValue(bannerShownAtom);
 	const rewardOpen = useAtomValue(dailyRewardOpenAtom);
-	// a block under the finger, the reward window or an achievement banner: the notice waits its turn
-	const waiting = dragging || banner || rewardOpen;
+	const [away, setAway] = useState(false);
+	// a block under the finger, the reward window, an achievement banner or a page nobody looks at: the notice waits its turn
+	const waiting = dragging || banner || rewardOpen || away;
 	const setRequest = useSetAtom(chatOpenRequestAtom);
 	const [appState, , appendAppState] = useAppState();
 	const { t } = useLanguage();
@@ -59,7 +60,7 @@ export default function ChatToastHost() {
 		const check = () => { if (AppState.currentState !== "background") void refresh(); };
 		check();
 		const timer = setInterval(check, POLL_MS);
-		const back = AppState.addEventListener("change", (state) => { if (state === "active") void refresh(); });
+		const back = AppState.addEventListener("change", (state) => { setAway(state === "background"); if (state === "active") void refresh(); });
 		return () => { clearInterval(timer); back.remove(); };
 	}, [signedIn, refresh, setRooms]);
 
@@ -82,12 +83,18 @@ export default function ChatToastHost() {
 		if (result.arrivals.length === 0) return;
 		setNotice((current) => addArrivals(current, result.arrivals));
 		const now = Date.now();
-		if (now - lastSound.current > SOUND_GAP_MS) {
+		if (!away && now - lastSound.current > SOUND_GAP_MS) {
 			lastSound.current = now;
 			void playSfx("chatPing");
 		}
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- only a new list can bring news
 	}, [rooms]);
+
+	// in a browser the tab itself says how many wait, seen from another tab too
+	const unread = unreadCounts(rooms, openRoom).total;
+	useEffect(() => {
+		if (Platform.OS === "web" && typeof document !== "undefined") document.title = titleWithCount(document.title, unread);
+	}, [unread]);
 
 	// the conversation that is opened needs no notice
 	useEffect(() => { setNotice((current) => dropRoom(current, openRoom)); }, [openRoom]);
