@@ -557,7 +557,7 @@ export function CampWorldLife({ aegis = null, breath = null, eating = false, fla
 				return <Walker key={id} testID={"camp-worker-" + id} who={level ? standWho[id] : undefined} x={standX[id]} sheet={folk(level ? role : "villager")} scale={scale}
 					to={asleep ? bedtime(i) : level ? x - 11 : x - 4.5} roam={asleep ? 0 : level ? 3 : 2.5} speed={asleep ? FOLK_RUN : 6} roamSpeed={1.4} />;
 			})}
-			{hero && heroX && mountUp && <MountPowers mount={mountUp} dark={!daylight || stage !== "away"} walls={{ west: leftWall, east: rightWall }} {...{ aegis, breath, heroX, gallop, front, scale, quiet }} />}
+			{hero && heroX && !!mountUp && <MountPowers mount={mountUp} dark={!daylight || stage !== "away"} walls={{ west: leftWall, east: rightWall }} {...{ aegis, breath, heroX, gallop, front, scale, quiet }} />}
 			{hero && <Rider eating={eating} flap={flap} guide={riderGuide(front)} uncrowned={front.chase?.crown} passenger={passenger} sprite={heroSheets(hero)} scale={scale} x={heroX} gallop={gallop} fighting={!!swinging} />}
 		</View>
 		</RosterContext.Provider>

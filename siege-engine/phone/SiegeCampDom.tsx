@@ -16,7 +16,7 @@ import { createGuestSync, type FrontLink } from "./bridge";
 import { buildShop, isPaid, type ShopData, type ShopMethod } from "./shop";
 
 export type DomScene = Omit<React.ComponentProps<typeof CampScene>, "shop">;
-export type DomEnv = { language: Language; quiet: boolean; folk: string; /** loudness of the effects, 0 when they are off */ sfx: number };
+export type DomEnv = { language: Language; quiet: boolean; folk: string; /** loudness of the effects and of the music, 0 when they are off */ sfx: number; music: number; /** the app is in front: nothing sounds behind another one */ awake: boolean };
 export type DomCall = (kind: string, arg?: unknown) => Promise<unknown>;
 
 type Props = {
@@ -52,6 +52,10 @@ export default function SiegeCampDom({ scene, shop: data, link, env, paused, cal
 
 	// the page makes its own sounds, and they follow the switch and the slider of the app
 	useLayoutEffect(() => siegeAudio.setVolume(env.sfx), [env.sfx]);
+	useLayoutEffect(() => siegeAudio.setMusicVolume(env.music), [env.music]);
+	useLayoutEffect(() => (env.awake ? siegeAudio.resume() : siegeAudio.suspend()), [env.awake]);
+	// while the page has music of its own, the songs of the app keep still
+	useEffect(() => siegeAudio.onClaim((on) => void calls.current("music", on)), []);
 
 	const cyrillic = env.language === "ru";
 	useFonts({

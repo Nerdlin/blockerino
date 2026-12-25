@@ -1,68 +1,7 @@
 import { emitFx, type SiegeFx } from "../fx";
 import { createDirector, distanceGain, panOf, type Ambience } from "./director";
 import * as synth from "./synth";
-
-// A stand-in AudioContext that only writes down what was asked of it: there is no sound in a test.
-
-type Event = [kind: string, value: number, time: number];
-class Param {
-	events: Event[] = [];
-	constructor(public value = 0) {}
-	private add(kind: string, value: number, time: number) {
-		this.events.push([kind, value, time]);
-		return this;
-	}
-	setValueAtTime(v: number, t: number) { return this.add("set", v, t); }
-	linearRampToValueAtTime(v: number, t: number) { return this.add("linear", v, t); }
-	exponentialRampToValueAtTime(v: number, t: number) { return this.add("exp", v, t); }
-	setTargetAtTime(v: number, t: number) { return this.add("target", v, t); }
-	cancelScheduledValues(t: number) {
-		this.events = this.events.filter((e) => e[2] < t);
-		return this;
-	}
-}
-class Node {
-	to: unknown[] = [];
-	constructor(readonly kind: string) {}
-	connect(to: unknown) { this.to.push(to); return to; }
-	disconnect() { this.to = []; }
-}
-class Gain extends Node { gain = new Param(1); constructor() { super("gain"); } }
-class Source extends Node {
-	started?: number;
-	stopped?: number;
-	onended: (() => void) | null = null;
-	buffer: unknown = null;
-	loop = false;
-	type = "sine";
-	frequency = new Param(440);
-	detune = new Param();
-	start(t = 0) { this.started = t; }
-	stop(t = 0) { this.stopped = t; }
-}
-class Context {
-	static made: Context[] = [];
-	currentTime = 1;
-	sampleRate = 8000;
-	state = "suspended";
-	destination = new Node("out");
-	nodes: Node[] = [];
-	constructor() { Context.made.push(this); }
-	private keep<T extends Node>(node: T): T { this.nodes.push(node); return node; }
-	createGain() { return this.keep(new Gain()); }
-	createOscillator() { return this.keep(new Source("osc")); }
-	createBufferSource() { return this.keep(new Source("noise")); }
-	createBiquadFilter() { return this.keep(Object.assign(new Node("filter"), { type: "", frequency: new Param(350), Q: new Param(1) })); }
-	createStereoPanner() { return this.keep(Object.assign(new Node("pan"), { pan: new Param() })); }
-	createDelay() { return this.keep(Object.assign(new Node("delay"), { delayTime: new Param() })); }
-	createDynamicsCompressor() { return this.keep(Object.assign(new Node("press"), { threshold: new Param(), ratio: new Param(), attack: new Param(), release: new Param() })); }
-	createBuffer(_: number, length: number) {
-		const data = new Float32Array(length);
-		return { duration: length / this.sampleRate, getChannelData: () => data };
-	}
-	resume() { this.state = "running"; return Promise.resolve(); }
-	suspend() { this.state = "suspended"; return Promise.resolve(); }
-}
+import { Context, Gain, Node, Param, Source } from "./fakeContext";
 
 function page() {
 	const handlers: Record<string, Set<() => void>> = {};
@@ -339,6 +278,8 @@ const RECIPES: Record<string, (k: synth.Kit, t: number) => void> = {
 	hammer: (k, t) => synth.hammer(k, t, "build"), chop: (k, t) => synth.hammer(k, t, "chop"), chest: synth.chest,
 	horn: synth.horn, bloodAlarm: synth.bloodAlarm, cricket: synth.cricket, owl: synth.owl, drip: synth.drip,
 	crackle: (k, t) => synth.crackle(k, t, false), pop: (k, t) => synth.crackle(k, t, true), raindrop: synth.raindrop,
+	shipBell: synth.shipBell, castOff: synth.castOff, catapult: (k, t) => synth.catapult(k, t, 0.9), fireBurst: synth.fireBurst, hoofFire: synth.hoofFire,
+	snort: synth.snort, neigh: synth.neigh, bird: synth.bird, gull: synth.gull,
 };
 
 test.each(Object.keys(RECIPES))("no click: %s starts from 0, is back at 0 and stops its sources after that", (name) => {
@@ -411,6 +352,7 @@ test("every blow and beast of the scene has its sound", () => {
 		{ t: "stoneThrow", x: 0, toX: 8, flightMs: 700 }, { t: "stoneHit", x: 0 }, { t: "spit", x: 0 }, { t: "grab", x: 0, row: 18 }, { t: "wingBeat", x: 0, dir: 1 },
 		{ t: "horn", x: 200 }, { t: "splash", x: 0 }, { t: "spearBreak", x: 0 }, { t: "bolt", x: 0, toX: 20, flightMs: 600 }, { t: "caveBlast", x: 200, dir: -1 }, { t: "collapse", x: 0, w: 8 }, { t: "graze", x: 0 },
 		{ t: "aegis", x: 0 }, { t: "breath", x: 0, toX: 20, ms: 500 }, { t: "pounce", x: 0, dir: 1 },
+		{ t: "bell", x: 200 }, { t: "castOff", x: 0 }, { t: "catapult", x: 0, toX: 20, flightMs: 900 }, { t: "fireBurst", x: 0 }, { t: "hoofFire", x: 0, dir: 1 }, { t: "snort", x: 0 }, { t: "neigh", x: 0 },
 	];
 	const warn = jest.spyOn(console, "warn");
 	for (const e of events) {

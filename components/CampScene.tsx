@@ -443,7 +443,9 @@ function SurfaceScene({
    setCollapse("blast");
    emitFx({t:"caveBlast",x,dir:-1});
    emitFx({t:"shake",px:5});
-   marks.push(setTimeout(()=>{setCollapse("fall");emitFx({t:"collapse",x,w:16});emitFx({t:"shake",px:3});},850),setTimeout(()=>setCollapse(false),2300));
+   marks.push(setTimeout(()=>{setCollapse("fall");emitFx({t:"collapse",x,w:16});emitFx({t:"shake",px:3});},850),setTimeout(()=>setCollapse(false),2300),
+    // the cave is no more: a fanfare over the dust
+    setTimeout(()=>emitFx({t:"victory"}),1500));
   };
   // the renderer of the surface has only just woken up
   const from=Date.now(),wait=setInterval(()=>{if(Date.now()-from<350||(engine&&!fxSeen()&&Date.now()-from<4000))return;clearInterval(wait);blow();},60);
@@ -465,6 +467,7 @@ function SurfaceScene({
 			if (mission === "heart") {
 				if (await shop.expedition.finish()) {
 					setWonHere(true);
+					emitFx({ t: "victory" });
 					shop.sound?.("coinOut");
 				}
 				return;
@@ -473,7 +476,8 @@ function SurfaceScene({
 			const now = Date.now();
 			setFront(prev => advanceExpedition(prev, mission, now));
 			if (mission === "treasure" || mission === "crystal" || mission === "purse") unload(["treasure", "crystal", "purse"].indexOf(mission));
-			shop.sound?.(mission === "bell" ? "dawnBell" : "woodHit");
+			if (mission === "bell" && engine) emitFx({ t: "bell", x: heroX.value });
+			else shop.sound?.(mission === "bell" ? "dawnBell" : "woodHit");
 		} finally {
 			spending.current = false;
 		}
@@ -578,7 +582,9 @@ function SurfaceScene({
 			cancelAnimation(voyage);
 			voyage.value = 0;
 		}, Math.max(0, front.sailing + VOYAGE_MS - Date.now()));
-		return () => { clearTimeout(timer); cancelAnimation(voyage); voyage.value = 0; };
+		// the lines are cast off once the rider is aboard
+		const lines = age < BOARD_MS ? setTimeout(() => emitFx({ t: "castOff", x: heroX.value }), BOARD_MS - age) : undefined;
+		return () => { clearTimeout(timer); clearTimeout(lines); cancelAnimation(voyage); voyage.value = 0; };
 	}, [active, own, wide, front.sailing, setFront, heroX, manual, inset, animate]);
 	// The landing: the rider comes in on her deck and steps ashore. The wood ahead is his to explore from the first minute.
 	const fresh = (ms: number) => own && !!front.landed && !front.sailing && now < front.landed + ms;
@@ -898,6 +904,19 @@ function SurfaceScene({
 	const ride = useSharedValue(freshRide());
 	const localMount = own && (!!front.mounted||!!front.steed);
  const steed=localMount ? front.steed??island.mount : hero?.legend === "none" ? hero.mount : "chestnut";
+	const mountBefore = React.useRef(steed);
+	useEffect(() => {
+		if (mountBefore.current === steed) return;
+		mountBefore.current = steed;
+		// the others have no whinny
+		if (interactive && !["wolf", "crocodile", "griffin"].includes(steed)) emitFx({ t: "neigh", x: heroX.value });
+	}, [steed, interactive, heroX]);
+	const mourned = wide && raids && lively !== false && lost;
+	const reigned = React.useRef(false);
+	useEffect(() => {
+		if (mourned && reigned.current) emitFx({ t: "defeat" });
+		reigned.current = !lost;
+	}, [mourned, lost]);
 	// The morning: yesterday's number comes up over the camp, the bell rings and it turns into today's. Coming in shows today's alone.
 	const previousDay = React.useRef<number | null>(null);
 	const [dawn, setDawn] = React.useState<DawnMoment | null>(null);
@@ -1307,7 +1326,7 @@ function SurfaceScene({
 					day: { stage: stage === "away" && phase !== "away" && !dark ? "away" : phase, blood: moon === "blood", dark, threat: raids ? undefined : threat, n: cycle },
 					island: islandId, season, weather: underground || (weather === "rain" && !day && !dark && !nightfall) ? "clear" : weather,
 					bounds: [CAMERA_WEST + inset - (own && (front.sailing || landing) ? OPEN_SEA : 0), WORLD_W - CAMERA_MARGIN], shore: SHORE_X + inset, glades, stands: closed, castOff: own && front.sailing ? front.sailing + BOARD_MS : undefined, glow: glows, village: [Math.max(west, CORE_X - 27), Math.min(boundary.east, CORE_X + 91)], paved: levels.wall >= STONE, pier: pierX,
-					hero: heroX, saddle: saddleOffset(steed) / riderPpc(steed) * 6, ride, sound: interactive, watch: focus ? battleView : undefined, still: !animate, running: active, dawn: underground ? null : dawn,
+					hero: heroX, saddle: saddleOffset(steed) / riderPpc(steed) * 6, ride, sound: interactive || mourned, lost: mourned, watch: focus ? battleView : undefined, still: !animate, running: active, dawn: underground ? null : dawn,
 				}}>
 					<View style={{ position: "absolute", left: 0, top: skyRows * scale, width: WORLD_W * scale, height: Math.round(depth * scale) }}>{world}</View>
 				</SiegeStage>

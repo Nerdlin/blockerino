@@ -1,4 +1,4 @@
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 import { SHOP_ITEMS } from "./Shop";
 import { createAudioPlayer } from "expo-audio";
 import { getAudioModeOptions, getMusicTrackKey, playlistForMusicPack, hasMusicTrackForPack, hasSfxAssetsForPack, mapSfxForPack, sfxGain, shouldPauseMusicForAppState, soundManager, SoundManager } from "./Sound";
@@ -257,6 +257,66 @@ describe("music by screen", () => {
 		void manager.setScene("siege");
 		await run(2000);
 		expect(live().volume).toBeCloseTo(0.2);
+	});
+
+	/** a player that knows whether it plays */
+	const honest = () => {
+		const p = player();
+		p.playing = false;
+		p.play.mockImplementation(() => { p.playing = true; });
+		p.pause.mockImplementation(() => { p.playing = false; });
+		return p;
+	};
+
+	it("keeps still while the Siege plays its own music, and goes on with the same song afterwards", async () => {
+		(createAudioPlayer as jest.Mock).mockImplementation(honest);
+		(AppState as { currentState: string }).currentState = "active";
+		await manager.playMusic(0.6);
+		await run(300);
+		const song = now(), player = live();
+		void manager.yieldMusic(true);
+		// the screen changes at the same moment
+		void manager.setScene("siege");
+		await run(1500);
+		expect(player.playing).toBe(false);
+		// neither the slider nor the way back from the background starts it
+		await manager.playMusic(0.4);
+		await run(1500);
+		expect(player.playing).toBe(false);
+		void manager.setScene("menu");
+		await run(500);
+		void manager.yieldMusic(false);
+		await run(2500);
+		expect(now()).toBe(song);
+		expect(live().playing).toBe(true);
+		expect(live().volume).toBeCloseTo(0.4);
+	});
+
+	it("lets a song that is still loading begin before it is stopped", async () => {
+		const slow = Object.assign(honest(), { currentTime: 0 });
+		(createAudioPlayer as jest.Mock).mockImplementation(() => slow);
+		await manager.playMusic(0.6);
+		await run(100);
+		void manager.yieldMusic(true);
+		await run(2000);
+		expect(slow.volume).toBe(0);
+		expect(slow.pause).not.toHaveBeenCalled();
+		slow.currentTime = 0.1;
+		await run(300);
+		expect(slow.playing).toBe(false);
+	});
+
+	it("stays off after the Siege when the player has turned the music off meanwhile", async () => {
+		(createAudioPlayer as jest.Mock).mockImplementation(honest);
+		await manager.playMusic(0.6);
+		await run(300);
+		const player = live();
+		void manager.yieldMusic(true);
+		await run(1500);
+		await manager.stopMusic();
+		void manager.yieldMusic(false);
+		await run(2500);
+		expect(player.playing).toBe(false);
 	});
 });
 

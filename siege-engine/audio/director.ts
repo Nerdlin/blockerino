@@ -3,6 +3,8 @@
 // Everything is a no-op where there is no AudioContext.
 
 import { onFx, type SiegeFx } from "../fx";
+import { createBand, type Band } from "./music";
+import { themeFor, type ThemeId } from "./scores";
 import * as synth from "./synth";
 
 export type Ambience = {
@@ -12,6 +14,11 @@ export type Ambience = {
 	season: "spring" | "summer" | "autumn" | "winter"; cave: boolean;
 	/** how much fire is near, 0..1 */ fire: number;
 	attack: boolean;
+	/** what the music goes by: the hour of the raid, a blood moon, the crown lost */
+	stage?: "away" | "walk" | "attack" | "die"; blood?: boolean; lost?: boolean;
+	/** how close the wall of fire is behind him, 0 when there is none */ chase?: number;
+	/** how near the shore is, 0..1 */ sea?: number;
+	/** a theme by its name, or none, whatever the hour: for the stand */ tune?: ThemeId | null;
 };
 
 type Target = { addEventListener?: (type: string, handler: () => void, capture?: boolean) => void; removeEventListener?: (type: string, handler: () => void, capture?: boolean) => void };
@@ -33,11 +40,15 @@ function page(): AudioHost {
 const MAX_VOICES = 24;
 const PER_ID = 4;
 /** fewer of these at once */
-const CAPS: Partial<Record<SiegeFx["t"], number>> = { hammer: 3, treeFall: 2, raise: 2, chest: 2, nightFalls: 1, caveOpen: 1, caveBreak: 2, ooze: 2, stoneThrow: 2, stoneHit: 3, spit: 2, grab: 2, wingBeat: 2, horn: 1, splash: 2, spearBreak: 2, bolt: 2, caveBlast: 1, collapse: 1, graze: 2, aegis: 1, breath: 2, pounce: 2 };
+const CAPS: Partial<Record<SiegeFx["t"], number>> = { hammer: 3, treeFall: 2, raise: 2, chest: 2, nightFalls: 1, caveOpen: 1, caveBreak: 2, ooze: 2, stoneThrow: 2, stoneHit: 3, spit: 2, grab: 2, wingBeat: 2, horn: 1, splash: 2, spearBreak: 2, bolt: 2, caveBlast: 1, collapse: 1, graze: 2, aegis: 1, breath: 2, pounce: 2, bell: 1, castOff: 1, catapult: 2, fireBurst: 2, hoofFire: 3, snort: 1, neigh: 1 };
 /** seconds that must pass before the same kind sounds again */
-const GAPS: Partial<Record<SiegeFx["t"], number>> = { coinBounce: 0.04, coinSlot: 0.04, coinPick: 0.04, purse: 0.05, arrowLoose: 0.09, arrowHit: 0.09, hammer: 0.06, spark: 0.1, raise: 0.2, treeFall: 0.3, wallBlow: 0.08, shake: 0.12, chest: 0.3, caveOpen: 0.5, caveBreak: 0.3, ooze: 0.5, stoneThrow: 0.15, stoneHit: 0.1, spit: 0.3, grab: 0.2, wingBeat: 0.25, horn: 2.5, splash: 0.4, spearBreak: 0.12, bolt: 0.15, caveBlast: 0.8, collapse: 0.8, graze: 0.35, aegis: 0.5, breath: 0.5, pounce: 0.3 };
+const GAPS: Partial<Record<SiegeFx["t"], number>> = { coinBounce: 0.04, coinSlot: 0.04, coinPick: 0.04, purse: 0.05, arrowLoose: 0.09, arrowHit: 0.09, hammer: 0.06, spark: 0.1, raise: 0.2, treeFall: 0.3, wallBlow: 0.08, shake: 0.12, chest: 0.3, caveOpen: 0.5, caveBreak: 0.3, ooze: 0.5, stoneThrow: 0.15, stoneHit: 0.1, spit: 0.3, grab: 0.2, wingBeat: 0.25, horn: 2.5, splash: 0.4, spearBreak: 0.12, bolt: 0.15, caveBlast: 0.8, collapse: 0.8, graze: 0.35, aegis: 0.5, breath: 0.5, pounce: 0.3, bell: 1, castOff: 2, catapult: 0.2, fireBurst: 0.2, hoofFire: 0.12, snort: 2.5, neigh: 1.5 };
 const UNLOCK = ["pointerdown", "keydown", "touchend"];
 const AMBIENCE_BUS = 0.5;
+/** the band is mixed low, with room for its drums: this brings it to the loudness of the songs of the app */
+const MUSIC_BUS = 1.5;
+/** the band looks this often whether there is something to lay out (ms), and how long the scene may be gone before it stops */
+const BAND_MS = 90, CLAIM_MS = 1500;
 /** how far ahead the sparks, drops and crickets are laid out; the scene reports ten times a second */
 const AHEAD = 0.15;
 
@@ -48,12 +59,22 @@ const clamp01 = (n: number) => (n > 0 ? Math.min(1, n) : 0);
 type Voice = { id: SiegeFx["t"]; end: number; out: GainNode; at: Place; since: number; sources: AudioScheduledSourceNode[] };
 /** how loud and from which side; `over` seconds later it has moved to `toLevel` and `toPan` */
 type Place = { level: number; pan: number; toLevel?: number; toPan?: number; over?: number };
-type Graph = { ctx: AudioContext; master: GainNode; sfx: GainNode; ambience: GainNode; noise: synth.Noise; echo?: GainNode };
+/** `master` is the loudness of the effects, `music` that of the band; both go out the same way */
+type Graph = { ctx: AudioContext; master: GainNode; sfx: GainNode; ambience: GainNode; music: GainNode; noise: synth.Noise; echo?: GainNode };
 
 export function createDirector(host?: AudioHost) {
 	let env = host;
 	const owners = new Set<object>();
-	let volume = 0.7, camera = 0;
+	/** scenes that are open, drawn or not: the music goes on while one is scrolled away */
+	const stays = new Set<object>();
+	/** the player's volumes; there is no music until somebody says how loud */
+	let volume = 0.7, musicVolume = 0, camera = 0;
+	let band: Band | null = null;
+	let beat: ReturnType<typeof setInterval> | undefined, unclaim: ReturnType<typeof setTimeout> | undefined;
+	let claimed = false;
+	const claims = new Set<(on: boolean) => void>();
+	/** the stand has the sound for itself */
+	let solo: object | null = null;
 	let paused = false, hidden = false, gestured = false, broken = false;
 	let graph: Graph | null = null;
 	let unlisten: (() => void) | null = null;
@@ -68,8 +89,11 @@ export function createDirector(host?: AudioHost) {
 	const due: Record<string, number> = {};
 
 	const random = () => (env?.random ?? Math.random)();
-	const wanted = () => owners.size > 0 && volume > 0 && !paused && !hidden;
-	const running = () => !!graph && wanted() && graph.ctx.state === "running";
+	const effects = () => owners.size > 0 && volume > 0;
+	const songs = () => stays.size > 0 && musicVolume > 0;
+	const wanted = () => (effects() || songs()) && !paused && !hidden;
+	const running = () => !!graph && effects() && wanted() && graph.ctx.state === "running";
+	const singing = () => !!graph && songs() && wanted() && graph.ctx.state === "running";
 
 	function ramp(p: AudioParam, to: number, at: number, tau: number) {
 		p.cancelScheduledValues(at);
@@ -84,22 +108,30 @@ export function createDirector(host?: AudioHost) {
 			const master = ctx.createGain();
 			master.gain.value = 0;
 			master.gain.setValueAtTime(0, ctx.currentTime);
+			let exit: AudioNode = ctx.destination;
 			if (ctx.createDynamicsCompressor) {
 				const press = ctx.createDynamicsCompressor();
 				press.threshold.value = -12;
 				press.ratio.value = 4;
 				press.attack.value = 0.003;
 				press.release.value = 0.2;
-				master.connect(press);
 				press.connect(ctx.destination);
-			} else master.connect(ctx.destination);
+				exit = press;
+			}
+			master.connect(exit);
 			const bus = (level: number) => {
 				const node = ctx.createGain();
 				node.gain.value = level;
 				node.connect(master);
 				return node;
 			};
-			return { ctx, master, sfx: bus(1), ambience: bus(AMBIENCE_BUS), noise: synth.makeNoise(ctx) };
+			const sfx = bus(1), ambience = bus(AMBIENCE_BUS), music = ctx.createGain();
+			music.gain.value = 0;
+			music.gain.setValueAtTime(0, ctx.currentTime);
+			music.connect(exit);
+			// it may start by itself later than asked, or be taken away by a call
+			ctx.onstatechange = () => claim();
+			return { ctx, master, sfx, ambience, music, noise: synth.makeNoise(ctx) };
 		} catch {
 			broken = true;
 			return null;
@@ -116,17 +148,67 @@ export function createDirector(host?: AudioHost) {
 			sleep = undefined;
 			const { ctx, master } = graph;
 			if (ctx.state !== "running") ctx.resume()?.catch(() => undefined);
-			ramp(master.gain, volume, ctx.currentTime, 0.03);
+			ramp(master.gain, effects() ? volume : 0, ctx.currentTime, 0.03);
+			ramp(graph.music.gain, songs() ? musicVolume * MUSIC_BUS : 0, ctx.currentTime, 0.08);
+			// one of the two may go on without the other
+			clearTimeout(hush);
+			hush = effects() && songs() ? undefined : setTimeout(() => {
+				if (!effects()) silence();
+				if (!songs()) band?.stop();
+			}, 400);
+			if (songs()) beat ??= setInterval(perform, BAND_MS);
+			else rest();
+			claim();
 		} else if (graph) {
-			const { ctx, master } = graph;
+			const { ctx, master, music } = graph;
 			ramp(master.gain, 0, ctx.currentTime, 0.03);
+			ramp(music.gain, 0, ctx.currentTime, 0.03);
+			rest();
+			claim();
+			clearTimeout(hush);
 			clearTimeout(sleep);
 			// let the fade finish before the clock stops
 			sleep = setTimeout(() => {
 				sleep = undefined;
-				if (volume <= 0 || !owners.size) silence();
+				if (!effects()) silence();
+				if (!songs()) band?.stop();
 				ctx.suspend()?.catch(() => undefined);
 			}, 150);
+		}
+	}
+
+	let hush: ReturnType<typeof setTimeout> | undefined;
+	function rest() {
+		clearInterval(beat);
+		beat = undefined;
+	}
+	/** The band plays on by its own clock: a scene that is not drawn for a while does not stop it. */
+	function perform() {
+		if (!singing()) return;
+		try {
+			band ??= createBand(graph!.ctx, graph!.noise, graph!.music, random);
+			band.tick();
+		} catch (error) {
+			console.warn("Siege music failed:", error);
+			rest();
+		}
+	}
+	/** Whether the Siege has the music for itself: said to whoever plays the songs of the app. A page out of sight keeps
+	 * its claim, and a scene that makes way for another one (the cave) does not give it up for a moment. */
+	function claim() {
+		const now = songs() && !!graph && (claimed || graph.ctx.state === "running");
+		if (now) {
+			clearTimeout(unclaim);
+			unclaim = undefined;
+			if (claimed) return;
+			claimed = true;
+			claims.forEach((told) => told(true));
+		} else if (claimed && !unclaim) {
+			unclaim = setTimeout(() => {
+				unclaim = undefined;
+				claimed = false;
+				claims.forEach((told) => told(false));
+			}, stays.size ? 0 : CLAIM_MS);
 		}
 	}
 
@@ -260,7 +342,17 @@ export function createDirector(host?: AudioHost) {
 		beds.delete("rumble");
 	}
 
+	/** A theme that is played once, over the others. */
+	function crown(id: "victory" | "defeat" | "dawn") {
+		perform();
+		if (singing()) band?.crown(id);
+	}
+
 	function handle(e: SiegeFx) {
+		if (!solo) hear(e);
+	}
+	function hear(e: SiegeFx) {
+		if (e.t === "victory" || e.t === "defeat") return crown(e.t);
 		// the level is a state, not a sound: remembered even while nothing may play
 		if (e.t === "rumble") rumble = Math.max(0, Math.min(0.3, e.level));
 		if (!running()) return;
@@ -349,6 +441,18 @@ export function createDirector(host?: AudioHost) {
 				break;
 			}
 			case "graze": play(e.t, place(e.x), synth.graze); break;
+			// a bell and a ship are heard from afar
+			case "bell": play(e.t, { level: Math.max(0.4, distanceGain(e.x - camera)), pan: panOf(e.x - camera) }, synth.shipBell); break;
+			case "castOff": play(e.t, { level: Math.max(0.5, distanceGain(e.x - camera)), pan: panOf(e.x - camera) }, synth.castOff); break;
+			case "catapult": {
+				const flight = Math.max(0.3, Math.min(1.2, e.flightMs / 1000));
+				play(e.t, place(e.x), (k, t) => synth.catapult(k, t, flight));
+				break;
+			}
+			case "fireBurst": play(e.t, place(e.x), synth.fireBurst); break;
+			case "hoofFire": play(e.t, place(e.x), synth.hoofFire); break;
+			case "snort": play(e.t, place(e.x), synth.snort); break;
+			case "neigh": play(e.t, place(e.x), synth.neigh); break;
 			case "aegis": play(e.t, place(e.x), synth.aegis); break;
 			case "breath": play(e.t, place(e.x), synth.breath); break;
 			case "pounce": play(e.t, place(e.x), synth.pounce); break;
@@ -395,6 +499,17 @@ export function createDirector(host?: AudioHost) {
 		}
 	}
 
+	/** Somebody has gone; with the last one everything fades and the context sleeps, ready for the next. */
+	function leave() {
+		if (!owners.size && !stays.size) {
+			// whoever paused it is gone too: the next scene starts afresh
+			paused = false;
+			unlisten?.();
+			unlisten = null;
+		}
+		apply();
+	}
+
 	const between = (a: number, b: number) => () => a + random() * (b - a);
 	const poisson = (rate: number) => () => -Math.log(1 - Math.min(0.999, random())) / rate;
 
@@ -417,11 +532,18 @@ export function createDirector(host?: AudioHost) {
 			}
 			if (owners.size) return;
 			rumble = 0;
-			// whoever paused it is gone too: the next scene starts afresh
-			paused = false;
-			unlisten?.();
-			unlisten = null;
+			leave();
+		},
+		/** A scene is open, whether it is drawn now or not: its music plays from here to `depart`. */
+		stay(owner: object) {
+			env ??= page();
+			if (!env.Context) return;
+			stays.add(owner);
+			unlisten ??= listenToPage();
 			apply();
+		},
+		depart(owner: object) {
+			if (stays.delete(owner)) leave();
 		},
 		/** The player's effects volume, 0..1; 0 is off. */
 		setVolume(v: number) {
@@ -430,13 +552,41 @@ export function createDirector(host?: AudioHost) {
 			volume = next;
 			apply();
 		},
+		/** The player's music volume, 0..1; 0 is off. */
+		setMusicVolume(v: number) {
+			const next = clamp01(v);
+			if (next === musicVolume) return;
+			musicVolume = next;
+			apply();
+		},
+		/** Told when the Siege takes the music over and when it gives it back. Returns the way to stop listening. */
+		onClaim(told: (on: boolean) => void): () => void {
+			claims.add(told);
+			if (claimed) told(true);
+			return () => void claims.delete(told);
+		},
+		/** For the stand where every sound can be tried: only what `owner` says is heard until it is given back with null. */
+		only(owner: object | null) {
+			solo = owner;
+			// what the stand plays is right in front of the listener
+			if (owner) camera = 0;
+			band?.hush();
+		},
+		/** An event past the scene, for the stand. */
+		hear,
+		crown,
 		/** The cell in the middle of the picture. */
 		listen(cameraCell: number) {
-			if (Number.isFinite(cameraCell)) camera = cameraCell;
+			if (!solo && Number.isFinite(cameraCell)) camera = cameraCell;
 		},
 		/** The weather and the fire around, about ten times a second; only one scene at a time drives them. */
 		ambience(s: Ambience, owner: object) {
-			if (!running() || !owners.has(owner)) return;
+			if (!owners.has(owner) || (solo && solo !== owner)) return;
+			if (singing()) {
+				const { id, heat } = themeFor({ stage: s.stage ?? (s.attack ? "attack" : "away"), blood: !!s.blood, night: s.night, season: s.season, cave: s.cave, chase: s.chase ?? 0, lost: !!s.lost });
+				band?.play(s.tune === undefined ? id : s.tune, heat);
+			}
+			if (!running()) return;
 			const now = graph!.ctx.currentTime;
 			if (ambienceOwner && ambienceOwner !== owner && now - ambienceAt < 0.5) return;
 			ambienceOwner = owner;
@@ -452,6 +602,11 @@ export function createDirector(host?: AudioHost) {
 				const glow = fire * (1 - 0.6 * rain);
 				hold("fire", glow * (0.1 + 0.02 * Math.sin(now * 4.4)));
 				hold("cave", s.cave ? 0.03 : 0);
+				// the waves come and go, not quite evenly
+				const sea = s.cave ? 0 : clamp01(s.sea ?? 0), swell = 0.5 + 0.32 * Math.sin(now * 0.78) + 0.18 * Math.sin(now * 0.47 + 1);
+				hold("sea", 0.13 * sea * (0.35 + 0.65 * swell), 420 + 520 * swell);
+				const chase = clamp01(s.chase ?? 0);
+				hold("blaze", chase && (0.16 + 0.5 * chase) * (0.9 + 0.1 * Math.sin(now * 9)), 480 + 900 * chase);
 				scatter("spark", glow > 0.02, poisson(9 * glow), (k_, t) => synth.crackle(k_, t, random() < 1 / 12));
 				scatter("drop", rain > 0.02, poisson(25 * Math.max(0.02, rain)), synth.raindrop);
 				scatter("drip", s.cave, between(1.5, 4), synth.drip);
@@ -460,6 +615,11 @@ export function createDirector(host?: AudioHost) {
 				scatter("west", chirp, between(0.7, 1.6), synth.cricket, -0.6);
 				scatter("east", chirp, between(0.7, 1.6), synth.cricket, 0.6);
 				scatter("owl", dark, between(25, 50), synth.owl);
+				const morning = !s.cave && !s.attack && !s.lost && s.night < 0.3 && rain < 0.05;
+				const birds = morning && (s.season === "spring" || s.season === "summer");
+				scatter("lark", birds, between(3, 8), synth.bird, -0.5);
+				scatter("wren", birds, between(4, 11), synth.bird, 0.55);
+				scatter("gull", morning && sea > 0.35, between(9, 22), synth.gull, -0.4);
 			} catch (error) {
 				console.warn("Siege sound failed:", error);
 			}
@@ -476,7 +636,7 @@ export function createDirector(host?: AudioHost) {
 		/** for tests and the console */
 		get stats() {
 			const now = graph?.ctx.currentTime ?? 0;
-			return { voices: voices.filter((v) => v.end > now).length, owners: owners.size, beds: beds.size, state: graph?.ctx.state ?? "none" };
+			return { voices: voices.filter((v) => v.end > now).length, owners: owners.size, beds: beds.size, state: graph?.ctx.state ?? "none", theme: (singing() ? band?.playing : null) ?? (null as ThemeId | null) };
 		},
 	};
 }

@@ -766,6 +766,9 @@ export class SoundManager {
   private webAudioUnlocked = Platform.OS !== 'web';
   private webAudioUnlockListening = false;
   private pendingWebMusic: { volume?: number; musicPackId: string } | null = null;
+  /** The Siege plays music of its own: until it is done the songs wait, and this is what goes on afterwards. */
+  private yielded = false;
+  private heldMusic: { volume?: number; musicPackId: string } | null = null;
 
   // Загрузка настроек
   async loadSettings() {
@@ -1179,6 +1182,8 @@ export class SoundManager {
     if (this.waitForWebAudioUnlock(volume, musicPackId)) {
       return;
     }
+    this.heldMusic = { volume, musicPackId };
+    if (this.yielded) return;
 
     const requestId = ++this.musicRequestId;
 
@@ -1266,7 +1271,37 @@ export class SoundManager {
     return true;
   }
 
+  /** The Siege takes the music over (its own themes, siege-engine/audio) or gives it back. */
+  async yieldMusic(on: boolean) {
+    if (this.yielded === on) return;
+    this.yielded = on;
+    if (on) {
+      // another change of the level on the way (a new screen) is of no matter: it ends in silence as well
+      if (this.musicPlaying) await this.glide(0, 600);
+      // a song whose file is still on its way: a browser complains when it is stopped before it has begun, and it is silent anyway
+      for (let i = 0; i < 300 && this.yielded && this.musicPlaying && this.musicTracks.get(this.currentMusicKey)?.currentTime === 0; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      if (this.yielded) await this.pauseMusic();
+      return;
+    }
+    const held = this.heldMusic;
+    this.mixRequestId += 1;
+    if (!held || shouldPauseMusicForAppState(AppState.currentState)) {
+      this.mix = this.targetMix();
+      return;
+    }
+    // a song the hand-over had no time to stop comes back up from where it is
+    if (!this.musicPlaying) {
+      this.mix = 0;
+      await this.playMusic(held.volume, held.musicPackId);
+      if (this.yielded) return;
+    }
+    await this.glide(this.targetMix(), 900);
+  }
+
   private targetMix() {
+    if (this.yielded) return 0;
     return SCENE_GAIN[this.scene] * (this.ducked ? DUCK_GAIN : 1);
   }
 
@@ -1315,6 +1350,7 @@ export class SoundManager {
   // Остановка фоновой музыки
   async stopMusic() {
     this.pendingWebMusic = null;
+    this.heldMusic = null;
     try {
       this.musicRequestId++;
       this.stopSoftLoopMonitor();
@@ -1356,6 +1392,7 @@ export class SoundManager {
     try {
       if (this.pendingWebMusic) this.pendingWebMusic = { volume, musicPackId };
       this.currentMusicVolume = volume;
+      if (this.heldMusic) this.heldMusic = { volume, musicPackId };
       const musicKey: MusicTrackKey = this.currentMusicKey;
       const music = this.musicTracks.get(musicKey);
       if (music) {
@@ -1459,6 +1496,13 @@ export function useSoundSettings(options: { manageMusicPlayback?: boolean } = {}
   useEffect(() => {
     if (manageMusicPlayback && ready) siegeAudio?.setVolume(sfxEnabled ? sfxVolume : 0);
   }, [manageMusicPlayback, ready, sfxEnabled, sfxVolume]);
+  // So does its music, with those of the music; while it plays, the songs of the app keep still.
+  useEffect(() => {
+    if (manageMusicPlayback && ready) siegeAudio?.setMusicVolume(musicEnabled ? musicVolume : 0);
+  }, [manageMusicPlayback, ready, musicEnabled, musicVolume]);
+  useEffect(() => {
+    if (manageMusicPlayback) return siegeAudio?.onClaim((on) => void soundManager.yieldMusic(on));
+  }, [manageMusicPlayback]);
 
   // The music is paused while the app is in the background (see app/index.tsx); start it again on return.
   const resumeRef = useRef({ musicEnabled, musicVolume, musicPackId });

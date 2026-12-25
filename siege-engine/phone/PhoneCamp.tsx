@@ -68,6 +68,7 @@ function Window({ scene: { shop, ...scene }, width, height, cover }: { scene: Sc
 	const quiet = useReducedFx();
 	const [folk] = useFolkLook();
 	const volume = useAtomValue(effects!.sfxVolumeAtom), sounds = useAtomValue(effects!.sfxEnabledAtom);
+	const musicVolume = useAtomValue(effects!.musicVolumeAtom), music = useAtomValue(effects!.musicEnabledAtom);
 	const [ready, setReady] = useState(false);
 	const [active, setActive] = useState(AppState.currentState !== "background");
 	const [onScreen, setOnScreen] = useState(true);
@@ -88,6 +89,8 @@ function Window({ scene: { shop, ...scene }, width, height, cover }: { scene: Sc
 		};
 	}, [store]);
 
+	// the page goes, and its music with it
+	useEffect(() => () => void effects!.soundManager.yieldMusic(false), []);
 	useEffect(() => {
 		const change = AppState.addEventListener("change", (state) => setActive(state === "active"));
 		return () => change.remove();
@@ -111,6 +114,7 @@ function Window({ scene: { shop, ...scene }, width, height, cover }: { scene: Sc
 		else if (kind === "ready") setReady(true);
 		else if (kind === "fail") giveUp(arg);
 		else if (kind === "settled") pendingPurchases.end();
+		else if (kind === "music") void effects!.soundManager.yieldMusic(!!arg);
 		else if (kind === "shop") {
 			const { method, arg: what } = arg as { method: ShopMethod; arg?: string };
 			if (isPaid(method)) pendingPurchases.begin();
@@ -119,7 +123,7 @@ function Window({ scene: { shop, ...scene }, width, height, cover }: { scene: Sc
 		return true;
 	}, []);
 
-	const env: DomEnv = { language, quiet, folk, sfx: sounds ? volume : 0 };
+	const env: DomEnv = { language, quiet, folk, sfx: sounds ? volume : 0, music: music ? musicVolume : 0, awake: active };
 	const data = shop ? serializeShop(shop) : null;
 	const paused = !active || !onScreen;
 	// the page is told only when something differs: every render of the app would otherwise be sent across

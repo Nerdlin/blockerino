@@ -83,14 +83,26 @@ function run(k: Kit, source: AudioScheduledSourceNode, t: number, end: number, o
 	k.end = Math.max(k.end, end + 0.01);
 }
 
-type Tone = Env & { type?: OscillatorType; freq: number; /** glides to this over `glide` seconds */ to?: number; glide?: number; cents?: number; into?: AudioNode };
-function tone(k: Kit, o: Tone) {
+type Tone = Env & { type?: OscillatorType; freq: number; /** glides to this over `glide` seconds */ to?: number; glide?: number; cents?: number; /** a slow trembling of the pitch that begins `after` seconds */ sway?: { hz: number; cents: number; after?: number }; into?: AudioNode };
+export function tone(k: Kit, o: Tone) {
 	const osc = k.ctx.createOscillator();
 	osc.type = o.type ?? "sine";
 	osc.frequency.setValueAtTime(o.freq, o.t);
 	if (o.to) osc.frequency.exponentialRampToValueAtTime(o.to, o.t + (o.glide ?? o.dur ?? 0.05));
 	if (o.cents) osc.detune.value = o.cents;
 	const { gain, end } = envelope(k, o);
+	if (o.sway) {
+		const slow = k.ctx.createOscillator(), depth = k.ctx.createGain(), full = Math.min(o.t + (o.sway.after ?? 0) + 0.2, end - 0.03);
+		slow.frequency.setValueAtTime(o.sway.hz, o.t);
+		depth.gain.value = 0;
+		depth.gain.setValueAtTime(0, Math.max(o.t, full - 0.2));
+		depth.gain.linearRampToValueAtTime(o.sway.cents, full);
+		depth.gain.setValueAtTime(o.sway.cents, end - 0.02);
+		depth.gain.linearRampToValueAtTime(0, end);
+		slow.connect(depth);
+		depth.connect(osc.detune);
+		run(k, slow, o.t, end);
+	}
 	osc.connect(gain);
 	gain.connect(o.into ?? k.out);
 	run(k, osc, o.t, end);
@@ -98,7 +110,7 @@ function tone(k: Kit, o: Tone) {
 
 type Filter = [type: BiquadFilterType, freq: number, q?: number];
 type Hiss = Env & { filters: Filter[]; brown?: boolean; /** the first filter sweeps to this */ to?: number; glide?: number; into?: AudioNode };
-function hiss(k: Kit, o: Hiss) {
+export function hiss(k: Kit, o: Hiss) {
 	const source = k.ctx.createBufferSource();
 	source.buffer = o.brown ? k.noise.brown : k.noise.white;
 	source.loop = true;
@@ -148,8 +160,11 @@ export function hoof(k: Kit, t: number, o: { surface: Surface; gait: HoofGait; g
 }
 
 export function twang(k: Kit, t: number) {
-	tone(k, { t, peak: 0.1, dur: 0.07, freq: 220, to: 150, type: "triangle" });
-	hiss(k, { t, peak: 0.06, dur: 0.025, filters: [["bandpass", 1800, 1]] });
+	const r = vary(k, 0.08);
+	tone(k, { t, peak: 0.1, dur: 0.07, freq: 220 * r, to: 150 * r, type: "triangle" });
+	// the string goes on humming for a moment
+	tone(k, { t: t + 0.004, peak: 0.035, dur: 0.2, freq: 330 * r, to: 316 * r, glide: 0.1 });
+	hiss(k, { t, peak: 0.06, dur: 0.025, filters: [["bandpass", 1800 * r, 1]] });
 }
 
 export function whistle(k: Kit, t: number, flight: number) {
@@ -158,13 +173,17 @@ export function whistle(k: Kit, t: number, flight: number) {
 }
 
 export function thud(k: Kit, t: number) {
-	hiss(k, { t, peak: 0.14, dur: 0.045, filters: [["lowpass", 1500]] });
-	tone(k, { t, peak: 0.12, dur: 0.06, freq: 180, to: 110 });
+	const r = vary(k, 0.1);
+	hiss(k, { t, peak: 0.14, dur: 0.045, filters: [["lowpass", 1500 * r]] });
+	tone(k, { t, peak: 0.12, dur: 0.06, freq: 180 * r, to: 110 * r });
+	// the shaft shivers
+	for (let i = 1; i < 4; i++) tone(k, { t: t + i * 0.028, peak: 0.035 / i, attack: 0.003, dur: 0.03, freq: 310 * r, type: "triangle" });
 }
 
 export function coinBounce(k: Kit, t: number, vel: number) {
-	const cents = (k.random() * 2 - 1) * 30, peak = 0.1 * vel, dur = 0.07 * vel;
-	for (const [freq, share] of [[2637, 1], [3951, 0.6], [5274, 0.3]]) tone(k, { t, peak: peak * share, attack: 0.001, dur, freq, cents });
+	// a small disc of gold: partials that do not agree, and the harder it lands the longer it rings
+	const cents = (k.random() * 2 - 1) * 60, peak = 0.085 * vel, dur = 0.05 + 0.16 * vel;
+	for (const [freq, share, ring] of [[2489, 1, 1], [3640, 0.6, 0.8], [5510, 0.35, 0.5], [7350, 0.12, 0.3]]) tone(k, { t, peak: peak * share, attack: 0.001, dur: dur * ring, freq, cents });
 	hiss(k, { t, peak: 0.04 * vel, attack: 0.001, dur: 0.004, filters: [["highpass", 5000]] });
 }
 
@@ -180,7 +199,10 @@ export function purse(k: Kit, t: number, n: number) {
 	const up = 1 + 0.03 * Math.min(n, 6) + (k.random() - 0.5) * 0.04;
 	tone(k, { t, peak: 0.05, attack: 0.001, dur: 0.06, freq: 1760 * up });
 	tone(k, { t: t + 0.055, peak: 0.035, attack: 0.001, dur: 0.05, freq: 2349 * up });
+	tone(k, { t: t + 0.09, peak: 0.018, attack: 0.001, dur: 0.05, freq: 3322 * up });
 	hiss(k, { t, peak: 0.02, attack: 0.001, dur: 0.02, filters: [["bandpass", 1400]] });
+	// the bag gives under it
+	tone(k, { t, peak: 0.06, attack: 0.004, dur: 0.06, freq: 170, to: 105 });
 }
 
 /** Only a glint: the app's own coin cue already says it was picked up. */
@@ -223,12 +245,26 @@ export function raise(k: Kit, t: number) {
 	hiss(k, { t, peak: 0.12, attack: 0.01, dur: 0.3, filters: [["lowpass", 900]] });
 }
 
-/** The trunk cracks, the crown rushes down and the ground takes it. */
+/** The trunk groans and cracks, the crown rushes down and the ground takes it. */
 export function treeFall(k: Kit, t: number) {
+	creak(k, t, 0.12, 0.45, 520, 300);
 	for (const at of [0, 0.09, 0.2]) hiss(k, { t: t + at, peak: 0.12, attack: 0.001, dur: 0.03, filters: [["bandpass", 1500, 2]] });
 	hiss(k, { t: t + 0.12, peak: 0.1, attack: 0.3, dur: 0.5, filters: [["bandpass", 2600]] });
 	tone(k, { t: t + 0.62, peak: 0.22, dur: 0.3, freq: 95, to: 42 });
 	hiss(k, { t: t + 0.62, peak: 0.16, dur: 0.35, filters: [["lowpass", 700]] });
+	// the twigs settle
+	for (let i = 0; i < 4; i++) hiss(k, { t: t + 0.8 + i * 0.09 + k.random() * 0.05, peak: 0.035 * (1 - i / 6), dur: 0.04, filters: [["bandpass", 2200 + k.random() * 1500, 1]] });
+}
+
+/** Wood under strain: a slow saw heard through a narrow band, its own teeth make the wood stick and slip. */
+function creak(k: Kit, t: number, peak: number, dur: number, from: number, to: number) {
+	const wood = k.ctx.createBiquadFilter();
+	wood.type = "bandpass";
+	wood.frequency.setValueAtTime(from, t);
+	wood.frequency.linearRampToValueAtTime(to, t + dur);
+	wood.Q.value = 6;
+	wood.connect(k.out);
+	tone(k, { t, peak, attack: dur * 0.2, hold: dur * 0.5, release: dur * 0.3, freq: 38 * vary(k, 0.15), to: 66, glide: dur, type: "sawtooth", into: wood });
 }
 
 /** The lid creaks open, then the coins ring out, each lower than the last. */
@@ -450,6 +486,86 @@ export function pounce(k: Kit, t: number) {
 	tone(k, { t: t + 0.24, peak: 0.16, dur: 0.1, freq: 110, to: 55 });
 }
 
+/** The ship's bell: twice two strokes on bronze. */
+export function shipBell(k: Kit, t: number) {
+	for (const at of [0, 0.32, 1.15, 1.47])
+		for (const [times, share, dur] of [[0.5, 0.35, 1.8], [1, 1, 1.5], [1.2, 0.45, 1], [1.51, 0.3, 0.8], [2.02, 0.5, 0.7], [2.76, 0.3, 0.35], [4.1, 0.15, 0.15]])
+			tone(k, { t: t + at, peak: 0.075 * share, attack: 0.002, dur, freq: 932 * times });
+}
+
+/** She casts off: the ropes groan, the sail fills with a clap and the water runs along her side. */
+export function castOff(k: Kit, t: number) {
+	creak(k, t, 0.16, 0.7, 420, 640);
+	creak(k, t + 1.5, 0.1, 0.8, 560, 380);
+	for (const [at, peak] of [[0.75, 0.16], [0.93, 0.1], [1.2, 0.06]]) hiss(k, { t: t + at, peak, attack: 0.006, dur: 0.1, brown: true, filters: [["lowpass", 900]] });
+	hiss(k, { t: t + 0.9, peak: 0.12, attack: 0.7, hold: 0.5, release: 1.6, filters: [["bandpass", 700, 0.6]], to: 420, glide: 2.6 });
+	for (let i = 0; i < 5; i++) bubble(k, t + 1.1 + i * 0.3 + k.random() * 0.15, 220 + k.random() * 260, 0.03);
+}
+
+/** The catapult: the arm lets go, strikes its beam, and the load goes up with a rush. */
+export function catapult(k: Kit, t: number, flight: number) {
+	hiss(k, { t, peak: 0.12, attack: 0.001, dur: 0.02, filters: [["bandpass", 2300, 2]] });
+	creak(k, t, 0.1, 0.16, 900, 420);
+	tone(k, { t: t + 0.13, peak: 0.26, attack: 0.003, dur: 0.24, freq: 88, to: 44 });
+	hiss(k, { t: t + 0.13, peak: 0.18, dur: 0.07, filters: [["lowpass", 1000]] });
+	tone(k, { t: t + 0.13, peak: 0.1, dur: 0.12, freq: 240, to: 170, type: "triangle" });
+	whoosh(k, t + 0.14, 0.12, 420, 1300, Math.max(0.35, flight));
+}
+
+/** The barrel bursts: a deep puff of fire, a rush of flame, and what is left goes on crackling. */
+export function fireBurst(k: Kit, t: number) {
+	tone(k, { t, peak: 0.26, attack: 0.006, dur: 0.4, freq: 92, to: 36 });
+	hiss(k, { t, peak: 0.3, attack: 0.012, dur: 0.5, brown: true, filters: [["lowpass", 1900]], to: 260, glide: 0.5 });
+	hiss(k, { t: t + 0.05, peak: 0.09, attack: 0.12, hold: 0.2, release: 0.9, filters: [["bandpass", 1100, 0.6]], to: 500, glide: 1.1 });
+	for (let i = 0; i < 9; i++) crackle(k, t + 0.3 + i * 0.13 + k.random() * 0.08, i % 4 === 1);
+}
+
+/** A hoof of the fire horse: flint and a lick of flame. */
+export function hoofFire(k: Kit, t: number) {
+	hiss(k, { t, peak: 0.05, attack: 0.001, dur: 0.014, filters: [["bandpass", 3600 * vary(k, 0.15), 2]] });
+	hiss(k, { t, peak: 0.09, attack: 0.025, dur: 0.16, brown: true, filters: [["lowpass", 900]], to: 300, glide: 0.16 });
+}
+
+/** A horse blows through its nose: the lips flutter, the breath runs out. */
+export function snort(k: Kit, t: number) {
+	for (let i = 0; i < 8; i++) hiss(k, { t: t + i * (0.036 + i * 0.002), peak: 0.1 * (1 - i / 10), attack: 0.006, dur: 0.03, filters: [["lowpass", 1300 - i * 70], ["highpass", 180]] });
+	hiss(k, { t: t + 0.02, peak: 0.05, attack: 0.05, hold: 0.1, release: 0.25, filters: [["bandpass", 900, 0.8]] });
+}
+
+/** A short whinny, more breath than voice: up, and shaking down again. */
+export function neigh(k: Kit, t: number) {
+	const throat = k.ctx.createBiquadFilter();
+	throat.type = "bandpass";
+	throat.frequency.setValueAtTime(1100, t);
+	throat.frequency.linearRampToValueAtTime(1700, t + 0.18);
+	throat.frequency.linearRampToValueAtTime(900, t + 0.85);
+	throat.Q.value = 1.6;
+	throat.connect(k.out);
+	tone(k, { t, peak: 0.09, attack: 0.04, hold: 0.08, release: 0.08, freq: 620, to: 1020, glide: 0.16, type: "sawtooth", into: throat });
+	tone(k, { t: t + 0.15, peak: 0.1, attack: 0.03, hold: 0.32, release: 0.32, freq: 1020, to: 520, glide: 0.66, type: "sawtooth", sway: { hz: 13, cents: 130 }, into: throat });
+	hiss(k, { t: t + 0.05, peak: 0.03, attack: 0.05, hold: 0.4, release: 0.3, filters: [["bandpass", 2200, 1]] });
+	snort(k, t + 0.95);
+}
+
+/** A small bird: one of three little phrases. */
+export function bird(k: Kit, t: number) {
+	const kind = Math.floor(k.random() * 3), base = 2900 + k.random() * 900;
+	const peep = (at: number, from: number, to: number, dur: number, peak = 0.016) => tone(k, { t: t + at, peak, attack: 0.008, hold: dur * 0.4, release: dur * 0.5, freq: base * from, to: base * to, glide: dur });
+	if (kind === 0) for (let i = 0; i < 4; i++) peep(i * 0.11, 1.15, 0.95, 0.07);
+	else if (kind === 1) { peep(0, 1, 1.25, 0.13); peep(0.19, 1.3, 1.05, 0.16); }
+	else for (let i = 0; i < 7; i++) peep(i * 0.055, i % 2 ? 1.12 : 1, i % 2 ? 1.05 : 1.1, 0.035, 0.012);
+}
+
+/** A gull over the water, far off. */
+export function gull(k: Kit, t: number) {
+	const far = k.ctx.createBiquadFilter();
+	far.type = "bandpass";
+	far.frequency.value = 1500;
+	far.Q.value = 0.8;
+	far.connect(k.out);
+	for (let i = 0; i < 3; i++) tone(k, { t: t + i * 0.34, peak: 0.03 * (1 - i * 0.22), attack: 0.04, hold: 0.06, release: 0.16, freq: 1350 - i * 60, to: 880, glide: 0.26, type: "triangle", sway: { hz: 24, cents: 45 }, into: far });
+}
+
 /** Grass torn and chewed, hardly heard. */
 export function graze(k: Kit, t: number) {
 	for (let i = 0; i < 3; i++) hiss(k, { t: t + i * 0.13 + k.random() * 0.03, peak: 0.035, attack: 0.008, dur: 0.05, filters: [["bandpass", 1500 + k.random() * 900, 1.2]] });
@@ -457,7 +573,7 @@ export function graze(k: Kit, t: number) {
 
 /** A sound that goes on: its gain starts at 0 and the director moves it. */
 export type Bed = { gain: GainNode; filter?: BiquadFilterNode; stop(at: number): void };
-export type BedId = "wind" | "rain" | "fire" | "cave" | "rumble";
+export type BedId = "wind" | "rain" | "fire" | "cave" | "rumble" | "sea" | "blaze";
 
 export function makeBed(ctx: BaseAudioContext, noise: Noise, out: AudioNode, id: BedId): Bed {
 	const gain = ctx.createGain();
@@ -497,6 +613,20 @@ export function makeBed(ctx: BaseAudioContext, noise: Noise, out: AudioNode, id:
 	else if (id === "rain") through(loop(noise.white), ["highpass", 900], ["lowpass", 6000]);
 	else if (id === "fire") through(loop(noise.brown), ["lowpass", 420]);
 	else if (id === "cave") sine(55).connect(gain);
+	// the waves at the shore: the director lets them swell and draw back
+	else if (id === "sea") through(loop(noise.white), ["lowpass", 700, 0.4], ["highpass", 120]);
+	else if (id === "blaze") {
+		// a wall of fire: the deep roar and the hiss over it
+		through(loop(noise.brown), ["lowpass", 700, 0.8]);
+		const hot = ctx.createBiquadFilter(), share = ctx.createGain();
+		hot.type = "bandpass";
+		hot.frequency.value = 1500;
+		hot.Q.value = 0.5;
+		share.gain.value = 0.16;
+		loop(noise.white).connect(hot);
+		hot.connect(share);
+		share.connect(gain);
+	}
 	else {
 		through(loop(noise.brown), ["lowpass", 180]);
 		sine(38).connect(gain);

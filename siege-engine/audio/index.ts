@@ -6,3 +6,4 @@ import { createDirector } from "./director";
 export const siegeAudio = createDirector();
 export { beats, surfaceAt, type Beat } from "./rhythm";
 export type { Ambience } from "./director";
+export { THEMES, type ThemeId } from "./scores";
