@@ -1,4 +1,4 @@
-import { mountStats, rideStep, type RideState } from "./CampWorld";
+import { HERO_GALLOP_AFTER, HERO_TIRED, mountStats, rideStep, type RideState } from "./CampWorld";
 
 export const CONVOY_MS = 22000;
 /** the hall of a save made before the islands had halls of their own */
@@ -56,6 +56,8 @@ export type Raid = {
 	lit?:number;
 	/** when the sea gives up its next one */
 	seaDue?:number;
+	/** cells a second of the fire that comes after him, settled at the moment the fuse has burnt down */
+	pace?:number;
 };
 export const nestsOf=(r:Raid)=>r.nests??NESTS;
 export const heartOf=(r:Raid)=>r.heart??HEART;
@@ -66,7 +68,7 @@ const broodCap=(nest:number)=>3+nest;
 export function enterTunnel(island?:number):Raid {
 	const layout=island===undefined?undefined:caveLayout(island);
 	return {phase:"advance", x:8, nest:0, hp:layout?HP[0]:5, time:0, spawned:0, cooldown:0,
-		enemies:[], ride:{held:0,speed:0,stamina:1,tired:false}, blast:(layout?.heart??HEART)+20, ...layout};
+		enemies:[], ride:{held:0,speed:0,stamina:1,tired:false}, blast:(layout?.heart??HEART)+BEHIND, ...layout};
 }
 /** A raid that has not moved yet takes the halls of its island; one already under way keeps the hall it was saved in. */
 export function settleRaid(r:Raid,island:number):Raid {
@@ -81,7 +83,7 @@ export function raidValid(r:Raid) {
 		&& Number.isFinite(r.x) && (r.phase!=="fight"||r.nest<count)
 		&& r.x>=0 && r.x<=heartOf(r) && !!r.ride && [r.cooldown,r.hp,r.time,r.spawned,r.blast,r.ride.stamina,r.ride.held,r.ride.speed].every(Number.isFinite)
 		&& (r.shot===undefined || Number.isFinite(r.shot?.at))
-		&& [r.broke,r.lit,r.ordered].every(v=>v===undefined||Number.isFinite(v))
+		&& [r.broke,r.lit,r.ordered,r.pace].every(v=>v===undefined||Number.isFinite(v))
 		&& Array.isArray(r.enemies) && r.enemies.length<=12
 		&& r.enemies.every(e=>e&&["raider","mask","brute"].includes(e.kind)&&Number.isFinite(e.x)&&Number.isFinite(e.hp)&&e.hp>=0&&(e.hp>0||Number.isFinite(e.death)));
 }
@@ -98,10 +100,41 @@ export function incubatorOpen(r:Raid):number {
 	return Math.max(clamp((into-BIRTH_GAP+OPEN_S)/OPEN_S-1e-9), beat>=0?clamp(1-into/.6):0);
 }
 
-/** Cells a second of the fire behind him, by how far it is; `age` seconds after the fuse has burnt down it is still gathering. */
-export const caveFireSpeed=(gap:number,age=9)=>Math.max(6,Math.min(16,9.7+(gap-22)*.4))*Math.min(1,.12+age/SWELL_S);
 /** So long the fire takes to fill the hall from the floor to the vault. */
 export const SWELL_S=1.5;
+/** How far behind the Overmind it starts. */
+const BEHIND=20;
+/** With the rein let go he does not stop, the fire is at his tail: he trots, and gets his breath back sooner than on a long road. */
+const EASE_BREATH=.75, EASED=5;
+/** One step of the flight. Held, he gallops until he is winded, and a winded horse all but walks; eased in time, he goes on for ever. */
+export function fleeStep(prev:RideState,held:boolean,dt:number,mount:string):RideState {
+	const stats=mountStats(mount);
+	// out of a trot he is at a gallop at once
+	if(held)return rideStep({...prev,held:Math.max(prev.held,prev.speed>4?HERO_GALLOP_AFTER:0)},true,dt,true,stats);
+	// until the rider has taken the reins he stands and stares at the light
+	if(prev.speed<.5&&prev.stamina===1)return {...prev,held:0,speed:0};
+	const stamina=Math.min(1,prev.stamina+dt*EASE_BREATH/stats.rest), tired=prev.tired&&stamina<.5;
+	const target=tired?HERO_TIRED:EASED;
+	return {held:0,stamina,tired,speed:prev.speed+Math.max(-14*dt,Math.min(9*dt,target-prev.speed))};
+}
+/** Seconds from the Overmind to the mouth for a rider who spares his horse, or never does, whichever is quicker. */
+export function flightTime(mount:string,way:number):number {
+	const run=(spares:boolean)=>{
+		let ride:RideState={held:0,stamina:1,tired:false,speed:0},x=way,t=0,eased=false;
+		for(;x>0&&t<90;t+=.05){
+			eased=spares&&(eased?ride.stamina<.5:ride.stamina<.12);
+			ride=fleeStep(ride,!eased,.05,mount);
+			x-=ride.speed*.05;
+		}
+		return t;
+	};
+	return Math.min(run(true),run(false));
+}
+/** How much longer than he needs the fire gives him: a good deal in the first cave, next to nothing in the last. */
+const MERCY=[1.28,1.22,1.14,1.11,1.08];
+/** The fire does not wait for anybody: from the first spark to the mouth it goes at one pace, whatever he does. */
+export const firePace=(island:number,mount:string,way:number)=>(way+BEHIND+FUSE_SPOT)/Math.max(1,flightTime(mount,way)*MERCY[islandNumber(island)-1]-SWELL_S*.4);
+const caveFireSpeed=(pace:number,age:number)=>pace*Math.min(1,.12+age/SWELL_S);
 
 function strike(r:Raid,e:Brood,damage:number) {
 	e.hp=Math.max(0,e.hp-damage);
@@ -152,7 +185,7 @@ function sea(r:Raid) {
 	r.seaDue=r.time+SEA_GAP;
 }
 
-export function raidStep(prev:Raid, dt:number, input:{hold:boolean;left:boolean;/** he leads the column on */right?:boolean;/** he orders a volley */strike?:boolean}, mount:string, archers:number, knights:number):Raid {
+export function raidStep(prev:Raid, dt:number, input:{hold:boolean;left:boolean;/** he leads the column on */right?:boolean;/** he orders a volley */strike?:boolean}, mount:string, archers:number, knights:number, island=5):Raid {
 	if(prev.phase==="escaped"||prev.phase==="caught") return prev;
 	// in the last hall the clock runs on through the fuse, so the dead and the arrows keep their times
 	const r={...prev,time:prev.time+dt,going:false};
@@ -205,14 +238,13 @@ export function raidStep(prev:Raid, dt:number, input:{hold:boolean;left:boolean;
 			volley(r,input.strike);
 			battle(r,dt,archers,knights,false);
 			r.lit=input.hold?(r.lit??0)+dt:0;
-			if(r.lit>=FUSE){r.phase="escape";r.time=0;r.enemies=[];r.shot=undefined;}
+			if(r.lit>=FUSE){r.phase="escape";r.time=0;r.enemies=[];r.shot=undefined;r.pace=firePace(island,mount,r.x);}
 			break;
 		}
 		case "escape": {
-			r.ride=rideStep(r.ride,input.left,dt,true,mountStats(mount));
-			if(input.left)r.x=Math.max(0,r.x-r.ride.speed*dt);
-			// the fire hurries when he is far ahead and eases off at his heels: a held rein gets out, a long rest does not
-			r.blast-=caveFireSpeed(r.blast-r.x,r.time)*dt;
+			r.ride=fleeStep(r.ride,input.left,dt,mount);
+			r.x=Math.max(0,r.x-r.ride.speed*dt);
+			r.blast-=caveFireSpeed(r.pace??firePace(island,mount,heart-FUSE_SPOT),r.time)*dt;
 			if(r.x>=r.blast)r.phase="caught";
 			else if(!r.x)r.phase="escaped";
 			break;
