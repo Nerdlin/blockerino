@@ -102,14 +102,18 @@ export const SIEGE_CONFIG = {
 		dusk: { top: 0x3b3a72, mid: 0xb3597c, low: 0xffb257, ambient: 0xf0b48c, haze: 0xc98679, tint: 0xfff0dc, stars: 0.1, fog: 0.9, sun: 0xffc06a, water: 0x43385e },
 		night: { top: 0x080c22, mid: 0x171d42, low: 0x3a3b68, ambient: 0x64719f, haze: 0x323b66, tint: 0xeef2ff, stars: 1, fog: 1.1, sun: 0xdfe9ff, water: 0x0f1734 },
 		blood: { top: 0x16030d, mid: 0x460d20, low: 0x94293a, ambient: 0x8d4a56, haze: 0x51182a, tint: 0xffe2dc, stars: 0.35, fog: 1.3, sun: 0xff6a5a, water: 0x2a0a1c },
+		/** the revenge for a portal: no moon and no stars, the air itself is dark wine, and red mist creeps over the water */
+		wrath: { top: 0x1c0e18, mid: 0x371c2b, low: 0x6a2f42, ambient: 0x8d5a66, haze: 0x4a2233, tint: 0xffe6e4, stars: 0, fog: 1.35, sun: 0x5a2838, water: 0x24101d },
 		cave: { top: 0x05030c, mid: 0x0b0716, low: 0x130c22, ambient: 0x5c5286, haze: 0x2a1c44, tint: 0xfff4ea, stars: 0, fog: 0.8, sun: 0, water: 0 },
 	},
 	/** How quickly one look turns into another (share a second, twice over): the hours glide, a night falls quicker, the light of a cave is there at once. */
-	phaseSpeed: { hours: 0.09, night: 0.2, sudden: 0.85 },
+	phaseSpeed: { hours: 0.09, night: 0.2, sudden: 0.85, /** a few seconds after the portal falls it is dark */ wrath: 0.45 },
+	/** red mist on the water: how much of it, at each of the red hours */
+	redMist: { blood: 0.4, wrath: 1 },
 	/** Seconds of the daytime spent on the sunrise and, before the raid, on the golden sunset. */
 	dawnSeconds: 9, duskFrom: (DAY_MS - GOLDEN_MS) / 1000, duskIntoNight: 2,
 	/** Seconds from morning to the march and from the march to the first blow: the way of the sun and of the moon. */
-	daySeconds: DAY_MS / 1000, marchSeconds: MARCH_MS / 1000, nightSeconds: MARCH_MS / 1000 + 8,
+	daySeconds: DAY_MS / 1000, marchSeconds: MARCH_MS / 1000, nightSeconds: MARCH_MS / 1000 + 22,
 	/** A new season comes over the land from tree to tree, seconds; the snow on the roofs grows as long. */
 	seasonSeconds: 14,
 
@@ -129,7 +133,7 @@ export const SIEGE_CONFIG = {
 	 */
 	biomes: {
 		/** how much of a biome shows at each hour: the blood moon stays red, the night stays blue */
-		strength: { dawn: 0.8, day: 1, dusk: 0.75, night: 0.6, blood: 0.3, cave: 0 },
+		strength: { dawn: 0.8, day: 1, dusk: 0.75, night: 0.6, blood: 0.3, wrath: 0.25, cave: 0 },
 		list: [
 			{ // 1. the green shore
 				sky: { top: [0x4f8ab8, 0.3, 1], mid: [0x97c4c0, 0.35, 1], low: [0xffe2a0, 0.55, 1.02], haze: [0xc2d2a4, 0.5, 1], water: [0x2e6668, 0.3, 1] },

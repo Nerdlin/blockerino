@@ -22,6 +22,8 @@ export type SiegeFx =
 	/** a tree `h` cells high goes over, eastward with `way` 1 */ | { t: "treeFall"; x: number; h: number; way: 1 | -1 }
 	| { t: "chest"; x: number; row: number }
 	| { t: "nightFalls"; night: number; blood: boolean }
+	/** the last light: three slow strokes call everybody behind the walls */ | { t: "duskBell" }
+	/** a portal is broken, and what lived behind it roars */ | { t: "wrath" }
 	/** the cave: a core opens, an incubator comes down, the sea mouth bubbles */ | { t: "caveOpen" | "caveBreak" | "ooze"; x: number }
 	/** a brute throws a rock, it flies `flightMs` to `toX` */ | { t: "stoneThrow"; x: number; toX: number; flightMs: number }
 	/** the rock bursts, `row` cells from the top (the ground without it) */ | { t: "stoneHit"; x: number; row?: number }
