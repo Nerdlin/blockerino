@@ -17,10 +17,11 @@ config.resolver.blockList = [...(Array.isArray(current) ? current : current ? [c
 
 // The Siege on a phone is a DOM component (siege-engine/phone). Expo's export (also inside `eas update`) renames the
 // page's chunks without renaming what they ask for and stops with "Asset not found: __common-...js", so its bundle is
-// kept in one piece. Only for a Siege export to phones: the web export keeps its chunks.
+// kept in one piece. The same goes for `export:embed`, which Gradle and Xcode run: inside an APK the page cannot find a
+// chunk at all, and the Siege fell back to its slow old scene. Only for phones: the web export keeps its chunks.
 const argv = process.argv;
 const webOnly = argv.some((arg, i) => arg === "--platform=web" || ((arg === "-p" || arg === "--platform") && argv[i + 1] === "web"));
-if (process.env.EXPO_PUBLIC_SIEGE === "1" && argv.includes("export") && !webOnly) process.env.EXPO_NO_BUNDLE_SPLITTING = "1";
+if (process.env.EXPO_PUBLIC_SIEGE === "1" && (argv.includes("export") || argv.includes("export:embed")) && !webOnly) process.env.EXPO_NO_BUNDLE_SPLITTING = "1";
 
 // Without the Siege switch the page is not part of the app at all. The `process.env` check in PhoneCamp.tsx cannot do
 // this alone: an unset variable is not inlined, so the bundler would still find the page and build it.
