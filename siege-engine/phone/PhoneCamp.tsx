@@ -26,18 +26,26 @@ const effects = Page ? (require("@/constants/Sound") as typeof import("@/constan
 const LIMIT = __DEV__ ? 120000 : 15000;
 
 let failed = false;
+/** it was only slow: whoever opens the camp the next time gets one more try */
+let late = false, tries = 0;
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => {
 	listeners.add(listener);
 	return () => { listeners.delete(listener); };
 };
+const TOO_LATE = "no picture in time";
 function giveUp(reason: unknown) {
+	late = reason === TOO_LATE;
 	console.warn("Siege page is off:", reason);
 	failed = true;
 	listeners.forEach((listener) => listener());
 }
 
 export function usePhoneCamp(wanted: boolean): boolean {
+	useState(() => {
+		if (wanted && failed && late && tries < 1) { tries++; failed = late = false; }
+		return 0;
+	});
 	return useSyncExternalStore(subscribe, () => wanted && !!Page && !failed, () => false);
 }
 export const phoneCampBusy = () => pendingPurchases.busy();
@@ -116,7 +124,7 @@ function Window({ scene: { shop, ...scene }, width, height, cover }: { scene: Sc
 	}, [active, screen]);
 	useEffect(() => {
 		if (ready || !active) return;
-		const late = setTimeout(() => giveUp("no picture in time"), LIMIT);
+		const late = setTimeout(() => giveUp(TOO_LATE), LIMIT);
 		return () => clearTimeout(late);
 	}, [ready, active]);
 

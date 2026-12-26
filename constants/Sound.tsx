@@ -35,6 +35,8 @@ const SFX_POOL_LIMIT = 16;
 const SFX_PLAYERS_PER_SOUND = 3;
 /** A player started this recently counts as busy even before it reports playing. */
 const SFX_START_GRACE_MS = 120;
+/** An answer of the music player that takes longer than this, ms, means that the phone has no time for it now. */
+const SLOW_ANSWER_MS = 80;
 /** Monitor ticks (250 ms each) the music may stay silent while it should play before it is started again. */
 const MUSIC_STALL_CHECKS = 4;
 // checks (SOFT_LOOP_INTERVAL_MS each) a website song may take to load before the songs inside the app play instead
@@ -867,8 +869,15 @@ export class SoundManager {
 
   private startSoftLoopMonitor() {
     this.stopSoftLoopMonitor();
+    let rest = 0;
     this.musicLoopTimer = setInterval(() => {
+      // Every question to the player is answered by the main thread of the phone, and the game stands still until it is. When
+      // that thread is overloaded the answers take seconds: then it is asked seldom, so that most of the time stays with the game.
+      const asked = Date.now();
+      if (asked < rest) return;
       void this.maybeSoftLoopCurrentMusic();
+      const took = Date.now() - asked;
+      if (took > SLOW_ANSWER_MS) rest = asked + took * 10;
     }, SOFT_LOOP_INTERVAL_MS);
   }
 
