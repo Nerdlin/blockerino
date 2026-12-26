@@ -60,7 +60,7 @@ void main() {
 		float along = p.x + uCamera * 0.9 + p.y * 0.62;
 		float ray = smoothstep(0.52, 0.74, noise(vec2(along / 27.0, uTime * 0.07))) * (0.55 + 0.45 * noise(vec2(along / 6.0, 9.0 + uTime * 0.13)));
 		ray *= deep * (1.0 - 0.7 * p.y / uGround) * smoothstep(0.0, 46.0, p.y);
-		c += uShaft * stepped(ray, 7.0, p) * mix(1.0, 0.34, world.a);
+		c += uShaft * ray * mix(1.0, 0.34, world.a);
 	}
 	finalColor = vec4(c, 1.0);
 }`;

@@ -243,6 +243,27 @@ export function tumble(kind: "leaf" | "chip" | "clod"): Strip {
 	return s;
 }
 
+/** A broken stone turning over: flat faces, the light always from the upper left. White, for the tint. */
+export function stone(r: number, seed: number): Strip {
+	const size = r * 2 + 1, s = strip(size, size, 4), random = seeded(seed), sides = 6;
+	const corners = Array.from({ length: sides }, (_, i) => ({ turn: ((i + 0.5 * random()) / sides) * Math.PI * 2, far: r * (0.72 + 0.32 * random()) }));
+	for (let f = 0; f < 4; f++) {
+		const at = corners.map((c) => [r + Math.cos(c.turn + (f * Math.PI) / 2.6) * c.far, r + Math.sin(c.turn + (f * Math.PI) / 2.6) * c.far] as const);
+		for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+			// inside every side of it; the face belongs to the side it is nearest to
+			let near = 1e9, tone = 1;
+			for (let i = 0; i < sides; i++) {
+				const [ax, ay] = at[i], [bx, by] = at[(i + 1) % sides], long = Math.hypot(bx - ax, by - ay) || 1;
+				const nx = (by - ay) / long, ny = -(bx - ax) / long, inside = -((x - ax) * nx + (y - ay) * ny);
+				if (inside < near) { near = inside; const light = -0.6 * nx - 0.8 * ny; tone = inside > r * 0.5 ? 1 : light > 0.25 ? 0 : light < -0.35 ? 2 : 1; }
+			}
+			if (near >= -0.2) put(s, f, x, y, MATTER.pale[tone]);
+		}
+		tidy(s, f);
+	}
+	return s;
+}
+
 /** Every strip the engine's effects are drawn with. The name says what it is, then its size, then which of its kind. */
 export const ART = {
 	gout10: () => gout(10, 5, 7, 3), gout18: () => gout(18, 8, 8, 5), gout30: () => gout(30, 12, 9, 7), gout30b: () => gout(30, 12, 9, 19), gout52: () => gout(52, 19, 10, 11), gout52b: () => gout(52, 19, 10, 23),
@@ -252,10 +273,11 @@ export const ART = {
 	curl: () => curl(), gust14: () => gust(14, 9, 2), gust24: () => gust(24, 11, 5), gust36: () => gust(36, 12, 9),
 	flash12: () => flash(12, 5, 3), flash26: () => flash(26, 6, 5), flash60: () => flash(60, 7, 8),
 	glint2: () => glint(2), glint4: () => glint(4, 7),
+	stone4: () => stone(2, 3), stone6: () => stone(3, 7), stone9: () => stone(4, 11),
 	leaf: () => tumble("leaf"), chip: () => tumble("chip"), clod: () => tumble("clod"),
 	lick12: () => flame(7, 12, 8, 3, { soot: false }), lick20: () => flame(10, 20, 8, 5, { soot: false }), lick32: () => flame(15, 32, 8, 9, { soot: false }),
 	burn16: () => flame(16, 13, 8, 4, { soot: false, tongues: 3 }), burn28: () => flame(28, 20, 8, 6, { soot: false, tongues: 4 }),
 } satisfies Record<string, () => Strip>;
 export type ArtId = keyof typeof ART;
 /** Strips that go round and round; the others are played once over the life of a speck. */
-export const LOOPS: ReadonlySet<ArtId> = new Set(["leaf", "chip", "clod", "lick12", "lick20", "lick32", "burn16", "burn28"]);
+export const LOOPS: ReadonlySet<ArtId> = new Set(["leaf", "chip", "clod", "stone4", "stone6", "stone9", "lick12", "lick20", "lick32", "burn16", "burn28"]);

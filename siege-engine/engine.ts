@@ -1,4 +1,4 @@
-import { campNow } from "@/constants/CampTime";
+import { campNow, campStopped, dropFrame, liveFrame } from "@/constants/CampTime";
 import "pixi.js/unsafe-eval"; // pages with a strict content policy
 import "pixi.js/mesh";
 import { BufferImageSource, Container, GlProgram, Matrix, Mesh, MeshGeometry, RenderTexture, Shader, Sprite, Texture, UniformGroup, WebGLRenderer } from "pixi.js";
@@ -24,7 +24,6 @@ import { WATER } from "./shaders/water";
 import { forestEdge, openAt, thickAt, treeStands } from "./shore";
 import { biomeIndex, biomeOf, blendLook, cameraTarget, clampCamera, fixedSteps, flicker, heroAt, heroPlaced, heroStep, isSpent, leadStep, lookOf, nextSeason, nightFactor, overcast, phaseFor, phasePace, rgb, skyAt, shakeOffset, shakeStep, shouldDraw, springStep, windAt, type Gait, type HeroMotion, type Look, type PhaseId, type Spring } from "./sim";
 import { CAMERA_WEST, SHORE_X } from "@/constants/CampLayout";
-import { SWELL_S } from "@/constants/CaveRaid";
 import { onFx, emitFx, type HoofGait, type SiegeFx } from "./fx";
 import { Effects, type EffectStage, type EffectStep } from "./effects";
 import { TORCH, torchArt, type TorchArt } from "./torch";
@@ -140,7 +139,6 @@ export class SiegeEngine {
 	private effects = new Effects();
 	private brushes = new Brushes();
 	private caveFall = new CaveFall();
-	private flood = new Pool();
 	private torchArt: TorchArt | null = null;
 	/** the torch in the rider's hand: where its flame burns on the screen, and how much of it there is */
 	private torch = { x: 0, y: 0, way: 1 as 1 | -1, lit: 0 };
@@ -231,7 +229,7 @@ export class SiegeEngine {
 			sky: new Pass("siege-sky", SKY, { uTop: v3(), uMid: v3(), uLow: v3(), uHaze: v3(), uSun: v3(), uAmbient: v3(), uDisc: v4(), uTime: f(), uStars: f(), uHorizon: f(180), uDay: f(1), uScroll: v4(), uShore: v4(), uWater: v3(), uCloud: v4(), uCloudTone: v4(), uAir: v4(), uLift: v4(), uGrove: v4(), uShade: f(1), uWall: v4() }, { uColumns: this.columns, uMountains: this.ridges.art.texture, uForest: Texture.EMPTY }),
 			light: new Pass("siege-light", LIGHT, { uAmbient: v3(), uLamps: v4(L.max), uColors: v4(L.max), uCount: f(), uRelief: f(L.relief), uGround: f(), uShadow: f(L.contactShadow), uDusk: v4(), uShaft: v3(), uTime: f(), uCamera: f() }, { uSky: this.targets.sky, uWorld: this.targets.world, uColumns: this.columns }),
 			water: new Pass("siege-water", WATER, { uDeep: v3(), uGlint: v3(), uTime: f(), uLine: f(), uBottom: f(VH), uCamera: f(), uShore: f(), uMirror: v4(), uDash: v4(), uMix: v4(), uTorch: v4() }, { uScene: this.targets.lit }),
-			air: new Pass("siege-atmosphere", ATMOSPHERE, { uHaze: v3(), uTint: v3(), uFog: v4(), uFogMove: v4(), uDusk: v4(), uTime: f(), uCamera: f(), uGround: f(), uLine: f(), uVignette: f(), uBottom: f(VH), uWidth: f(VW), uGlare: v4() }, { uScene: this.targets.wet, uColumns: this.columns }),
+			air: new Pass("siege-atmosphere", ATMOSPHERE, { uHaze: v3(), uTint: v3(), uFog: v4(), uFogMove: v4(), uDusk: v4(), uTime: f(), uCamera: f(), uGround: f(), uLine: f(), uVignette: f(), uBottom: f(VH), uWidth: f(VW), uGlare: f() }, { uScene: this.targets.wet, uColumns: this.columns }),
 			// the hall and the water under the eastern portal
 			caveBack: new Pass("siege-cave-back", CAVE_BACK, { uTime: f(), uCamera: f(), uGround: f(), uLamps: v4(CAVE_LAMPS), uColors: v4(CAVE_LAMPS), uCount: f() }, { uFar: Texture.EMPTY, uMid: Texture.EMPTY, uNear: Texture.EMPTY }),
 			caveWater: new Pass("siege-cave-water", CAVE_WATER, { uTime: f(), uLine: f(), uBottom: f(VH), uCamera: f(), uLamps: v4(CAVE_LAMPS), uColors: v4(CAVE_LAMPS), uCount: f() }, { uScene: this.targets.lit }),
@@ -284,7 +282,7 @@ export class SiegeEngine {
 		if (this.state.sound) siegeAudio.start(this);
 		this.last = 0;
 		const turn = (now: number) => {
-			this.handle = requestAnimationFrame(turn);
+			this.handle = liveFrame(turn);
 			const elapsed = this.last ? (now - this.last) / 1000 : SIEGE_CONFIG.loop.step;
 			if (!shouldDraw(elapsed)) return;
 			this.last = now;
@@ -292,10 +290,10 @@ export class SiegeEngine {
 			this.tick(elapsed);
 			this.cost += (performance.now() - from - this.cost) * 0.05;
 		};
-		this.handle = requestAnimationFrame(turn);
+		this.handle = liveFrame(turn);
 	}
 	stop() {
-		cancelAnimationFrame(this.handle);
+		dropFrame(this.handle);
 		this.handle = 0;
 		siegeAudio.release(this);
 	}
@@ -451,13 +449,14 @@ export class SiegeEngine {
 	private step(dt: number) {
 		const s = this.state, C = SIEGE_CONFIG;
 		this.time += dt;
-		this.age(dt);
+		// behind a menu the water runs on, the hour does not
+		if (!campStopped()) this.age(dt);
 		this.seasons(this.placed ? dt : 0);
 		this.shake = shakeStep(this.shake, dt);
 		this.columns.step(s.glades ?? [], s.stands ?? [], biomeIndex(s.island), dt);
 		const fire = s.wave?.value;
-		// it rises from the floor to the vault, it is not there all at once
-		this.swell = fire === undefined ? 0 : Math.min(1, this.swell + dt / SWELL_S);
+		// a third of a second from the dark of the cave to nothing but white
+		this.blind = s.blinded ? Math.min(1, this.blind + dt / 0.34) : 0;
 		this.wave = fire === undefined ? null : this.wave === null || Math.abs(fire - this.wave) > 12 ? fire : this.wave + (fire - this.wave) * Math.min(1, dt * 14);
 		if (!this.placed) {
 			this.hero = heroAt(s.hero.value);
@@ -709,13 +708,6 @@ export class SiegeEngine {
 		this.glow.end();
 		this.renderer.render({ container: this.glow.box, target: this.targets.lit, clear: false });
 		this.burn();
-		if (this.effects.flood.on) {
-			this.flood.begin();
-			this.specks(this.flood, this.effects.gush(ground + shake), left);
-			this.flood.end();
-			this.renderer.render({ container: this.flood.box, target: this.targets.lit, clear: false });
-		}
-
 		this.morning();
 
 		// 4. the water repeats everything above the line
@@ -741,23 +733,14 @@ export class SiegeEngine {
 		const F = C.fog;
 		this.passes.air.set({
 			uDusk: dusk, uHaze: look.haze, uTint: look.tint, uFog: [F.ground, F.water, F.groundHeight, F.waterHeight], uFogMove: [F.speed, F.scale, F.steps, look.fog * (s.weather === "clear" ? 1 : 1.3)],
-			uTime: this.time, uCamera: left, uGround: ground, uLine: line, uVignette: F.vignette, uBottom: s.height, uWidth: s.width, uGlare: this.glare(left),
+			uTime: this.time, uCamera: left, uGround: ground, uLine: line, uVignette: F.vignette, uBottom: s.height, uWidth: s.width, uGlare: this.glare(),
 		});
 		this.renderer.render({ container: this.passes.air.mesh, clear: true });
 	}
-	/** The front of the fire on the screen, in virtual pixels. */
-	private front0(left: number) {
+	/** How far the picture is burnt out, 1 is white: at the way out of the cave, and as the day comes back outside. */
+	private glare(): number {
 		const s = this.state;
-		return Math.round((s.still || this.wave === null ? s.wave!.value : this.wave) * CELL - left);
-	}
-	/**
-	 * What bleaches the picture: the flash that comes up the cave behind the rider (its front, and how far before it the light
-	 * goes), or the whole of it at once, as he bursts out into the day. The last two: how strong each is, 1 is pure white.
-	 */
-	private glare(left: number): number[] {
-		const s = this.state;
-		if (s.wave) return [this.front0(left), 78, this.swell, s.still ? 0 : 0.05 * this.swell + 0.13 * this.closeness() ** 3];
-		return [0, 1, 0, this.effects.glare];
+		return s.day.cave ? this.blind : this.effects.glare;
 	}
 	private empty = new Container();
 	private matrix = new Matrix();
@@ -851,7 +834,7 @@ export class SiegeEngine {
 			if (at < -18 || at > VW) continue;
 			const c = x / CELL;
 			const paved = c > west - 2 && c < east + 2;
-			if (c > s.pier - 17 && c < s.pier + 22) continue;
+			if ((c > s.pier - 17 && c < s.pier + 22) || (s.rock !== undefined && c > s.rock)) continue;
 			// the road through the camp is trodden short, the quay is of stone
 			if (paved && (s.paved === false ? kind < 5 || Math.round(x) % 4 === 0 : kind < 6 || Math.round(x) % 3)) continue;
 			const season = this.seasonOf(x);
@@ -889,7 +872,7 @@ export class SiegeEngine {
 			const [u, v, w, h] = PLANTS[plant];
 			const x = Math.round(g.x * CELL - w / 2) - left;
 			if (x > VW + AHEAD) break;
-			if (x < -w - AHEAD || g.x < land || (g.x > west - 3 && g.x < east + 3) || (g.shore && g.x < s.pier + 22)) continue;
+			if (x < -w - AHEAD || g.x < land || (g.x > west - 3 && g.x < east + 3) || (g.shore && g.x < s.pier + 22) || (s.rock !== undefined && g.x > s.rock - 2)) continue;
 			const soft = !STIFF.test(plant);
 			const bend = s.still || !soft ? 0 : Math.max(-2, Math.min(2, Math.round(windAt(this.time, g.x * CELL, g.seed) * C.wind.bushPixels * gust * (h < 13 ? 1 : 1.3) + this.effects.gustAt(g.x * CELL))));
 			const texture = this.baker.get(sheets[this.seasonOf(g.x)], { x: u, y: v, w, h }, w, h, bend, false, 1, 0, g.shore ? C.air.rich.bank : C.air.rich.back);
@@ -903,8 +886,8 @@ export class SiegeEngine {
 		this.roof(sheets, left, gust, "bank", C.woods.roof, 0.8);
 	}
 	/** Every tree of the forest layer by its place in it: does it stand, and how much of it is still seen. */
-	/** how far the fire of the cave has filled the hall, 0..1 */
-	private swell = 0;
+	/** how far he is blinded at the way out of the cave, 0..1 */
+	private blind = 0;
 	private wood = new Map<number, { w: number; stands: boolean; shown: number }>();
 	private woodGlades: readonly Glade[] = [];
 	private woodAt = { island: -1, shore: 0 as number | undefined, west: 0 };
@@ -959,8 +942,6 @@ export class SiegeEngine {
 		// the torch comes up as the day goes, not at a switch; its light comes from the flame itself
 		const t = this.torch;
 		if (t.lit > 0) list.push({ lamp: { x: t.x, y: t.y - 3, kind: "rider", color: [1, 0.72, 0.4], seed: 3, size: 1, power: t.lit }, far: 0 });
-		const flood = this.effects.flood;
-		if (flood.on) list.push({ lamp: { x: flood.x - left + flood.dir * flood.long * 0.4, y: s.ground * CELL - 20, kind: "blast", color: [0.82, 0.3, 0.86], seed: 11, size: 1, power: 0.5 * Math.min(1, flood.long / 90) / Math.max(0.35, night) }, far: 0 });
 		const gold = this.gold;
 		if (gold.on && gold.amount > 0) for (const x of gold.on.lit ?? [gold.on.x]) list.push({ lamp: { x: x * CELL - left, y: s.ground * CELL - 12, kind: "glow", color: [1, 0.8, 0.36], seed: 1, size: 1, power: gold.amount * (0.55 + 0.45 * look.day) }, far: 1 });
 		list.sort((a, b) => a.far - b.far);
@@ -1038,7 +1019,6 @@ export class SiegeEngine {
 		this.ridges.art.texture.destroy(true);
 		if (this.torchArt) for (const t of [this.torchArt.stick, ...this.torchArt.flames]) t.destroy(true);
 		this.flame.box.destroy({ children: true });
-		this.flood.box.destroy({ children: true });
 		this.brushes.destroy();
 		for (const t of this.plates.values()) t.destroy(true);
 		this.renderer.destroy({ removeView: false });

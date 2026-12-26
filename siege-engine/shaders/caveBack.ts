@@ -49,7 +49,7 @@ vec3 stone(vec4 rock, vec3 light, vec2 p, float wx, float wash) {
 	if (code == 253) {
 		// a pulse creeps along the veins
 		float beat = 0.5 + 0.5 * sin(uTime * 1.3 - wx * 0.038 - p.y * 0.055);
-		return rock.rgb * (0.40 + 0.85 * stepped(beat * beat * beat, 6.0, p)) + light * 0.12;
+		return rock.rgb * (0.40 + 0.85 * (beat * beat * beat)) + light * 0.12;
 	}
 	float tone = dot(rock.rgb, vec3(0.3, 0.55, 0.15));
 	vec3 c = rock.rgb * (1.0 + light * 0.8) + light * (0.022 + tone * 1.7) * wash;
@@ -75,7 +75,7 @@ void main() {
 		if (d < 1.0) light += uColors[i].rgb * l.w * (1.0 - d) * (1.0 - d);
 	}
 	float strength = max(max(light.r, light.g), light.b);
-	if (strength > 0.0) light *= stepped(min(strength, 1.5), 14.0, p) / strength;
+	if (strength > 0.0) light *= (min(strength, 1.5)) / strength;
 
 	// the farthest vaults, and the dark above them
 	vec3 c = vec3(0.035, 0.024, 0.078);
@@ -85,7 +85,7 @@ void main() {
 	float band = smoothstep(uGround - 132.0, uGround - 60.0, p.y) * (1.0 - 0.55 * smoothstep(uGround - 44.0, uGround, p.y));
 	if (band > 0.0) {
 		float bank = fbm(vec2(p.x + floor(uCamera * 0.32) - floor(uTime * 2.5), p.y * 3.4) / 84.0);
-		c = mix(c, vec3(0.235, 0.155, 0.365) + light * 0.10, stepped(0.42 * band * smoothstep(0.42, 0.80, bank), 12.0, p));
+		c = mix(c, vec3(0.235, 0.155, 0.365) + light * 0.10, (0.42 * band * smoothstep(0.42, 0.80, bank)));
 	}
 	c += spores(p, 0.3, vec2(37.0, 29.0), 0.24, 2.0, 5.0) * 0.38;
 
@@ -94,7 +94,7 @@ void main() {
 	rock = plate(uMid, p, vec2(960.0, 200.0), 0.0, 200.0, uGround - 196.0, wx);
 	if (rock.a > 0.5) c = stone(rock, light, p, mod(wx, 960.0), 1.0);
 	// thin air between them and the masonry at the back of the ledge
-	c = mix(c, vec3(0.135, 0.085, 0.230) + light * 0.08, stepped(0.24 * smoothstep(uGround - 54.0, uGround - 8.0, p.y), 10.0, p));
+	c = mix(c, vec3(0.135, 0.085, 0.230) + light * 0.08, (0.24 * smoothstep(uGround - 54.0, uGround - 8.0, p.y)));
 	c += spores(p, 0.6, vec2(43.0, 37.0), 0.42, 3.5, 17.0) * (0.95 - 0.4 * smoothstep(uGround - 56.0, uGround - 24.0, p.y));
 
 	wx = p.x + floor(uCamera * 0.75) + 90.0;
@@ -105,7 +105,8 @@ void main() {
 	rock = plate(uNear, p, vec2(832.0, 112.0), 0.0, 64.0, 0.0, wx);
 	if (rock.a > 0.5) c = stone(rock, light, p, mod(wx, 832.0), 0.6);
 
-	// the glow of a core hanging in the damp air
-	c += light * 0.045;
+	// a hall this deep is all but black: what is lit is seen, the rest is only guessed at
+	c *= 0.46 + 0.54 * min(1.0, strength * 1.5);
+	c += light * 0.03;
 	finalColor = vec4(c, 1.0);
 }`;

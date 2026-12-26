@@ -50,7 +50,7 @@ void main() {
 		float drift = p.x + uCamera + floor(uTime * 2.5);
 		float shred = fbm(vec2(drift * 0.017, k * 0.085 - uTime * 0.02)) * 0.72 + noise(vec2(drift * 0.05 + 9.0, k * 0.34)) * 0.28;
 		float lies = smoothstep(0.50, 0.66, shred);
-		c = mix(c, vec3(0.60, 0.17, 0.27) * (0.62 + 0.38 * lit), stepped(lies, 5.0, p) * 0.7 * uTorch.z);
+		c = mix(c, vec3(0.60, 0.17, 0.27) * (0.62 + 0.38 * lit), lies * 0.7 * uTorch.z);
 	}
 
 	// the torch lies on the water as a broken warm path: short dashes that sway and go out, wider and weaker further down

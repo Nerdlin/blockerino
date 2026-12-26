@@ -64,7 +64,7 @@ vec3 openSea(vec2 p, float horizon) {
 	float t = clamp((p.y - horizon) / 27.0, 0.0, 1.0);
 	vec3 far = mix(mix(uLow, uHaze, 0.5), uWater, 0.2);
 	// the near water is almost what the reflection below is made of, so the two meet unseen
-	vec3 c = mix(far, mix(uWater, uLow, 0.14), stepped(sqrt(t), 7.0, p));
+	vec3 c = mix(far, mix(uWater, uLow, 0.14), sqrt(t));
 	float row = floor((p.y - horizon) * 0.5);
 	float x = p.x + floor(mix(uScroll.y, uScroll.w, t)) + floor(uTime * (1.0 + row * 0.5));
 	float seed = hash(vec2(floor(x / (4.0 + row)), row * 7.0));
@@ -152,7 +152,7 @@ void main() {
 	c = mix(c, mix(grove(m.rgb) * dim, uHaze, uAir.z), m.a);
 	// mist lies between the rows
 	float mist = smoothstep(uHorizon - 46.0, uHorizon + 6.0, p.y) * (0.45 + 0.4 * fbm(vec2((p.x + uScroll.z + uTime * 3.0) * 0.02, p.y * 0.05)));
-	c = mix(c, uHaze * 1.08, stepped(mist, 7.0, p) * 0.55 * (1.0 - 0.65 * sea));
+	c = mix(c, uHaze * 1.08, mist * 0.55 * (1.0 - 0.65 * sea));
 	m = wood(p.x + uScroll.w + 470.0, p, uHorizon + 16.0 + uLift.w, 1.0, uShore.y);
 	c = mix(c, mix(grove(m.rgb) * dim, uHaze, uAir.w), m.a);
 	float deep = texture(uColumns, vec2((p.x + 0.5) / SIZE.x, 0.75)).r;

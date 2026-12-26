@@ -3,6 +3,8 @@ import { AppState, Platform, View } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
 import { useLanguage } from "@/constants/Localization";
 import { onGlass } from "@/siege-engine/phone/shell";
+import { onRein } from "@/constants/Reins";
+import { useClean } from "./camp/Reins";
 import { ActionButton } from "./camp/ActionButton";
 import { HudStrip } from "./camp/PixelHud";
 
@@ -50,12 +52,13 @@ type Props = {
 	pay: () => void; sound?: (cue: "coinOut") => void; affordable: boolean;
 	/** coins out of the purse so far, for the stall and the purse; 0 takes them back, `paid` marks the 0 after a sale */
 	onCount?: (delivered: number, paid?: boolean) => void;
+	/** the offer stands under the horse, or is gone */ onOffer?: (on: boolean) => void;
 	/** pressed without the money for it */ onDenied?: () => void;
 	/** the wide camp flies the coins in the world (camp/StallCoins), not over the screen */ wide?: boolean;
 };
 
 /** The preview is reversible. Only a completed hold calls the existing atomic purchase. */
-export default function CampPayment({ flag, big, label, price, animate, width, destination, pay, affordable, sound, onCount, onDenied, wide }: Props) {
+export default function CampPayment({ flag, big, label, price, animate, width, destination, pay, affordable, sound, onCount, onDenied, onOffer, wide }: Props) {
 	const { t } = useLanguage();
 	const elapsed = useSharedValue(0);
 	// let go too early: the button says for a moment that it wants to be held
@@ -67,8 +70,12 @@ export default function CampPayment({ flag, big, label, price, animate, width, d
 	}, [hasty]);
 	const duration = paymentMs(price);
 	const [count, setCount] = useState<number | null>(null);
-	const current = useRef({ pay, sound, onCount, onDenied });
-	current.current = { pay, sound, onCount, onDenied };
+	const current = useRef({ pay, sound, onCount, onDenied, onOffer });
+	current.current = { pay, sound, onCount, onDenied, onOffer };
+	useEffect(() => {
+		current.current.onOffer?.(true);
+		return () => current.current.onOffer?.(false);
+	}, []);
 	const told = useRef(0);
 	const report = useCallback((delivered: number) => {
 		if (delivered === told.current) return;
@@ -150,6 +157,23 @@ export default function CampPayment({ flag, big, label, price, animate, width, d
 			}
 		};
 	}, [cancel, clear, start, flag, takeBack]);
+	// a single coin is thrown with a touch, nobody holds a finger for that
+	const clean = useClean(), thrown = useRef(false);
+	useEffect(() => {
+		if (!clean || price !== 1) return;
+		return onRein((rein) => {
+			if (rein.t !== "tap" || thrown.current || active.current) return;
+			if (!affordable) { current.current.onDenied?.(); return; }
+			thrown.current = true;
+			current.current.sound?.("coinOut");
+			current.current.onCount?.(1);
+			setTimeout(() => {
+				thrown.current = false;
+				current.current.pay();
+				current.current.onCount?.(0, true);
+			}, FLIGHT);
+		});
+	}, [clean, price, affordable]);
 	const fill = useAnimatedStyle(() => ({ width: `${Math.min(1, elapsed.value / duration) * 100}%` }));
 	return (
 		<>

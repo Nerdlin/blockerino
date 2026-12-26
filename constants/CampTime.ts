@@ -50,13 +50,19 @@ export const clearInterval = clearTimeout;
 
 type Frames = { requestAnimationFrame: (run: FrameRequestCallback) => number; cancelAnimationFrame: (id: number) => void; _getAnimationTimestamp?: () => number };
 let framesLost = 0, framesStopped = 0, framed = false;
+let request: ((run: FrameRequestCallback) => number) | undefined, cancel: ((id: number) => void) | undefined;
+/** The browser's own frames, which come while the island stands still as well: its water and its mist do not freeze behind a menu. */
+export const liveFrame = (run: FrameRequestCallback): number => (request ?? requestAnimationFrame)(run);
+export const dropFrame = (id: number): void => (cancel ?? cancelAnimationFrame)(id);
 const waiting = new Map<number, FrameRequestCallback>();
 function takeFrames() {
 	if (framed || Platform.OS !== "web" || typeof window === "undefined" || !window.requestAnimationFrame) return;
 	framed = true;
-	const g = globalThis as unknown as Frames, request = g.requestAnimationFrame.bind(window), cancel = g.cancelAnimationFrame.bind(window);
+	const g = globalThis as unknown as Frames, own = g.requestAnimationFrame.bind(window), ownCancel = g.cancelAnimationFrame.bind(window);
+	request = own;
+	cancel = ownCancel;
 	const moved = new Map<number, number>();
-	const run = (id: number, callback: FrameRequestCallback) => request((time) => {
+	const run = (id: number, callback: FrameRequestCallback) => own((time) => {
 		if (stopped) waiting.set(id, callback);
 		else {
 			moved.delete(id);
@@ -72,7 +78,7 @@ function takeFrames() {
 	};
 	g.cancelAnimationFrame = (id) => {
 		waiting.delete(id);
-		cancel(moved.get(id) ?? id);
+		ownCancel(moved.get(id) ?? id);
 		moved.delete(id);
 	};
 	if (g._getAnimationTimestamp) g._getAnimationTimestamp = () => (stopped ? framesStopped : performance.now()) - framesLost;

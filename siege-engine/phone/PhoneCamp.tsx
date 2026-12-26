@@ -7,6 +7,7 @@ import { CAMP_GRID_H, CAMP_GRID_W } from "@/constants/CampArt";
 import { useFolkLook } from "@/constants/CampFolkStore";
 import { useLanguage } from "@/constants/Localization";
 import { fitView } from "../sim";
+import { buttonsSetting } from "@/constants/SiegeButtons";
 import { createHostSync, type FrontLink } from "./bridge";
 import { flushScene, stayAtom, type CampStay } from "@/constants/CampStay";
 import { farewell, pendingPurchases } from "./pending";
@@ -81,6 +82,7 @@ function Window({ scene: { shop, ...scene }, width, height, cover }: { scene: Sc
 	const { language } = useLanguage();
 	const quiet = useReducedFx();
 	const [folk] = useFolkLook();
+	const buttons = buttonsSetting.use();
 	const volume = useAtomValue(effects!.sfxVolumeAtom), sounds = useAtomValue(effects!.sfxEnabledAtom);
 	const musicVolume = useAtomValue(effects!.musicVolumeAtom), music = useAtomValue(effects!.musicEnabledAtom);
 	const [ready, setReady] = useState(false);
@@ -145,7 +147,7 @@ function Window({ scene: { shop, ...scene }, width, height, cover }: { scene: Sc
 		return true;
 	}, [store]);
 
-	const env: DomEnv = { language, quiet, folk, sfx: sounds ? volume : 0, music: music ? musicVolume : 0, awake: active };
+	const env: DomEnv = { language, quiet, folk, buttons, sfx: sounds ? volume : 0, music: music ? musicVolume : 0, awake: active };
 	const data = shop ? serializeShop(shop) : null;
 	const paused = !active || !onScreen;
 	// the page is told only when something differs: every render of the app would otherwise be sent across
