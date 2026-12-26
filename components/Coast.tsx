@@ -63,8 +63,8 @@ export function CoastalSites({front:f,scale:s,season="summer",quiet=false,walls=
 const stabled=(f:Front,owned:string[]=[])=>Array.from(new Set(["chestnut",...(f.mounts??[]),...owned.filter(k=>k.startsWith("mount:")).map(k=>k.slice(6))]));
 /** just inside the wall */
 export const hornAt=(walls:{west:number;east:number},side:"west"|"east")=>side==="west"?walls.west+7.2:walls.east-7.2;
-type ActionProps={/** the merchant stands by the fire and holds out his hand */trader?:boolean;/** the horn has been blown */horn?:(side:"west"|"east")=>void;/** the coin in its slot over the thing at `x`, held like every other payment; null while something else is for sale */offer:(label:string,x:number,pay:()=>void)=>React.ReactNode;heroX:{value:number};busy:{current:boolean};hire:()=>Promise<boolean>;jump:(x:number)=>void;west:number;east:number;owned:string[];farm:boolean};
-export function CoastActions({trader,horn,offer,heroX,busy,hire,jump,west,east,owned,farm}:ActionProps){
+type ActionProps={/** the merchant stands by the fire and holds out his hand */trader?:boolean;/** the horn has been blown */horn?:(side:"west"|"east")=>void;/** the coin in its slot over the thing at `x`, held like every other payment; null while something else is for sale */offer:(label:string,x:number,pay:()=>void)=>React.ReactNode;/** a button that costs nothing hangs over the scene */linked?:(on:boolean)=>void;heroX:{value:number};busy:{current:boolean};hire:()=>Promise<boolean>;jump:(x:number)=>void;west:number;east:number;owned:string[];farm:boolean};
+export function CoastActions({trader,horn,offer,linked,heroX,busy,hire,jump,west,east,owned,farm}:ActionProps){
  const [f,set]=useAtom(frontAtom);
  const [x,move]=useState(0);
  const bar=React.useRef(0);
@@ -84,7 +84,11 @@ export function CoastActions({trader,horn,offer,heroX,busy,hire,jump,west,east,o
  const near=(at:number)=>Math.abs(x-at)<6;
  const gate=near(portalX(f,side))&&!f.hp[side];
  useEffect(()=>{if(!gate)show(false);},[gate]);
- if(f.bomb||f.chase||f.sailing||f.assault||f.forging)return null;
+ const away=!!(f.bomb||f.chase||f.sailing||f.assault||f.forging);
+ const opens=near(SITE.stable)&&farm&&brought(f)==="groom"&&withRider(f,SITE.stable);
+ const links=!away&&(gate&&!!((f.gates??0)&bit)||rests&&!!passenger(f)||opens);
+ useEffect(()=>{linked?.(links);return ()=>linked?.(false);},[links,linked]);
+ if(away)return null;
  const act=async(update:(a:Front)=>Front,free:boolean)=>{
   if(busy.current||Math.abs(heroX.value-x)>2)return;
   busy.current=true;
@@ -122,7 +126,7 @@ export function CoastActions({trader,horn,offer,heroX,busy,hire,jump,west,east,o
   {trader&&near(TRADE_X)&&wantsTrade(f)&&sale(TRADE_X,t("camp.trade"),payTrade)}
   {/* he may be put down anywhere; at the stable the groom has his work */}
   {rests&&!!passenger(f)&&button(t("camp.setDown"),a=>{emitFx({t:"seat",x:heroX.value});return setDown(a,heroX.value+1.6);})}
-  {near(SITE.stable)&&farm&&brought(f)==="groom"&&withRider(f,SITE.stable)&&button(ru?"Открыть конюшню":"Open stable",a=>advanceExpedition(a,"tower"))}
+  {opens&&button(ru?"Открыть конюшню":"Open stable",a=>advanceExpedition(a,"tower"))}
   {near(SITE.stable)&&trained(f,"groom")&&mounts.length>1&&sale(SITE.stable,t("camp.hero.item.mount."+next),a=>({...a,steed:next,mounted:true}))}
   {near(hornAt({west,east},side))&&trained(f,"guard")&&f.squads?.some(s=>(f.horn??s.side)!==side)&&sale(hornAt({west,east},side),ru?"Рог сбора":"Rally horn",a=>{horn?.(side);return {...a,horn:side};})}
  </View>;
