@@ -6,8 +6,7 @@ begin
   insert into public.siege_crown_losses(owner, event_id) values (p_owner, p_event)
     on conflict do nothing;
   if not found then return true; end if;
-  -- Same lock order as camp_buy_stones. Leave cave_until and all purchased looks intact.
-  update public.profiles set coins = 0, updated_at = now() where auth_user_id = p_owner;
+  -- Only the village and its treasury. The coins of the profile, cave_until and all purchased looks stay.
   update public.siege_camps set stones = 0, earned = 0, wall = 0, tower = 0, fire = 0, flag = 0,
     districts = '{}'::jsonb, updated_at = now() where user_id = p_owner;
   return true;

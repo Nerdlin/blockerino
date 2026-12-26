@@ -15,8 +15,7 @@ begin
   insert into public.siege_crown_losses(owner, event_id) values (p_owner, p_event)
     on conflict do nothing;
   if not found then return true; end if;
-  -- Lock in the same order as camp_buy_stones. Never change cosmetics or daily limits.
-  update public.profiles set coins = 0, updated_at = now() where auth_user_id = p_owner;
+  -- Never change the coins of the profile, cosmetics or daily limits.
   update public.siege_camps set stones = 0, earned = 0, wall = 0, tower = 0, fire = 0,
     flag = 0, imported = true, updated_at = now() where user_id = p_owner;
   return true;
