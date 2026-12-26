@@ -35,15 +35,6 @@ tile('loam',512,44,d=>{
   for(let j=top;j<8;j++)d(x,j,j===top?0x9ea858:j<5?pick([0x6a853f,0x59743b]):0x445b30);
  }
 });
-tile('jetty',192,40,d=>{
- for(let x=0;x<192;x++)for(let y=0;y<40;y++){
-  const b=x%48;
-  if(y<12)d(x,y,x%24===0||y===11?0x2e2026:y===0?0xc08a59:y<6?pick([0x936140,0x895b3b,0x88573a]):0x513131);
-  else if(b<10)d(x,y,b===0||b>7?0x291e26:y<17||y>35?0x443139:b<4?0x86553e:0x644335);
-  else if(Math.abs(b-y+3)<3)d(x,y,0x593b32);
-  if(b===4&&(y===4||y===14))d(x,y,0xe2bb79);
- }
-});
 for(const mode of ['day','night']){
  const day=mode==='day';
  tile('haze-'+mode,1024,288,d=>{

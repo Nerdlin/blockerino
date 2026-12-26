@@ -4,7 +4,9 @@ import {CoastArt,CoastalSites,guideIds} from "./Coast";
 import {sageHome,trained,blessing,type Guide} from "@/constants/CampFront";
 import { IslandArt, Detail } from "./IslandArt";
 import Animated, { withRepeat, Easing, useAnimatedStyle, cancelAnimation, useSharedValue, withTiming } from "react-native-reanimated";
-import { Alive } from "./FrontArt";
+import { Standing } from "./FrontArt";
+import { GRID_CELL } from "@/constants/GridArt";
+import { GRID_FOLK } from "@/constants/GridFolk";
 import { emitFx } from "@/siege-engine/fx";
 import { siegeTag } from "@/siege-engine/tag";
 import React from "react";
@@ -21,7 +23,9 @@ import type { PeopleSheet } from "@/constants/CampPeople";
 
 /** the rows of the little gem: from, width, colour */
 const GEM_ROWS = [[1, 2, "#D8FFFF"], [0, 4, "#7FE3E6"], [0, 4, "#4DB6C4"], [1, 2, "#2C7F96"]] as const;
-export function Sage({ scale, guide="watch" }: { scale: number; riding?: boolean; guide?:Guide }) {
+export function Sage({ scale, guide="watch", breathes = false }: { scale: number; riding?: boolean; guide?:Guide; breathes?: boolean }) {
+	const w = GRID_FOLK["hermit-" + guide]!.w / GRID_CELL * scale * 5 / SIZE.foot;
+	if (breathes) return <View style={{ position: "absolute", left: scale * 1.5 - w / 2, top: 0 }}><Standing name={"hermit-" + guide} height={scale * 5} /></View>;
 	return <CoastArt id={guideIds.indexOf(guide)} x={scale*1.5} y={scale*5} h={scale*5}/>;
 }
 
@@ -73,16 +77,16 @@ const guide=islandOf(front).sage;
 	return <>
 		<CoastalSites front={front} scale={scale} season={season} quiet={quiet} walls={walls}/>
   {[SITE.forestChest, SITE.gemChest, SITE.firstChest].map((x, i) => (i < 2 || (front.island??1) === 1) && <Treasure key={(front.island??1)+":"+x} x={x} index={i} open={!!((front.chests??0)&(1<<i))} hoard={hoard(front.island, i)} scale={scale} quiet={quiet} heroX={heroX}/>)}
-    <View testID="gem-keeper" {...siegeTag({ siegeGlow: "yes" })} style={{ position: "absolute", left: (front.boat ? SITE.keeper + islandOf(front).inset - 1.5 : CORE_X + 15) * scale, top: (24-SIZE.foot) * scale }}>
-			<Alive ms={2300}><View style={{ width: 3 * scale, height: SIZE.foot * scale }}><CoastArt id={8} x={1.5 * scale} y={SIZE.foot * scale} h={SIZE.foot * scale} flip/></View></Alive>
-			{/* a small gem over his lantern says that he keeps something of yours */}
+    <View testID="gem-keeper" {...siegeTag({ siege: "units", siegeLike: "build", siegeGlow: "yes" })} style={{ position: "absolute", left: (front.boat ? SITE.keeper + islandOf(front).inset - 1.5 : CORE_X + 15) * scale, top: (24-SIZE.foot) * scale }}>
+			<Keeper kept={front.vault ?? 0} scale={scale} quiet={quiet} />
+			{/* a small gem over his chest says that he keeps something of yours */}
 			{!!front.vault && <View testID="gem-kept" style={{ position: "absolute", left: .5 * scale, top: -.9 * scale }}>
-				{GEM_ROWS.map(([from, wide, fill], row) => <View key={row} style={{ position: "absolute", left: from * scale / 6, top: row * scale / 6, width: wide * scale / 6, height: scale / 6 + .5, backgroundColor: fill }}/>)}
+				{GEM_ROWS.map(([from, wide, fill], row) => <View key={row} style={{ position: "absolute", left: from * scale / GRID_CELL, top: row * scale / GRID_CELL, width: wide * scale / GRID_CELL, height: scale / GRID_CELL + .5, backgroundColor: fill }}/>)}
 			</View>}
 		</View>
 		<HermitHut guide={guide} home={home} dark={dark} season={season} scale={scale} />
 		{!front.sailing && (home || settled) && <View testID="forest-sage" {...siegeTag({ siegeGlow: "yes" })} style={{ position: "absolute", left: (settled ? GUIDE_HOME[guide] : HERMIT_X + 1.6) * scale, top: (24-SIZE.foot) * scale }}>
-			<Alive sway={!quiet} ms={3000}><Sage guide={guide} scale={scale * SIZE.foot/5} /></Alive>
+			<Sage guide={guide} scale={scale * SIZE.foot/5} breathes={!quiet} />
 		</View>}
 		{/* set down on the way: he waits there for a coin */}
 		{!front.sailing && front.resting && <RestingSage key={front.resting.x} {...front.resting} from={heroX?.value} scale={scale} quiet={quiet} />}
@@ -112,6 +116,25 @@ const guide=islandOf(front).sage;
 	</>;
 }
 
+/** ms of the lid going up over the gems and down again */
+const SHOW_MS = 1100;
+/** The keeper of the gems. He opens his chest when something goes into it or is taken out. */
+function Keeper({ kept, scale, quiet }: { kept: number; scale: number; quiet: boolean }) {
+	const before = React.useRef(kept), [shown, setShown] = React.useState(0);
+	React.useEffect(() => {
+		if (before.current === kept) return;
+		before.current = kept;
+		if (quiet) return;
+		setShown(n => n + 1);
+		const shut = setTimeout(() => setShown(0), SHOW_MS + 60);
+		return () => clearTimeout(shut);
+	}, [kept, quiet]);
+	const w = GRID_FOLK["hermit-gems"]!.w / GRID_CELL;
+	return <View style={{ position: "absolute", left: (1.5 - w / 2) * scale, top: 0 }}>
+		{shown ? <Standing key={"show" + shown} name="hermit-gems-show" height={SIZE.foot * scale} once={SHOW_MS} flip /> : <Standing key="rest" name="hermit-gems" height={SIZE.foot * scale} quiet={quiet} flip />}
+	</View>;
+}
+
 /** He climbs down where the rider stopped and walks the few steps to where he will wait. */
 function RestingSage({ guide, x, from, scale, quiet }: { guide: Guide; x: number; from?: number; scale: number; quiet: boolean }) {
 	const way = from === undefined || quiet || Math.abs(from - x) > 40 ? 0 : from - x;
@@ -123,7 +146,7 @@ function RestingSage({ guide, x, from, scale, quiet }: { guide: Guide; x: number
 	}, []);
 	const walk = useAnimatedStyle(() => ({ transform: [{ translateX: left.value * scale }, { translateY: left.value ? -Math.abs(Math.sin(left.value * 2.6)) * scale / 6 : 0 }] }));
 	return <Animated.View testID="resting-sage" {...siegeTag({ siegeGlow: "yes" })} style={[{ position: "absolute", left: (x - 1.5) * scale, top: (24 - SIZE.foot) * scale }, walk]}>
-		<Alive sway={!quiet} ms={3000}><Sage guide={guide} scale={scale * SIZE.foot / 5} /></Alive>
+		<Sage guide={guide} scale={scale * SIZE.foot / 5} breathes={!quiet} />
 	</Animated.View>;
 }
 

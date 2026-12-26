@@ -3,22 +3,25 @@ import { BOARD_MS, CAMERA_WEST, DOG_X, OPEN_SEA, GUIDE_HOME, RIDER_WEST, SHORE_S
 import { districtWidth } from "@/components/camp/Districts";
 import { DISTRICTS } from "./Camp";
 import { DISTRICT_X } from "./DistrictArt";
-import { borders, engineAt, keepFor, KEEPS, KEEP_X, SCAFFOLD, constructionSites, STANDS, TENT_X, WORLD_PROPS } from "./CampWorld";
+import { borders, engineAt, ENGINE_WIDE, keepFor, KEEPS, KEEP_X, SCAFFOLD, constructionSites, STANDS, TENT_X, WORLD_PROPS } from "./CampWorld";
 import { frontier, plots } from "./Frontier";
 import { ISLANDS, posts, riftSites, stationAt } from "./CampFront";
 import { SPOTS } from "./SpotArt";
+import { GRID, GRID_CELL } from "./GridArt";
 import { SIZE } from "./SceneScale";
-import { WALL_FOOT, WALL_WIDE } from "./BuildingArt";
+import { FORT_CELL, WALL_FOOT, WALL_WIDE } from "./BuildingArt";
 
 type Foot = { name: string; from: number; to: number };
 const around = (name: string, x: number, w: number): Foot => ({ name, from: x - w / 2, to: x + w / 2 });
 // the last painted column of each wall in the atlas, six pixels to a cell
-const wallWidth = (level: number) => (level ? (WALL_FOOT + WALL_WIDE[level]) / 6 : 0);
+const wallWidth = (level: number) => (level ? (WALL_FOOT + WALL_WIDE[level]) / FORT_CELL : 0);
 const prop = (name: string, x: number) => {
 	const p = WORLD_PROPS.filter((q) => q.motion !== "wind" || q.h < 7.5).sort((a, b) => Math.abs(a.x + a.w / 2 - x) - Math.abs(b.x + b.w / 2 - x))[0];
 	return { name, from: p.x, to: p.x + p.w };
 };
 
+/** the four stalls are one drawing with other goods */
+const STALL = GRID["stall-bow"]!.w / GRID_CELL;
 /** Everything that stands on the ground of an island with this much built. People, bushes and trees may stand in front or behind. */
 function footprints({ wall, built, district, engine, ring }: { wall: number; built: number; district: number; engine: boolean; ring: number }): Foot[] {
 	const { west, east } = frontier(wall, ring), inner = borders(wall);
@@ -28,11 +31,11 @@ function footprints({ wall, built, district, engine, ring }: { wall: number; bui
 		around("tower", SITE.tower, 8.6), around("banner", SITE.banner, 4.4),
 		around("treasury", SITE.treasury, 6.4),
 		around("anvil", SITE.anvil, 3.3), around("bomb", SITE.bomb, 3.3),
-		around("bakery", SITE.bakery, SPOTS.bakery[2] / 6), 		// the shops of the outer ground stand once the outer wall does; the engine rolls with the line of the walls
-		...(ring ? [around("pikes", SITE.pikes, SPOTS.pikestall[2] / 6), around("workshop", SITE.workshop, SPOTS.workshop[2] / 6), around("barrel", SITE.barrel, 4)] : []),
-		...(engine ? [{ name: "engine", from: engineAt(west), to: engineAt(west) + 9.9 }] : []),
-		around("stable", SITE.stable, SPOTS.stable[2] / 6), around("shrine", SITE.shrine, 5),
-		around("scythe", STANDS.scythe.x - .1, 3.2), around("hammer", STANDS.hammer.x, 3.2), around("bow", STANDS.bow.x, 3.2),
+		around("bakery", SITE.bakery, SPOTS.bakery[2] / SPOTS.bakery[5]), 		// the shops of the outer ground stand once the outer wall does; the engine rolls with the line of the walls
+		...(ring ? [around("pikes", SITE.pikes, SPOTS.pikestall[2] / SPOTS.pikestall[5]), around("workshop", SITE.workshop, SPOTS.workshop[2] / SPOTS.workshop[5]), around("barrel", SITE.barrel, 4)] : []),
+		...(engine ? [{ name: "engine", from: engineAt(west), to: engineAt(west) + ENGINE_WIDE }] : []),
+		around("stable", SITE.stable, SPOTS.stable[2] / SPOTS.stable[5]), around("shrine", SITE.shrine, 5),
+		around("scythe", STANDS.scythe.x, STALL), around("hammer", STANDS.hammer.x, STALL), around("bow", STANDS.bow.x, STALL),
 		around("caravan", SITE.caravan, 10.6), around("wild mount", SITE.wildMount, 5), around("chest", SITE.forestChest, 3.2),
 		around("fire of the vagrants", SITE.hearth, 9.8), { name: "tent", from: TENT_X, to: TENT_X + 9.8 },
 		// at the border, outside the walls
@@ -40,7 +43,7 @@ function footprints({ wall, built, district, engine, ring }: { wall: number; bui
 		around("first chest", SITE.firstChest, 3.2), around("ship", SITE.stocks, 25), around("mine", SITE.mine, 14),
 		prop("west flag", SITE.stable - 8.7),
 		...(district ? DISTRICTS.map((id) => around(id, DISTRICT_X[id], districtWidth(id, district)))
-			: [prop("target", 404), around("smithy", SITE.forge, SPOTS.smithy[2] / 6)]),
+			: [prop("target", 404), around("smithy", SITE.forge, SPOTS.smithy[2] / SPOTS.smithy[5])]),
 		...plots.flatMap(({ x, type }, i) => (!(ring & (1 << i)) || type === "wall" ? [] : [around("plot " + i, x, type === "farm" ? 11.4 : 8.6)])),
 	];
 	if (wall) things.push({ name: "west wall", from: inner.west, to: inner.west + thick }, { name: "east wall", from: inner.east - thick, to: inner.east });
@@ -60,6 +63,13 @@ it("never puts one structure on top of another, whatever has been built", () => 
 			// a village without a wall has nothing but its keep and its stands yet
 			overlaps(footprints({ wall, built, district, engine, ring }).filter((t) => wall || !["workshop", "treasury", "barrel", "bomb", "anvil", "pikes", "caravan", "west post", "east post"].includes(t.name)), .35).forEach((o) => found.add(o));
 	expect([...found]).toEqual([]);
+});
+
+it("keeps the door of the keep free between the stalls of the shields, and each of them clear of its neighbour", () => {
+	expect(SITE.westShield - STALL / 2).toBeGreaterThan(STANDS.hammer.x + STALL / 2 - .1);
+	expect(SITE.eastShield + STALL / 2).toBeLessThan(STANDS.bow.x - STALL / 2 + .1);
+	expect(SITE.eastShield - SITE.westShield - STALL).toBeGreaterThan(3);
+	expect(Math.abs((SITE.eastShield + SITE.westShield) / 2 - KEEP_X)).toBeLessThan(.2);
 });
 
 it("puts the hut of the hermit deep in the wood, clear of the dog, the chest, the mine and every portal", () => {
@@ -160,7 +170,7 @@ it("sails from the deck westward, and the camera goes with her", () => {
 });
 
 it("puts the house for hire where the tent stood, clear of its neighbours", () => {
-	const half = SPOTS.house[2] / 12;
+	const half = SPOTS.house[2] / SPOTS.house[5] / 2;
 	expect(SITE.tent - half).toBeGreaterThan(SITE.outerEastWall + 16);
 	expect(SITE.tent + half).toBeLessThan(DOG_X);
 });

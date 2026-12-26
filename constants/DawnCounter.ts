@@ -55,16 +55,16 @@ const hash = (x: number, y: number) => { const v = Math.sin(x * 127.1 + y * 311.
 export const dawnLength = (moment: Pick<DawnMoment, "from">, still: boolean) => (still ? DAWN.stillLength : moment.from === null ? DAWN.greetLength : DAWN.length);
 
 /** The picture at a moment. `room` is how many pixels the number may take across; a long number is drawn in small squares. */
-export function dawnFrame({ from, to }: Pick<DawnMoment, "from" | "to">, ms: number, room: number, still: boolean): DawnFrame {
+export function dawnFrame({ from, to }: Pick<DawnMoment, "from" | "to">, ms: number, room: number, still: boolean, /** pixels to a square, where there is room for them */ square = 2): DawnFrame {
 	const length = dawnLength({ from }, still);
 	if (ms < 0 || ms >= length) return { alpha: 0, dots: [] };
-	const size = Math.max(numeralWidth(to), from ? numeralWidth(from) : 0) * 2 > room ? 1 : 2;
+	const size = Math.max(numeralWidth(to), from ? numeralWidth(from) : 0) * square > room ? square - 1 : square;
 	const dots: DawnDot[] = [];
 	const greeting = from === null;
 	const change = still || greeting ? 1 : clamp((ms - DAWN.bell) / DAWN.change);
 	const out = still ? 0 : clamp((ms - (length - (DAWN.length - DAWN.fadeFrom))) / (DAWN.length - DAWN.fadeFrom));
 	const alpha = still ? 1 : easeOut(ms / DAWN.appear) * (1 - out);
-	const lift = still ? 0 : Math.round(4 * (1 - easeOut(ms / DAWN.appear)) - 3 * out);
+	const lift = still ? 0 : Math.round((2 * (1 - easeOut(ms / DAWN.appear)) - 1.5 * out) * square);
 
 	// the squares themselves: the old number goes and the new one comes from the bottom, square by square
 	const turn = (x: number, y: number) => 0.62 * (1 - y / (GLYPH_ROWS - 1)) + 0.2 * hash(x, y);

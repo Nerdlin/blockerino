@@ -18,7 +18,7 @@ const LEGEND: Stride = { walk: 3.4, run: 6.6 };
 export const strideOf = (base: string): Stride => MOUNTS[base.replace("hero_mount_", "")] ?? LEGEND;
 
 /** Cells of one turn of the walk of a man, of a raider, of a deer. */
-export const FOOT_STRIDE = 1.42, GREED_STRIDE = 1.19, DEER_STRIDE = 3.6;
+export const FOOT_STRIDE = 1.6, GREED_STRIDE = 1.19, DEER_STRIDE = 3.6;
 /** Legs that turn over faster than this many times a second are a blur: beyond it the step grows longer instead. */
 export const TURNS = { walk: 2.9, run: 3.2, foot: 3, greed: 3.4 } as const;
 /** Cells to one turn of the legs at `speed` cells a second. */

@@ -1,38 +1,54 @@
 import React from "react";
-import Svg, { Path } from "react-native-svg";
 import Animated, { useAnimatedStyle, type SharedValue } from "react-native-reanimated";
-import { type PeopleSheet } from "@/constants/CampPeople";
-import { styles } from "./parts";
-import type { GreedStage } from "./raiders";
+import type { Attacker } from "@/constants/CampFront";
+import type { PeopleSheet } from "@/constants/CampPeople";
+import { MONSTER_SIZE } from "@/constants/CampWorld";
+import { GRID_FOLK } from "@/constants/GridFolk";
+import { GRID_PPC } from "@/constants/SceneScale";
 
-/** A greedling: it waits off the left edge, comes up to its spot in front of the wall as the night nears, hops along, and lunges when the night falls. */
-export const GREED: Record<"walk" | "attack" | "die", PeopleSheet> = {
-	walk: { src: require("../../assets/kingdom/greed-walk.png"), frames: 8, w: 64, h: 64, ppc: 21 },
-	attack: { src: require("../../assets/kingdom/greed-attack.png"), frames: 8, w: 64, h: 64, ppc: 21 },
-	die: { src: require("../../assets/kingdom/greed-death.png"), frames: 12, w: 64, h: 64, ppc: 21 },
+/** What a raider is doing. `loot`: he runs home with the coin or the crown in his hands; `dive`: a flyer comes down on somebody. */
+export type FoeAct = "walk" | "attack" | "die" | "loot" | "dive";
+/** Every act is counted in eighths, however many pictures a sheet has: a blow is wound up in 1 and 2, he leaps in 3 and strikes in 4. */
+export const ACT = 8;
+/** A death is counted on to here, and he lies from the eighth on. */
+export const DEATH = 12;
+
+const of = (name: string) => GRID_FOLK[name]!;
+const FOES: Record<Attacker, { walk: PeopleSheet } & Partial<Record<FoeAct, PeopleSheet>>> = {
+	raider: { walk: of("greed-walk"), attack: of("greed-attack"), die: of("greed-death"), loot: of("greed-coin") },
+	mask: { walk: of("mask-walk"), attack: of("mask-attack"), die: of("mask-death"), loot: of("mask-coin") },
+	flyer: { walk: of("flyer"), dive: of("flyer-dive"), loot: of("flyer-carry"), die: of("flyer-death") },
+	hunter: { walk: of("hunter"), attack: of("hunter-leap"), loot: of("hunter-crown"), die: of("hunter-death") },
+	brute: { walk: of("brute") },
 };
+/** The picture for each eighth of a blow, for those who have fewer than eight of it. */
+const BLOWS: Partial<Record<Attacker, readonly number[]>> = { hunter: [0, 0, 1, 2, 2, 3, 3, 3], brute: [0, 2, 2, 3, 3, 0, 0, 0] };
+/** How high over the ground the sign of a coming blow stands, cells. */
+export const OVER_HEAD: Record<Attacker, number> = { raider: 4.25, mask: 4.75, flyer: 6, hunter: 6, brute: 7 };
 
-// Head anchors in the original 64px walk, attack and collapse strips.
-const sockets={
- walk:[[46,22],[46,23],[46,22],[46,21],[46,23],[46,22],[46,21],[46,19]],
- attack:[[45,22],[43,21],[40,19],[39,20],[52,24],[54,27],[49,25],[45,22]],
- die:[[45,22],[41,18],[40,15],[39,13],[38,13],[40,15],[42,19],[45,29],[47,35],[49,40],[50,43],[50,45]]
-};
-
-export function IvoryMask({frame,stage,unit}:{frame:SharedValue<number>;stage:GreedStage;unit:number}){
- const pin=useAnimatedStyle(()=>{
-   const keys=sockets[stage==="away"?"walk":stage];
-   const i=Math.min(keys.length-1,Math.round(frame.value));
-   const [x,y]=keys[i];
-   return {left:(x-48)*unit,top:(y-24)*unit,opacity:stage==="die"&&i>=7?0:1};
- });
- return <Animated.View style={[styles.actor,{width:64*unit,height:48*unit},pin]}>
-   <Svg width={64*unit} height={48*unit} viewBox="0 0 64 48">
-     <Path fill="#231628" d="M42 8h12v3h5v5h3v14h-3v5h-5v3H42v-3h-5v-5h-3V16h3v-5h5z"/>
-     <Path fill="#c7bed2" d="M42 10h12v3h4v4h2v12h-2v4h-5v3H43v-3h-4v-4h-3V17h2v-4h4z"/>
-     <Path fill="#fffaf2" d="M43 10h10v3h4v4h2v11h-3v4H44v-2h-4v-4h-2v-9h2v-4h3z"/>
-     <Path fill="#490e2a" d="M48 16h7v3h3v9h-3v3h-7v-3h-3v-9h3z"/>
-     <Path fill="#891038" d="M50 19h5v7h-2v2h-5v-7h2z"/>
-   </Svg>
- </Animated.View>
+/** Which picture of a sheet of `n` is shown at `t` of an act. */
+export function foePicture(kind: Attacker, act: FoeAct, n: number, t: number): number {
+	"worklet";
+	const i = Math.max(0, Math.floor(t));
+	// the brute has four pictures in all: two of his walk, and two of the blow
+	if (act === "die") return kind === "brute" ? 1 : Math.min(n - 1, Math.floor(i / ACT * n));
+	if (act === "attack") { const blow = BLOWS[kind]; if (blow) return blow[i % ACT]; }
+	if (act === "dive") return Math.min(n - 1, i);
+	return kind === "brute" ? Math.floor(i / 2) % 2 : i % n;
 }
+
+/** A raider in a box of MONSTER_SIZE: his own frame is wider, stands on its lower edge and has the same middle. A pixel of him is a pixel of the grid. */
+export function FoeArt({ kind, act, frame, scale }: { kind: Attacker; act: FoeAct; frame: SharedValue<number>; scale: number }) {
+	const own = FOES[kind][act], { src, w, h, frames } = own ?? FOES[kind].walk, k = scale / GRID_PPC;
+	const fades = act === "die" && !own;
+	// all his sheets are mounted by turns in one place, so a mask that is knocked off changes the sheet and not the picture he is in
+	const strip = useAnimatedStyle(() => ({ transform: [{ translateX: -foePicture(kind, act, frames, frame.value) * w * k }] }));
+	// in the one picture he has for it the stride is a row up and a row down
+	const bounds = useAnimatedStyle(() => ({ opacity: fades ? 1 - .85 * Math.min(1, frame.value / (DEATH - 1)) : 1, transform: [{ translateY: act === "loot" && kind === "hunter" && Math.floor(frame.value / 2) % 2 ? -k : 0 }] }));
+	return <Animated.View testID={`foe-${kind}-${act}`} style={[{ position: "absolute", left: (MONSTER_SIZE * scale - w * k) / 2, top: MONSTER_SIZE * scale - h * k, width: w * k, height: h * k, overflow: "hidden" }, bounds]}>
+		<Animated.Image source={src} resizeMode="stretch" style={[{ width: w * frames * k, height: h * k }, { imageRendering: "pixelated" } as object, strip]} />
+	</Animated.View>;
+}
+
+/** The box of a raider in the world; his place in the code is its left edge. */
+export const foeBox = (scale: number) => ({ width: MONSTER_SIZE * scale, height: MONSTER_SIZE * scale, transformOrigin: "50% 100%" }) as const;

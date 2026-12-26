@@ -18,11 +18,11 @@ void main() {
 	float x = p.x + uCamera;
 	vec2 size = vec2(uFogMove.y, uFogMove.y * 0.32);
 	float a = fbm(vec2(x + uTime * uFogMove.x, p.y) / size);
-	float b = fbm(vec2(x * 1.3 - uTime * uFogMove.x * 0.6 + 90.0, p.y + 40.0) / size);
+	float b = fbm(vec2(x * 1.3 - uTime * uFogMove.x * 0.6 + 120.0, p.y + 53.0) / size);
 	// in the deep wood the mist stands higher between the trunks and never quite lifts
 	float deep = thicket(p.x);
-	float low = smoothstep(uGround - uFog.z * (1.0 + 1.1 * deep), uGround - 2.0, p.y) * (1.0 - smoothstep(uGround + 2.0, uGround + 12.0, p.y));
-	float over = smoothstep(uLine - 5.0, uLine + 3.0, p.y) * (1.0 - smoothstep(uLine + uFog.w * 0.4, uLine + uFog.w, p.y));
+	float low = smoothstep(uGround - uFog.z * (1.0 + 1.1 * deep), uGround - 2.0 * PIX, p.y) * (1.0 - smoothstep(uGround + 2.0 * PIX, uGround + 12.0 * PIX, p.y));
+	float over = smoothstep(uLine - 5.0 * PIX, uLine + 3.0 * PIX, p.y) * (1.0 - smoothstep(uLine + uFog.w * 0.4, uLine + uFog.w, p.y));
 	float fog = (low * uFog.x * smoothstep(0.32, 0.72, a) + over * uFog.y * smoothstep(0.30, 0.70, b)) * (uFogMove.w + uDusk.z * deep);
 	fog = clamp(fog, 0.0, 0.8);
 	vec3 mist = uHaze * 1.12 + c * 0.25;

@@ -1,14 +1,15 @@
+import { CELL, PIX, SIEGE_CONFIG } from "./config";
 import { forestEdge, treeStands } from "./shore";
 
-const shore = -16, toe = (middle: number) => 240 + (shore - middle) * 6;
+const shore = -16, toe = (middle: number) => SIEGE_CONFIG.view.width / 2 + (shore - middle) * CELL;
 
 it("never lets a far forest begin over the sea", () => {
 	for (let middle = -53; middle < 600; middle++) for (const k of [0.26, 0.46]) expect(forestEdge(shore, middle, k)).toBeGreaterThan(toe(middle));
 });
 
 it("drifts at its own parallax inland and is off the screen at home", () => {
-	expect(forestEdge(shore, 100, 0.26) - forestEdge(shore, 110, 0.26)).toBeCloseTo(10 * 6 * 0.26);
-	expect(forestEdge(shore, 200, 0.26)).toBeLessThan(-120);
+	expect(forestEdge(shore, 100, 0.26) - forestEdge(shore, 110, 0.26)).toBeCloseTo(10 * CELL * 0.26);
+	expect(forestEdge(shore, 200, 0.26)).toBeLessThan(-120 * PIX);
 });
 
 it("thins the trees toward the sea", () => {

@@ -94,28 +94,3 @@ function draw(row, col) {
 }
 palettes.forEach((_, row) => heights.forEach((_, col) => draw(row, col)));
 fs.writeFileSync("assets/camp/ramparts.png", PNG.sync.write(atlas));
-
-// One unbroken pair of rails between the two ramparts, six pixels per cell.
-const fence = new PNG({ width: 109 * 6, height: 24 });
-function plank(x, y, w, h, color) {
-	for (let i = x; i < Math.min(fence.width, x + w); i++)
-		for (let j = y; j < y + h; j++)
-			fence.data.writeUInt32BE(color * 256 + 255, (j * fence.width + i) * 4);
-}
-for (const y of [9, 17]) {
-	plank(0, y, fence.width, 4, 0x302333);
-	plank(0, y + 1, fence.width, 2, 0x745043);
-}
-for (let i = 0; i < fence.width / 8; i++) {
-	const x = i * 8, y = [2, 3, 1, 2, 1, 3, 2][i % 7];
-	const c = [0x875d44, 0x80594a, 0x704b40, 0x966c50][i % 4];
-	plank(x + 2, y, 2, 2, 0x342435);
-	plank(x + 1, y + 1, 4, 2, 0x342435);
-	plank(x, y + 3, 6, 21 - y, 0x342435);
-	plank(x + 1, y + 3, 4, 20 - y, c);
-	plank(x + 2, y + 1, 2, 3, shade(c, 1.32));
-	plank(x + 1, y + 3, 1, 14, shade(c, 1.27));
-	plank(x + 4, y + 4, 1, 19 - y, shade(c, .67));
-	for (const nail of [10, 18]) plank(x + 2, nail, 1, 1, 0x362731);
-}
-fs.writeFileSync("assets/camp/fence.png", PNG.sync.write(fence));

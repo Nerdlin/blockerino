@@ -1,3 +1,4 @@
+import { FORT_CELL } from "./BuildingArt";
 import { engineAt, FIRE_REACH, KEEP_X, siegeProjectile, WALL_DECK } from "./CampWorld";
 import { SITE } from "./CampLayout";
 import { BARRELS_MOST, engineBlow, manned, shopStands, type Front, portalX, finishSword, SMITH_MS, gateDamage, settleAtDawn, wantsGem, chasePosition, resolveChase, purchaseAt, stationAt, posts, canPayAt, advanceExpedition, expeditionAction, gems, ASSAULT_MS, orderAssault, resolveAssault, freshFront, damageFront } from "./CampFront";
@@ -387,7 +388,7 @@ it("clears the rampart and lands in the middle of the enemy lane, clear of the f
 		expect(STANDS.scythe.x + 2).toBeLessThan(wall.west - FIRE_REACH);
 		for (let step = 0; step <= 100; step++) {
 			const point = siegeProjectile(step / 100);
-			if (point.x >= 0 && point.x <= 9) expect(point.height - .75).toBeGreaterThan(WALL_DECK[level] / 6);
+			if (point.x >= 0 && point.x <= 9) expect(point.height - .75).toBeGreaterThan(WALL_DECK[level] / FORT_CELL);
 		}
 	}
 	expect(siegeProjectile(1).x).toBeCloseTo(-FIRE_REACH / 2, 6);

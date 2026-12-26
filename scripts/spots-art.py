@@ -375,11 +375,11 @@ def sword(season):
     return p
 
 def ring(season):
-    p = Pic(7, 7)
-    for y in range(7):
-        for x in range(7):
-            r = math.hypot(x - 3, y - 3)
-            if r < 3.6: p.put(x, y, hexc("#24161c", 170) if r < 1.9 else GOLD[3 if x + y < 5 else 2 if x + y < 8 else 1] if r < 2.8 else hexc("#2a1512"))
+    p = Pic(9, 9)
+    for y in range(9):
+        for x in range(9):
+            r = math.hypot(x - 4, y - 4)
+            if r < 4.5: p.put(x, y, hexc("#24161c", 170) if r < 2.5 else GOLD[4 if x + y < 4 else 3 if x + y < 7 else 2 if x + y < 11 else 1] if r < 3.5 else hexc("#2a1512"))
     return p
 
 HARE = ramp("#2c1d1c #5d4233 #8c6847 #b99266 #e6cfa4")
@@ -632,12 +632,16 @@ def waterwheel(season, f):
 # ---------- the houses ----------
 # Painted by SpriteCook (scripts/art/siege/houses.png) and brought to the size of the scene. What moves is changed here: the
 # fire of the smith, the windows of the farm, the loaves on the baker's shelf; and in winter the snow.
+# The painted houses come from a bigger picture and are baked for the grid itself, `CELL` pixels to a cell (siege-engine/grid.ts); they
+# lie on a sheet of their own. Places on them are told in sixths of a cell.
+CELL = 8; U = CELL / 6
+def px(v): return int(math.floor(v * U + .5))
 HOUSES = Image.open("scripts/art/siege/houses.png").convert("RGBA")
 def painted(box, k, season, eaves, roof, sheds=(), change=None):
     """a house of the sheet at `k` of its size; `roof`: how many rows from the top may bear snow, `eaves`: (x0, x1, y) of drifts"""
     art = HOUSES.crop(box)
     if change: change(art)
-    im = shrink(art, k); im = im.crop(im.getbbox())
+    im = shrink(art, k * U); im = im.crop(im.getbbox()); roof = px(roof)
     p = Pic(im.width + 2, im.height + 1); p.im.paste(im, (1, 1)); p.p = p.im.load()
     # a lone bright pixel on the edge is what the shrinking left of a highlight
     src = p.im.copy().load(); lum = lambda c: c[0] + c[1] + c[2]
@@ -647,19 +651,19 @@ def painted(box, k, season, eaves, roof, sheds=(), change=None):
             near = [src[a, b] for a, b in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)) if 0 <= a < p.w and 0 <= b < p.h and src[a, b][3]]
             if near and len(near) < 4 and lum(src[x, y]) > 90 + max(map(lum, near)) * .7 + 40: p.p[x, y] = min(near, key=lum)
     if season == "winter":
-        snowcap(p, season, 0, p.w, 0, roof, deep=4)
+        snowcap(p, season, 0, p.w, 0, roof, deep=5)
         rnd = random.Random(roof)
         for x0, x1, y in eaves:
-            snowline(p, season, x0, x1, y)
+            snowline(p, season, px(x0), px(x1), px(y))
         for _ in range(p.w // 3):   # patches the wind has left on the slope
-            x, y, w = rnd.randrange(4, p.w - 8), rnd.randrange(4, max(5, roof - 2)), rnd.randrange(3, 7)
+            x, y, w = rnd.randrange(4, p.w - 8), rnd.randrange(4, max(5, roof - 2)), rnd.randrange(4, 9)
             if all(p.on(x + i, y) and p.on(x + i, y - 3) for i in range(w)):
                 for i in range(w): p.put(x + i, y, SNOW[3 if i < w - 1 else 2])
     return p
 
 def glow(p, box, f):
     """the fire in a mouth of brick breathes: its bright pixels move from frame to frame"""
-    x0, y0, x1, y1 = box; src = p.im.copy().load()
+    x0, y0, x1, y1 = map(px, box); src = p.im.copy().load()
     hot = lambda c: c[3] and c[0] > 170 and c[0] > c[2] + 70
     for x in range(x0, x1):
         for y in range(y0, y1):
@@ -670,19 +674,19 @@ def glow(p, box, f):
 def smithy(season, f):
     """the smith's open forge; three frames of its fire"""
     p = painted((13, 124, 116, 203), .70, season, ((26, 72, 28),), 30)
-    glow(p, (24, 34, 38, 48), f); grass_feet(p, season, ((0, -1), (2, 1), (72, 1)), p.h - 1)
+    glow(p, (24, 34, 38, 48), f); grass_feet(p, season, [(px(x), lean) for x, lean in ((0, -1), (2, 1), (72, 1))], p.h - 1)
     return p
 
 def house(season):
     """the house for hire: half-timbered, two storeys, lit"""
     p = painted((270, 114, 371, 201), .70, season, ((20, 70, 22),), 24)
-    grass_feet(p, season, ((3, -1), (5, 1), (66, 1), (68, -1)), p.h - 1)
+    grass_feet(p, season, [(px(x), lean) for x, lean in ((3, -1), (5, 1), (66, 1), (68, -1))], p.h - 1)
     return p
 
 def workshop(season):
     """the open shed the catapult is built in"""
     p = painted((135, 137, 247, 205), .60, season, ((3, 65, 14),), 15)
-    grass_feet(p, season, ((1, -1), (66, 1)), p.h - 1)
+    grass_feet(p, season, [(px(x), lean) for x, lean in ((1, -1), (66, 1))], p.h - 1)
     return p
 
 def farmhouse(season, f):
@@ -694,16 +698,15 @@ def farmhouse(season, f):
                 r, g, b, a = q[x, y]
                 if a and r > 150 and g > 90 and b < 140 and r > b + 60: q[x, y] = mix(hexc("#3f5670"), hexc("#8fa9bd"), (r + g - 240) / 270)
     p = painted((268, 24, 372, 94), .62, season, ((20, 63, 19),), 20, change=None if f else dark)
-    grass_feet(p, season, ((1, -1), (3, 1), (63, 1)), p.h - 1)
+    grass_feet(p, season, [(px(x), lean) for x, lean in ((1, -1), (3, 1), (63, 1))], p.h - 1)
     return p
 
 def loaf_on(p, x, y):
     crust = ramp("#4a2410 #8a4a1a #c0782c #e0a448 #f6d480")
-    p.rows(x, y, ".23443.\n2344332\n1232221\n.11111.", {str(i): crust[i] for i in range(5)})
-    p.put(x + 2, y + 1, crust[1]); p.put(x + 4, y + 1, crust[1])
+    p.rows(x, y, "..23443..\n.2343432.\n234344332\n123323221\n.1111111.", {str(i): crust[i] for i in range(5)})
 
 def loaf(season):
-    p = Pic(9, 6); loaf_on(p, 1, 1); selout(p)
+    p = Pic(11, 7); loaf_on(p, 1, 1); selout(p)
     return p
 
 def bakery(season, f):
@@ -714,14 +717,14 @@ def bakery(season, f):
             for y0, y1 in ((38, 44), (48, 52)):
                 for y in range(y0, y1): q[x, y] = mix(q[56, 36 + y % 3], DARK, .25 if y0 < 40 else .4)
     p = painted((145, 27, 239, 94), .64, season, ((18, 60, 19),), 20, change=bare)
-    for x, y in ((39, 25), (46, 25), (42, 31))[:f]: loaf_on(p, x, y)
-    grass_feet(p, season, ((1, -1), (3, 1), (58, 1)), p.h - 1)
+    for x, y in ((39, 25), (46, 25), (42, 31))[:f]: loaf_on(p, px(x), px(y))
+    grass_feet(p, season, [(px(x), lean) for x, lean in ((1, -1), (3, 1), (58, 1))], p.h - 1)
     return p
 
 def stable(season):
     """the stable, with two horses looking out of their stalls"""
     p = painted((12, 35, 119, 95), .68, season, ((3, 70, 15),), 16)
-    grass_feet(p, season, ((2, -1), (71, 1)), p.h - 1)
+    grass_feet(p, season, [(px(x), lean) for x, lean in ((2, -1), (71, 1))], p.h - 1)
     return p
 
 def tradercamp(season, f):
@@ -1086,23 +1089,35 @@ PIECES = [("workshop", workshop, 1), ("pikestall", pikestall, 1), ("firebarrel",
           ("fish", fish, 2), ("spearline", spearline, 2), ("spearbreak", spearbreak, 2), ("rock", rock, 2), ("redbell", redbell, 3),
           ("brokenpier", brokenpier, 1), ("pierwork", pierwork, 1), ("runes", runes, 4), ("ballista", ballista, 3), ("bolt", bolt, 1),
           ("mouse", mouse, 2), ("zzz", zzz, 3), ("barkmark", barkmark, 2), ("torch", torch, 4), ("warhorn", warhorn, 2)]
+# baked at `CELL`; what is left at six to a cell was set by hand, pixel by pixel. The places on spots.png stay as they were
+# (scripts/crest-art.py and scripts/hut-art.py know them): so big were the houses that stood among them.
+FINE = {"smithy": (74, 56), "house": (73, 62), "workshop": (69, 42), "farmhouse": (66, 44), "bakery": (62, 44), "stable": (75, 42), "loaf": (9, 6), "ring": (7, 7)}
 SEASONS = ("spring", "summer", "autumn", "winter")
 if __name__ == "__main__":
-    # shelves of a sheet 512 wide, the same for every season
-    spots, x, y, tall = {}, 0, 0, 0
-    order = sorted(PIECES, key=lambda q: -(q[1]("spring", 0) if q[2] > 1 else q[1]("spring")).h)
-    for name, make, n in order:
-        one = make("spring", 0) if n > 1 else make("spring")
-        if x + (one.w + 2) * n > 512: x, y, tall = 0, y + tall + 2, 0
-        spots[name] = (x, y, one.w, one.h, n); x += (one.w + 2) * n; tall = max(tall, one.h)
-    row = y + tall + 2
-    sheet = Image.new("RGBA", (512, row * 4))
-    for s, season in enumerate(SEASONS):
-        for name, make, n in PIECES:
-            u, v, w, h, _ = spots[name]
-            for f in range(n): sheet.paste((make(season, f) if n > 1 else make(season)).im, (u + f * (w + 2), v + s * row))
-    sheet.save(OUT, optimize=True)
-    lines = "\n".join("\t%s: [%d, %d, %d, %d, %d]," % ((name,) + spots[name]) for name, _, _ in PIECES)
-    open(TS, "w", newline="\n", encoding="utf8").write("// Made by scripts/spots-art.py: where each piece lies on assets/camp/spots.png, in pixels. Frames stand side by side, two\n// pixels apart; each season is one row lower.\n"
-        "export const SPOT_SHEET = [512, %d] as const, SPOT_ROW = %d;\n/** left, top, width, height, frames */\nexport const SPOTS = {\n%s\n} as const;\nexport type Spot = keyof typeof SPOTS;\n" % (row * 4, row, lines))
-    print(sheet.size, spots)
+    # shelves of a sheet so wide, the same for every season
+    def shelves(pieces, wide, size):
+        spots, x, y, tall = {}, 0, 0, 0
+        for name, make, n in sorted(pieces, key=lambda q: -size(q)[1]):
+            w, h = size((name, make, n))
+            if x + (w + 2) * n > wide: x, y, tall = 0, y + tall + 2, 0
+            spots[name] = (x, y, w, h, n); x += (w + 2) * n; tall = max(tall, h)
+        return spots, y + tall + 2
+    def paint(pieces, spots, wide, row, path):
+        sheet = Image.new("RGBA", (wide, row * 4))
+        for s, season in enumerate(SEASONS):
+            for name, make, n in pieces:
+                u, v, w, h, _ = spots[name]
+                for f in range(n): sheet.paste((make(season, f) if n > 1 else make(season)).im, (u + f * (w + 2), v + s * row))
+        sheet.save(path, optimize=True)
+    def drawn(q):
+        one = q[1]("spring", 0) if q[2] > 1 else q[1]("spring")
+        return one.w, one.h
+    old = [q for q in PIECES if q[0] not in FINE]; new = [q for q in PIECES if q[0] in FINE]
+    spots, row = shelves(PIECES, 512, lambda q: FINE.get(q[0]) or drawn(q))
+    paint(old, spots, 512, row, OUT)
+    fine, frow = shelves(new, 512, drawn)
+    paint(new, fine, 512, frow, OUT.replace("spots.png", "houses.png"))
+    lines = "\n".join("\t%s: [%d, %d, %d, %d, %d, %d]," % ((name,) + (fine.get(name) or spots[name]) + (CELL if name in fine else 6,)) for name, _, _ in PIECES)
+    open(TS, "w", newline="\n", encoding="utf8").write("// Made by scripts/spots-art.py: where each piece lies on its sheet, in pixels. Frames stand side by side, two pixels apart; each\n// season is one row lower. What has %d pixels to a cell lies on assets/camp/houses.png, the rest on assets/camp/spots.png.\n"
+        "export const SPOT_SHEET = [512, %d] as const, SPOT_ROW = %d;\nexport const HOUSE_SHEET = [512, %d] as const, HOUSE_ROW = %d;\n/** left, top, width, height, frames, pixels to a cell */\nexport const SPOTS = {\n%s\n} as const;\nexport type Spot = keyof typeof SPOTS;\n" % (CELL, row * 4, row, frow * 4, frow, lines))
+    print(row, frow, {**spots, **fine})

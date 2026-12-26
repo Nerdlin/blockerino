@@ -16,11 +16,11 @@ import { PEOPLE, type PeopleSheet } from "@/constants/CampPeople";
 import { FOLK, type FolkLook, type FolkRole } from "@/constants/CampFolk";
 import { folkLookFor, useFolkLook } from "@/constants/CampFolkStore";
 import { DROP_MS, borders, FARM_X, FOLK_RUN, keepFor, type RiftHealth, TENT_X, CORE_X, WALL_DECK, STANDS, hireRoute, type Stand } from "@/constants/CampWorld";
-import { WALL_ROWS } from "@/constants/BuildingArt";
+import { FORT_CELL, WALL_ROWS } from "@/constants/BuildingArt";
 import { SITE } from "@/constants/CampLayout";
 import { strideOf } from "@/constants/Stride";
 import { campSprite } from "@/constants/CampSprites";
-import { GROUND, HARVEST, RESTING, seeded, SheetView, Mover, Perch, styles } from "./camp/parts";
+import { GROUND, inBox, RESTING, seeded, SheetView, Mover, Perch, styles } from "./camp/parts";
 import { Arrow } from "./camp/arrow";
 import { type GreedStage, Monster, type Contact } from "./camp/raiders";
 import { Merchant } from "./camp/Merchant";
@@ -200,9 +200,9 @@ export function CampWorldLife({ heights: built, bowsHeld, hammersHeld, mill = 0,
 	const heights = built ?? heightsOf(front, camp.levels), low = innerWalls(heights), high = frontWalls(heights);
 	/** 0 while there is no wall on either side */
 	const wallLevel = Math.max(high.west, high.east);
-	const wallRows = (WALL_DECK[wallLevel] ?? 0) / 6;
+	const wallRows = (WALL_DECK[wallLevel] ?? 0) / FORT_CELL;
 	/** how far over the bows of the archers behind it the wall ends */
-	const wallTop = { west: (WALL_ROWS[high.west] ?? 0) / 6, east: (WALL_ROWS[high.east] ?? 0) / 6 };
+	const wallTop = { west: (WALL_ROWS[high.west] ?? 0) / FORT_CELL, east: (WALL_ROWS[high.east] ?? 0) / FORT_CELL };
 	const hammers = hammersHeld ?? toolsOf(front, camp.levels, "hammer");
 	const farming = anyFarm(front, mill);
 	const line = frontier(low, front.land?.built);
@@ -388,7 +388,6 @@ export function CampWorldLife({ heights: built, bowsHeld, hammersHeld, mill = 0,
 		drop: (prey, x, h) => { setLifted(prev => without(prev, prey.key)); setFalling(prev => [...prev, { ...prey, x, h }]); },
 		// his trade stands empty until somebody new is given a coin for it
 		lose: prey => { setLifted(prev => without(prev, prey.key)); rob?.({ key: prey.key, tool: prey.tool, x: HOPEFUL + strays.length % 3 * 1.2 }); },
-		sheet: prey => folk(TRADE[prey.tool]),
 	};
 	const landed = (prey: Prey) => {
 		setFalling(prev => prev.filter(p => p !== prey));
@@ -549,7 +548,7 @@ export function CampWorldLife({ heights: built, bowsHeld, hammersHeld, mill = 0,
 		const resident = (role: FolkRole, x: number, floor = GROUND) => {
 			const sheet = RESTING.get(folk(role)) ?? folk(role);
 			return (
-				<View key={role + x} testID={`camp-still-${role}`} style={[styles.actor, { left: x * scale, top: (floor - sheet.h / (sheet.ppc ?? 6)) * scale }]}>
+				<View key={role + x} testID={`camp-still-${role}`} style={[styles.actor, { left: (x + inBox(sheet)) * scale, top: (floor - sheet.h / (sheet.ppc ?? 6)) * scale }]}>
 					<SheetView sheet={sheet} frame={still} scale={scale} />
 				</View>
 			);
@@ -629,5 +628,5 @@ function Dusk({ on, top }: { on: boolean; top: number }) {
 // the cave and the tests take these from here
 export { Arrow } from "./camp/arrow";
 export { Guard, Perch, SheetView } from "./camp/parts";
-export { GREED, IvoryMask, type GreedStage } from "./camp/raiders";
+export { type GreedStage } from "./camp/raiders";
 export { Rider } from "./camp/rider";

@@ -2,7 +2,7 @@ import { RIFT_EAST, RIFT_WEST, WORLD_W } from "./CampWorld";
 import { plots } from "./Frontier";
 import { FOREST_SHEET, PLANTS, type Plant } from "./ForestArt";
 import { KEPT, UNDERGROWTH } from "./Undergrowth";
-import { BACKDROP, GROVES, PLOT_TREES, WOOD, backdropOf, groundKin, kinOf, plantSize, seenFrom, thicket } from "./Wildwood";
+import { BACKDROP, GROVES, GROWN, PLOT_TREES, WOOD, backdropOf, groundKin, kinOf, plantSize, seenFrom, thicket } from "./Wildwood";
 
 const kind = (plant: Plant) => plant.replace(/-b$/, "");
 
@@ -63,8 +63,8 @@ it("keeps the first island as planted, and gives the others their own trees of n
 	for (const island of [2, 3, 4, 5]) for (const plant of Object.keys(PLANTS) as Plant[]) {
 		const to = kinOf(plant, island);
 		expect(to in PLANTS).toBe(true);
-		expect(PLANTS[to][2]).toBeLessThanOrEqual(PLANTS[plant][2] + 12);
-		expect(PLANTS[to][3]).toBeLessThanOrEqual(PLANTS[plant][3] + 12);
+		expect(PLANTS[to][2]).toBeLessThanOrEqual(PLANTS[plant][2] + 2 * GROWN);
+		expect(PLANTS[to][3]).toBeLessThanOrEqual(PLANTS[plant][3] + 2 * GROWN);
 	}
 	for (const [x, y, w, h] of Object.values(PLANTS)) {
 		expect(x + w).toBeLessThanOrEqual(FOREST_SHEET[0]);

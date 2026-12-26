@@ -1,4 +1,4 @@
-import { SIEGE_CONFIG, type PhaseId } from "./config";
+import { PIX, SIEGE_CONFIG, type PhaseId, type SkyId } from "./config";
 import type { Season } from "./scenery";
 import { strideAt, strideOf, TURNS, type Stride } from "@/constants/Stride";
 
@@ -86,10 +86,10 @@ export function phasePace(phase: PhaseId, sudden: boolean, dt: number): number {
 }
 export const nextSeason = (s: Season): Season => (s === "spring" ? "summer" : s === "summer" ? "autumn" : s === "autumn" ? "winter" : "spring");
 /** Rain closes the sky: greyer, and a little darker. */
-export function overcast(look: Look, amount: number): Look {
+export function overcast(look: Look, amount: number, grey: number = SIEGE_CONFIG.skies.rain.dry): Look {
 	if (!amount) return look;
 	const out = { ...look };
-	for (const key of ["top", "mid", "low", "haze"] as const) out[key] = hueTowards(look[key], 0x8a97a6, 0.62 * amount, 1 - 0.16 * amount * look.day);
+	for (const key of ["top", "mid", "low", "haze"] as const) out[key] = hueTowards(look[key], 0x8a97a6, grey * amount, 1 - 0.16 * amount * look.day);
 	out.ambient = look.ambient.map((c, i) => c * (1 - amount * [0.16, 0.12, 0.05][i])) as [number, number, number];
 	out.fog = look.fog * (1 + 0.3 * amount);
 	return out;
@@ -109,7 +109,7 @@ export function phaseFor(d: DayInput): PhaseId {
 	return d.stage === "die" ? "dawn" : night;
 }
 
-export type Look = Record<"top" | "mid" | "low" | "ambient" | "haze" | "tint" | "sun" | "water", [number, number, number]> & { stars: number; fog: number; /** red mist on the water, 0..1 */ mist: number; /** 1 by day, 0 at night */ day: number; /** 0..1 how warm the light of the hour is, whatever the season */ warm: number };
+export type Look = Record<"top" | "mid" | "low" | "ambient" | "haze" | "tint" | "sun" | "water", [number, number, number]> & { stars: number; fog: number; /** red mist on the water, 0..1 */ mist: number; /** 1 by day, 0 at night */ day: number; /** 0..1 how warm the light of the hour is, whatever the season */ warm: number; /** the clouds: more or fewer, below, above, how solid */ cover: number; dark: number; bright: number; solid: number; /** how much more of the far land is lost in the air, 0..1 */ veil: number };
 const DAY: Record<PhaseId, number> = { dawn: 0.6, day: 1, dusk: 0.45, night: 0, blood: 0, wrath: 0, cave: 0 };
 export const rgb = (n: number): [number, number, number] => [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
 
@@ -126,15 +126,58 @@ export function hueTowards(c: readonly number[], to: number, amount: number, gai
 	const t = rgb(to), k = luminance(c) / Math.max(0.01, luminance(t));
 	return [0, 1, 2].map((i) => clamp01((c[i] + (t[i] * k - c[i]) * amount) * gain)) as [number, number, number];
 }
-export function lookOf(id: PhaseId, season?: Season, island?: number): Look {
+export function lookOf(id: PhaseId, season?: Season, island?: number, sky?: DaySky): Look {
 	const p = SIEGE_CONFIG.phases[id];
 	const ambient = rgb(p.ambient), haze = rgb(p.haze);
 	const warm = clamp01((ambient[0] - ambient[2] - 0.1) / 0.25);
 	// underground there is no season
 	const tone = season && id !== "cave" ? SIEGE_CONFIG.seasons[season] : undefined;
 	if (tone) for (let i = 0; i < 3; i++) { ambient[i] *= tone[i]; haze[i] *= tone[i]; }
-	const look: Look = { top: rgb(p.top), mid: rgb(p.mid), low: rgb(p.low), ambient, haze, tint: rgb(p.tint), sun: rgb(p.sun), water: rgb(p.water), stars: p.stars, fog: p.fog, mist: id === "blood" || id === "wrath" ? SIEGE_CONFIG.redMist[id] : 0, day: DAY[id], warm };
-	return id === "cave" ? look : biomeLook(look, SIEGE_CONFIG.biomes.strength[id], biomeOf(island));
+	const look: Look = { top: rgb(p.top), mid: rgb(p.mid), low: rgb(p.low), ambient, haze, tint: rgb(p.tint), sun: rgb(p.sun), water: rgb(p.water), stars: p.stars, fog: p.fog, mist: id === "blood" || id === "wrath" ? SIEGE_CONFIG.redMist[id] : 0, day: DAY[id], warm, cover: 0, dark: 1, bright: 1, solid: 1, veil: 0 };
+	if (id === "cave") return look;
+	const land = biomeLook(look, SIEGE_CONFIG.biomes.strength[id], biomeOf(island));
+	if (!sky) return land;
+	const share = SIEGE_CONFIG.skies.share[biomeIndex(island) - 1];
+	return blendLook(skyLook(land, id, sky.own, share), skyLook(land, id, sky.other, share), sky.lean);
+}
+/** The sky of one day: its own, and the one it leans towards. */
+export type DaySky = { own: SkyId; other: SkyId; /** 0..1 */ lean: number };
+const DRY = ["plain", "rose", "pale", "clear"] as const satisfies readonly SkyId[];
+const draw = (island: number, n: number, seed: number) => { const v = Math.sin(island * 91.7 + n * 47.3 + seed * 13.9) * 43758.5453; return v - Math.floor(v); };
+/**
+ * Which sky the `n`th day of an island has: told by the two numbers alone, so it is the same after a pause and for whoever looks.
+ * The dry skies come four by four in a drawn order, and none returns before two others have been.
+ */
+export function daySky(island: number | undefined, n: number | undefined, wet: boolean): DaySky {
+	const land = biomeIndex(island), day = Math.max(0, Math.floor(n ?? 0));
+	const other = (own: SkyId, seed: number) => { const rest = DRY.filter((id) => id !== own); return rest[Math.floor(draw(land, day, seed) * rest.length)]; };
+	const lean = SIEGE_CONFIG.skies.lean * draw(land, day, 3);
+	if (wet) return { own: "wet", other: other("wet", 5), lean: lean * 0.5 };
+	let four: SkyId[] = [];
+	for (let k = 0; k <= day >> 2; k++) {
+		const pool: SkyId[] = [...DRY], next: SkyId[] = [];
+		for (let i = 0; i < 4; i++) {
+			const late = [...four, ...next].slice(-2), free = i < 2 ? pool.filter((id) => !late.includes(id)) : pool;
+			const id = free[Math.floor(draw(land, k * 4 + i, 1) * free.length)];
+			next.push(id);
+			pool.splice(pool.indexOf(id), 1);
+		}
+		four = next;
+	}
+	const own = four[day & 3];
+	return { own, other: other(own, 5), lean };
+}
+type Hour = { ambient: number; fog: number; stars: number } & Record<"top" | "mid" | "low" | "haze" | "water", readonly [number, number, number]>;
+function skyLook(look: Look, phase: PhaseId, id: SkyId, share: number): Look {
+	const sky = SIEGE_CONFIG.skies.list[id], hour = (sky.hours as Partial<Record<PhaseId, Hour>>)[phase], C = sky.clouds;
+	const red = phase === "blood" || phase === "wrath" ? 0 : share, out: Look = { ...look, cover: C.cover * red, veil: C.veil * red };
+	for (const key of ["dark", "bright", "solid"] as const) out[key] = 1 + (C[key] - 1) * red;
+	if (!hour) return out;
+	for (const key of ["top", "mid", "low", "haze", "water"] as const) out[key] = hueTowards(look[key], hour[key][0], hour[key][1] * share, 1 + (hour[key][2] - 1) * share);
+	out.ambient = look.ambient.map((c, i) => c * (1 + (rgb(hour.ambient)[i] - 1) * share)) as [number, number, number];
+	out.fog = look.fog * (1 + (hour.fog - 1) * share);
+	out.stars = look.stars * (1 + (hour.stars - 1) * share);
+	return out;
 }
 function biomeLook(look: Look, strength: number, biome: (typeof SIEGE_CONFIG.biomes.list)[number]): Look {
 	for (const key of ["top", "mid", "low", "haze", "water"] as const) {
@@ -173,7 +216,8 @@ export function flicker(t: number): number {
 export const isSpent = (ride: { tired: boolean; stamina: number }) => ride.tired || ride.stamina < 0.35;
 
 export const shakeStep = (shake: number, dt: number) => (shake < 0.05 ? 0 : shake * Math.exp(-14 * dt));
-export const shakeOffset = (shake: number, time: number) => Math.round(shake * Math.sin(time * 70));
+/** `shake` in sixths of a cell; whole pixels. */
+export const shakeOffset = (shake: number, time: number) => Math.round(shake * PIX * Math.sin(time * 70));
 export function blendLook(a: Look, b: Look, k: number): Look {
 	const mix = (x: number, y: number) => x + (y - x) * k;
 	const out = {} as Record<string, unknown>;
@@ -195,7 +239,7 @@ export type Fit = { /** device pixels to one virtual pixel, always whole */ zoom
  * Chooses the whole-number zoom for a scene of `width` x `height` CSS pixels: the window never leaves the canvas, and it
  * shows between `minCells` and `maxCells` of the world across. A tall window is cut in height rather than zoomed in too far.
  */
-export function fitView(width: number, height: number, dpr: number, minCells = 36, maxCells = 88): Fit {
+export function fitView(width: number, height: number, dpr: number, minCells = 36, maxCells: number = SIEGE_CONFIG.view.width / SIEGE_CONFIG.view.cell): Fit {
 	const { width: VW, height: VH, cell } = SIEGE_CONFIG.view;
 	const w = width * dpr, h = height * dpr;
 	let zoom = Math.max(1, Math.ceil(Math.max(w / VW, h / VH) - 0.001));

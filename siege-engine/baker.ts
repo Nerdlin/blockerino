@@ -2,9 +2,9 @@ import { frost } from "./frost";
 import { Image as Picture } from "react-native";
 import { CanvasSource, Texture } from "pixi.js";
 import { crestOf, crestSetting } from "@/constants/Crest";
-import { SIEGE_CONFIG, selOutFor } from "./config";
+import { PIX, px, SIEGE_CONFIG, selOutFor } from "./config";
 import { bears, charge, clothName, dye, type Pixels } from "./crest";
-import { findEyes, lightEyes, type Eye } from "./eyes";
+import { EYE } from "./eyes";
 import { stackBox, stackKey, type Box } from "./matrix";
 import { selOut } from "./selout";
 import { shrink } from "./shrink";
@@ -14,7 +14,7 @@ import { shrink } from "./shrink";
 
 export type Crop = { x: number; y: number; w: number; h: number };
 export type Spot = { /** 0..1 across the picture */ u: number; v: number };
-type Source = { image: HTMLImageElement; /** the picture to draw from: with its black line recoloured, if it had one */ art: HTMLImageElement | HTMLCanvasElement; ready: boolean; soft: boolean; color: [number, number, number]; /** lit windows of each part of the picture that was asked about */ spots?: Map<string, Spot[]>; /** of a raider */ eyes?: Eye[]; /** its name, if there is cloth in it that bears the coat of arms */ cloth?: string };
+type Source = { image: HTMLImageElement; /** the picture to draw from: with its black line recoloured, if it had one */ art: HTMLImageElement | HTMLCanvasElement; ready: boolean; soft: boolean; color: [number, number, number]; /** lit windows of each part of the picture that was asked about */ spots?: Map<string, Spot[]>; /** its name, if there is cloth in it that bears the coat of arms */ cloth?: string };
 type Baked = { texture: Texture; used: number };
 
 const CLOTH = require("../assets/camp/crest-cloth.png");
@@ -22,7 +22,7 @@ const CLOTH = require("../assets/camp/crest-cloth.png");
 const LIMIT = 2600;
 /** outfits put together from layers: a few outfits of eight frames */
 const STACKS = 96;
-export const SWAY = 3; // pixels to each side
+export const SWAY = px(3); // pixels to each side
 export const FIELD_STEPS = 12;
 
 const canvasOf = (w: number, h: number) => {
@@ -180,7 +180,6 @@ export class Baker {
 		const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
 		ctx.drawImage(s.image, 0, 0);
 		const picture = ctx.getImageData(0, 0, w, h);
-		if (!url.startsWith("data:") && SIEGE_CONFIG.selOut.enemies.files.test(url)) s.eyes = findEyes(picture.data, w, h);
 		const dyed = this.crested(s);
 		if (dyed) dye(picture, s.cloth!, this.cloth!, this.crest);
 		if (!selOut(picture.data, w, h, selOutFor(url)) && !dyed) { s.art = s.image; return; }
@@ -232,7 +231,7 @@ export class Baker {
 			known.used = this.frame;
 			return known.texture;
 		}
-		const pad = field ? 2 : wind ? SWAY + 1 : 0;
+		const pad = field ? px(2) : wind ? SWAY + 1 : 0;
 		let canvas = this.resample(s, crop, w, h);
 		if (this.crested(s)) {
 			const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
@@ -248,6 +247,16 @@ export class Baker {
 		return texture;
 	}
 
+	/** The one bright dot of a raider by night. */
+	eye(): Texture {
+		if (this.dot) return this.dot;
+		const canvas = canvasOf(EYE.w, EYE.h), ctx = canvas.getContext("2d")!;
+		ctx.fillStyle = "#" + SIEGE_CONFIG.moonlit.foe.eye.toString(16).padStart(6, "0");
+		ctx.fillRect(0, 0, EYE.w, EYE.h);
+		return (this.dot = textureOf(canvas));
+	}
+	private dot?: Texture;
+
 	private resample(s: Source, c: Crop, w: number, h: number): HTMLCanvasElement {
 		const canvas = canvasOf(w, h);
 		const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
@@ -262,7 +271,6 @@ export class Baker {
 			from.drawImage(s.art, x, y, cw, ch, 0, 0, fw, fh);
 			const picture = ctx.createImageData(w, h);
 			picture.data.set(shrink(from.getImageData(0, 0, fw, fh).data, fw, fh, w, h));
-			if (s.eyes) lightEyes(picture.data, w, h, s.eyes, c, SIEGE_CONFIG.selOut.enemies.eyesLit);
 			ctx.putImageData(picture, 0, 0);
 			return canvas;
 		}
@@ -306,8 +314,8 @@ function bend(from: HTMLCanvasElement, wind: number, field: boolean, pad: number
 	for (let y = 0; y < h; y++) {
 		const lift = 1 - y / h;
 		if (!field) ctx.drawImage(from, 0, y, w, 1, pad + Math.round(wind * lift ** 1.5), y, w, 1);
-		else for (let x = 0; x < w; x += 3)
-			ctx.drawImage(from, x, y, 3, 1, pad + x + Math.round(1.7 * lift * Math.sin((wind / FIELD_STEPS) * Math.PI * 2 - x * 0.13)), y, 3, 1);
+		else for (let x = 0; x < w; x += px(3))
+			ctx.drawImage(from, x, y, px(3), 1, pad + x + Math.round(1.7 * PIX * lift * Math.sin((wind / FIELD_STEPS) * Math.PI * 2 - x / PIX * 0.13)), y, px(3), 1);
 	}
 	return canvas;
 }

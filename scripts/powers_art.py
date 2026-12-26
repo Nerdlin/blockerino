@@ -2,7 +2,7 @@
 
     python scripts/powers_art.py
 
-Each picture is brought down to the pixels of the scene (six to a cell) and given a few frames of its own: flames lick
+Each picture is brought down to the pixels of the scene (eight to a cell, siege-engine/grid.ts) and given a few frames of its own: flames lick
 upwards, a light runs round the dome, the mist creeps. Writes assets/camp/power-<name>.png, the frames side by side.
 """
 import math
@@ -10,7 +10,7 @@ from PIL import Image
 
 SHEET = Image.open("scripts/art/siege/mount-powers.png").convert("RGBA")
 # box on the sheet, scale, frames
-PIECES = {"breath": ((117, 109, 245, 167), .62, 4), "blaze": ((252, 119, 358, 168), .56, 6), "gloom": ((368, 129, 465, 169), .62, 6)}
+PIECES = {"breath": ((117, 109, 245, 167), .827, 4), "blaze": ((252, 119, 358, 168), .747, 6), "gloom": ((368, 129, 465, 169), .827, 6)}
 
 
 def small(box, k):
@@ -37,7 +37,7 @@ def small(box, k):
 def pose(name, art, n, frames):
     turn = 2 * math.pi * n / frames
     w, h = art.size
-    out = Image.new("RGBA", (w + 6, h))
+    out = Image.new("RGBA", (w + 8, h))
     for y in range(h):
         for x in range(w):
             p = art.getpixel((x, y))
@@ -46,23 +46,23 @@ def pose(name, art, n, frames):
             up = (h - 1 - y) / h
             if name in ("blaze", "gloom"):
                 # the higher the looser; the foot stays where it burns
-                dx, dy = round(math.sin(y * .55 + x * .12 + turn) * 2.4 * up), 0
+                dx, dy = round(math.sin(y * .41 + x * .09 + turn) * 3.2 * up), 0
             elif name == "breath":
-                dx, dy = 0, round(math.sin(x * .16 - turn) * 2.6 * x / w)
+                dx, dy = 0, round(math.sin(x * .12 - turn) * 3.5 * x / w)
             else:
                 dx = dy = 0
                 at = math.atan2(h - y, x - w / 2)
                 glow = max(0, math.cos(at * 1 - math.pi * n / (frames - 1))) ** 12
                 p = tuple(round(c + (t - c) * glow * .75) for c, t in zip(p[:3], (255, 250, 214))) + (255,)
             if 0 <= y + dy < h:
-                out.putpixel((x + 3 + dx, y + dy), p)
+                out.putpixel((x + 4 + dx, y + dy), p)
     return out
 
 
 for name, (box, k, frames) in PIECES.items():
     art = small(box, k)
-    strip = Image.new("RGBA", ((art.width + 6) * frames, art.height))
+    strip = Image.new("RGBA", ((art.width + 8) * frames, art.height))
     for n in range(frames):
-        strip.paste(pose(name, art, n, frames), (n * (art.width + 6), 0))
+        strip.paste(pose(name, art, n, frames), (n * (art.width + 8), 0))
     strip.save(f"assets/camp/power-{name}.png", optimize=True)
-    print(name, art.width + 6, art.height, frames)
+    print(name, art.width + 8, art.height, frames)

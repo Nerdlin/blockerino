@@ -5,15 +5,17 @@ import Svg, { Path } from "react-native-svg";
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
 import { STYLE_IDS, type StyleId } from "@/constants/Camp";
 import { campFlame } from "@/constants/CampFlames";
-import { WALL_DECK, WALL_FOOT, WALL_ROWS, WALL_WIDE } from "@/constants/BuildingArt";
+import { FORT_CELL, WALL_DECK, WALL_FOOT, WALL_ROWS, WALL_WIDE } from "@/constants/BuildingArt";
 import { wallDepth } from "@/constants/SceneScale";
 import { emitFx } from "@/siege-engine/fx";
 import { siegeTag, useSiegeEngineOn } from "@/siege-engine/tag";
 import { Flame } from "./Flame";
 import { GROUND, PIXELATED, seeded } from "./parts";
 
-// Everything here is measured in pixels of the art: a tile of the atlas is 96x108, six to a cell, heights counted from the ground.
-const TILE_W = 96, TILE_H = 108;
+// Everything here is measured in pixels of the art, FORT_CELL to a cell: a tile of the atlas is 16x18 cells, heights counted from the ground.
+const TILE_W = 128, TILE_H = 144;
+/** pixels of the art to a sixth of a cell */
+const U = FORT_CELL / 6;
 /** the walkway, and the two faces of the wall, by level */
 const BODY = WALL_WIDE.slice(1).map((wide, i) => [WALL_DECK[i + 1], WALL_FOOT, WALL_FOOT + wide] as const);
 /** how wide a wall of this level is, in cells */
@@ -65,7 +67,7 @@ export function standing(level: number, stage: number): [number, number, number,
 	// a broken wall has a picture of its own
 	if (stage !== 2) return [[0, TILE_W, 0, TILE_H]];
 	// the band of the battlements (the points of a palisade) with pieces knocked out of it
-	const lo = deck, hi = WALL_ROWS[level] + 10, wide = WALL_WIDE[level];
+	const lo = deck, hi = WALL_ROWS[level] + 10 * U, wide = WALL_WIDE[level];
 	const gaps = ([[.16, .32], [.52, .74]] as const).slice(1).map(([from, to]) => [Math.round(x0 + wide * from), Math.round(x0 + wide * to)] as [number, number]);
 	const parts: [number, number, number, number][] = [[0, TILE_W, 0, lo + .5], [0, TILE_W, hi, TILE_H]];
 	let x = 0;
@@ -77,14 +79,14 @@ export function standing(level: number, stage: number): [number, number, number,
 type Block = { x: number; y: number; w: number; h: number; turn: number; color: number };
 /** The heap a fallen wall leaves: as wide as it was, boards from a palisade, blocks from masonry. */
 export function rubble(level: number): Block[] {
-	const wood = level <= 2, [, x0, x1] = BODY[level - 1], reach = x1 + 6;
-	const rows: [number, number, number][] = [[0, reach, 0], [x0 + 1, x1 + 8, 5], [x0 + 8, x1 - 3, 10], ...(level >= 4 ? [[x0 + 14, x1 - 12, 15] as [number, number, number]] : [])];
+	const wood = level <= 2, [, x0, x1] = BODY[level - 1], reach = x1 + 6 * U;
+	const rows: [number, number, number][] = [[0, reach, 0], [x0 + U, x1 + 8 * U, 5 * U], [x0 + 8 * U, x1 - 3 * U, 10 * U], ...(level >= 4 ? [[x0 + 14 * U, x1 - 12 * U, 15 * U] as [number, number, number]] : [])];
 	return rows.flatMap(([from, to, y], row) => {
-		const wide = wood ? 15 : 10;
+		const wide = (wood ? 15 : 10) * U;
 		const n = Math.max(1, Math.round((to - from) / wide));
 		return Array.from({ length: n }, (_, i) => {
-			const r = seeded(i + row * 17, level), w = Math.min(reach, wood ? 12 + r * 8 : 7 + r * 5), h = wood ? 3 : 4 + seeded(i, row + 3) * 3;
-			const x = Math.max(0, Math.min(reach - w, from + (to - from) * (i + .5) / n - w / 2 + (r - .5) * 4));
+			const r = seeded(i + row * 17, level), w = Math.min(reach, (wood ? 12 + r * 8 : 7 + r * 5) * U), h = (wood ? 3 : 4 + seeded(i, row + 3) * 3) * U;
+			const x = Math.max(0, Math.min(reach - w, from + (to - from) * (i + .5) / n - w / 2 + (r - .5) * 4 * U));
 			return { x, y, w, h, turn: (seeded(i + 5, row + level) - .5) * (wood ? 46 : 24), color: (i + row) % 3 };
 		});
 	});
@@ -157,7 +159,7 @@ export function Rampart({ damage = 0, level, look, scale, left, right = false, a
 	}, [damage, level]);
 	useEffect(() => () => cancelAnimation(tremor), [tremor]);
 
-	const a = scale / 6;
+	const a = scale / FORT_CELL;
 	const w = TILE_W * a, h = TILE_H * a;
 	const base = right ? (left + 16) * scale - w : left * scale;
 	const impact = useAnimatedStyle(() => ({ left: base + tremor.value * scale }));
@@ -186,7 +188,7 @@ export function Rampart({ damage = 0, level, look, scale, left, right = false, a
 					{stage < 3 && <Svg width={w} height={h} viewBox={`0 0 ${TILE_W} ${TILE_H}`}><Path fill={CRACK[level <= 2 ? 0 : 1]} d={crackPath(level, stage)} /></Svg>}
 				</View>}
 				{stage === 5 && rubble(level).map((b, i) => block(b, i, i ? "rampart-rubble" : "rampart-impact"))}
-				{stage < 3 && torch && level >= 4 && <Flame torch animate={animate} scale={scale} sheet={{ ...torch, x: (x1 - 6.5) / 6 - 1.43, y: 18 - (WALL_ROWS[level] + 5) / 6 - 3.2, w: 2.8, h: 3.6 }} />}
+				{stage < 3 && torch && level >= 4 && <Flame torch animate={animate} scale={scale} sheet={{ ...torch, x: (x1 - 8.5) / FORT_CELL - 1.43, y: 18 - (WALL_ROWS[level] + 7) / FORT_CELL - 3.2, w: 2.8, h: 3.6 }} />}
 			</Animated.View>
 			{animate && !engine && blow.n > 0 && <Chips key={"chips" + blow.n} x={edge} out={right ? 1 : -1} scale={scale} colors={colors} />}
 			{animate && !engine && blow.fell > 0 && stage === 5 && <Dust key={"fall" + blow.fell} x={edge + (right ? -1 : 1) * rampartWidth(level) / 2} y={GROUND - 1} wide={rampartWidth(level)} scale={scale} color={colors[2]} ms={800} />}

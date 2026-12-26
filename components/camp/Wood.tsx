@@ -1,7 +1,7 @@
 import { setTimeout, clearTimeout } from "@/constants/CampTime";
 import React, { useEffect, useState } from "react";
 import { Image, View, type ImageSourcePropType } from "react-native";
-import { FOREST_SHEET, PLANTS, type Plant } from "@/constants/ForestArt";
+import { FOREST_SHEET, PLANT_CELL, PLANTS, type Plant } from "@/constants/ForestArt";
 import { SIEGE_CONFIG } from "@/siege-engine/config";
 import type { Season } from "@/siege-engine/scenery";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
@@ -49,9 +49,9 @@ export function SeasonTurn({ season, children }: { season: Season; children: (se
 }
 const PIXELS = { imageRendering: "pixelated" } as object;
 
-/** A plant with the middle of its foot at `x`, `floor`, one art pixel to a sixth of a cell. */
+/** A plant with the middle of its foot at `x`, `floor`, PLANT_CELL of its pixels to a cell. */
 export const Growing = React.memo(function Growing({ plant, season: hour, x = 0, floor, scale, flip }: { plant: Plant; season: Season; x?: number; floor: number; scale: number; flip?: boolean }) {
-	const [u, v, w, h] = PLANTS[plant], k = scale / 6, season = useLateSeason(hour);
+	const [u, v, w, h] = PLANTS[plant], k = scale / PLANT_CELL, season = useLateSeason(hour);
 	return (
 		<View style={{ position: "absolute", left: x * scale - (w * k) / 2, top: floor * scale - h * k, width: w * k, height: h * k, overflow: "hidden", transform: [{ scaleX: flip ? -1 : 1 }] }}>
 			<Image source={FOREST_ART[season]} resizeMode="stretch" style={[{ position: "absolute", left: -u * k, top: -v * k, width: FOREST_SHEET[0] * k, height: FOREST_SHEET[1] * k }, PIXELS]} />

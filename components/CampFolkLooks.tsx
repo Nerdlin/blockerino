@@ -1,4 +1,4 @@
-import {folkHeight} from "@/constants/SceneScale";
+import {folkHeight, GRID_PPC} from "@/constants/SceneScale";
 import React from "react";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { FOLK, FOLK_LOOKS, FOLK_UNLOCK, FOLK_ROLES, type FolkLook, type FolkRole } from "@/constants/CampFolk";
@@ -13,7 +13,8 @@ const PREVIEW = 40;
 /** The first frame of a folk sheet, standing in a small window. */
 function Figure({ look, role }: { look: FolkLook; role: FolkRole }) {
 	const sheet = FOLK[look][role];
-	const k = PREVIEW * .85 / (folkHeight(sheet) ?? sheet.h);
+	// whole pixels, where the sheet has them
+	const k = sheet.ppc === GRID_PPC ? 2 : PREVIEW * .85 / (folkHeight(sheet) ?? sheet.h);
 	return (
 		<View style={{ width: PREVIEW, height: PREVIEW, overflow: "hidden" }}>
 			<Image source={sheet.src} resizeMode="stretch" style={[{ position:"absolute",bottom:0,left:(PREVIEW-sheet.w*k)/2,width: sheet.w * sheet.frames * k, height: sheet.h*k }, PIXELATED]} />

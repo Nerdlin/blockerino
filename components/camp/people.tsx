@@ -18,11 +18,12 @@ import { FrontArt, MarchArt } from "../FrontArt";
 import Svg, { Path } from "react-native-svg";
 import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useFrameCallback, useSharedValue, withDelay, withRepeat, withSequence, withTiming, type SharedValue } from "react-native-reanimated";
 import type { PeopleSheet } from "@/constants/CampPeople";
-import { FOLK } from "@/constants/CampFolk";
 import { KEEP_X, FARM_X, FOLK_RUN, TENT_X, hireRoute, HIRE_MS, HIRE_CHANGE_MS, COIN_LAND_MS, STANDS, type Stand } from "@/constants/CampWorld";
 import { emitFx } from "@/siege-engine/fx";
 import { DEER_STRIDE, strideAt, TURNS } from "@/constants/Stride";
-import { BOW_DOWN, BREATH, GROUND, HAMMER_SWING, HARVEST, PIXELATED, RESTING, STRIDE_CELLS, SheetView, Perch, seeded, styles } from "./parts";
+import { GRID, GRID_CELL } from "@/constants/GridArt";
+import { GridArt } from "./GridArt";
+import { BOW_DOWN, BREATH, GROUND, HAMMERING, inBox, PIXELATED, REAPING, RESTING, RUNNING, STRIDE_CELLS, SheetView, Perch, seeded, styles } from "./parts";
 import { Arrow } from "./arrow";
 import { type GreedStage, BurnPatch } from "./raiders";
 import { type Drops, CoinArt, CoinDrop, Litter } from "./drops";
@@ -97,6 +98,8 @@ function StandPay({ stand, scale, from }: { stand: number; scale: number; from: 
 
 type Walk = { to: number; /** how far to each side of `to` he strolls once there */ roam?: number; speed: number; roamSpeed?: number; pause?: number; quiet?: boolean; onArrive?: () => void };
 
+/** From this pace on, cells a second, the legs are those of a man who runs. */
+const RUNS_AT = 9;
 export function useWalk(x: SharedValue<number>, { to, roam = 0, speed, roamSpeed = 1.5, pause = 1500, quiet = false, onArrive }: Walk) {
 	const [moving, setMoving] = React.useState(false);
 	const facing = useSharedValue(1);
@@ -105,6 +108,8 @@ export function useWalk(x: SharedValue<number>, { to, roam = 0, speed, roamSpeed
 	const stride = useSharedValue<number>(STRIDE_CELLS);
 	// the same direction for the pictures that React swaps
 	const [dir, setDir] = React.useState(1);
+	/** he runs, and does not walk */
+	const [fast, setFast] = React.useState(false);
 	const arrived = React.useRef(onArrive);
 	arrived.current = onArrive;
 	useEffect(() => {
@@ -123,6 +128,7 @@ export function useWalk(x: SharedValue<number>, { to, roam = 0, speed, roamSpeed
 			const ms = distance * 1000 / v;
 			facing.value = dest < start ? -1 : 1;
 			setDir(dest < start ? -1 : 1);
+			setFast(v >= RUNS_AT);
 			origin.value = start;
 			stride.value = strideAt(STRIDE_CELLS, v, TURNS.foot);
 			setMoving(true);
@@ -136,7 +142,7 @@ export function useWalk(x: SharedValue<number>, { to, roam = 0, speed, roamSpeed
 		leg(to, speed, () => { arrived.current?.(); stroll(); });
 		return () => { clearTimeout(timer); cancelAnimation(x); };
 	}, [to, roam, speed, roamSpeed, pause, quiet, x, facing, origin]);
-	return { moving, facing, origin, stride, dir };
+	return { moving, facing, origin, stride, dir, fast };
 }
 
 /** Who of the village is out in the open now, and where: a raider robs only somebody he has really reached. */
@@ -158,7 +164,8 @@ export function Walker({ who, sheet, scale, x: shared, from, feet = GROUND, face
 		roster.set(name, place);
 		return () => { if (roster.get(name) === place) roster.delete(name); };
 	}, [roster, name, tool, x]);
-	const { moving, facing, origin, stride } = useWalk(x, walk);
+	const { moving, facing, origin, stride, fast } = useWalk(x, walk);
+	const legs = fast && RUNNING.get(sheet) || sheet;
 	const step = useSharedValue(0);
 	const clock = useSharedValue(0);
 	const zero = useSharedValue(0);
@@ -195,7 +202,7 @@ export function Walker({ who, sheet, scale, x: shared, from, feet = GROUND, face
 			{morph ? <>
 				<Animated.View style={[styles.layer, before]}><SheetView sheet={pose} scale={scale} frame={zero} /></Animated.View>
 				<Animated.View style={[styles.layer, after]}><SheetView sheet={RESTING.get(morph) ?? morph} scale={scale} frame={zero} /></Animated.View>
-			</> : <SheetView key={moving ? "walk" : "stand"} sheet={moving ? sheet : pose} scale={scale} frame={moving ? step : rest ? clock : zero} />}
+			</> : <SheetView key={moving ? "walk" : "stand"} sheet={moving ? legs : pose} scale={scale} frame={moving ? step : rest ? clock : zero} />}
 		</Animated.View>
 	);
 }
@@ -227,7 +234,7 @@ export function WallArcher({ who, sheet, scale, spot, inward, from, night, erran
  * fetches berries in winter and sleeps inside the walls.
  */
 export function Harvester({ sheet, scale, night, home, harvest, winter, from, onBush }: { sheet: PeopleSheet; scale: number; night: boolean; home: number; harvest: boolean; winter: boolean; from?: number; onBush: () => void }) {
-	const tool = sheet === FOLK.classic.farmer ? HARVEST : undefined;
+	const tool = REAPING.get(sheet);
 	const [tending, setTending] = React.useState(false);
 	useEffect(() => {
 		setTending(false);
@@ -258,7 +265,7 @@ export function PlotFarmer({ index, hand = 0, x, manor, night, shelter, from, sh
 	const who = React.useMemo(() => ({ key: "farm" + index, tool: "scythe" as const }), [index]);
 	if (indoors && home) return null;
 	return <Walker testID={"camp-plot-farmer-" + index + (hand ? "-" + hand : "")} who={hand ? undefined : who} x={at} sheet={sheet} scale={scale} to={home ? x + 1 : night ? shelter + hand * 1.7 : spot}
-		roam={night ? 0 : hand ? 1.6 : 3.5} speed={night ? FOLK_RUN : 6} roamSpeed={2 - hand * .2} work={night || sheet !== FOLK.classic.farmer ? undefined : HARVEST} bend={!night} onArrive={() => { if (home) setIndoors(true); }} />;
+		roam={night ? 0 : hand ? 1.6 : 3.5} speed={night ? FOLK_RUN : 6} roamSpeed={2 - hand * .2} work={night ? undefined : REAPING.get(sheet)} bend={!night} onArrive={() => { if (home) setIndoors(true); }} />;
 }
 
 /** A builder at work: he stands at the site and swings his hammer in time. */
@@ -266,13 +273,13 @@ export function Knocker({ sheet, scale, x, phase, kind = "build", silent = false
 	const t = useSharedValue(0);
 	const frame = useSharedValue(0);
 	useEffect(() => {
-		t.value = withDelay(phase * 1000, withRepeat(withSequence(withTiming(1, { duration: 360, easing: Easing.in(Easing.quad) }), withTiming(0, { duration: 540, easing: Easing.out(Easing.quad) })), -1, false));
+		t.value = withDelay(phase * 1000, withRepeat(withTiming(900, { duration: 900, easing: Easing.linear }), -1, false));
 		return () => cancelAnimation(t);
 	}, [t, phase]);
 	const ppc = sheet.ppc ?? 6;
 	const w = sheet.w / ppc;
 	const h = sheet.h / ppc;
-	const at = x + w * (flip ? .2 : .8);
+	const inset = inBox(sheet), at = x + inset + w / 2 + (flip ? -1.16 : 1.16);
 	useEffect(() => {
 		if (silent) return;
 		let beat: number | undefined;
@@ -281,15 +288,16 @@ export function Knocker({ sheet, scale, x, phase, kind = "build", silent = false
 		const first = setTimeout(() => { strike(); beat = setInterval(strike, 900); }, phase * 1000 + 360);
 		return () => { clearTimeout(first); clearInterval(beat); };
 	}, [at, kind, phase, silent]);
-	const baked = sheet === FOLK.classic.builder;
+	const swing = HAMMERING.get(sheet), baked = !!swing;
 	const body = useAnimatedStyle(() => {
-		// the sixth picture is the hammer on the wood: it comes with the sound of it
-		frame.value = baked ? Math.round(t.value * 6) : 0;
-		return { transform: [{ scaleX: flip ? -1 : 1 }, { scaleY: !baked && t.value > .5 ? BOW_DOWN : 1 }] };
+		// the sixth picture is the hammer on the wood: it comes with the sound of it, 360 ms into the swing
+		const ms = t.value, down = ms / 360;
+		frame.value = !baked ? 0 : ms < 360 ? Math.floor(down * down * 5) : ms < 480 ? 5 : ms < 620 ? 6 : ms < 760 ? 7 : 0;
+		return { transform: [{ scaleX: flip ? -1 : 1 }, { scaleY: !baked && ms > 250 && ms < 520 ? BOW_DOWN : 1 }] };
 	});
 	return (
-		<Animated.View style={[styles.actor, { transformOrigin: "50% 100%", left: x * scale, top: (GROUND - h) * scale, width: w * scale, height: h * scale }, body]}>
-			<SheetView sheet={baked ? HAMMER_SWING : sheet} scale={scale} frame={frame} />
+		<Animated.View style={[styles.actor, { transformOrigin: "50% 100%", left: (x + inset) * scale, top: (GROUND - h) * scale, width: w * scale, height: h * scale }, body]}>
+			<SheetView sheet={swing ?? sheet} scale={scale} frame={frame} />
 		</Animated.View>
 	);
 }
@@ -535,15 +543,18 @@ export function Refugee({x,tool,sheet,quiet,scale,returned}:{x:number;tool:Stand
   const timer=setTimeout(()=>callback.current(),duration+1100);
   return ()=>{clearTimeout(timer);clearTimeout(spark);clearTimeout(clack);cancelAnimation(pos);cancelAnimation(frame);cancelAnimation(drop);};
  },[x,end,sheet.frames,pos,frame,drop,quiet]);
- const run=useAnimatedStyle(()=>({left:(pos.value-2.5)*scale,transform:[{scaleX:end<x?-1:1}]}));
- const fall=useAnimatedStyle(()=>({top:(21+2*drop.value-2.5*Math.sin(drop.value*Math.PI))*scale,transform:[{translateX:(end<x?-1.5:1.5)*drop.value*scale},{rotate:(drop.value*90)+"deg"}]}));
- const art=tool==="bow"?require("../../assets/kingdom/stand-bow.png"):tool==="hammer"?require("../../assets/kingdom/stand-hammer.png"):require("../../assets/kingdom/stand-scythe.png");
+ const run=useAnimatedStyle(()=>({left:(pos.value-2.5+inBox(sheet))*scale,transform:[{scaleX:end<x?-1:1}]}));
+ const name="drop-"+tool,{w:side}=GRID[name]!,k=scale/GRID_CELL;
+ // it is turned over once, on the way down: a drawing is never tilted off the grid
+ const fall=useAnimatedStyle(()=>({transform:[{translateX:(end<x?-1.5:1.5)*drop.value*scale},{translateY:(2*drop.value-2-2.5*Math.sin(drop.value*Math.PI))*scale}]}));
+ const upright=useAnimatedStyle(()=>({opacity:drop.value<.5?1:0})),lying=useAnimatedStyle(()=>({opacity:drop.value<.5?0:1}));
+ const legs=RUNNING.get(sheet)??sheet;
  return <>
-  <Animated.View testID={"dropped-"+tool} style={[styles.actor,{left:x*scale,width:scale*1.5,height:scale*.95,overflow:"hidden"},fall]}>
-   <Animated.Image source={art} style={[PIXELATED,{width:scale*1.5,height:scale*1.9}]}/>
+  <Animated.View testID={"dropped-"+tool} style={[styles.actor,{left:x*scale-side*k/2,top:GROUND*scale-side*k,width:side*k,height:side*k},fall]}>
+   {[upright,lying].map((seen,i)=><Animated.View key={i} style={[styles.layer,seen]}><GridArt name={name} frame={i} k={k}/></Animated.View>)}
   </Animated.View>
   <Animated.View testID="unarmed-resident" style={[styles.actor,{top:(24-sheet.h/(sheet.ppc??6))*scale},run]}>
-   <SheetView sheet={sheet} frame={frame} scale={scale}/>
+   <SheetView sheet={legs} frame={frame} scale={scale}/>
   </Animated.View>
  </>;
 }

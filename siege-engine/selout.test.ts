@@ -67,7 +67,7 @@ test("a wholly black figure stays as it is", () => {
 test("enemies have their own, weaker setting", () => {
 	const base = SIEGE_CONFIG.selOut;
 	expect(selOutFor("/assets/kingdom/oak.1a2b.png").strength).toBe(base.selOutStrength);
-	for (const name of ["greed-walk", "people-monster", "fiends", "nest"]) {
+	for (const name of ["greed-walk", "greed-death", "fiends", "nest"]) {
 		const enemy = selOutFor(`/assets/x/${name}.1a2b.png`);
 		expect(enemy.strength).toBe(base.enemies.selOutStrength);
 		expect(enemy.strength).toBeLessThan(base.selOutStrength);

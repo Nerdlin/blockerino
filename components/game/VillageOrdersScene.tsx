@@ -2,7 +2,7 @@ import { setTimeout, clearTimeout } from "@/constants/CampTime";
 import { CATAPULT, SiegeMachine } from "../SiegeMachine";
 import { SIZE } from "@/constants/SceneScale";
 import { IslandArt } from "../IslandArt";
-import { Alive, FrontArt } from "../FrontArt";
+import { Alive, FrontArt, Standing } from "../FrontArt";
 import { HAMMER_SWING, RESTING, SheetView, STRIDE_CELLS } from "../camp/parts";
 import { FOLK } from "@/constants/CampFolk";
 import type { PeopleSheet } from "@/constants/CampPeople";
@@ -11,7 +11,7 @@ import React, { useEffect } from "react";
 import { View } from "react-native";
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from "react-native-reanimated";
 import Svg, { Path, Rect } from "react-native-svg";
-import { CORE_X, siegeProjectile, ENGINE_X } from "@/constants/CampWorld";
+import { CORE_X, siegeProjectile, ENGINE_WIDE, ENGINE_X } from "@/constants/CampWorld";
 import { SITE } from "@/constants/CampLayout";
 import type { VillageOrders } from "@/constants/Siege";
 import { siegeTag } from "@/siege-engine/tag";
@@ -108,7 +108,7 @@ function Engine({ west, ...body }: Omit<React.ComponentProps<typeof EngineBody>,
 	const cranking = usePose(hit && !quiet ? 800 : 0, hit);
 	return <Animated.View testID="siege-engine" {...siegeTag({ siegeGlow: "yes" })} style={[{ position: "absolute", top: (ground - 7) * scale, left: (west + ENGINE_X) * scale }, push]}>
 		<EngineBody offset={ENGINE_X} {...body} />
-		<View testID="siege-operator" style={{position:"absolute",left:10.6*scale,top:0}}><Hand role="builder" pose={cranking ? "work" : rolling ? "walk" : "rest"} scale={scale} floor={7} flip /></View>
+		<View testID="siege-operator" style={{position:"absolute",left:(ENGINE_WIDE + .7)*scale,top:0}}><Hand role="builder" pose={cranking ? "work" : rolling ? "walk" : "rest"} scale={scale} floor={7} flip /></View>
 	</Animated.View>;
 }
 
@@ -148,7 +148,7 @@ export default function VillageOrdersScene({ hub, activity, scale, west, quiet }
 			{activity.charge !== undefined && <Engine incendiary={activity.incendiary} scale={scale} west={west} charge={activity.charge} quiet={quiet} hit={activity.shot ?? 0} />}
 			{route !== undefined && <Caravan hub={hub} scale={scale} route={route} quiet={quiet} />}
 			{(!!activity.deposit || proceeds >= 4) && <View testID="siege-treasury" {...siegeTag({ siegeGlow: "yes" })} style={{ position: "absolute", top: (ground - SIZE.foot) * scale, left: (SITE.treasury - 3.2) * scale }}>
-				<Alive sway={!quiet} ms={2600}><FrontArt name="banker" height={SIZE.foot * scale}/></Alive>
+				<Standing name="banker" height={SIZE.foot * scale} quiet={quiet} />
 				<View style={{position: "absolute", bottom: 0, left: 3.4 * scale}}><FrontArt name="chest" height={1.6 * scale}/></View>
 				
 			</View>}

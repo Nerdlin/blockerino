@@ -86,3 +86,15 @@ it("has the wall archers shoot the thief who picks a coin up under them", async 
 		await act(async () => s.tree.unmount());
 	}
 });
+
+it.each([["raider", false, true], ["mask", false, true], ["hunter", true, true], ["raider", true, false], ["brute", false, false]] as const)("draws the loot once: %s, crown %s", async (kind, crown, own) => {
+	// seen by a guest, who changes nothing: he has had it in his hands for a moment already
+	const s = await scene({ ...hit(crown, { start: Date.now() - grabAt(hit(crown)) - 200 }), kind }, 60, undefined as never);
+	try {
+		expect(count(s.tree, `foe-${kind}-loot`)).toBe(own ? 1 : 0);
+		const [loot] = s.tree.root.findAll(n => n.props?.testID === (crown ? "camp-lost-crown" : "camp-lost-coin") && typeof n.type === "string");
+		expect([loot.props.style].flat(Infinity).filter(Boolean).reduce((all: object, one: object) => ({ ...all, ...one }), {} as any).opacity).toBe(own ? 0 : 1);
+	} finally {
+		await act(async () => s.tree.unmount());
+	}
+});

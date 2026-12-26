@@ -22,15 +22,15 @@ export const SITE = {
 	workshop: 191.1,
 	shrine: 199,
 	stable: FARM_X + 6,
-	mill: FARM_X + 23,
+	mill: FARM_X + 22.8,
 	// inside the walls: the engine stands behind the west gate, the workshops between the keep and the east gate
-	treasury: CORE_X - 5.2,
+	treasury: CORE_X - 5.95,
 	keep: KEEP_X,
-	// on either side of the door: before the door itself the hall is paid for
-	westShield: CORE_X + 6,
-	eastShield: CORE_X + 19,
-	forge: CORE_X + 33.6,
-	anvil: CORE_X + 41.8,
+	// the stalls of the shields, on either side of the door: before the door itself the hall is paid for
+	westShield: CORE_X + 7.35,
+	eastShield: CORE_X + 17.7,
+	forge: CORE_X + 34.3,
+	anvil: CORE_X + 42,
 	bomb: CORE_X + 46.2,
 	tower: CORE_X + 52.5,
 	banner: CORE_X + 59,

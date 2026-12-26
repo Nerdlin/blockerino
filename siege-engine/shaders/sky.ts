@@ -1,3 +1,4 @@
+import { CELL, DENSITY } from "../config";
 import { HEAD } from "./common";
 
 /** The sky and everything too far away to be lit by a lamp: gradient, stars, clouds, the disc, mountains and two rows of forest. */
@@ -20,11 +21,14 @@ uniform float uShade;    // their brightness
 uniform sampler2D uColumns; // for every column of the screen: above, how open the far and the middle forest are; below, the closed wood
 uniform vec4 uWall;      // its colour, and how far it has drifted
 
-vec4 strip(sampler2D t, float x, float y, float base, float row) {
-	// two rows of 128 pixels in a 1024x256 picture, standing on "base"
-	float v = y - (base - 128.0);
+// how many pixels of the sheet of the far forest make one of the grid
+const float WOOD = ${(DENSITY.forest / CELL).toFixed(6)};
+vec4 strip(sampler2D t, float x, float y, float base, float row, float dense) {
+	// a picture of two rows, each standing on "base"
+	vec2 size = vec2(textureSize(t, 0));
+	float high = size.y * 0.5, v = floor((y - base) * dense + high);
 	if (v < 0.0) return vec4(0.0);
-	return texture(t, vec2(fract((x + 0.5) / 1024.0), (min(v, 127.0) + 0.5 + row * 128.0) / 256.0));
+	return texture(t, vec2(fract((floor(x * dense) + 0.5) / size.x), (min(v, high - 1.0) + 0.5 + row * high) / size.y));
 }
 // a far forest goes down to the shore: nothing before "edge", then the trees climb out of the ground, raggedly
 vec4 wood(float u, vec2 p, float base, float row, float edge) {
@@ -33,23 +37,24 @@ vec4 wood(float u, vec2 p, float base, float row, float edge) {
 	// before a glade the trees get lower and lower too, and let the far land through
 	vec4 open = texture(uColumns, vec2((p.x + 0.5) / SIZE.x, 0.25));
 	f *= 1.0 - (row > 0.5 ? open.b : open.g);
-	f = clamp(f + (noise(vec2(u * 0.075, row * 9.0)) - 0.5) * 2.6 * f * (1.0 - f), 0.0, 1.0);
-	return strip(uForest, u, p.y - floor((1.0 - f) * 100.0), base, row);
+	f = clamp(f + (noise(vec2(u / PIX * 0.075, row * 9.0)) - 0.5) * 2.6 * f * (1.0 - f), 0.0, 1.0);
+	return strip(uForest, u, p.y - floor((1.0 - f) * 100.0 * PIX), base, row, WOOD);
 }
 /** The wall of leaves behind the trunks of a living wood: ragged at the sides and at the top, bare trunks in its dark foot. */
 vec4 wall(vec2 p, float deep) {
-	vec2 u = vec2(p.x + uWall.a, p.y);
+	vec2 at_ = vec2(p.x + uWall.a, p.y), u = at_ / PIX;
+	float horizon = uHorizon / PIX;
 	// bunches of leaves: light from above on each, a dark seam under it
 	vec2 cell = u / vec2(11.0, 8.0);
-	float bunch = noise(cell), under = noise(cell + vec2(0.0, 0.55)), leaf = hash(floor(u / vec2(2.0, 1.0)));
+	float bunch = noise(cell), under = noise(cell + vec2(0.0, 0.55)), leaf = hash(floor(at_ / vec2(2.0, 1.0)));
 	float lump = bunch * 0.62 + noise(u / vec2(4.5, 3.5) + 31.0) * 0.38;
 	// low over a stand at the edge of the wood, up to the roof of the deep one
-	float crown = mix(92.0, 26.0, smoothstep(0.62, 1.0, deep)) + 44.0 * noise(vec2(u.x / 29.0, 3.0)) - 22.0 + 15.0 * noise(vec2(u.x / 7.0, 7.0)) + 5.0 * hash(vec2(floor(u.x / 2.0), 5.0));
-	if (deep + (lump - 0.5) * 1.1 + (leaf - 0.5) * 0.16 < 0.42 || p.y < crown + max(0.0, 0.6 - deep) * 150.0 - lump * 16.0) return vec4(0.0);
-	float foot = smoothstep(uHorizon - 70.0, uHorizon - 30.0, p.y + lump * 26.0);
+	float crown = mix(92.0, 26.0, smoothstep(0.62, 1.0, deep)) + 44.0 * noise(vec2(u.x / 29.0, 3.0)) - 22.0 + 15.0 * noise(vec2(u.x / 7.0, 7.0)) + 5.0 * hash(vec2(floor(at_.x / 2.0), 5.0));
+	if (deep + (lump - 0.5) * 1.1 + (leaf - 0.5) * 0.16 < 0.42 || u.y < crown + max(0.0, 0.6 - deep) * 150.0 - lump * 16.0) return vec4(0.0);
+	float foot = smoothstep(horizon - 70.0, horizon - 30.0, u.y + lump * 26.0);
 	float tone = floor(clamp(0.42 + (under - bunch) * 1.7 + (leaf - 0.5) * 0.34, 0.0, 1.0) * 4.0) / 4.0;
 	// trunks: some columns a shade lighter where the leaves end
-	float trunk = step(0.74, hash(vec2(floor(u.x / 5.0), 2.0))) * step(1.0, mod(u.x, 5.0)) * step(mod(u.x, 5.0), 3.0);
+	float trunk = step(0.74, hash(vec2(floor(at_.x / 7.0), 2.0))) * step(1.0, mod(at_.x, 7.0)) * step(mod(at_.x, 7.0), 4.0);
 	vec3 c = uWall.rgb * mix(0.58 + 0.78 * tone, 0.5 + 0.34 * trunk, foot);
 	return vec4(c, 1.0);
 }
@@ -60,18 +65,18 @@ vec3 grove(vec3 c) {
 }
 /** The open sea off the end of the island, out to a horizon a little above the waterline. */
 vec3 openSea(vec2 p, float horizon) {
-	// 27 rows from the horizon down to the waterline
-	float t = clamp((p.y - horizon) / 27.0, 0.0, 1.0);
+	// four cells and a half from the horizon down to the waterline
+	float t = clamp((p.y - horizon) / (27.0 * PIX), 0.0, 1.0);
 	vec3 far = mix(mix(uLow, uHaze, 0.5), uWater, 0.2);
 	// the near water is almost what the reflection below is made of, so the two meet unseen
 	vec3 c = mix(far, mix(uWater, uLow, 0.14), sqrt(t));
 	float row = floor((p.y - horizon) * 0.5);
-	float x = p.x + floor(mix(uScroll.y, uScroll.w, t)) + floor(uTime * (1.0 + row * 0.5));
-	float seed = hash(vec2(floor(x / (4.0 + row)), row * 7.0));
+	float x = p.x + floor(mix(uScroll.y, uScroll.w, t)) + floor(uTime * (1.0 + row * 0.38) * PIX);
+	float seed = hash(vec2(floor(x / floor(5.0 + row)), row * 7.0));
 	c = mix(c, mix(uLow, uSun, 0.35), step(0.86, seed) * max(0.0, sin(uTime * (0.6 + seed) + seed * 80.0)) * 0.7);
 	// the path of the sun or the moon on the water
-	float path = 1.0 - clamp(abs(p.x - uDisc.x) / (6.0 + t * 26.0), 0.0, 1.0);
-	c += uSun * uDisc.w * path * step(0.55, hash(vec2(floor((p.x + floor(uTime * 3.0 + row * 5.0)) / 3.0), row))) * 0.3;
+	float path = 1.0 - clamp(abs(p.x - uDisc.x) / ((6.0 + t * 26.0) * PIX), 0.0, 1.0);
+	c += uSun * uDisc.w * path * step(0.55, hash(vec2(floor((p.x + floor(uTime * 4.0 + row * 5.0)) / 4.0), row))) * 0.3;
 	if (p.y < horizon + 1.0) c = mix(far, uLow, 0.6);
 	return c;
 }
@@ -80,14 +85,18 @@ vec3 openSea(vec2 p, float horizon) {
  * row: height in the sky (0 top, 1 horizon), size, how fast it drifts.
  */
 vec3 clouds(vec3 c, vec2 p, vec3 row, vec3 bright, vec3 shade, float h, float seed) {
-	float room = 118.0 * row.y / max(0.4, uCloud.w), x = p.x + floor(uScroll.x * (0.6 + row.z) + uTime * (0.7 + 1.5 * row.z));
-	float cell = floor(x / room), light = -1.0;
+	// measured in sixths of a cell, drawn on the pixels of the grid: the edges are as fine as it is
+	float horizon = uHorizon / PIX;
+	float room = 118.0 * row.y / max(0.4, uCloud.w), x = (p.x + floor(uScroll.x * (0.6 + row.z) + uTime * (0.7 + 1.5 * row.z) * PIX)) / PIX;
+	float cell = floor(x / room), light = -1.0, there = 0.0;
 	for (float k = -1.0; k <= 1.0; k += 1.0) {
 		float id = cell + k, own = hash(vec2(id, seed));
-		if (own > 0.62 + uCloud.x * 2.2) continue;
-		float foot = floor(uHorizon * (row.x + 0.17 * (hash(vec2(id, seed + 1.0)) - 0.5)) + 14.0 * row.y);
+		// as a day grows cloudier or clearer a cloud comes and goes by degrees
+		float here = clamp((0.62 + uCloud.x * 2.2 - own) / 0.1, 0.0, 1.0);
+		if (here <= 0.0) continue;
+		float foot = floor(horizon * (row.x + 0.17 * (hash(vec2(id, seed + 1.0)) - 0.5)) + 14.0 * row.y);
 		float half_ = room * (0.34 + 0.34 * hash(vec2(id, seed + 2.0))), from = (id + 0.5 + 0.4 * (own - 0.3)) * room;
-		vec2 q = vec2(x - from, p.y - foot);
+		vec2 q = vec2(x - from, p.y / PIX - foot);
 		if (abs(q.x) > half_ + 12.0 || q.y > 7.0 || q.y < -34.0 * row.y) continue;
 		// the heaps: great in the middle, small towards the ends, and ragged tatters under the foot
 		float step_ = 8.0 * row.y, at_ = floor(q.x / step_);
@@ -100,12 +109,12 @@ vec3 clouds(vec3 c, vec2 p, vec3 row, vec3 bright, vec3 shade, float h, float se
 			float far = length(e);
 			// the flat foot cuts them, but for a few tatters
 			float low = 1.5 + 2.5 * step(0.6, r1) * row.y;
-			if (far < r && q.y < low) light = max(light, 0.5 - 0.62 * e.y / r - 0.34 * e.x / r - 0.5 * smoothstep(-0.55 * step_, 1.5, q.y));
+			if (far < r && q.y < low) there = max(there, here), light = max(light, 0.5 - 0.62 * e.y / r - 0.34 * e.x / r - 0.5 * smoothstep(-0.55 * step_, 1.5, q.y));
 		}
 	}
 	if (light < -0.5) return c;
 	vec3 body = mix(shade, bright, light > 0.62 ? 1.0 : light > 0.26 ? 0.66 : light > -0.05 ? 0.34 : 0.1);
-	return mix(c, body, min(0.94, (0.42 + 0.30 * uDay) * uCloudTone.z) * (1.0 - 0.45 * smoothstep(0.55, 0.95, h)));
+	return mix(c, body, there * min(0.94, (0.62 + 0.12 * uDay) * uCloudTone.z) * (1.0 - 0.45 * smoothstep(0.55, 0.95, h)));
 }
 void main() {
 	vec2 p = pixel();
@@ -115,7 +124,7 @@ void main() {
 
 	float s = hash(p + floor(uScroll.x * 0.2));
 	float twinkle = 0.55 + 0.45 * sin(uTime * (1.0 + s * 900.0 - floor(s * 900.0)) + s * 90.0);
-	c += vec3(0.85, 0.9, 1.0) * step(0.9972, s) * twinkle * uStars * (1.0 - h) * 1.3;
+	c += vec3(0.85, 0.9, 1.0) * step(0.99835, s) * twinkle * uStars * (1.0 - h) * 1.5;
 
 	// the sun or the moon behind thin air: a pale disc in a few flat rings of light
 	float d = distance(p + 0.5, uDisc.xy);
@@ -123,42 +132,42 @@ void main() {
 	c += uSun * (0.26 * halo + 0.07 * step(d, uDisc.z * 1.9)) * uDisc.w;
 	if (d < uDisc.z) {
 		// two seas on the moon, drawn with a hard edge
-		float spot = step(0.56, noise(floor(p / 1.0) * 0.17 + 4.0));
+		float spot = step(0.56, noise(p / PIX * 0.17 + 4.0));
 		c = mix(c, uSun * (uDay > 0.3 ? 1.04 : 1.0 - 0.13 * spot), uDisc.w);
 	}
 
 	// three rows of clouds: the far ones small and low, the near ones great and slow to pass
-	vec3 bright = mix(uLow, vec3(1.0), 0.5 * uDay) * (0.6 + 0.44 * uDay) * uCloudTone.y;
-	vec3 shade = mix(mix(uMid, uTop, 0.25), uHaze, 0.45) * uCloudTone.x;
+	vec3 bright = mix(uLow, vec3(1.0), 0.5 * uDay) * (1.02 + 0.02 * uDay) * uCloudTone.y;
+	vec3 shade = mix(mix(uMid, uTop, 0.25), uHaze, 0.45 + 0.35 * (1.0 - uDay)) * uCloudTone.x;
 	c = clouds(c, p, vec3(0.62 + 0.10 * uCloud.y, 0.9, 0.55), bright, shade, h, 3.0);
 	c = clouds(c, p, vec3(0.34 + 0.10 * uCloud.y, 1.5, 0.95), bright, shade, h, 11.0);
 	c = clouds(c, p, vec3(0.02 + 0.10 * uCloud.y, 2.3, 1.5), bright, shade, h, 23.0);
 
 	vec3 dim = uAmbient;
-	vec4 m = strip(uMountains, p.x + uScroll.x * 2.0, p.y, uHorizon + 4.0 - uLift.x, 0.0);
+	vec4 m = strip(uMountains, p.x + uScroll.x * 2.0, p.y, uHorizon + 4.0 * PIX - uLift.x, 0.0, 1.0);
 	// the haze gathers at the foot of the far land, so each plane stands clear of the one behind
-	float foot = smoothstep(uHorizon - 70.0, uHorizon, p.y) * 0.24;
+	float foot = smoothstep(uHorizon - 70.0 * PIX, uHorizon, p.y) * 0.24;
 	// by night dark rock is lost against a dark sky: it takes more of the air
 	vec2 air = mix(max(uAir.xy, vec2(0.74, 0.56)), uAir.xy, uDay);
 	c = mix(c, mix(m.rgb * dim, uHaze, floor((air.x + foot) * 28.0 + 0.5) / 28.0), m.a);
-	m = strip(uMountains, p.x + uScroll.y + 300.0, p.y, uHorizon + 12.0 - uLift.y, 1.0);
+	m = strip(uMountains, p.x + uScroll.y + 400.0, p.y, uHorizon + 12.0 * PIX - uLift.y, 1.0, 1.0);
 	c = mix(c, mix(m.rgb * dim, uHaze, floor((air.y + foot) * 28.0 + 0.5) / 28.0), m.a);
 	float sea = 0.0;
-	if (uShore.w > 0.5 && p.y >= uHorizon - 5.0 && p.x < uShore.x + uShore.z + floor(noise(vec2(p.y * 0.6, 3.0)) * 24.0)) {
-		c = openSea(p, uHorizon - 5.0);
+	if (uShore.w > 0.5 && p.y >= uHorizon - floor(5.0 * PIX) && p.x < uShore.x + uShore.z + floor(noise(vec2(p.y / PIX * 0.6, 3.0)) * 24.0 * PIX)) {
+		c = openSea(p, uHorizon - floor(5.0 * PIX));
 		sea = 1.0;
 	}
-	m = wood(p.x + uScroll.z, p, uHorizon + 8.0 + uLift.z, 0.0, uShore.x);
+	m = wood(p.x + uScroll.z, p, uHorizon + 8.0 * PIX + uLift.z, 0.0, uShore.x);
 	c = mix(c, mix(grove(m.rgb) * dim, uHaze, uAir.z), m.a);
 	// mist lies between the rows
-	float mist = smoothstep(uHorizon - 46.0, uHorizon + 6.0, p.y) * (0.45 + 0.4 * fbm(vec2((p.x + uScroll.z + uTime * 3.0) * 0.02, p.y * 0.05)));
+	float mist = smoothstep(uHorizon - 46.0 * PIX, uHorizon + 6.0 * PIX, p.y) * (0.45 + 0.4 * fbm(vec2(((p.x + uScroll.z) / PIX + uTime * 3.0) * 0.02, p.y / PIX * 0.05)));
 	c = mix(c, uHaze * 1.08, mist * 0.55 * (1.0 - 0.65 * sea));
-	m = wood(p.x + uScroll.w + 470.0, p, uHorizon + 16.0 + uLift.w, 1.0, uShore.y);
+	m = wood(p.x + uScroll.w + 627.0, p, uHorizon + 16.0 * PIX + uLift.w, 1.0, uShore.y);
 	c = mix(c, mix(grove(m.rgb) * dim, uHaze, uAir.w), m.a);
 	float deep = texture(uColumns, vec2((p.x + 0.5) / SIZE.x, 0.75)).r;
 	if (deep > 0.05 && p.x > uShore.y) {
 		m = wall(p, deep);
-		c = mix(c, mix(m.rgb * dim, uHaze, 0.12 + 0.26 * smoothstep(uHorizon - 46.0, uHorizon, p.y)), m.a);
+		c = mix(c, mix(m.rgb * dim, uHaze, 0.12 + 0.26 * smoothstep(uHorizon - 46.0 * PIX, uHorizon, p.y)), m.a);
 	}
 	finalColor = vec4(c, 1.0);
 }`;

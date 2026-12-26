@@ -17,12 +17,14 @@ import {heroSheets,type HeroWear} from "@/constants/CampHero";
 import {useLanguage} from "@/constants/Localization";
 import {FOLK} from "@/constants/CampFolk";
 import {folkLookFor,useFolkLook} from "@/constants/CampFolkStore";
-import {Guard,Perch,Arrow,Rider,SheetView,GREED,IvoryMask} from "./CampLife";
-import {AbyssCreature} from "./IslandArt";
+import {Guard,Perch,Arrow,Rider,SheetView} from "./CampLife";
+import {inBox} from "./camp/parts";
+import {GRID_CELL} from "@/constants/GridArt";
+import {ACT,DEATH,FoeArt} from "./camp/greed";
 import {FrontArt} from "./FrontArt";
 import {SiegeStage} from "@/siege-engine/SiegeStage";
 import {siegeTag,useSiegeEngineOn} from "@/siege-engine/tag";
-import {WORLD_W} from "@/constants/CampWorld";
+import {MONSTER_SIZE,WORLD_W} from "@/constants/CampWorld";
 import {strideOf} from "@/constants/Stride";
 
 const abs={position:"absolute"} as const;
@@ -46,15 +48,13 @@ function Defender({e,time,line,scale,quiet}:{e:Brood;time:number;line:number;sca
  const frame=useSharedValue(0);
  const stage=e.death!==undefined?"die":e.x<=line+.1?"attack":"walk";
  useEffect(()=>{
-   frame.value=quiet?0:e.death!==undefined?Math.min(11,Math.floor((time-e.death)*14)):Math.floor(time*11)%8;
+   frame.value=quiet?0:e.death!==undefined?Math.min(DEATH-1,Math.floor((time-e.death)*14)):Math.floor(time*11)%ACT;
  },[time,frame,quiet,e.death]);
- const size=64/21*scale;
+ const size=MONSTER_SIZE*scale;
  // a blow knocks it half a step back for a moment
  const flinch=!quiet&&e.hitAt!==undefined&&time-e.hitAt<.12?.5:0;
  return <View testID="cave-enemy" style={{...abs,left:(e.x+flinch)*scale-size/2,top:24*scale-size,width:size,height:size,transform:[{scaleX:-1}]}}>
-  {e.kind==="brute"?<AbyssCreature kind="brute" scale={scale} frame={frame} attack={stage==="attack"} dying={!e.hp}/>:
-   <SheetView full sheet={GREED[stage]} scale={scale} frame={frame}/>}
-  {e.kind==="mask"&&<IvoryMask stage={stage} frame={frame} unit={scale/21}/>}
+  <FoeArt kind={e.kind} act={stage} frame={frame} scale={scale}/>
  </View>;
 }
 
@@ -205,8 +205,8 @@ export default function CaveTunnel(props:Props){
   <View style={{...abs,top:Math.round(((zoom?ground:rows*.71)-24)*s)+(escape&&!quiet?Math.round(2*Math.sin(r.time*38)):0),left:zoom?0:-Math.round(camera*s)}}>
    <CaveHall r={r} camera={camera} cells={cells} scale={s} quiet={quiet}/>
    {!escape&&!ended&&<View style={{...abs,left:0,top:0}} {...siegeTag({siege:"units"})}>
-    <View style={{...abs,left:(cart-2.5)*s,top:19*s}}><FrontArt name="bomb" height={5*s}/></View>
-    {[0,2].map(i=><View key={i} style={{...abs,left:(cart-6-i)*s,top:(24-folk.builder.h/(folk.builder.ppc??6))*s}}><SheetView sheet={folk.builder} frame={step} scale={s}/></View>)}
+    <View style={{...abs,left:(cart-2.5)*s,top:19*s}}><FrontArt name="bomb" height={5*s} scale={s}/></View>
+    {[0,2].map(i=><View key={i} style={{...abs,left:(cart-6-i+inBox(folk.builder))*s,top:(24-folk.builder.h/(folk.builder.ppc??6))*s}}><SheetView sheet={folk.builder} frame={step} scale={s}/></View>)}
     {Array.from({length:Math.min(4,archers)},(_,i)=><React.Fragment key={i}>
      <Perch left={r.x-5-i*2.5-(i>0?12:0)} row={24} scale={s} delay={i*110} alert={(combat||holding)&&!quiet} sheet={folk.archer}/>
      {target!==undefined&&!quiet&&r.shot&&r.time-r.shot.at<SHOT_FLIGHT&&(r.shot.volley||r.spawned%Math.min(4,archers)===i)&&
@@ -224,11 +224,11 @@ export default function CaveTunnel(props:Props){
  return <CleanContext.Provider value={clean}><View testID="cave-tunnel" style={{width,height:rows*s,backgroundColor:"#080418",overflow:"hidden"}}>
   {!zoom&&<><PlainHall camera={camera} ground={rows*.71} scale={s} width={width}/><PlainWater top={rows*.71+2.5} rows={rows} scale={s} width={width} time={quiet?0:r.time}/></>}
   {zoom?<SiegeStage width={width} height={rows*s} zoom={zoom} scale={s} world={{
-   ground,water:ground+2.5,cave:{plates},width:cells*6,height:rows*6,day:{stage:"walk",blood:false,dark:true,cave:true},season:"winter",weather:"clear",
+   ground,water:ground+2.5,cave:{plates},width:cells*GRID_CELL,height:rows*GRID_CELL,day:{stage:"walk",blood:false,dark:true,cave:true},season:"winter",weather:"clear",
    bounds:[-200,WORLD_W+200],village:[0,WORLD_W],pier:-999,hero:x,offset:cells/2-back,still:quiet,running:true,sound:true,ride:mounted,legs:strideOf(heroSheets(hero)[0]),wave:escape||ended?wave:undefined,blinded:ended,
   }}>{world}</SiegeStage>:world}
   {ended?<Animated.View testID="cave-veil" style={[{...abs,inset:0,backgroundColor:"#FFFFFF"},dusk]}/>:<>
-  {clean&&<><Reins width={width}/><ReinMark width={width} height={rows*s} pixel={s/6}/></>}
+  {clean&&<><Reins width={width}/><ReinMark width={width} height={rows*s} pixel={s/GRID_CELL}/></>}
   {escape&&!clean&&<HudStamina ride={mounted}/>}
   {(escape||fuse)&&<ActionButton key={"act-"+r.phase} by={escape?-1:"pull"} mute testID="cave-action" icon={escape?"horse":"flame"} tone="fight" big={width>600} label={label}
     onPressIn={()=>{input.current[escape?"left":"hold"]=true;}} onPressOut={()=>{input.current={left:false,hold:false};}}

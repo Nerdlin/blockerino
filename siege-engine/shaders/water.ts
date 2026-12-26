@@ -32,8 +32,8 @@ void main() {
 	c *= 1.0 - uMirror.w * depth;
 
 	// the ripples: every row is cut into places, and a few of them hold a dash for a while
-	float room = floor(mix(9.0, 25.0, depth));
-	float along = p.x + uCamera + floor(hash(vec2(k, 3.0)) * 60.0) + floor(uTime * uDash.w * (hash(vec2(k, 4.0)) * 2.0 - 1.0));
+	float room = floor(mix(9.0, 25.0, depth) * PIX);
+	float along = p.x + uCamera + floor(hash(vec2(k, 3.0)) * 80.0) + floor(uTime * uDash.w * (hash(vec2(k, 4.0)) * 2.0 - 1.0));
 	float place = floor(along / room), in_ = along - place * room;
 	float own = hash(vec2(place, k * 1.7 + 5.0));
 	float clock = uTime * uDash.z * (0.6 + 0.8 * own) + own * 10.0;
@@ -44,14 +44,14 @@ void main() {
 	float open = min(1.0, min(life, 1.0 - life) * 7.0);
 	float half_ = max(0.5, len * 0.5 * floor(open * 3.0 + 0.99) / 3.0);
 	float inside = step(abs(in_ - from - len * 0.5 + 0.5), half_ - 0.01);
-	float taken = step(1.0 - uDash.x * (k < 4.0 ? 1.5 : 0.85 + 0.4 * depth), luck);
+	float taken = step(1.0 - uDash.x * (k < 4.0 * PIX ? 1.5 : 0.85 + 0.4 * depth), luck);
 	float lit = max(max(mirror.r, mirror.g), mirror.b);
 	c = mix(c, max(uGlint * (1.0 - 0.5 * roof), mirror * 1.15), inside * taken * uDash.y * (0.55 + 0.45 * lit) * (own > 0.6 ? 1.0 : 0.72));
 
 	// flat shreds of red mist creep over the water while the moon is red or a portal is avenged
 	if (uTorch.z > 0.01) {
-		float drift = p.x + uCamera + floor(uTime * 2.5);
-		float shred = fbm(vec2(drift * 0.017, k * 0.085 - uTime * 0.02)) * 0.72 + noise(vec2(drift * 0.05 + 9.0, k * 0.34)) * 0.28;
+		float drift = (p.x + uCamera + floor(uTime * 2.5 * PIX)) / PIX, down = k / PIX;
+		float shred = fbm(vec2(drift * 0.017, down * 0.085 - uTime * 0.02)) * 0.72 + noise(vec2(drift * 0.05 + 9.0, down * 0.34)) * 0.28;
 		float lies = smoothstep(0.50, 0.66, shred);
 		c = mix(c, vec3(0.60, 0.17, 0.27) * (0.62 + 0.38 * lit), lies * 0.7 * uTorch.z);
 	}
@@ -59,15 +59,15 @@ void main() {
 	// the torch lies on the water as a broken warm path: short dashes that sway and go out, wider and weaker further down
 	if (uTorch.y > 0.0) {
 		float beat2 = floor(uTime * 7.0 * (0.6 + 0.8 * hash(vec2(k, 8.0))) + hash(vec2(k, 9.0)) * 5.0);
-		float sway = floor((hash(vec2(k, beat2)) - 0.5) * (3.0 + 9.0 * depth) + 0.5);
-		float wide = 1.0 + floor(hash(vec2(beat2, k + 3.0)) * (3.0 + 7.0 * depth));
+		float sway = floor((hash(vec2(k, beat2)) - 0.5) * (3.0 + 9.0 * depth) * PIX + 0.5);
+		float wide = 1.0 + floor(hash(vec2(beat2, k + 3.0)) * (3.0 + 7.0 * depth) * PIX);
 		float away = abs(p.x - uTorch.x - sway);
 		float on_ = step(away, wide) * step(0.34, hash(vec2(k, beat2 + 17.0)));
 		c += vec3(1.0, 0.56, 0.18) * on_ * uTorch.y * 0.55 * (1.0 - 0.75 * depth) * (away < wide * 0.5 ? 1.0 : 0.6);
-		c += vec3(0.20, 0.09, 0.02) * uTorch.y * max(0.0, 1.0 - abs(p.x - uTorch.x) / 30.0) * (1.0 - depth);
+		c += vec3(0.20, 0.09, 0.02) * uTorch.y * max(0.0, 1.0 - abs(p.x - uTorch.x) / (30.0 * PIX)) * (1.0 - depth);
 	}
 
 	// the bank throws a thin still shadow on the water under it
-	if (p.x >= uShore) c *= k < 1.0 ? 0.62 : k < 2.0 ? 0.84 : 1.0;
+	if (p.x >= uShore) c *= k < 1.0 ? 0.6 : k < 2.0 ? 0.74 : k < 3.0 ? 0.88 : 1.0;
 	finalColor = vec4(c, 1.0);
 }`;

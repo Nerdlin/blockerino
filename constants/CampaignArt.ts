@@ -1,6 +1,6 @@
-// The pictures of the Siege campaign (scripts/siege-campaign-art.py): one frame in grid pixels, frames side by side.
+// The pictures of the Siege campaign (scripts/siege-campaign-art.py): one frame in its own pixels, frames side by side; `cell` of them make a cell of the world, six when it is not said.
 export const CAMPAIGN = {
-	ghost: { src: require("../assets/camp/campaign-ghost.png"), w: 40, h: 36, frames: 12 },
+	ghost: { src: require("../assets/camp/campaign-ghost.png"), w: 54, h: 48, frames: 12, cell: 8 },
 	ship: { src: require("../assets/camp/campaign-ship.png"), w: 150, h: 90, frames: 5 },
 	bell: { src: require("../assets/camp/campaign-bell.png"), w: 26, h: 46, frames: 5 },
 	mine: { src: require("../assets/camp/campaign-mine.png"), w: 84, h: 64, frames: 6 },

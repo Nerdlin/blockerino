@@ -17,14 +17,14 @@ const ROCKS={w:12,h:4};
 const PIER_GAP=31/6-.1;
 export function Shore({scale:s,pier,west,east,paved=true,broken=false,snow,season}:{/** the middle of the pier has fallen in: its remains are drawn by the scene */ broken?:boolean;/** the quay of dressed stone: a camp of wood and canvas stands on the bare earth */ paved?:boolean;scale:number;pier:number;west:number;east:number;snow:boolean;season:Season}){
  const engine=useSiegeEngineOn();
+ const TURF_W=171, TOP=23.5;
  /** `from`: where its first tile would lie, for a strip that begins in the middle of one */
- const strip=(x:number,end:number,w:number,src:number,top=23.55,from=x)=>{
+ const strip=(x:number,end:number,w:number,src:number,top=TOP,from=x)=>{
   if(end<=x)return null;
   return <View style={{...abs,left:Math.floor(x*s),width:Math.ceil((end-x)*s)+1,top:top*s,height:(27-top)*s,overflow:"hidden"}}>
    {Array.from({length:Math.ceil((end-from)/w)},(_,i)=><Image key={i} source={src} resizeMode="stretch" style={[pixel,{...abs,left:Math.floor((i*w+from-x)*s),width:Math.ceil(w*s)+1,height:"100%"}]}/>)}
   </View>;
  };
- const TURF_W=1024/6, TOP=23.5;
  // the island ends west of the ship's berth; the pier carries the island's inset
  const toe=pier+SHORE_X-SITE.pier, land=toe+SHORE_SLOPE;
  // the same turf let down step by step into the water, grass and all

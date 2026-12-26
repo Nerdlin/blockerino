@@ -5,7 +5,7 @@ import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, wi
 import type { StyleId } from "@/constants/Camp";
 import type { PeopleSheet } from "@/constants/CampPeople";
 import { campSprite } from "@/constants/CampSprites";
-import { SIZE, buildingRows, towerFloor, towerMiddle } from "@/constants/SceneScale";
+import { SIZE, buildingCell, buildingRows, towerFloor, towerMiddle } from "@/constants/SceneScale";
 import { siegeTag } from "@/siege-engine/tag";
 import { GROUND, PIXELATED, Perch, SheetView, STRIDE_CELLS, styles } from "./parts";
 
@@ -17,7 +17,7 @@ const LADDER_MS = 115, PACE = 9;
  * inside, not in front. `from` is the row of the scene the platform is on; what is below stays as it was drawn with the tower.
  */
 export function TowerTop({ x, level, look, from, scale }: { x: number; level: number; look: StyleId; from: number; scale: number }) {
-	const art = campSprite("tower", look, level), k = scale * 6 * SIZE.tower(level) / buildingRows("tower", look, level);
+	const art = campSprite("tower", look, level), k = scale * buildingCell("tower") * SIZE.tower(level) / buildingRows("tower", look, level);
 	const width = art.w * k, height = art.h * k, foot = (GROUND - from) * scale, shown = SIZE.tower(level) * scale - foot;
 	return <View testID="tower-top" pointerEvents="none" {...siegeTag({ siegeLike: "build" })} style={{ position: "absolute", left: x * scale - width / 2, top: from * scale - shown, width, height: shown, overflow: "hidden" }}>
 		<Image source={art.src} resizeMode="stretch" style={[PIXELATED, { position: "absolute", bottom: -foot, width, height }]} />

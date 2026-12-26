@@ -1,5 +1,5 @@
 import { campNow, campStopped, holdCamp, openCampClock, setTimeout, clearTimeout, setInterval, clearInterval } from "@/constants/CampTime";
-import {SIZE,mirrorScene,buildingRows} from "@/constants/SceneScale";
+import {SIZE,mirrorScene,buildingCell,buildingRows} from "@/constants/SceneScale";
 import { inPhoneShell, onGlass } from "@/siege-engine/phone/shell";
 import { AEGIS_MS, AEGIS_REACH, BREATH_MS, BREATH_REACH, POWERS, powerReady, rideStats, type Aegis, type Power } from "@/constants/MountPowers";
 import { FoesContext, foeInReach, placesOf, STONE_REACH, SweepContext, swordFinds, type Foes, type Sweep } from "@/constants/CampFoes";
@@ -18,7 +18,10 @@ import {Shore,Disc,Water} from "./Shore";
 import { BUILD_MS, CUT_MS, RING, fallWall, frontier, postponePlot, sheltered as behindWalls, squadPosition, plots, overlapsPlot, plotAt, plotCost, orderPlot, resumePlot, settlePlot, campGone, emptyLand, houseHire, houseHires, houseStands, lastTrees, takeBlow, treeOf, type Clearing } from "@/constants/Frontier";
 import { glowTargets } from "@/constants/Glow";
 import { atHall, buyTool, FARM_TIER, farmed as anyFarm, frontWalls, heightsOf, innerWalls, kindOf, MANOR_TIER, nextStep, pinHeights, plotOf, raiseSite, SITE_REACH, siteX, SITES, TOOL_COST, toolRoom, toolsOf, type Site, type Tool } from "@/constants/Works";
+import type { Outline } from "@/constants/RaiseArt";
 import { Raise, Scaffold, usePast } from "./camp/Raise";
+import { GridArt, GridThing, Stall } from "./camp/GridArt";
+import { BANNER_ROWS, GRID, GRID_CELL } from "@/constants/GridArt";
 import { Spot, SpotArt, spotSize } from "./camp/Spot";
 import type { Season } from "@/siege-engine/scenery";
 import { backdropOf, PLOT_TREES, kinOf, plantSize, trunkShift, gladesOf, standsOf, type Backdrop } from "@/constants/Wildwood";
@@ -157,12 +160,18 @@ function Tents({ scale, wide = false }: { scale: number; wide?: boolean }) {
 	);
 }
 
-function BuildingImage({world=false,id,look,level,k,x,ground,onLoad}:{world?:boolean;id:BuildingId;look:StyleId;level:number;k:number;x:number;ground:number;onLoad?:()=>void}){
+function BuildingImage({world=false,waves=false,id,look,level,k,x,ground,onLoad}:{/** the wind is in the banner */waves?:boolean;world?:boolean;id:BuildingId;look:StyleId;level:number;k:number;x:number;ground:number;onLoad?:()=>void}){
  const art=campSprite(id,look,level);
  const rows=buildingRows(id,look,level);
- if(world && rows && (id==="flag"||id==="tower")) k*=6*(id==="tower"?SIZE.tower(level):SIZE.banner(level))/rows;
+ // a banner drawn one to one; on a card it stands as high as the old ones did
+ const drawn=id==="flag"?BANNER_ROWS[level]:undefined;
+ if(drawn){
+  const name=`flag-${look}-${level}`,unit=world?k/GRID_CELL:k*rows/6/drawn,{w}=GRID[name]!;
+  return <View style={{position:"absolute",left:x-w*unit/2,top:ground-drawn*unit}}><GridArt name={name} k={unit} ms={waves?260:0}/></View>;
+ }
+ if(world && rows && (id==="flag"||id==="tower")) k*=buildingCell(id)*(id==="tower"?SIZE.tower(level):SIZE.banner(level))/rows;
  const width=art.w*k,height=art.h*k;
- const visible=rows?rows*k/6:height;
+ const visible=rows?rows*k/buildingCell(id):height;
  return <View {...siegeTag(id==="tower"?{siegeLight:"window"}:{})} style={{position:"absolute",left:x-width/2,top:ground-visible,width,height:visible,overflow:"hidden"}}>
   <Image source={art.src} onLoad={onLoad} resizeMode="stretch" style={[PIXELATED,{position:"absolute",bottom:0,width,height}]}/>
  </View>;
@@ -175,11 +184,21 @@ function CampFlame({ x, size, lift, scale, animate, near }: { near?: boolean; x:
 		<Flame near={near} sheet={sheet} scale={scale * size} animate={animate} dx={x / size - sheet.x - 43 / 6} />
 	</View> : null;
 }
+/** A ring of stones with its fire, drawn one to one: the flame stands so many cells over the ground. */
+const EMBERS = 2 / 3;
+function Hearth({ level, look, x, scale, animate, near }: { level: number; look: StyleId; x: number; scale: number; animate: boolean; near?: boolean }) {
+	const flame = GRID["flame-" + look] ? "flame-" + look : "flame-classic";
+	return <>
+		<GridThing name={`hearth-${look}-${level}`} x={x} scale={scale} />
+		{GRID[flame] && <GridThing name={flame} x={x} floor={GROUND_Y - EMBERS} scale={scale} ms={animate ? 100 : 0} tag={siegeTag({ siege: near ? "front" : "fire", siegeLight: "fire" })} />}
+	</>;
+}
 /** A small fire on the bare ground, nearer than the road: whoever rides by passes behind it. The ring of stones of the first level, `size` of what stands in the camp. */
 function Campfire({ x, size, scale, animate }: { x: number; size: number; scale: number; animate: boolean }) {
 	return <View style={StyleSheet.absoluteFill} pointerEvents="none" {...siegeTag({ siege: "front" })}>
+		{GRID["hearth-classic-1"] ? <Hearth near level={1} look="classic" x={x} scale={scale} animate={animate} /> : <>
 		<BuildingImage id="fire" look="classic" level={1} k={scale * size} x={x * scale} ground={GROUND_Y * scale} />
-		<CampFlame near x={x} size={size * 1.25} lift={size * 1.5} scale={scale} animate={animate} />
+		<CampFlame near x={x} size={size * 1.25} lift={size * 1.5} scale={scale} animate={animate} /></>}
 	</View>;
 }
 /** rows of the pikemen's stall above its counter */
@@ -191,15 +210,19 @@ export type Rise = { id: BuildingId; site?: Site; from: number; before: Record<B
 /** The outer edge of a wall, wherever it stands. */
 const wallEdge = (site: Site, h: Record<Site, number>) => site === "p2" ? plots[2].x - 4 : site === "p5" ? plots[5].x + 4 : borders(innerWalls(h))[site as "west" | "east"];
 /** The middle, the width and the height of what is raised, in cells of the world. */
-function raisedBox({ id, site }: Pick<Rise, "id" | "site">, levels: Record<BuildingId, number>, heights: Record<Site, number>): { x: number; w: number; h: number } {
+/** The castle as the scaffold sees it: its whole outline. */
+const keepBox = (levels: Record<BuildingId, number>) => {
+	const { w, h } = keepFor(levels), built = levels.wall + levels.tower + levels.fire + levels.flag;
+	return { x: KEEP_X, w, h, shape: built ? ("keep-" + Math.min(6, Math.floor((built - 1) / 4) + 1)) as Outline : undefined };
+};
+function raisedBox({ id, site }: Pick<Rise, "id" | "site">, levels: Record<BuildingId, number>, heights: Record<Site, number>): { x: number; w: number; h: number; shape?: Outline } {
 	if (id === "wall" && site) {
 		const w = rampartWidth(heights[site]);
 		return { x: wallEdge(site, heights) + (site === "west" || site === "p2" ? w / 2 : -w / 2), w, h: SIZE.wall(heights[site]) };
 	}
 	if (id === "tower" && site) return { x: site === "tower" ? CORE_X + 52.5 : plots[plotOf(site)].x, w: 9, h: SIZE.tower(heights[site]) };
 	if (id === "flag") return { x: CORE_X + 59, w: 5, h: SIZE.banner(levels.flag) };
-	const keep = keepFor(levels);
-	return { x: KEEP_X, w: Math.min(16, keep.w * .8), h: Math.min(12, keep.h * .7) };
+	return keepBox(levels);
 }
 /** What stands before the rider and can be raised: a wall, a tower, or one of the three yards of the village. */
 type Lot = Site | DistrictId;
@@ -214,6 +237,7 @@ function Buildings({ onTower, levels, styles, scale, animate = true, wide = fals
 			{DRAW_ORDER.filter((id) => !(wide && (id === "wall" || (id === "tower" && !levels.tower) || (id==="fire" && levels.wall+levels.tower+levels.fire+levels.flag>4)))).map((id) => {
 				const sprite = campSprite(id, styles?.[id] ?? "classic", levels[id]);
 				const flame = id === "fire" ? campFlame(styles?.fire ?? "classic", levels.fire) : undefined;
+				if (flame && wide && GRID[`hearth-${styles?.fire ?? "classic"}-${levels.fire}`]) return <Hearth key={id} level={levels.fire} look={styles?.fire ?? "classic"} x={(sprite.x + fireDx + sprite.w / 2) * factor} scale={scale} animate={animate} />;
 				if (flame) return (
 					<View key={id} style={{ position: "absolute", top: GROUND_Y * (1 - factor) * scale, left: 0 }}>
 						<BuildingImage id={id} look={styles?.fire??"classic"} level={levels.fire} k={scale*factor} ground={24*scale*factor} x={(sprite.x+fireDx+sprite.w/2)*scale*factor}/>
@@ -221,7 +245,7 @@ function Buildings({ onTower, levels, styles, scale, animate = true, wide = fals
 					</View>
 				);
 				const x = sprite.x + sprite.w / 2;
-				const whole = (level: number) => <BuildingImage world={wide} key={id} id={id} look={styles?.[id]??"classic"} level={level} k={scale} ground={24*scale} x={x*scale} onLoad={id==="tower"&&onTower&&level===levels.tower?()=>onTower((styles?.tower??"classic")+levels.tower):undefined}/>;
+				const whole = (level: number) => <BuildingImage world={wide} waves={animate} key={id} id={id} look={styles?.[id]??"classic"} level={level} k={scale} ground={24*scale} x={x*scale} onLoad={id==="tower"&&onTower&&level===levels.tower?()=>onTower((styles?.tower??"classic")+levels.tower):undefined}/>;
 				if (rise?.id !== id || (rise.site && rise.site !== "tower")) return whole(levels[id]);
 				const box = raisedBox(rise, levels, { ...NO_HEIGHTS, tower: levels.tower });
 				return <React.Fragment key={id}>
@@ -663,7 +687,7 @@ function SurfaceScene({
 		spending.current = true;
 		try {
 			if (isDistrict(id)) {
-				if (await shop.grow?.(id, offer.price)) { emitFx({ t: "built", x: DISTRICT_X[id] }); setFront(prev => count(prev, { spent: offer.price })); }
+				if (await shop.grow?.(id, offer.price)) { emitFx(animate ? { t: "raise", x: DISTRICT_X[id], w: 10 } : { t: "built", x: DISTRICT_X[id] }); setFront(prev => count(prev, { spent: offer.price })); }
 				return;
 			}
 			// first everything is written down as it stands: the best of a kind must not lift the others along
@@ -1661,9 +1685,9 @@ function SurfaceScene({
 	const glows = !interactive || !own || !shop || landing ? undefined : glowTargets({ front, stands: [...(["hall", "banner"] as const).filter(id => shop.price(id) !== null && !shop.locked?.[id]), ...(["bow", "hammer"] as const).filter(id => toolsOf(front, levels, id) < toolRoom(id, tier))], lots: lots.filter(it => { const offer = offerOf(it.id); return !!offer && typeof offer === "object"; }), stations, tier, flag: levels.flag, tower: heights.tower, hammer: hammers, cold, ready: !!shop.expedition?.ready });
 	const world = (
 		<FoesContext.Provider value={foes}><SweepContext.Provider value={sweep}>
-				<WorldSides broken={own && !!front.pier} farmed={own && merchantHere(front) && ((plotAvailable && lastShelter(land, plot)) || (!!land.job && lastShelter(land, land.job.index)))} warned={(plotAvailable && lastTrees(land, plot)) || (!!land.job && lastTrees(land, land.job.index))} rise={rise} land={land} westWear={westWear} eastWear={eastWear} inset={inset} crop={crop} rifts={rifts} portals={portals} hasEngine={hasEngine} season={season} depth={depth} skyRows={skyRows} districts={yards} kept={own ? front.heights : undefined} heights={heights} tier={tier} cavern={cave} own={own && !!shop} island={islandId} blood={moon==="blood" || wrath} spawning={stage === "walk"} dark={dark} snow={weather === "snow"} follow={focus ? battleView : heroX} view={width} levels={levels} styles={styles} earned={earned} scale={scale} animate={animate} />
+				<WorldSides {...(own && shop?.hire ? { bowsLeft: toolRoom("bow", tier) - bows, hammersLeft: toolRoom("hammer", tier) - hammers } : undefined)} broken={own && !!front.pier} farmed={own && merchantHere(front) && ((plotAvailable && lastShelter(land, plot)) || (!!land.job && lastShelter(land, land.job.index)))} warned={(plotAvailable && lastTrees(land, plot)) || (!!land.job && lastTrees(land, land.job.index))} rise={rise} land={land} westWear={westWear} eastWear={eastWear} inset={inset} crop={crop} rifts={rifts} portals={portals} hasEngine={hasEngine} season={season} depth={depth} skyRows={skyRows} districts={yards} kept={own ? front.heights : undefined} heights={heights} tier={tier} cavern={cave} own={own && !!shop} island={islandId} blood={moon==="blood" || wrath} spawning={stage === "walk"} dark={dark} snow={weather === "snow"} follow={focus ? battleView : heroX} view={width} levels={levels} styles={styles} earned={earned} scale={scale} animate={animate} />
 				{coreView}
-				{rise && <Scaffold testID="camp-scaffold" {...raisedBox(rise, levels, heights)} season={season} scale={scale} />}
+				{rise && <Scaffold testID="camp-scaffold" {...raisedBox(rise, levels, heights)} start={rise.start} ms={rise.ms} scale={scale} />}
 				<View style={StyleSheet.absoluteFill} pointerEvents="none" {...siegeTag({ siege: "units" })}>
 				{active && activity && focus ? <VillageOrdersScene activity={activity} scale={scale} west={west} quiet={!animate} /> : null}
 				{active && !raids && <BoardBattle strike={strikes} surge={surge} threat={threat} night={night} rest={moon === "rest"} west={west} scale={scale} quiet={!animate} machine={activity?.charge === undefined}
@@ -1692,15 +1716,15 @@ function SurfaceScene({
 		<CleanContext.Provider value={clean}><View testID="camp-scene" {...(own ? null : siegeTag({ siegeGuest: "yes" }))} style={{ width, height: Math.round(rows * scale), overflow: "hidden" }}>
 			{engine ? <>
 				<SiegeStage width={width} height={rows * scale} zoom={zoom} scale={scale} world={{
-					ground: skyRows + GROUND_Y, water: skyRows + WATER_TOP, width: width / scale * 6, height: rows * 6,
+					ground: skyRows + GROUND_Y, water: skyRows + WATER_TOP, width: width / scale * SIEGE_CONFIG.view.cell, height: rows * SIEGE_CONFIG.view.cell,
 					day: { stage: stage === "away" && phase !== "away" && !dark ? "away" : phase, blood: moon === "blood", wrath, dark, threat: raids ? undefined : threat, n: cycle, gone },
 					island: islandId, season, weather: underground || (weather === "rain" && !day && !dark && !nightfall) ? "clear" : weather,
 					bounds: [CAMERA_WEST + inset - (own && (front.sailing || landing) ? OPEN_SEA : 0), WORLD_W - CAMERA_MARGIN], shore: SHORE_X + inset, rock: RIFT_EAST - inset + CLIFF_IN - 1, glades, stands: closed, castOff: own && front.sailing ? front.sailing + BOARD_MS : undefined, glow: glows, village: [Math.max(west, CORE_X - 27), Math.min(boundary.east, CORE_X + 91)], paved: levels.wall >= STONE, pier: pierX,
-					hero: heroX, peerMonarch: null, saddle: saddleOffset(steed) / riderPpc(steed) * 6, legs: strideOf(localMount ? `hero_mount_${steed}` : heroSheets(hero ?? defaultHero())[0]), ride, sound: interactive || mourned, lost: mourned, watch: focus ? battleView : undefined, still: !animate, running: active, dawn: underground || collapse ? null : dawn,
+					hero: heroX, peerMonarch: null, saddle: saddleOffset(steed) / riderPpc(steed) * SIEGE_CONFIG.view.cell, legs: strideOf(localMount ? `hero_mount_${steed}` : heroSheets(hero ?? defaultHero())[0]), ride, sound: interactive || mourned, lost: mourned, watch: focus ? battleView : undefined, still: !animate, running: active, dawn: underground || collapse ? null : dawn,
 				}}>
 					<View style={{ position: "absolute", left: 0, top: skyRows * scale, width: WORLD_W * scale, height: Math.round(depth * scale) }}>{world}</View>
 				</SiegeStage>
-				{clean ? <><Reins width={width} /><ReinMark width={width} height={rows * scale} pixel={scale / 6} /></>
+				{clean ? <><Reins width={width} /><ReinMark width={width} height={rows * scale} pixel={scale / SIEGE_CONFIG.view.cell} /></>
 					: interactive && <><SteerButton side="left" steer={steer} pad={pad} /><SteerButton side="right" steer={steer} pad={pad} /></>}
 			</> : <Camera west={CAMERA_WEST + inset - (own && (front.sailing || landing) ? OPEN_SEA : 0)} waterMotion={animate} depth={depth} skyRows={skyRows} scale={scale} pad={pad} view={width} animate={animate || interactive || focus} follow={focus ? battleView : heroX} lead={lead} steer={steer} controls={interactive}>{world}</Camera>}
 			{collapse === "fuse" && <View testID="camp-blinded" pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: "#FFFFFF" }]} />}
@@ -1874,11 +1898,11 @@ function PlotTree({island,index,scale,animate,due,season}:{island:number;index:n
  return <View {...siegeTag({ siege: "back" })}>{animate && cutting ? <Struck style={root} scale={scale}>{tree}</Struck> : <View style={root}>{tree}</View>}</View>;
 }
 /** A plot being built on, or built: `due` is when the hammers stop. */
-function PlotRaise({due,children,...box}:{due?:number;children:React.ReactNode;x:number;w:number;h:number;scale:number;quiet:boolean;season:Season}) {
- const {season,...rise}=box;
+function PlotRaise({due,children,shape,...box}:{due?:number;children:React.ReactNode;x:number;w:number;h:number;shape?:Outline;scale:number;quiet:boolean;season:Season}) {
+ const {season:_,...rise}=box;
  return due===undefined ? <>{children}</> : <>
   <Raise {...rise} start={due-BUILD_MS} ms={BUILD_MS}>{children}</Raise>
-  <Scaffold x={box.x} w={box.w} h={box.h} scale={box.scale} season={season} testID="plot-scaffold"/>
+  <Scaffold x={box.x} w={box.w} h={box.h} shape={shape} scale={box.scale} start={due-BUILD_MS} ms={BUILD_MS} testID="plot-scaffold"/>
  </>;
 }
 
@@ -1900,8 +1924,8 @@ function Homestead({ x, manor, upgrade, due, scale, season, live, quiet, dark, f
 	const house = <><Spot name="farmhouse" testID="farm-house" x={x + 2.4} frame={dark ? 1 : 0} season={season} scale={scale} tag={siegeTag({ siege: "build", ...(dark ? { siegeLight: "window" as const } : {}) })} />{!due && <Chimney name="farmhouse" x={x + 2.4} at={[47, 1]} scale={scale} />}</>;
 	return <>
 		{(manor ? [x - 10.5, x + 9.6] : due && !upgrade ? [] : [x + 4.6]).map(patch)}
-		{due !== undefined && !upgrade ? <PlotRaise {...box} due={due} x={x + WHEEL_AT} w={6.5} h={6}>{wheel}</PlotRaise> : wheel}
-		{(manor || upgrade) && <PlotRaise {...box} due={upgrade ? due : undefined} x={x + 2.4} w={11} h={7.4}>{house}</PlotRaise>}
+		{due !== undefined && !upgrade ? <PlotRaise {...box} due={due} x={x + WHEEL_AT} w={6.5} h={6} shape="waterwheel">{wheel}</PlotRaise> : wheel}
+		{(manor || upgrade) && <PlotRaise {...box} due={upgrade ? due : undefined} x={x + 2.4} w={11} h={7.4} shape="farmhouse">{house}</PlotRaise>}
 	</>;
 }
 /** The wheel turns where the brook comes out of the bank. */
@@ -2011,6 +2035,18 @@ const POUR_MOST = 9;
 /** Where a coin buys a pair of hands: by the fire of the vagrants, or at the door of the house that stands there later. */
 const nearTent = (x: number, house: boolean, camp: boolean) => { "worklet"; return (camp && Math.abs(x - TENT_X + 8) <= 7) || (house && Math.abs(x - SITE.tent) <= 7); };
 
+/** A yard of the village: raised a level higher it is closed by its scaffold, and what was there stands until the new one is ready. */
+function Yard({ id, level, scale, live, quiet, night }: { id: DistrictId; level: number; scale: number; live: boolean; quiet: boolean; night: boolean }) {
+	const [seen, setSeen] = React.useState({ level, was: level, start: 0 });
+	if (seen.level !== level) setSeen({ level, was: seen.level, start: !quiet && level > seen.level ? campNow() : 0 });
+	const done = usePast(seen.start ? seen.start + BUILD_MS : 0);
+	const x = DISTRICT_X[id], art = (n: number) => <District id={id} level={n} scale={scale} left={x - districtWidth(id, n) / 2} live={live} night={night} />;
+	if (done) return art(level);
+	const w = districtWidth(id, level), h = SIZE.house(level);
+	return <>{seen.was > 0 && art(seen.was)}<Raise x={x} w={w} h={h} start={seen.start} ms={BUILD_MS} scale={scale} quiet={quiet}>{art(level)}</Raise>
+		<Scaffold testID={id + "-scaffold"} x={x} w={w} h={h} shape={`${id}-${level}` as Outline} start={seen.start} ms={BUILD_MS} scale={scale} /></>;
+}
+
 /** The house for hire goes up in its scaffold, as everything here does. */
 function HireHouse({ stands, scale, season, quiet }: { stands: boolean; scale: number; season: Season; quiet: boolean }) {
 	const [seen, setSeen] = React.useState({ stands, start: 0 });
@@ -2018,7 +2054,7 @@ function HireHouse({ stands, scale, season, quiet }: { stands: boolean; scale: n
 	if (!stands) return null;
 	const { w, h } = spotSize("house");
 	const art = <Spot name="house" testID="hire-house" x={SITE.tent} season={season} scale={scale} tag={siegeTag({ siege: "build", siegeLight: "door" })} />;
-	return seen.start ? <><Scaffold x={SITE.tent} w={w} h={h * .8} scale={scale} season={season} /><Raise x={SITE.tent} w={w} h={h} start={seen.start} ms={BUILD_MS} scale={scale} quiet={quiet}>{art}</Raise></> : art;
+	return seen.start ? <><Scaffold x={SITE.tent} w={w} h={h} shape="house" start={seen.start} ms={BUILD_MS} scale={scale} /><Raise x={SITE.tent} w={w} h={h} start={seen.start} ms={BUILD_MS} scale={scale} quiet={quiet}>{art}</Raise></> : art;
 }
 
 /** A sign over what will be lost. */
@@ -2044,7 +2080,7 @@ const SWING_MS = 560;
 const noWounds: Partial<Record<Flank, number>> = {};
 
 
-const WorldSides = React.memo(function WorldSides({ kept, heights, tier, portals, farmed = false, warned = false, own = false, broken = false, island = 1, rise, blood, land, westWear, eastWear, inset, crop, rifts, hasEngine, season, depth, skyRows, districts, cavern, spawning, dark, snow, follow, view, levels, styles, earned, scale, animate }: { /** how high every wall and tower stands */ heights: Record<Site, number>; /** the same as written in the save: a ruin remembers its height there */ kept?: Partial<Record<Site, number>>; tier: number; /** where every portal stands or stood */ portals: ReturnType<typeof riftSites>; /** the pier lies broken */ broken?: boolean; /** the last trees that hide the merchant's camp are marked */ farmed?: boolean; /** the last trees that hide the vagrants are marked */ warned?: boolean; rise: Rise | null; /** the ship of this rider lies on the stocks here */ own?: boolean; /** 1..5: its wood */ island?: number; blood:boolean; land: Clearing; westWear: number; eastWear: number; depth: number; skyRows: number; inset: number; crop: SharedValue<number>; rifts: RiftHealth; hasEngine: boolean; season: ReturnType<typeof siegeSeason>; districts?: Districts; cavern?: boolean; spawning: boolean; dark: boolean; snow: boolean; follow: SharedValue<number>; view: number; levels: Record<BuildingId, number>; styles?: CampStyles; earned: number; scale: number; animate: boolean }) {
+const WorldSides = React.memo(function WorldSides({ bowsLeft, hammersLeft, kept, heights, tier, portals, farmed = false, warned = false, own = false, broken = false, island = 1, rise, blood, land, westWear, eastWear, inset, crop, rifts, hasEngine, season, depth, skyRows, districts, cavern, spawning, dark, snow, follow, view, levels, styles, earned, scale, animate }: { /** what can still be bought at the two stalls; not told of another player's camp */ bowsLeft?: number; hammersLeft?: number; /** how high every wall and tower stands */ heights: Record<Site, number>; /** the same as written in the save: a ruin remembers its height there */ kept?: Partial<Record<Site, number>>; tier: number; /** where every portal stands or stood */ portals: ReturnType<typeof riftSites>; /** the pier lies broken */ broken?: boolean; /** the last trees that hide the merchant's camp are marked */ farmed?: boolean; /** the last trees that hide the vagrants are marked */ warned?: boolean; rise: Rise | null; /** the ship of this rider lies on the stocks here */ own?: boolean; /** 1..5: its wood */ island?: number; blood:boolean; land: Clearing; westWear: number; eastWear: number; depth: number; skyRows: number; inset: number; crop: SharedValue<number>; rifts: RiftHealth; hasEngine: boolean; season: ReturnType<typeof siegeSeason>; districts?: Districts; cavern?: boolean; spawning: boolean; dark: boolean; snow: boolean; follow: SharedValue<number>; view: number; levels: Record<BuildingId, number>; styles?: CampStyles; earned: number; scale: number; animate: boolean }) {
 	const h = Math.round(depth * scale);
 	const engine = useSiegeEngineOn();
 	const wallLook = styles?.wall ?? "classic";
@@ -2126,7 +2162,7 @@ const WorldSides = React.memo(function WorldSides({ kept, heights, tier, portals
 			{!engine && dark && <View pointerEvents="none" style={{position:"absolute",left:-86*scale,top:15*scale,width:(WORLD_W+86)*scale,height:8*scale,backgroundColor:"#ABADE00B"}}/>}
 			{animate && live && !(engine && dark) && Array.from({length:10},(_,i)=><Animated.View key={"air"+i} style={[{position:"absolute",left:(i*64+8)*scale,top:(dark?18:-skyRows*.45+i%4)*scale},dark?glow:flight]}>
 				{dark ? [0,1,2,3].map(j=><View key={j} style={{position:"absolute",left:j*4.35*scale,top:(i*j%5)*scale,width:scale*.24,height:scale*.24,borderRadius:scale,backgroundColor:"#F8FF82"}}/>) :
- [0,1,2,3].map(j=><View key={j} style={{position:"absolute",left:-j*1.8*scale,top:[0,.65,-.6,.16][j]*scale}}><Swallow scale={scale*(.43+j*.035)}/></View>)}
+ [0,1,2,3].map(j=><View key={j} style={{position:"absolute",left:-j*1.8*scale,top:[0,.65,-.6,.16][j]*scale}}><Swallow scale={scale*(.43+j*.035)} cell={scale}/></View>)}
 			</Animated.View>)}
  <View style={StyleSheet.absoluteFill} {...siegeTag({ siege: "bank" })}><Shore scale={scale} pier={pier} west={roadWest} east={roadEast} paved={levels.wall >= STONE} broken={broken} snow={snow} season={season}/></View>
 			{/* where the first palisade of either side will stand: a mound of earth, seen from the first day */}
@@ -2136,7 +2172,7 @@ const WorldSides = React.memo(function WorldSides({ kept, heights, tier, portals
 				<Fence inner={inner} line={{ west, east }} fallen={{ west: !!((land.fallen ?? 0) & RING.west), east: !!((land.fallen ?? 0) & RING.east) }} stone={levels.wall >= STONE} scale={scale} season={season} quiet={!animate} live={live} />
 			)}
 			{/* the tent is a vagrants' camp now, out beyond the wall: the keep alone stands in the middle of the camp */}
-			{!campGone(land) ? <><Image source={CAMP_TENTS[1].src} resizeMode="stretch" style={[{ position: "absolute", left: (SITE.tent - CAMP_TENTS[1].w * .325) * scale, top: (24 - CAMP_TENTS[1].h*.65) * scale, width: CAMP_TENTS[1].w * scale*.65, height: CAMP_TENTS[1].h * scale*.65 }, PIXELATED]} />
+			{!campGone(land) ? <>{GRID["prop-tent"] ? <GridThing name="prop-tent" x={SITE.tent} scale={scale} /> : <Image source={CAMP_TENTS[1].src} resizeMode="stretch" style={[{ position: "absolute", left: (SITE.tent - CAMP_TENTS[1].w * .325) * scale, top: (24 - CAMP_TENTS[1].h*.65) * scale, width: CAMP_TENTS[1].w * scale*.65, height: CAMP_TENTS[1].h * scale*.65 }, PIXELATED]} />}
 			{/* the vagrants' fire beside the tent: the same hearth and flame as the camp fire, set down out beyond the stands */}
 			<Campfire x={SITE.hearth} size={.7} scale={scale} animate={animate && live} /></>
 				: <Spot name="stump" x={SITE.hearth} season={season} scale={scale} tag={siegeTag({ siege: "back" })} />}
@@ -2172,6 +2208,7 @@ const WorldSides = React.memo(function WorldSides({ kept, heights, tier, portals
 					if (engine) return <View key={i} {...siegeTag({ siege: "back", ...(high ? {} : { siegeWind: "bush" }) })} style={root}>{art}</View>;
 					return animate && live && !high ? <Sway key={i} amp={2} speed={3700 + i * 33} phase={i} style={root}>{art}</Sway> : <View key={i} style={root}>{art}</View>;
 				}
+				if (p.stall) return <Stall key={i} testID={"stall-" + p.stall} tool={p.stall} left={p.stall === "bow" ? bowsLeft : p.stall === "hammer" ? hammersLeft : undefined} x={p.x + p.w / 2} scale={scale} />;
 				const box = { position: "absolute", left: p.x * scale, top: (GROUND_Y - p.h) * scale, width: p.w * scale, height: p.h * scale } as object;
 				const img = <Image source={p.src} resizeMode="stretch" style={[{ width: "100%", height: "100%" }, p.flip ? { transform: [{ scaleX: -1 }] } : null, PIXELATED]} />;
 				if (engine && p.motion === "field") return <Animated.View testID="camp-crops" key={i} {...siegeTag({ siege: "back", siegeWind: "field" })} style={[box, { transformOrigin: "50% 100%" }, fieldHeight]}>{img}</Animated.View>;
@@ -2239,11 +2276,13 @@ const WorldSides = React.memo(function WorldSides({ kept, heights, tier, portals
 			{DISTRICTS.map(id => {
 				const n = districts?.[id];
 				if (!n) return null;
-				return <District key={id} id={id} level={n} scale={scale} left={DISTRICT_X[id] - districtWidth(id, n) / 2} live={animate && live} night={dark} />;
+				return <Yard key={id} id={id} level={n} scale={scale} live={animate && live} quiet={!animate} night={dark} />;
 			})}
 			{/* the keep in the middle, and a wall at each end of the camp (the right one the left one mirrored) */}
 			{keepWas && keepShown(keepWas)}
 			{keepWas ? <Raise x={KEEP_X} w={keep.w} h={keep.h} start={rise!.start} ms={rise!.ms} scale={scale} quiet={!animate}>{keepShown(keep)}</Raise> : keepShown(keep)}
+			{/* the castle grows along with its wall: it has its own scaffold then */}
+			{keepWas && rise!.id !== "fire" && <Scaffold testID="keep-scaffold" {...keepBox(levels)} start={rise!.start} ms={rise!.ms} scale={scale} />}
 			{/* the hearth before the tent is cold until the first coins light it */}
 			{keep.src === START.src && !own && <CampFlame x={HEARTH_X} size={.8} lift={1.1} scale={scale} animate={animate && live} />}
 			{walls.map(({ key, site, level, side, x, damage }) => {

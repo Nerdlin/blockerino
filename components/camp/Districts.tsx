@@ -4,6 +4,7 @@ import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, wi
 import type { District as DistrictId } from "@/constants/Camp";
 import { DISTRICT_ART } from "@/constants/DistrictArt";
 import { SIZE } from "@/constants/SceneScale";
+import { GRID, GRID_CELL } from "@/constants/GridArt";
 import { siegeTag, useSiegeEngineOn } from "@/siege-engine/tag";
 import { useReducedFx } from "../SkinFx";
 
@@ -17,7 +18,7 @@ const PIXELATED = { imageRendering: "pixelated" } as object;
 type Spot = readonly [x: number, y: number];
 type Box = readonly [x: number, y: number, w: number, h: number];
 type Art = {
-	/** size of the picture */ w: number; h: number;
+	/** size of the picture */ w: number; h: number; /** drawn one to one */ native?: boolean; src?: ImageSourcePropType;
 	/** how many of its rows are the house itself (roof ridge or chimney down to the ground): these get SIZE.house */ rows: number;
 	sails?: { body: ImageSourcePropType; strip: ImageSourcePropType; box: Box };
 	/** the whole building redrawn frame by frame: a breathing fire, rippling cloth */ frames?: ImageSourcePropType;
@@ -45,12 +46,23 @@ const ART: Record<DistrictId, Art[]> = {
 		{ w: 119, h: 97, rows: 97, frames: require("../../assets/camp/range-3-cloth.png") },
 	],
 };
+/** What has been drawn one to one since (scripts/grid_art.py): the whole house, its frames, and its sails about their hub. */
+function redrawn(id: DistrictId, level: number, old: Art): (Art & { native: true }) | undefined {
+	const name = `${id}-${level}`, house = GRID[name];
+	if (!house) return undefined;
+	const to = ([x, y]: Spot): Spot => [x / old.w * house.w, y / old.h * house.h], sails = GRID[name + "-sails"], hub = old.sails && to([old.sails.box[0] + old.sails.box[2] / 2, old.sails.box[1] + old.sails.box[3] / 2]);
+	return { w: house.w, h: house.h, rows: house.h, native: true, src: house.src, frames: (GRID[name + "-fire"] ?? GRID[name + "-cloth"])?.src,
+		smoke: old.smoke && to(old.smoke), hearth: old.hearth && to(old.hearth),
+		// the house is drawn without them, and they are turned about the middle of their picture
+		sails: sails && hub && { body: house.src, strip: sails.src, box: [Math.round(hub[0] - sails.w / 2), Math.round(hub[1] - sails.h / 2), sails.w, sails.h] } };
+}
+const artOf = (id: DistrictId, level: number): Art => redrawn(id, level, ART[id][level - 1]) ?? ART[id][level - 1];
 const LAMP = require("../../assets/camp/forge-lamp.png");
 
 /** Cells to one pixel of the picture: the same across and down, so nothing is stretched. */
-const pixel = (art: Art, level: number) => SIZE.house(level) / art.rows;
+const pixel = (art: Art, level: number) => art.native ? 1 / GRID_CELL : SIZE.house(level) / art.rows;
 /** How wide the building is drawn, cells (the sails of a mill may reach a little further). */
-export const districtWidth = (id: DistrictId, level: number) => ART[id][level - 1].w * pixel(ART[id][level - 1], level);
+export const districtWidth = (id: DistrictId, level: number) => artOf(id, level).w * pixel(artOf(id, level), level);
 
 /** A clock running from 0 to 1 over and over. */
 function useLoop(ms: number) {
@@ -111,13 +123,13 @@ export function District({ id, level, scale, left, live, night }: { id: District
 	const engine = useSiegeEngineOn();
 	const reduced = useReducedFx();
 	const moving = live && !reduced;
-	const art = ART[id][level - 1];
+	const art = artOf(id, level);
 	const k = pixel(art, level) * scale; // screen pixels to a picture pixel
 	const x0 = left * scale, y0 = GROUND * scale - art.h * k;
 	const place = ([x, y, w, h]: Box) => ({ position: "absolute" as const, left: x0 + x * k, top: y0 + y * k, width: w * k, height: h * k });
 	const whole = place([0, 0, art.w, art.h]);
 	// the forge takes its light from the hearth; the straw of a mill must not glow, only its window
-	const tag = id === "range" ? siegeTag({ siegeLight: "window" }) : {};
+	const tag = id === "range" || art.src ? siegeTag({ siegeLight: "window" }) : {};
 	// standing still it is the original picture, untouched
 	const picture = (src: ImageSourcePropType) => <Image {...tag} testID={"district-" + id} source={src} resizeMode="stretch" style={[whole, PIXELATED]} />;
 	const sails = moving ? art.sails : undefined;
@@ -127,11 +139,12 @@ export function District({ id, level, scale, left, live, night }: { id: District
 		<>
 			{frames
 				? <Strip tag={tag} testID="district-frames" src={frames} frames={6} ms={id === "forge" ? 1100 : 1300} x={x0} y={y0} w={art.w * k} h={art.h * k} />
-				: picture(sails ? sails.body : DISTRICT_ART[id][level - 1])}
+				: picture(art.src ?? (sails ? sails.body : DISTRICT_ART[id][level - 1]))}
+			{art.src && art.sails && !moving && <View style={{ ...place(art.sails.box), overflow: "hidden" }}><Image source={art.sails.strip} resizeMode="stretch" style={[{ width: art.sails.box[2] * k * 8, height: art.sails.box[3] * k }, PIXELATED]} /></View>}
 			{lit && <Image {...siegeTag({ siegeLight: "window" })} testID="district-window" source={lit.src} resizeMode="stretch" style={[place(lit.box), PIXELATED]} />}
 			{/* 8 frames are a quarter turn of the four sails */}
 			{sails && <Strip testID="district-sails" src={sails.strip} frames={8} ms={1750} x={x0 + sails.box[0] * k} y={y0 + sails.box[1] * k} w={sails.box[2] * k} h={sails.box[3] * k} />}
-			{engine && art.hearth && <Image {...siegeTag({ siegeLight: "forge" })} testID="district-hearth" source={LAMP} resizeMode="stretch" style={place([art.hearth[0] - 4, art.hearth[1] - 4.8, 8, 8])} />}
+			{engine && art.hearth && <Image {...siegeTag({ siegeLight: "forge" })} testID="district-hearth" source={LAMP} resizeMode="stretch" style={art.native ? { position: "absolute", left: x0 + art.hearth[0] * k - scale / 3, top: y0 + art.hearth[1] * k - scale * .4, width: scale * 2 / 3, height: scale * 2 / 3 } : place([art.hearth[0] - 4, art.hearth[1] - 4.8, 8, 8])} />}
 			{moving && art.smoke && <Smoke x={x0 + art.smoke[0] * k} y={y0 + art.smoke[1] * k} scale={scale} />}
 			{moving && art.hearth && <Sparks x={x0 + art.hearth[0] * k} y={y0 + art.hearth[1] * k} scale={scale} />}
 		</>

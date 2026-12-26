@@ -135,7 +135,7 @@ export function Invaders({ cover, season, front, tier, keep, stations, assault, 
 		{burning && !quiet && <Blast x={leftWall - FIRE_REACH / 2} scale={scale} />}
 		{front.bomb && <CaveGuard key={front.bomb} near={closing === front.bomb} heart={portalX(front, "east")} {...drops} contact={contact}/>}
 		{front.bomb && <BombTrain key={"train" + front.bomb} escorts={Math.min(2, front.squads?.filter(team => team.knight).length ?? 0)} at={front.convoy ?? BOMB_FROM} target={bombTarget(front)} heroX={manual ? heroX : undefined} scale={scale} quiet={quiet} sheet={folk("builder")} {...convoy} near={() => setClosing(front.bomb)} />}
-		{stations && <MilitaryPosts {...{ front, stations, scale, tier, keep, quiet, alert, season }} sheet={folk("archer")} villager={folk("villager")} />}
+		{stations && <MilitaryPosts {...{ front, stations, scale, tier, quiet, alert, season }} sheet={folk("archer")} villager={folk("villager")} />}
 		{pikemen && <>
 			<Pikeman side="west" {...drops} gate={leftWall} post={westDown ? cover?.west ?? leftWall + 10 : leftWall + pikemanAt(typeof wallLevel === "number" ? wallLevel : wallLevel.west)} daylight={daylight} alert={alert} />
 			<Pikeman side="east" {...drops} gate={rightWall} post={eastDown ? cover?.east ?? rightWall - 10 : rightWall - pikemanAt(typeof wallLevel === "number" ? wallLevel : wallLevel.east)} daylight={daylight} alert={alert} />

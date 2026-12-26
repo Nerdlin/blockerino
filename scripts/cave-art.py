@@ -1,12 +1,14 @@
 """Everything drawn for the cave under the eastern portal: assets/camp/cave-*.png.
 
-Own pixels only. Each picture is made on the grid the renderer draws (six pixels to a world cell) and saved twice as
-large, twelve to a cell like the neighbours. Outlines are dark violet, never black. Run again to rebuild:
-  python scripts/cave-art.py
+Own pixels only. The three planes of the back are made on the grid the renderer draws (`CELL` pixels to a world cell, as in
+siege-engine/grid.ts): they are told in sixths of a cell and sampled at every pixel. The things that stand in the hall were set
+pixel by pixel at six to a cell and are saved twice as large. Outlines are dark violet, never black. Run again to rebuild:
+  python scripts/cave-art.py [plates]
 """
 import math
 import os
 import random
+import sys
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -18,6 +20,15 @@ BODY = [(19, 10, 32), (30, 16, 49), (46, 26, 70), (72, 40, 98), (118, 68, 142), 
 PINK = [(92, 14, 70), (148, 22, 100), (208, 36, 128), (248, 74, 164), (255, 148, 206), (255, 226, 242)]
 ROCK = [(15, 11, 26), (25, 19, 40), (37, 29, 56), (52, 41, 74), (71, 58, 96), (96, 80, 120)]
 EYE = (255, 214, 236)
+
+
+CELL = 8
+U = CELL / 6
+
+
+def pix(v):
+	"""So many sixths of a cell in whole pixels."""
+	return int(math.floor(v * U + 0.5))
 
 
 def blank(w, h):
@@ -92,17 +103,23 @@ def limb(d, points, widths, fill):
 
 # ---------------------------------------------------------------- the back of the hall
 
-# Three planes, drawn by the grid pixel. Widths differ, so their repeats never line up. In the middle and near ones the
+# Three planes, their sizes in sixths of a cell. Widths differ, so their repeats never line up. In the middle and near ones the
 # alpha byte also says what a pixel is, for siege-engine/shaders/caveBack.ts: all of them are as good as opaque.
 FAR, MID, NEAR = (1280, 208), (960, 200), (832, 112)
 ROCKY, WET, VEIN, GLOW = 255, 254, 253, 252
 # the near plate holds the vault in its top rows and the floor under them
 VAULT = 64
-BAYER = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16 - 15 / 32
+
+
+def plate(art, name):
+	"""A plane is saved as it is, a pixel for a pixel of the grid."""
+	art.save(os.path.join(ROOT, name + ".png"), optimize=True)
 
 
 def grain(w, h):
-	return np.mgrid[0:h, 0:w]
+	"""Where every pixel of a plane `w` by `h` lies, in sixths of a cell."""
+	ys, xs = np.mgrid[0:pix(h), 0:pix(w)]
+	return ys * (h / pix(h)), xs * (w / pix(w))
 
 
 def cloud(w, h, sx, sy, seed):
@@ -119,15 +136,14 @@ def cloud(w, h, sx, sy, seed):
 	return a * (1 - ty) + b * ty
 
 
-def steps(t, soft=0.5):
-	"""A whole step of a ramp, dithered only close to where one step meets the next."""
-	ys, xs = grain(t.shape[1], t.shape[0])
-	return np.floor(t + 0.5 + BAYER[ys % 4, xs % 4] * soft).astype(int)
+def steps(t):
+	"""A whole step of a ramp: flat tones that meet in a clean edge."""
+	return np.floor(t + 0.5).astype(int)
 
 
-def ramp(t, colours, soft=0.5):
+def ramp(t, colours):
 	c = np.array(colours, float)
-	return c[np.clip(steps(t * (len(c) - 1), soft), 0, len(c) - 1)]
+	return c[np.clip(steps(t * (len(c) - 1)), 0, len(c) - 1)]
 
 
 def across(w, xs, cx):
@@ -135,7 +151,7 @@ def across(w, xs, cx):
 
 
 def shifted(m, dx, dy):
-	"""The mask moved by (dx, dy), wrapping along x only."""
+	"""The mask moved by (dx, dy) pixels, wrapping along x only."""
 	out = np.roll(m, dx, axis=1)
 	out = np.roll(out, dy, axis=0)
 	if dy > 0:
@@ -162,18 +178,18 @@ def far_plate():
 	air = np.stack([np.interp(ys, stops, [c[i] for c in
 		[(9, 6, 20), (16, 11, 34), (34, 23, 62), (58, 39, 94), (60, 40, 92), (34, 23, 60), (20, 14, 39)]]) for i in range(3)], -1)
 	# pale banks of it, where the hall goes on and on
-	bank = np.zeros((H, W))
+	bank = np.zeros(ys.shape)
 	for cx, cy, rx, ry, k in [(175, 118, 130, 60, 1.0), (585, 128, 170, 55, 0.8), (880, 140, 80, 40, 1.1), (1115, 100, 120, 70, 0.9)]:
 		bank += k * np.exp(-((across(W, xs, cx) / rx) ** 2 + ((ys - cy) / ry) ** 2) * 1.6)
 	bank *= 0.65 + 0.7 * cloud(W, H, 90, 26, 5)
-	t = steps(np.clip(bank, 0, 1.2) * 6, 0.6)[..., None] / 6
+	t = steps(np.clip(bank, 0, 1.2) * 6)[..., None] / 6
 	col = air + t * np.array([30, 22, 40])
 
 	def paint(mask, dark, near, far, rimlight=True):
 		"""A plane of rock: it takes the dark's colour by `near` overhead and by `far` down in the haze."""
 		nonlocal col
 		k = np.interp(ys, [0, 70, 120, 165, 208], [near, near, (near + far) / 2, far, far * 0.8])
-		k = steps(k * 16, 0.5) / 16
+		k = steps(k * 16) / 16
 		# broad facets and crevices running down the stone
 		face = cloud(W, H, 22, 48, 11) * 0.65 + cloud(W, H, 7, 26, 12) * 0.35
 		k = np.clip(k + np.where(face > 0.60, -0.09, 0) + np.where(face < 0.37, 0.08, 0), 0, 1)[..., None]
@@ -192,7 +208,7 @@ def far_plate():
 		return (across(W, x, cx) / rx) ** 2 + ((y - cy) / ry) ** 2 < 1
 
 	# the farthest things: spires and one thin arch seen through the openings
-	spires = np.zeros((H, W), bool)
+	spires = np.zeros(ys.shape, bool)
 	rnd = random.Random(7)
 	for cx in [70, 128, 150, 232, 505, 540, 632, 868, 905, 1060, 1150, 1182]:
 		tall, hw = rnd.randint(36, 96), rnd.randint(7, 17)
@@ -203,7 +219,7 @@ def far_plate():
 	paint(spires, (26, 17, 52), 0.55, 0.28, False)
 
 	# a colonnade far off, small with distance: piers of different heights under pointed arches, some of them fallen
-	arcade = np.zeros((H, W), bool)
+	arcade = np.zeros(ys.shape, bool)
 
 	def gallery(left, bays, bay, deck, thick, fallen):
 		"""One tier of little arches on their piers; the far end of it has come down."""
@@ -234,7 +250,7 @@ def far_plate():
 		# two arcs that meet in a point, then jambs that stand almost straight
 		return (y > apex - grow) & (np.abs(across(W, x, cx)) < (hw + grow) * np.sqrt(t * (2 - t)) + np.clip(y - apex - rise, 0, None) * 0.07)
 
-	holes = np.zeros((H, W), bool)
+	holes = np.zeros(ys.shape, bool)
 	for a in arches:
 		holes |= arch(*a)
 	holes |= hole(392, 66, 13, 30) | hole(424, 104, 7, 14) | hole(983, 58, 17, 24)
@@ -260,7 +276,7 @@ def far_plate():
 			col = np.where((capital & (ys >= spring + 2))[..., None], col * 0.72, col)
 
 	# nearer: buttresses thick as towers, a bridge over a chasm, the roots of the roof
-	mass = np.zeros((H, W), bool)
+	mass = np.zeros(ys.shape, bool)
 	for cx, pts in [
 			(352, [(0, 74), (30, 40), (86, 27), (140, 33), (208, 62)]),
 			(752, [(0, 46), (36, 21), (104, 15), (160, 26), (208, 40)]),
@@ -294,13 +310,13 @@ def far_plate():
 	# a thread of water falling into the chasm, barely seen
 	for fx, top, end in [(486, 78, 172), (890, 100, 180)]:
 		k = np.clip(1 - np.abs(ys - (top + end) / 2) / ((end - top) / 2), 0, 1) * (0.5 + 0.5 * cloud(W, H, 4, 7, 33))
-		k = (steps(k * 4, 0.8) / 4 * 0.3 * (across(W, xs, fx) == 0))[..., None]
+		k = (steps(k * 4) / 4 * 0.3 * (np.abs(across(W, xs, fx)) < 0.4))[..., None]
 		col = col * (1 - k) + np.array([130, 112, 180]) * k
 	# the plate meets the dark of the roof
-	top = steps(np.clip(ys / 22, 0, 1) * 5, 0.8)[..., None] / 5
+	top = steps(np.clip(ys / 22, 0, 1) * 5)[..., None] / 5
 	col = np.array([9, 6, 20]) * (1 - top) + col * top
-	out = np.dstack([np.clip(col, 0, 255), np.full((H, W), 255)]).astype(np.uint8)
-	save(Image.fromarray(out), "cave-back-far")
+	out = np.dstack([np.clip(col, 0, 255), np.full(ys.shape, 255)]).astype(np.uint8)
+	plate(Image.fromarray(out), "cave-back-far")
 
 
 STONE = [(9, 5, 17), (14, 9, 26), (22, 14, 39), (33, 22, 56), (49, 32, 79), (66, 45, 100)]
@@ -314,12 +330,18 @@ class Plane:
 
 	def __init__(self, w, h):
 		self.w, self.h = w, h
-		self.col = np.zeros((h, w, 3))
-		self.a = np.zeros((h, w), int)
+		self.ux = pix(w) / w
+		self.col = np.zeros((pix(h), pix(w), 3))
+		self.a = np.zeros((pix(h), pix(w)), int)
+
+	def at(self, x, y):
+		"""The pixel a place lies in."""
+		return int(math.floor(x * self.ux)), int(math.floor(y * U))
 
 	def dot(self, x, y, colour, kind=ROCKY):
-		x, y = int(x) % self.w, int(y)
-		if 0 <= y < self.h:
+		"""One pixel; `x` and `y` are pixels."""
+		x %= self.a.shape[1]
+		if 0 <= y < self.a.shape[0]:
 			self.col[y, x] = colour
 			self.a[y, x] = kind
 
@@ -347,7 +369,7 @@ def rock(plane, pts, seed, tones=STONE, rimlight=(78, 54, 128), rough=1.0, lit=1
 	flute = np.sin(np.arcsin(u) * 6.5 + cloud(W, H, 23, 62, seed + 3) * 9)
 	shelf = cloud(W, H, 30, 7, seed + 4)
 	t = 0.04 + 0.56 * light * lit + 0.19 * flute * np.sqrt(1 - u * u * 0.8) + np.where(shelf > 0.67, 0.14, 0) - np.where(shelf < 0.3, 0.12, 0)
-	col = ramp(np.clip(t, 0, 1), tones, 0.45)
+	col = ramp(np.clip(t, 0, 1), tones)
 	# the far air shows round the right flank and, thinly, the left one
 	col[mask & ~shifted(mask, -1, 0)] = rimlight
 	col[mask & ~shifted(mask, 1, 0)] = tones[-2]
@@ -366,34 +388,36 @@ def root(plane, points, thick, seed, glow=None, on=None):
 	rnd = random.Random(seed)
 	pts = []
 	for (x0, y0), (x1, y1) in zip(points, points[1:]):
-		n = int(max(abs(x1 - x0), abs(y1 - y0))) + 1
+		n = int(max(abs(x1 - x0), abs(y1 - y0)) * U) + 1
 		pts += [(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n) for i in range(n)]
 	wave = rnd.random() * 6
 	core, run = [], 0
-	for i, (x, y) in enumerate(pts):
-		t = i / max(1, len(pts) - 1)
+	for step, (x, y) in enumerate(pts):
+		i, t = step / U, step / max(1, len(pts) - 1)
 		x += math.sin(i * 0.13 + wave) * 2.4 + math.sin(i * 0.41) * 0.8
 		y += math.sin(i * 0.09 + wave * 2) * 2.0
 		r = max(0.5, thick * (1 - 0.55 * t) * (0.75 + 0.3 * math.sin(i * 0.071 + wave) + 0.18 * math.sin(i * 0.33)) / 2)
+		r *= U
+		px, py = plane.at(x, y)
 		for oy in range(-int(r + 1), int(r + 2)):
 			for ox in range(-int(r + 1), int(r + 2)):
 				if ox * ox + oy * oy <= r * r + 0.3:
-					shade = (50, 26, 70) if oy < -r + 1.2 else (10, 5, 18) if oy > r - 1.2 else (24, 12, 38)
-					plane.dot(x + ox, y + oy, shade)
-		core.append((x, y))
+					shade = (50, 26, 70) if oy < -r + 1.4 else (10, 5, 18) if oy > r - 1.4 else (36, 19, 54) if oy < -r + 2.4 else (24, 12, 38)
+					plane.dot(px + ox, py + oy, shade)
+		core.append((px, py))
 		# rootlets
-		if thick > 2 and rnd.random() < 0.035:
-			dx, long = rnd.choice([-1, 1]), rnd.randint(4, 13)
+		if thick > 2 and rnd.random() < 0.035 / U:
+			dx, long = rnd.choice([-1, 1]), pix(rnd.randint(4, 13))
 			for k in range(long):
-				plane.dot(x + dx * (k // 3), y + k, (30, 15, 46) if k < long - 3 else (50, 26, 70))
+				plane.dot(px + dx * (k // 4), py + k, (30, 15, 46) if k < long - 4 else (50, 26, 70))
 	if glow is None:
 		return
-	i = rnd.randint(2, 14)
+	i = pix(rnd.randint(2, 14))
 	while i < len(core):
-		n = rnd.randint(9, 26)
+		n = pix(rnd.randint(9, 26))
 		for j, (x, y) in enumerate(core[i:i + n]):
 			plane.dot(x, y, glow[1] if n * 0.25 < j < n * 0.75 else glow[0], VEIN)
-		i += n + rnd.randint(8, 30)
+		i += n + pix(rnd.randint(8, 30))
 
 
 def fungi(plane, x, y, tone, seed, count=5, spread=9):
@@ -402,30 +426,33 @@ def fungi(plane, x, y, tone, seed, count=5, spread=9):
 	W, H = plane.w, plane.h
 	ys, xs = grain(W, H)
 	d = np.hypot(across(W, xs, x), (ys - (y - 3)) * 1.25)
-	halo = steps(np.clip(1 - d / (spread * 1.7), 0, 1) * 4, 0.8) / 4 * 0.42
+	halo = steps(np.clip(1 - d / (spread * 1.7), 0, 1) * 4) / 4 * 0.42
 	m = (plane.a == ROCKY) | (plane.a == WET)
 	plane.col[m] = (plane.col * (1 - halo[..., None]) + np.array(CAPS[tone][0]) * halo[..., None])[m]
 	dim, mid, hot = CAPS[tone]
 	for i in range(count):
-		cx = x + rnd.randint(-spread, spread)
-		tall = rnd.randint(1, 3) + (3 if i == 0 else 0)
-		wide = 2 if i == 0 else rnd.choice([1, 1, 2])
-		foot = y + rnd.randint(-1, 2)
+		# a stalk, a cap of two rows, and on the big ones a darker underside
+		wide = 3 if i == 0 else rnd.choice([1, 2, 2])
+		tall = pix(rnd.randint(1, 3) + (3 if i == 0 else 0))
+		cx, foot = plane.at(x + rnd.uniform(-spread, spread), y + rnd.uniform(-1, 2))
 		for k in range(tall):
 			plane.dot(cx, foot - k, dim, GLOW)
 		top = foot - tall
 		for ox in range(-wide, wide + 1):
-			plane.dot(cx + ox, top, mid, GLOW)
+			plane.dot(cx + ox, top, dim if wide > 2 and abs(ox) in (0, 2) else mid, GLOW)
 			if abs(ox) < wide:
 				plane.dot(cx + ox, top - 1, mid, GLOW)
-		plane.dot(cx - (wide > 1), top - 1, hot, GLOW)
+		if wide > 2:
+			for ox in (-1, 0, 1):
+				plane.dot(cx + ox, top - 2, mid, GLOW)
+		plane.dot(cx - (wide > 1), top - 1 - (wide > 2), hot, GLOW)
 
 
 def mist(plane, height, most):
 	"""The foot of the plane goes under in the haze, so that whoever stands on the ledge is seen against it."""
 	ys, xs = grain(plane.w, plane.h)
 	t = np.clip((ys - (plane.h - height)) / (height * 0.7), 0, 1)
-	k = (steps(t * 6, 0.6) / 6 * most)[..., None]
+	k = (steps(t * 6) / 6 * most)[..., None]
 	m = (plane.a == ROCKY) | (plane.a == WET)
 	plane.col[m] = (plane.col * (1 - k) + np.array(FOOT) * k)[m]
 	plane.a[(plane.a == WET) & (t > 0.35)] = ROCKY
@@ -481,7 +508,7 @@ def mid_plate():
 	fungi(p, 818, 78, "violet", 7, 6, 10)
 	fungi(p, 786, 166, "magenta", 8, 4, 8)
 	fungi(p, 826, 138, "teal", 9, 3, 4)
-	save(Image.fromarray(p.save()), "cave-back-mid")
+	plate(Image.fromarray(p.save()), "cave-back-mid")
 
 
 def near_plate():
@@ -499,7 +526,7 @@ def near_plate():
 		d = np.clip(1 - np.abs(across(W, xs + (cloud(W, H, 9, 7, 43) - 0.5) * 5, cx)) / hw, 0, 1)
 		edge = np.maximum(edge, 8 + down * d ** 1.6)
 	hang = ys < np.minimum(edge, VAULT - 2)
-	col = ramp(np.clip(cloud(W, H, 9, 22, 44) * 1.6 - 0.45, 0, 1), dark[:3], 0.4)
+	col = ramp(np.clip(cloud(W, H, 9, 22, 44) * 1.6 - 0.45, 0, 1), dark[:3])
 	p.put(hang, col)
 	p.put(hang & ~shifted(hang, 1, 0), np.array(dark[3], float))
 	p.put(hang & ~shifted(hang, 0, -1), np.array(wet) * 0.9, WET)
@@ -534,11 +561,11 @@ def near_plate():
 		above = on & (r >= rad + 9) & (r < rad + 19 + ragged * 34) & (angle + ragged * 2 < sweep - 0.18)
 		joint = ((angle * rad) % 10) < 1.2
 		p.put(above, np.array(dark[1], float))
-		p.put(above & (((ys % 6) == 0) | (((xs + (ys // 6) * 7) % 15) == 0)), np.array(dark[0], float))
+		p.put(above & (((ys % 6) < 0.74) | (((xs + (ys // 6) * 7) % 15) < 0.74)), np.array(dark[0], float))
 		p.put(band, np.array(dark[3], float))
 		p.put(band & (r > rad + 6), np.array(dark[2], float))
 		p.put(band & joint, np.array(dark[0], float))
-		p.put(band & (r < rad + 1.2), np.array(wet, float), WET)
+		p.put(band & (r < rad + 0.9), np.array(wet, float), WET)
 		# the corbel it stands on
 		for k, half in enumerate((9, 7, 4)):
 			p.put((np.abs(u + 3) < half) & (ys >= cy - rad * 0.05 - 1 + k * 4) & (ys < cy - rad * 0.05 + 3 + k * 4) & (ys < VAULT - 2), np.array(dark[3 - k], float))
@@ -574,12 +601,12 @@ def near_plate():
 	ground = ys >= H - 3
 	p.put(ground, np.array(dark[1], float))
 	# all of it sinks a little into the air low down
-	low = (steps(np.clip((ys - (H - 30)) / 26, 0, 1) * 4, 0.6) / 4 * 0.42)[..., None] * ((ys >= VAULT) & (p.a > 0))[..., None]
+	low = (steps(np.clip((ys - (H - 30)) / 26, 0, 1) * 4) / 4 * 0.42)[..., None] * ((ys >= VAULT) & (p.a > 0))[..., None]
 	p.col = p.col * (1 - low) + np.array(FOOT) * low
 	fungi(p, 100, H - 4, "violet", 11, 3, 6)
 	fungi(p, 471, H - 5, "magenta", 12, 4, 7)
 	fungi(p, 724, H - 11, "teal", 13, 3, 6)
-	save(Image.fromarray(p.save()), "cave-back-near")
+	plate(Image.fromarray(p.save()), "cave-back-near")
 
 
 def ledge():
@@ -1176,7 +1203,9 @@ def card():
 
 	def frame(name, w, i=0):
 		im = Image.open(os.path.join(ROOT, name + ".png")).convert("RGBA")
-		im = im.resize((im.width // 2, im.height // 2), Image.NEAREST)
+		# in sixths of a cell, as this picture is told
+		size = {"cave-back-far": FAR, "cave-back-mid": MID}.get(name, (im.width // 2, im.height // 2))
+		im = im.resize(size, Image.NEAREST)
 		return im.crop((i * w, 0, i * w + w, im.height))
 
 	def over(im, x, y):
@@ -1196,7 +1225,8 @@ def card():
 
 
 if __name__ == "__main__":
-	for make in (far_plate, mid_plate, near_plate, ledge, incubators, cores, curtain, domes, sea, portal, stones, fire_wall, fire_body, card):
+	plates = (far_plate, mid_plate, near_plate)
+	for make in plates if "plates" in sys.argv else (*plates, ledge, incubators, cores, curtain, domes, sea, portal, stones, fire_wall, fire_body, card):
 		make()
 	for name in sorted(os.listdir(ROOT)):
 		if name.startswith("cave-"):

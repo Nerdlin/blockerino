@@ -2,7 +2,7 @@ import type { Speck } from "./particles";
 
 // The cave comes down behind the rider: grit and small stones rain from the vault in thin streaks, more of them the nearer
 // the flash is, and dust jumps where they strike. The great stones are camp's own (components/camp/CaveArt.tsx), the flash
-// is in siege-engine/shaders/atmosphere.ts. Virtual pixels of the world.
+// is in siege-engine/shaders/atmosphere.ts. Sixths of a cell of the world.
 
 type Bit = Speck & { floor: number };
 const MOST = 150;

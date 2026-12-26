@@ -7,8 +7,7 @@ import { hpOf, RAID_MS } from "@/constants/Raids";
 import { SAFE_MS, WINDUP_MS, freshHunt, huntStep, landingFor, occupied, sees, vault, type Attack, type Hunt } from "@/constants/HeroHit";
 import { Spot } from "./Spot";
 import { Bang, HeroLoot, heroSafe } from "./HeroLoot";
-import { GREED, IvoryMask } from "./greed";
-import { AbyssCreature } from "../IslandArt";
+import { ACT, DEATH, FoeArt, foeBox, OVER_HEAD, type FoeAct } from "./greed";
 import { clash, squadPosition } from "@/constants/Frontier";
 import React, { useEffect, useRef } from "react";
 import { StyleSheet, View } from "react-native";
@@ -21,7 +20,6 @@ import { GROUND, seeded, PIXELATED, SheetView, styles } from "./parts";
 import { Arrow } from "./arrow";
 import { CoinArt, Litter } from "./drops";
 
-export { GREED, IvoryMask };
 
 export type GreedStage = "away" | "walk" | "attack" | "die";
 
@@ -34,7 +32,6 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 	const [fallen, setFallen] = React.useState(false);
 	const [hits, setHits] = React.useState(0);
 	const hp = hpOf(kind, level);
-	const special=kind==="brute" || kind==="hunter";
 	const leaper = kind === "hunter";
 	const strideTime = kind === "hunter" ? delay + (march - delay) * .72 : march;
 	// he has what he came for and runs home with it; once there he is gone, and it with him
@@ -190,8 +187,8 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 				lift.value = h.lift;
 				face.value = h.face;
 				// the sheet follows what he does: a rear back to be read, then the lunge
-				frame.value = h.mode === "wind" ? 1 + Math.min(2, Math.floor(h.t / WINDUP_MS * 3)) : h.mode === "lunge" ? 4 : h.mode === "back" ? 6
-					: quiet ? 0 : Math.floor(legs.value % 1 * GREED.walk.frames);
+				frame.value = h.mode === "wind" ? 1 + Math.min(1, Math.floor(h.t / WINDUP_MS * 2)) : h.mode === "lunge" ? (step.hit || Math.abs(h.x - rider) < 1.5 ? 4 : 3) : h.mode === "back" ? (h.t < 130 ? 5 : 6)
+					: quiet ? 0 : Math.floor(legs.value % 1 * ACT);
 				if (step.hit) {
 					heroSafe.value = campNow() + SAFE_MS;
 					runOnJS(strikeRider)(h.x);
@@ -227,7 +224,7 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 		after.value = x.value;
 		if (treading.value && !quiet) {
 			if (Math.abs(dx) < 2) legs.value += Math.abs(dx) / strideAt(stride, Math.abs(dx) * 1000 / dt, TURNS.greed);
-			frame.value = Math.floor(legs.value % 1 * GREED.walk.frames);
+			frame.value = Math.floor(legs.value % 1 * ACT);
 		}
 		if (Math.abs(dx) > .002 && Math.abs(dx) < 2) {
 			face.value = dx > 0 ? 1 : -1;
@@ -358,7 +355,7 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 	const eff: GreedStage = fallen && stage !== "away" ? "die" : stage;
 	/** the day has come and he is still on his feet: back into the dark with him */
 	const flees = eff === "die" && !fallen;
-	const sheet = eff === "attack" ? running || laden ? GREED.walk : GREED.attack : eff === "die" && !flees ? GREED.die : GREED.walk;
+	const act: "walk" | "attack" | "die" = eff === "attack" ? running || laden ? "walk" : "attack" : eff === "die" && !flees ? "die" : "walk";
 	useEffect(()=>{
     if(!aim || eff!=="attack") return;
     if(running){
@@ -382,11 +379,11 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 		hunted.current = false;
 		if (treading.value) return;
 		frame.value = 0;
-		frame.value = withRepeat(withTiming(sheet.frames - 0.51, { duration: sheet.frames * 105, easing: Easing.linear }), -1, false);
+		frame.value = withRepeat(withTiming(ACT - 0.01, { duration: ACT * 105, easing: Easing.linear }), -1, false);
 	}, [pose]);
 	useEffect(() => {
 		cancelAnimation(frame);
-		treading.value = !quiet && eff !== "away" && sheet === GREED.walk;
+		treading.value = !quiet && eff !== "away" && act === "walk";
 		// on a hunt his place is the hunt's to set, whatever the raid's clock says
 		if (hunt.value.mode !== "idle" && (eff === "walk" || eff === "attack")) {
 			fade.value = 1;
@@ -439,17 +436,17 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 			stood.current = endAt;
 			if (running) setRunning(false);
 			x.value = breach && way < 28 ? withTiming(endAt, {duration: 950, easing: Easing.linear}) : endAt;
-			frame.value = withRepeat(withTiming(sheet.frames - 0.51, { duration: sheet.frames * 100, easing: Easing.linear }), -1, false);
+			frame.value = withRepeat(withTiming(ACT - 0.01, { duration: ACT * 100, easing: Easing.linear }), -1, false);
 		} else if (flees) {
 			fade.value = 1;
 			x.value = withTiming(x.value - (endAt > startAt ? 1 : -1) * DAWN_RUN, { duration: DAWN_MS, easing: Easing.in(Easing.quad) });
 			fade.value = withDelay(DAWN_MS * .55, withTiming(0, { duration: DAWN_MS * .45 }));
 		} else {
 			frame.value = 0;
-			frame.value = withTiming(sheet.frames - 0.51, { duration: sheet.frames * 110, easing: Easing.linear });
-			fade.value = withDelay(sheet.frames * 100, withTiming(0, { duration: 500 }));
+			frame.value = withTiming(DEATH - 0.01, { duration: DEATH * 110, easing: Easing.linear });
+			fade.value = withDelay(DEATH * 100, withTiming(0, { duration: 500 }));
 		}
-	}, [quiet, eff, flees, startAt, endAt, delay, strideTime, sheet.frames, x, frame, fade, running, laden]);
+	}, [quiet, eff, flees, startAt, endAt, delay, strideTime, act, x, frame, fade, running, laden]);
 	const style = useAnimatedStyle(() => ({
 		opacity: fade.value,
 		transform: [{ translateX: (x.value + recoil.value + blown.value + dragged.value) * scale },
@@ -457,7 +454,6 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 			// a mirror image at once, never squashed on the way round
 			{ scaleX: face.value < 0 ? -1 : 1 }],
 	}));
-	const ppc = sheet.ppc ?? 6;
 	// the brute stops short of the wall: he throws what he finds there and spits out small ones, who stay when he himself falls
 	const [brood, setBrood] = React.useState<{ key: number; x: number }[]>([]);
 	const [stone, setStone] = React.useState<{ key: number; x: number; to: number; row: number }>();
@@ -497,18 +493,16 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 		{stone && <Stone key={stone.key} x={stone.x} to={stone.to} row={stone.row} scale={scale} />}
 	</React.Fragment>;
 	if (gone || home) return <>{escort}</>;
-	// on the hunt his own sheet, whatever the raid is doing
-	const shown = pose && !fallen ? GREED[pose] : sheet;
-	const striking = pose && !fallen ? pose === "attack" : eff === "attack";
+	// the mask comes off with the last blow but one: from that picture on he is one of the others
+	const skin = kind === "mask" && hits >= hp - 1 ? "raider" : kind;
+	// on the hunt it is the hunt that says what he does, whatever the raid is doing
+	const shown: FoeAct = fallen ? act : laden ? "loot" : pose ?? (kind === "brute" && exchange?.weapon === "blade" ? "attack" : act);
 	return (
 		<>
-			<Animated.View testID={dirX === 1 ? "camp-invader-west" : "camp-invader-east"} style={[styles.actor, { transformOrigin: "50% 100%", top: (GROUND - sheet.h / ppc) * scale, width: (sheet.w / ppc) * scale, height: (sheet.h / ppc) * scale }, style]}>
+			<Animated.View testID={dirX === 1 ? "camp-invader-west" : "camp-invader-east"} style={[styles.actor, foeBox(scale), { top: (GROUND - MONSTER_SIZE) * scale }, style]}>
 				<View testID={"camp-"+kind}>
-          {special ? <AbyssCreature kind={kind} scale={scale} frame={frame} attack={striking || exchange?.weapon==="blade"} dying={eff==="die" && !flees}/> :
-            <SheetView full sheet={shown} scale={scale} frame={frame}/>}
-          {kind==="mask" && hits<hp-1 && <IvoryMask frame={frame} stage={pose && !fallen ? pose : flees || laden ? "walk" : eff} unit={scale/ppc}/>}
-          {laden && !fallen && <View testID="raider-loot" {...siegeTag({siegeGlow:"yes"})} style={{ position: "absolute", left: (half - .45) * scale, top: -.7 * scale }}><CoinArt size={.9 * scale} /></View>}
-          {warn && !fallen && <View testID="raider-warning" style={{ position: "absolute", left: 1.2 * scale, top: -1.2 * scale }}><Bang scale={scale} /></View>}
+					<FoeArt kind={skin} act={shown} scale={scale} frame={frame} />
+					{warn && !fallen && <View testID="raider-warning" style={{ position: "absolute", left: (half - .32) * scale, top: (MONSTER_SIZE - OVER_HEAD[skin]) * scale }}><Bang scale={scale} /></View>}
 				</View>
 			</Animated.View>
 			{exchange && !quiet && (exchange.weapon==="arrow" ?
@@ -522,7 +516,7 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 			{fallen && scorched.current && !quiet && eff === "die" && <Ablaze scale={scale} x={(dropX ?? endAt + MONSTER_SIZE / 2) - 1} />}
 			{escort}
 			{fallen && eff === "die" && Array.from({ length: Math.max(loot, Number(laden)) }, (_, n, all = Math.max(loot, 1)) =>
-				<Litter key={n} quiet={quiet} manual={manual} heroX={heroX} pickup={pickup} scale={scale} x={(dropX ?? endAt + sheet.w / ppc / 2) + (n - (all - 1) / 2) * 1.2} />)}
+				<Litter key={n} quiet={quiet} manual={manual} heroX={heroX} pickup={pickup} scale={scale} x={(dropX ?? endAt + half) + (n - (all - 1) / 2) * 1.2} />)}
 		</>
 	);
 }
@@ -605,7 +599,6 @@ export function RiftGuards({ portal, dir, n, hits, scale, quiet }: { portal: num
 }
 
 export function Monster({ index, scale, threat, surge, startAt, endAt, travel = 700 }: { index: number; scale: number; threat: number; surge: number; startAt?: number; endAt?: number; /** how long the walk to the wall takes (ms) */ travel?: number }) {
-	const sheet = surge>0 ? GREED.attack : GREED.walk;
 	const near = useSharedValue(0);
 	const lunge = useSharedValue(0);
 	const turned = useSharedValue(1);
@@ -627,20 +620,20 @@ export function Monster({ index, scale, threat, surge, startAt, endAt, travel = 
 	const endX = endAt ?? 2 + index * 3;
 	const dirX = endX < startX ? -1 : 1;
 	const style = useAnimatedStyle(() => {
-		frame.value = Math.min(sheet.frames - 1, Math.floor(tick.value * sheet.frames));
+		frame.value = Math.min(ACT - 1, Math.floor(tick.value * ACT));
 		return {
 			opacity: Math.min(1, near.value * 3),
 			transform: [{ translateX: (startX + (endX - startX) * near.value + lunge.value * 3 * dirX) * scale }, { scaleX: dirX * turned.value < 0 ? -1 : 1 }],
 		};
 	});
 	return (
-		<Animated.View style={[styles.actor, { top: (GROUND - sheet.h / 21) * scale, width: (sheet.w / 21) * scale, height: (sheet.h / 21) * scale }, style]}>
-			<SheetView full sheet={sheet} scale={scale} frame={frame} />
+		<Animated.View style={[styles.actor, foeBox(scale), { top: (GROUND - MONSTER_SIZE) * scale }, style]}>
+			<FoeArt kind="raider" act={surge > 0 ? "attack" : "walk"} scale={scale} frame={frame} />
 		</Animated.View>
 	);
 }
 
-const BURNS = { low: { src: require("../../assets/camp/burn-low.png"), w: 20, h: 13 }, high: { src: require("../../assets/camp/burn-high.png"), w: 32, h: 20 } };
+const BURNS = { low: { src: require("../../assets/camp/burn-low.png"), w: 26, h: 17 }, high: { src: require("../../assets/camp/burn-high.png"), w: 42, h: 27 } };
 export function BurnPatch({ scale, quiet, index }: { scale: number; quiet: boolean; index: number }) {
 	const frame = useSharedValue(index % 8);
 	useEffect(() => {
@@ -649,7 +642,7 @@ export function BurnPatch({ scale, quiet, index }: { scale: number; quiet: boole
 		return () => cancelAnimation(frame);
 	}, [frame, index, quiet]);
 	// painted for the grid by scripts/bake-fire.mjs: a pixel of it is a pixel of the scene
-	const art = index % 3 ? BURNS.low : BURNS.high, unit = scale / 6;
+	const art = index % 3 ? BURNS.low : BURNS.high, unit = scale / 8;
 	const shift = useAnimatedStyle(() => ({ transform: [{translateX: -art.w * (Math.floor(frame.value) % 8) * unit}]}));
 	return <View {...siegeTag({ siege: "fire", ...(index % 3 ? {} : { siegeLight: "fire" as const }) })} style={[styles.actor, {left: (index * 1.38) * scale + (2 * scale - art.w * unit) / 2, bottom: 0, width: art.w * unit, height: art.h * unit, overflow: "hidden"}]}>
 		<Animated.Image source={art.src} resizeMode="stretch" style={[{width: art.w * 8 * unit, height: art.h * unit}, PIXELATED, shift]}/>

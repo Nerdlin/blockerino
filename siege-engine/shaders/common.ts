@@ -1,4 +1,4 @@
-import { SIEGE_CONFIG } from "../config";
+import { PIX, SIEGE_CONFIG } from "../config";
 
 export const VERTEX = `#version 300 es
 in vec2 aPosition;
@@ -17,6 +17,8 @@ export const HEAD = `#version 300 es
 precision highp float;
 in vec2 vUV;
 out vec4 finalColor;
+// pixels of the grid to a sixth of a cell: patterns are measured in those sixths, "q" where "p" is the pixel
+const float PIX = ${PIX.toFixed(6)};
 const vec2 SIZE = vec2(${SIEGE_CONFIG.view.width}.0, ${SIEGE_CONFIG.view.height}.0);
 vec2 pixel() { return floor(vUV * SIZE); }
 vec4 at(sampler2D t, vec2 p) { return texture(t, (p + 0.5) / SIZE); }

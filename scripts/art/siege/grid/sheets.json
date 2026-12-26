@@ -1,0 +1,464 @@
+{
+ "stall-bow": {
+  "cell": [
+   56,
+   54
+  ],
+  "frames": 1
+ },
+ "stall-hammer": {
+  "cell": [
+   56,
+   54
+  ],
+  "frames": 1
+ },
+ "stall-scythe": {
+  "cell": [
+   56,
+   54
+  ],
+  "frames": 1
+ },
+ "stall-shield": {
+  "cell": [
+   56,
+   54
+  ],
+  "frames": 1
+ },
+ "banner-4": {
+  "cell": [
+   34,
+   88
+  ],
+  "frames": 1
+ },
+ "crest-28": {
+  "cell": [
+   28,
+   28
+  ],
+  "frames": 16
+ },
+ "catapult": {
+  "cell": [
+   90,
+   84
+  ],
+  "frames": 7
+ },
+ "banner-1": {
+  "cell": [
+   31,
+   60
+  ],
+  "frames": 1
+ },
+ "banner-2": {
+  "cell": [
+   34,
+   66
+  ],
+  "frames": 1
+ },
+ "banner-3": {
+  "cell": [
+   34,
+   78
+  ],
+  "frames": 1
+ },
+ "banner-5": {
+  "cell": [
+   35,
+   100
+  ],
+  "frames": 1
+ },
+ "banner-6": {
+  "cell": [
+   37,
+   112
+  ],
+  "frames": 1
+ },
+ "folk-poor": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "folk-villager": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "folk-archer": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "folk-builder": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "folk-farmer": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "merchant": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "spear-walk": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "squire-walk": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "folk-hammer": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "folk-reap": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "folk-shot": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "knight-walk": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "spear": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "squire": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "knight-attack": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "folk-run-poor": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "folk-run-villager": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "folk-run-archer": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "folk-run-builder": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "folk-run-farmer": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "rest-poor": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "rest-villager": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "rest-archer": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "rest-builder": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "rest-farmer": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "rest-spear": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "rest-squire": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "rest-knight": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "rest-merchant": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "hermit-watch": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "hermit-baker": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "hermit-groom": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "hermit-guard": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "banker": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "brute": {
+  "cell": [
+   64,
+   64
+  ],
+  "frames": 4
+ },
+ "greed-walk": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "greed-attack": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "greed-death": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "greed-coin": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "mask-walk": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "mask-attack": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "mask-death": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "mask-coin": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "flyer": {
+  "cell": [
+   48,
+   48
+  ],
+  "frames": 8
+ },
+ "flyer-dive": {
+  "cell": [
+   48,
+   48
+  ],
+  "frames": 3
+ },
+ "flyer-carry": {
+  "cell": [
+   48,
+   48
+  ],
+  "frames": 1
+ },
+ "flyer-death": {
+  "cell": [
+   48,
+   48
+  ],
+  "frames": 4
+ },
+ "hunter": {
+  "cell": [
+   64,
+   64
+  ],
+  "frames": 8
+ },
+ "hunter-leap": {
+  "cell": [
+   64,
+   64
+  ],
+  "frames": 4
+ },
+ "hunter-crown": {
+  "cell": [
+   64,
+   64
+  ],
+  "frames": 1
+ },
+ "hunter-death": {
+  "cell": [
+   64,
+   64
+  ],
+  "frames": 3
+ },
+ "hermit-gems-walk": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 8
+ },
+ "hermit-gems": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 4
+ },
+ "hermit-gems-show": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 4
+ }
+}

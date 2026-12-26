@@ -11,7 +11,7 @@ import { siegeTag } from "@/siege-engine/tag";
 import { CoastArt, guideIds } from "../Coast";
 import { FrontArt, MarchArt } from "../FrontArt";
 import { Knocker, useWalk, Walker } from "./people";
-import { GROUND, PIXELATED, SheetView } from "./parts";
+import { GROUND, inBox, PIXELATED, SheetView } from "./parts";
 import { Scaffold } from "./Raise";
 import { Sprite, SpriteLoop } from "./Sprite";
 import { Spot } from "./Spot";
@@ -81,7 +81,7 @@ export function Shipyard({ front, stage, busy, scale, quiet, builder }: { front:
 /** Waits for the next coin. */
 function Loiterer({ sheet, scale, x, flip }: { sheet: PeopleSheet; scale: number; x: number; flip: boolean }) {
 	const still = useSharedValue(0), ppc = sheet.ppc ?? 6;
-	return <View style={{ position: "absolute", left: x * scale, top: (GROUND - sheet.h / ppc) * scale, transform: [{ scaleX: flip ? -1 : 1 }] }}><SheetView sheet={sheet} scale={scale} frame={still} /></View>;
+	return <View style={{ position: "absolute", left: (x + inBox(sheet)) * scale, top: (GROUND - sheet.h / ppc) * scale, transform: [{ scaleX: flip ? -1 : 1 }] }}><SheetView sheet={sheet} scale={scale} frame={still} /></View>;
 }
 /** Two builders put their shoulders to her stern. */
 function Pushers({ way, inset, scale, sheet }: { way: { value: number }; inset: number; scale: number; sheet: PeopleSheet }) {
@@ -99,7 +99,7 @@ function Treader({ sheet, scale, x }: { sheet: PeopleSheet; scale: number; x: nu
 	}, [step]);
 	const ppc = sheet.ppc ?? 6, k = scale / ppc;
 	const legs = useAnimatedStyle(() => ({ transform: [{ translateX: -(Math.floor(step.value) % sheet.frames) * sheet.w * k }] }));
-	return <View style={{ position: "absolute", left: x * scale, top: (GROUND - sheet.h / ppc) * scale, width: sheet.w * k, height: sheet.h * k, overflow: "hidden", transform: [{ scaleX: -1 }] }}>
+	return <View style={{ position: "absolute", left: (x + inBox(sheet)) * scale, top: (GROUND - sheet.h / ppc) * scale, width: sheet.w * k, height: sheet.h * k, overflow: "hidden", transform: [{ scaleX: -1 }] }}>
 		<Animated.Image source={sheet.src} resizeMode="stretch" style={[{ width: sheet.w * sheet.frames * k, height: sheet.h * k }, PIXELATED, legs]} />
 	</View>;
 }
