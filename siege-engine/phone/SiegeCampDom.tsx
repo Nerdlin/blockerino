@@ -13,13 +13,14 @@ import { effectsProfileSetting } from "@/constants/EffectsProfile";
 import { languageAtom, type Language } from "@/constants/Localization";
 import { holdCamp } from "@/constants/CampTime";
 import { flushScene, stayAtom, type CampStay } from "@/constants/CampStay";
+import { crestSetting } from "@/constants/Crest";
 import { buttonsSetting } from "@/constants/SiegeButtons";
 import { siegeAudio } from "../audio";
 import { createGuestSync, type FrontLink } from "./bridge";
 import { buildShop, isPaid, type ShopData, type ShopMethod } from "./shop";
 
 export type DomScene = Omit<React.ComponentProps<typeof CampScene>, "shop">;
-export type DomEnv = { language: Language; quiet: boolean; folk: string; /** loudness of the effects and of the music, 0 when they are off */ sfx: number; music: number; /** square buttons instead of the clean screen */ buttons: boolean; /** the app is in front: nothing sounds behind another one */ awake: boolean };
+export type DomEnv = { language: Language; quiet: boolean; folk: string; /** loudness of the effects and of the music, 0 when they are off */ sfx: number; music: number; /** square buttons instead of the clean screen */ buttons: boolean; /** the coat of arms (constants/Crest.ts) */ crest: string; /** the app is in front: nothing sounds behind another one */ awake: boolean };
 export type DomCall = (kind: string, arg?: unknown) => Promise<unknown>;
 
 type Props = {
@@ -48,6 +49,7 @@ export default function SiegeCampDom({ scene, shop: data, link, stay, flush, env
 		store.set(languageAtom, env.language);
 		effectsProfileSetting.set(env.quiet ? "light" : "full");
 		buttonsSetting.set(env.buttons);
+		crestSetting.set(env.crest);
 		void AsyncStorage.setItem("CAMP_FOLK_LOOK", env.folk).catch(() => undefined);
 		store.set(stayAtom, stay);
 		store.sub(stayAtom, () => void calls.current("stay", store.get(stayAtom)));
@@ -58,7 +60,8 @@ export default function SiegeCampDom({ scene, shop: data, link, stay, flush, env
 		store.set(languageAtom, env.language);
 		effectsProfileSetting.set(env.quiet ? "light" : "full");
 		buttonsSetting.set(env.buttons);
-	}, [store, env.language, env.quiet, env.buttons]);
+		crestSetting.set(env.crest);
+	}, [store, env.language, env.quiet, env.buttons, env.crest]);
 
 	// What the app sends while a page is still loading goes nowhere. So the first thing it does is to ask for all of it again:
 	// without that it went on with an old camp, and the app threw away whatever was done there.

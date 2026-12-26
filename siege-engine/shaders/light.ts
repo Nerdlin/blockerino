@@ -45,7 +45,11 @@ void main() {
 	float shade = 0.0;
 	if (p.y >= uGround && p.y < uGround + 4.0) shade = step(0.9, at(uWorld, vec2(p.x, uGround - 5.0)).a) * uShadow * (1.0 - (p.y - uGround) * 0.25);
 	float deep = thicket(p.x);
-	sky *= 1.0 - uDusk.x * deep;
+	// the wood begins as a ragged wall of leaves far behind the road, not as a line drawn down the sky
+	vec2 leaf = floor(vec2(p.x + uCamera, p.y) / 2.0);
+	float ragged = (noise(vec2(p.y / 19.0, 4.0)) - 0.5) * 58.0 + (noise(leaf / vec2(2.6, 2.1)) - 0.5) * 16.0;
+	float wall = step(0.2, thicket(clamp(p.x + ragged, 0.0, SIZE.x - 1.0)));
+	sky *= 1.0 - uDusk.x * mix(deep, wall, 0.8);
 	// white feathers and linen drink less of a lamp than wood and earth: their folds have to stay
 	float pale = smoothstep(0.52, 0.92, dot(world.rgb, vec3(0.34, 0.5, 0.16)));
 	// bright dyes drink less too: a violet banner by a torch stays violet instead of going pink, a red horse stays a horse

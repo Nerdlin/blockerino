@@ -13,7 +13,11 @@ export type SiegeFx =
 	| { t: "coinPick"; x: number }
 	/** a coin settles in the purse, the n-th of a handful */ | { t: "purse"; n: number }
 	/** a paid coin lands in slot `n` of the price, `row` cells from the top */ | { t: "coinSlot"; x: number; row: number; n: number }
-	| { t: "wallBlow"; x: number; breach: boolean }
+	/** `wood` a palisade, `out` the side the blow came from */ | { t: "wallBlow"; x: number; breach: boolean; wood?: boolean; out?: 1 | -1 }
+	/** a blow that finds a body: a sword, a spear, the teeth of the wolf */ | { t: "clash"; x: number; by: "blade" | "spear" | "bite" }
+	/** a raider rears back before he leaps at the rider */ | { t: "snarl"; x: number }
+	/** a deer runs for its life, said again with every bound */ | { t: "bolting"; x: number }
+	/** a bow, a hammer or a scythe struck out of somebody's hands lands on the road */ | { t: "toolFall"; x: number }
 	/** virtual pixels */ | { t: "shake"; px: number }
 	/** 0 is silence, 0.3 the loudest */ | { t: "rumble"; level: number }
 	| { t: "hammer"; x: number; kind: "build" | "chop" }
@@ -61,10 +65,16 @@ export type SiegeFx =
 	/** the cave is gone, or the war is won; the crown is lost */ | { t: "victory" | "defeat" };
 
 type Handler = (e: SiegeFx) => void;
-const handlers = new Set<Handler>();
+const handlers = new Set<Handler>(), players = new Set<Handler>();
 
 export function emitFx(e: SiegeFx) {
-	for (const handler of [...handlers]) handler(e);
+	for (const handler of [...handlers, ...players]) handler(e);
+}
+
+/** For a figure of the scene that moves with what it has just done, an archer with his arrow: it does not count as a renderer. */
+export function watchFx(handler: Handler): () => void {
+	players.add(handler);
+	return () => void players.delete(handler);
 }
 
 /** Returns the way to stop listening. */

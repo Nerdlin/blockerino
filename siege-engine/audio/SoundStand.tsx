@@ -55,7 +55,8 @@ const SOUNDS: { group: string; list: Try[] }[] = [
 		["Баллиста", { t: "bolt", x: -8, toX: 14, flightMs: 500 }],
 		["Катапульта, камень", { t: "catapult", x: -10, toX: 12, flightMs: 900 }, [900, { t: "stoneHit", x: 12 }]],
 		["Катапульта, бочка огня", { t: "catapult", x: -10, toX: 12, flightMs: 900 }, [900, { t: "fireBurst", x: 12 }]],
-		["Удар в стену", { t: "wallBlow", x: 0, breach: false }], ["Стена рухнула", { t: "wallBlow", x: 0, breach: true }], ["Копьё сломано", { t: "spearBreak", x: 0 }],
+		["Удар в стену", { t: "wallBlow", x: 0, breach: false }], ["Стена рухнула", { t: "wallBlow", x: 0, breach: true }], ["Палисад: удар", { t: "wallBlow", x: 0, breach: false, wood: true }], ["Палисад рухнул", { t: "wallBlow", x: 0, breach: true, wood: true }], ["Копьё сломано", { t: "spearBreak", x: 0 }],
+		["Меч по врагу", { t: "clash", x: 0, by: "blade" }], ["Копьё по врагу", { t: "clash", x: 0, by: "spear" }], ["Инструмент выбит из рук", { t: "toolFall", x: 0 }],
 		["Рог тревоги", { t: "horn", x: 0 }],
 	] },
 	{ group: "Работа", list: [
@@ -65,11 +66,11 @@ const SOUNDS: { group: string; list: Try[] }[] = [
 	{ group: "Море", list: [["Корабельный колокол", { t: "bell", x: 0 }], ["Отплытие", { t: "castOff", x: 0 }], ["Рыба", { t: "splash", x: 0 }]] },
 	{ group: "Скакуны", list: [
 		["Грифон: крылья", { t: "wingBeat", x: -3, dir: -1 }, { t: "wingBeat", x: 3, dir: 1 }], ["Огненный конь: щит", { t: "aegis", x: 0 }],
-		["Огненный конь: копыта", ...times(12, 130, () => ({ t: "hoofFire", x: 0, dir: 1 }))], ["Крокодил: струя огня", { t: "breath", x: 0, toX: 20, ms: 520 }], ["Волк: прыжок", { t: "pounce", x: 0, dir: 1 }],
+		["Огненный конь: копыта", ...times(12, 130, () => ({ t: "hoofFire", x: 0, dir: 1 }))], ["Крокодил: струя огня", { t: "breath", x: 0, toX: 20, ms: 520 }], ["Волк: прыжок", { t: "pounce", x: 0, dir: 1 }], ["Волк: укус", { t: "clash", x: 0, by: "bite" }], ["Олень убегает", ...times(6, 250, () => ({ t: "bolting", x: 0 }))],
 	] },
 	{ group: "Враги", list: [
 		["Бросок камня", { t: "stoneThrow", x: 0, toX: 10, flightMs: 700 }, [700, { t: "stoneHit", x: 10 }]], ["Плевок", { t: "spit", x: 0 }], ["Летун схватил", { t: "grab", x: 0, row: 12 }],
-		["Мелкий враг убит", { t: "foeDown", x: 0, big: false }], ["Громила убит", { t: "foeDown", x: 0, big: true }], ["Удар по порталу", { t: "riftHit", x: 0 }], ["Телепорт", { t: "teleport", x: 0 }], ["Статуя проснулась", { t: "bless", x: 0 }],
+		["Замахнулся на всадника", { t: "snarl", x: 0 }], ["Мелкий враг убит", { t: "foeDown", x: 0, big: false }], ["Громила убит", { t: "foeDown", x: 0, big: true }], ["Удар по порталу", { t: "riftHit", x: 0 }], ["Телепорт", { t: "teleport", x: 0 }], ["Статуя проснулась", { t: "bless", x: 0 }],
 		["Колокол сумерек", { t: "duskBell" }], ["Рёв волны мести", { t: "wrath" }],
 		["Наступает ночь", { t: "nightFalls", night: 0, blood: false }], ["Кровавая тревога", { t: "nightFalls", night: 0, blood: true }],
 	] },

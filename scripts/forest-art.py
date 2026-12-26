@@ -1039,6 +1039,14 @@ def canopy(seed, w, h, conifer=False, base=0):
                         cv.put(int(x) + rng.choice((-1, 1)), y, tones[rng.choice((2, 3))])
                     x += rng.choice((0, 0, 0, -1, 1))
                     y += 1
+        if base:
+            # the closed row ends in leaves, not in a straight cut: a deeper piece shows its side next to a higher one
+            for x in range(w):
+                d = min(x, w - 1 - x)
+                if d >= 24:
+                    continue
+                low = 8 + h * (0.06 + 0.94 * (d / 24) ** 1.15) + 5 * math.sin(d * 0.8 + p0) + 3 * math.sin(d * 1.9 + p1) + rng.random() * 5
+                cv.px[max(8, int(low)):, x] = 0
         clean(cv, 5)
         outline(cv, 0.62)
         if season == "winter":

@@ -210,12 +210,49 @@ export function coinPick(k: Kit, t: number) {
 	tone(k, { t, peak: 0.03, dur: 0.05, freq: 3136, to: 4186 });
 }
 
-export function wallBlow(k: Kit, t: number, breach: boolean) {
+export function wallBlow(k: Kit, t: number, breach: boolean, wood = false) {
+	// boards crack where stone only thuds
+	if (wood) for (let i = 0; i < (breach ? 5 : 1); i++) hiss(k, { t: t + i * 0.055 + k.random() * 0.02, peak: 0.13 * (1 - i / 8), attack: 0.001, dur: 0.03, filters: [["bandpass", 1100 + k.random() * 900, 2]] });
 	hiss(k, { t, peak: breach ? 0.26 : 0.2, dur: breach ? 0.35 : 0.12, filters: [["lowpass", 500]] });
 	tone(k, { t, peak: breach ? 0.2 : 0.12, dur: breach ? 0.25 : 0.1, freq: 90, to: 50 });
 	if (!breach) return;
 	// stones coming down after the wall gives way
 	for (let i = 0; i < 6; i++) hiss(k, { t: t + 0.09 + i * 0.07 + k.random() * 0.04, peak: 0.1 * (1 - i / 8), dur: 0.05, filters: [["lowpass", 600 + k.random() * 900]] });
+}
+
+/** A blow that finds a body: steel rings short and dull, a spear goes in with a knock, teeth only snap. */
+export function clash(k: Kit, t: number, by: "blade" | "spear" | "bite") {
+	const r = vary(k, 0.08);
+	if (by === "blade") for (const [freq, share] of [[1870, 1], [2930, 0.6], [4410, 0.3]]) tone(k, { t, peak: 0.05 * share, attack: 0.001, dur: 0.11 * share + 0.03, freq: freq * r, to: freq * r * 0.98 });
+	if (by === "bite") hiss(k, { t, peak: 0.1, attack: 0.001, dur: 0.02, filters: [["bandpass", 1900 * r, 2]] });
+	hiss(k, { t, peak: by === "blade" ? 0.1 : 0.14, dur: 0.05, filters: [["lowpass", by === "spear" ? 1500 : 1000]] });
+	tone(k, { t: t + 0.006, peak: 0.1, dur: 0.07, freq: 165 * r, to: 90 * r });
+}
+
+/** One of them rears back: a dry rasp in the throat, rising. */
+export function snarl(k: Kit, t: number) {
+	const throat = k.ctx.createBiquadFilter(), r = vary(k, 0.12);
+	throat.type = "bandpass";
+	throat.frequency.setValueAtTime(700, t);
+	throat.frequency.linearRampToValueAtTime(1500, t + 0.24);
+	throat.Q.value = 1.8;
+	throat.connect(k.out);
+	tone(k, { t, peak: 0.1, attack: 0.03, hold: 0.14, release: 0.12, freq: 150 * r, to: 235 * r, glide: 0.26, type: "sawtooth", sway: { hz: 29, cents: 210 }, into: throat });
+	hiss(k, { t: t + 0.03, peak: 0.045, attack: 0.04, hold: 0.1, release: 0.14, filters: [["bandpass", 1700, 1.2]] });
+}
+
+/** A light beast at full stretch: two small hooves in the turf. */
+export function bolting(k: Kit, t: number) {
+	for (const at of [0, 0.065]) {
+		hiss(k, { t: t + at, peak: 0.07, dur: 0.035, filters: [["lowpass", 620 * vary(k, 0.1)]] });
+		tone(k, { t: t + at, peak: 0.05, dur: 0.045, freq: 125 * vary(k, 0.1), to: 78 });
+	}
+}
+
+/** A tool falls on the road: the handle knocks twice, the iron answers. */
+export function toolFall(k: Kit, t: number) {
+	for (const [at, peak] of [[0, 0.12], [0.085, 0.06]]) tone(k, { t: t + at, peak, dur: 0.05, freq: 410 * vary(k, 0.08), to: 260, type: "triangle" });
+	tone(k, { t, peak: 0.028, attack: 0.001, dur: 0.14, freq: 2210 * vary(k, 0.05) });
 }
 
 export function thump(k: Kit, t: number, px: number) {

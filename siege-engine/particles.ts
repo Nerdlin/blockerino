@@ -14,7 +14,7 @@ export type AirInput = {
 	day: number; dark: boolean; season: Season; weather: "clear" | "rain" | "snow"; wind: number; cave: boolean;
 	fires: { x: number; y: number; rate: number }[];
 	/** the rider's horse; `speed` signed, cells a second */
-	hoof?: { x: number; speed: number; ridden: number; gait: Gait; /** where he looks */ way?: 1 | -1 };
+	hoof?: { x: number; speed: number; /** turns of its legs */ turns: number; gait: Gait; /** where he looks */ way?: 1 | -1 };
 	/** the horse is spent: it breathes hard; `x` in virtual pixels */
 	breath?: { x: number; way: 1 | -1; moving: boolean };
 	/** fireflies do not come out under a blood moon */
@@ -144,8 +144,7 @@ export class Particles {
 		const speck = (x: number, vx: number, vy: number, life: number, w: number) => this.dust.push({ x, y: i.ground - 1, vx, vy, age: 0, life, w, h: 1, color, alpha: 1 });
 		/** a clod turned up by a hoof, and the dust that rolls after it */
 		const roll = (x: number, vx: number, art: ArtId, life: number) => this.puffs.push({ x, y: i.ground, vx, vy: 0, age: 0, life, w: 1, h: 1, color, alpha: 1, art, flip: vx < 0 });
-		const stride = h.gait === "gallop" ? C.strideRun : C.strideWalk;
-		const fall = Math.floor(h.ridden / (stride / 2));
+		const fall = Math.floor(h.turns * 2);
 		if (fall !== this.pace && (h.gait === "trot" || h.gait === "gallop")) {
 			const way = -Math.sign(h.speed);
 			for (let n = h.gait === "gallop" ? 3 : 1; n > 0; n--) speck(h.x + way * (4 + r() * 8), way * (4 + r() * 10), -5 - r() * 9, 0.4 + r() * 0.4, r() < 0.4 ? 2 : 1);
@@ -198,11 +197,11 @@ export class Particles {
 		}
 	}
 	/** Dust along the foot of what is being built. */
-	cloud(x: number, ground: number, width: number) {
+	cloud(x: number, ground: number, width: number, wait = 0) {
 		const r = this.random;
 		for (let n = 0; n < 14; n++) {
 			const at = (r() - 0.5) * width, art = (["scuff7", "scuff12", "scuff12", "scuff20"] as const)[Math.floor(r() * 4)];
-			this.puffs.push({ x: x + at, y: ground, vx: Math.sign(at) * (4 + r() * 9), vy: 0, age: -r() * 0.12, life: 0.6 + r() * 0.5, w: 1, h: 1, color: r() < 0.5 ? 0xd9c7a2 : 0xb9a47e, alpha: 0, art, flip: at < 0 });
+			this.puffs.push({ x: x + at, y: ground, vx: Math.sign(at) * (4 + r() * 9), vy: 0, age: -wait - r() * 0.12, life: 0.6 + r() * 0.5, w: 1, h: 1, color: r() < 0.5 ? 0xd9c7a2 : 0xb9a47e, alpha: 0, art, flip: at < 0 });
 		}
 	}
 	/** A tree goes over: its leaves come off along the whole crown and drift down to the grass. */
@@ -213,7 +212,8 @@ export class Particles {
 			const up = 0.35 + 0.65 * r();
 			this.dust.push({ x: x + way * up * high * (0.35 + 0.6 * r()) + (r() - 0.5) * 10, y: ground - up * high * (0.15 + 0.6 * r()), vx: way * (4 + r() * 18) + (r() - 0.5) * 16, vy: -16 + r() * 14, age: -r() * 0.35, life: 1.3 + r() * 1.1, w: 1, h: 1, color: colors[Math.floor(r() * colors.length)], alpha: 0, ...(r() < 0.6 ? { art: "leaf" as const } : {}) });
 		}
-		this.cloud(x + way * high * 0.5, ground, high * 0.8);
+		// the dust comes when it strikes the road, not when it begins to lean
+		this.cloud(x + way * high * 0.5, ground, high * 0.8, 0.72);
 	}
 
 	get air(): Air {

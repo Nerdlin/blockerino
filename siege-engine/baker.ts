@@ -1,6 +1,9 @@
 import { frost } from "./frost";
+import { Image as Picture } from "react-native";
 import { CanvasSource, Texture } from "pixi.js";
+import { crestOf, crestSetting } from "@/constants/Crest";
 import { SIEGE_CONFIG, selOutFor } from "./config";
+import { bears, charge, clothName, dye, type Pixels } from "./crest";
 import { findEyes, lightEyes, type Eye } from "./eyes";
 import { stackBox, stackKey, type Box } from "./matrix";
 import { selOut } from "./selout";
@@ -11,8 +14,10 @@ import { shrink } from "./shrink";
 
 export type Crop = { x: number; y: number; w: number; h: number };
 export type Spot = { /** 0..1 across the picture */ u: number; v: number };
-type Source = { image: HTMLImageElement; /** the picture to draw from: with its black line recoloured, if it had one */ art: HTMLImageElement | HTMLCanvasElement; ready: boolean; soft: boolean; color: [number, number, number]; /** lit windows of each part of the picture that was asked about */ spots?: Map<string, Spot[]>; /** of a raider */ eyes?: Eye[] };
+type Source = { image: HTMLImageElement; /** the picture to draw from: with its black line recoloured, if it had one */ art: HTMLImageElement | HTMLCanvasElement; ready: boolean; soft: boolean; color: [number, number, number]; /** lit windows of each part of the picture that was asked about */ spots?: Map<string, Spot[]>; /** of a raider */ eyes?: Eye[]; /** its name, if there is cloth in it that bears the coat of arms */ cloth?: string };
 type Baked = { texture: Texture; used: number };
+
+const CLOTH = require("../assets/camp/crest-cloth.png");
 
 const LIMIT = 2600;
 /** outfits put together from layers: a few outfits of eight frames */
@@ -40,6 +45,45 @@ export class Baker {
 	arrivals = 0;
 	/** pictures asked for and still on their way */
 	pending = 0;
+	/** what is cloth in the pictures, and where: assets/camp/crest-cloth.png */
+	private cloth?: Pixels;
+	/** pictures that came before it did */
+	private waiting: (() => void)[] = [];
+	private crest = crestOf(crestSetting.get());
+	private own = !!crestSetting.get();
+	private still = crestSetting.subscribe(() => {
+		if (!this.guest) this.arms(crestSetting.get());
+	});
+	private guest = false;
+
+	constructor() {
+		void crestSetting.load();
+		const image = new Image();
+		const done = () => { this.waiting.forEach((go) => go()); this.waiting = []; };
+		image.onload = () => {
+			const canvas = canvasOf(image.naturalWidth, image.naturalHeight);
+			const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+			ctx.drawImage(image, 0, 0);
+			this.cloth = ctx.getImageData(0, 0, canvas.width, canvas.height);
+			done();
+		};
+		// without it the banners keep the colours they were drawn in
+		image.onerror = () => { this.cloth = { data: new Uint8ClampedArray(0), width: 0, height: 0 }; done(); };
+		image.src = Picture.resolveAssetSource?.(CLOTH)?.uri ?? CLOTH.uri ?? CLOTH;
+	}
+
+	/** The camp of another player: his arms are not known here, so his banners are those of the first camps. */
+	foreign() {
+		this.guest = true;
+		this.arms("");
+	}
+
+	private arms(raw: string) {
+		this.crest = crestOf(raw);
+		this.own = !!raw;
+		for (const [url, s] of this.sources) if (s.cloth && s.ready) this.outline(s, url);
+		this.arrivals++;
+	}
 
 	source(url: string): Source | undefined {
 		let s = this.sources.get(url);
@@ -50,13 +94,15 @@ export class Baker {
 			this.sources.set(url, fresh);
 			this.pending++;
 			image.onerror = () => { this.pending--; };
-			image.onload = () => {
+			const arrive = () => {
 				this.pending--;
 				this.inspect(fresh);
 				this.outline(fresh, url);
 				fresh.ready = true;
 				this.arrivals++;
 			};
+			fresh.cloth = clothName(url);
+			image.onload = () => { if (fresh.cloth && !this.cloth) this.waiting.push(arrive); else arrive(); };
 			image.src = url;
 		}
 		return s.ready ? s : undefined;
@@ -135,10 +181,14 @@ export class Baker {
 		ctx.drawImage(s.image, 0, 0);
 		const picture = ctx.getImageData(0, 0, w, h);
 		if (!url.startsWith("data:") && SIEGE_CONFIG.selOut.enemies.files.test(url)) s.eyes = findEyes(picture.data, w, h);
-		if (!selOut(picture.data, w, h, selOutFor(url))) return;
+		const dyed = this.crested(s);
+		if (dyed) dye(picture, s.cloth!, this.cloth!, this.crest);
+		if (!selOut(picture.data, w, h, selOutFor(url)) && !dyed) { s.art = s.image; return; }
 		ctx.putImageData(picture, 0, 0);
 		s.art = canvas;
 	}
+
+	private crested = (s: Source) => !!s.cloth && !!this.cloth?.width && !s.soft && bears(s.cloth, this.own);
 
 	/** Lit windows: small warm bright patches of a building, at most four. For a strip of frames, those of the frame shown. */
 	windows(url: string, part: Crop): Spot[] {
@@ -176,7 +226,7 @@ export class Baker {
 	get(url: string, crop: Crop, w: number, h: number, wind = 0, field = false, lift = 1, rim = 0, rich = 1, rimColor: number = SIEGE_CONFIG.moonlit.rim, /** depth of the snow on it, 0..3 */ snow = 0): Texture | undefined {
 		const s = this.source(url);
 		if (!s) return undefined;
-		const key = `${url}|${crop.x.toFixed(1)},${crop.y.toFixed(1)},${crop.w.toFixed(1)},${crop.h.toFixed(1)}|${w}x${h}|${field ? "f" : ""}${wind}|${lift}${rim ? "r" + rim + "," + rimColor : ""}|${rich}${snow ? "s" + snow : ""}`;
+		const key = `${url}|${crop.x.toFixed(1)},${crop.y.toFixed(1)},${crop.w.toFixed(1)},${crop.h.toFixed(1)}|${w}x${h}|${field ? "f" : ""}${wind}|${lift}${rim ? "r" + rim + "," + rimColor : ""}|${rich}${snow ? "s" + snow : ""}${s.cloth ? "c" + this.own + Object.values(this.crest).join() : ""}`;
 		const known = this.baked.get(key);
 		if (known) {
 			known.used = this.frame;
@@ -184,6 +234,12 @@ export class Baker {
 		}
 		const pad = field ? 2 : wind ? SWAY + 1 : 0;
 		let canvas = this.resample(s, crop, w, h);
+		if (this.crested(s)) {
+			const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+			const picture = ctx.getImageData(0, 0, w, h);
+			charge(picture, s.cloth!, this.cloth!, this.crest, crop);
+			ctx.putImageData(picture, 0, 0);
+		}
 		if (snow) whiten(canvas, snow);
 		if (lift !== 1 || rim || rich !== 1) brighten(canvas, lift, rim, rich, rimColor);
 		if (pad) canvas = bend(canvas, wind, field, pad);
@@ -233,6 +289,7 @@ export class Baker {
 	}
 	get size() { return this.baked.size; }
 	destroy() {
+		this.still();
 		for (const { texture } of this.baked.values()) texture.destroy(true);
 		this.baked.clear();
 		this.stacks.clear();

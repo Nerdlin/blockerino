@@ -1,5 +1,6 @@
 import { SIEGE_CONFIG, type PhaseId } from "./config";
 import type { Season } from "./scenery";
+import { strideAt, strideOf, TURNS, type Stride } from "@/constants/Stride";
 
 export type { PhaseId };
 
@@ -21,10 +22,11 @@ export function springStep(s: Spring, target: number, stiffness: number, damping
 }
 
 export type Gait = "idle" | "walk" | "trot" | "gallop";
-export type HeroMotion = Spring & { /** where he looks, always the way he goes: a drawn rider is mirrored at once, never squeezed */ way: 1 | -1; gait: Gait; /** cells ridden */ ridden: number; bob: number };
-export const heroAt = (x: number): HeroMotion => ({ x, v: 0, way: 1, gait: "idle", ridden: 0, bob: 0 });
+export type HeroMotion = Spring & { /** where he looks, always the way he goes: a drawn rider is mirrored at once, never squeezed */ way: 1 | -1; gait: Gait; /** cells ridden */ ridden: number; /** turns of the legs, 1 is one stride */ turns: number; bob: number };
+const LEGS = strideOf("hero_mount_chestnut");
+export const heroAt = (x: number): HeroMotion => ({ x, v: 0, way: 1, gait: "idle", ridden: 0, turns: 0, bob: 0 });
 
-export function heroStep(h: HeroMotion, target: number, dt: number, cfg: typeof SIEGE_CONFIG.hero = SIEGE_CONFIG.hero, bobGallop: number = cfg.bobGallop): HeroMotion {
+export function heroStep(h: HeroMotion, target: number, dt: number, cfg: typeof SIEGE_CONFIG.hero = SIEGE_CONFIG.hero, bobGallop: number = cfg.bobGallop, legs: Stride = LEGS): HeroMotion {
 	// a teleport or a new island: do not gallop across the map
 	if (Math.abs(target - h.x) > cfg.snapCells) return { ...heroAt(target), way: h.way };
 	let next = springStep(h, target, cfg.stiffness, cfg.damping, dt);
@@ -33,19 +35,21 @@ export function heroStep(h: HeroMotion, target: number, dt: number, cfg: typeof 
 	const way = speed > cfg.idleBelow ? (next.v > 0 ? 1 : -1) : h.way;
 	const gait: Gait = speed < cfg.idleBelow ? "idle" : speed < cfg.trotFrom ? "walk" : speed < cfg.gallopFrom ? "trot" : "gallop";
 	const ridden = h.ridden + speed * dt;
+	// the legs turn over as fast as the ground goes by under them: a hoof that is down stays where it is
+	const turns = h.turns + (speed * dt) / (gait === "gallop" ? strideAt(legs.run, speed, TURNS.run) : strideAt(legs.walk, speed, TURNS.walk));
 	const lift = gait === "gallop" ? bobGallop : gait === "trot" ? cfg.bobTrot : 0;
-	const bob = lift * Math.abs(Math.sin((ridden / (gait === "gallop" ? cfg.strideRun : cfg.strideWalk)) * Math.PI * 2));
-	return { ...next, way, gait, ridden, bob };
+	const bob = lift * Math.abs(Math.sin(turns * Math.PI * 2));
+	return { ...next, way, gait, ridden, turns, bob };
 }
 
 /** The rider of a picture that does not glide (reduced motion): he stands where the rules have him and looks where he has just gone. */
 export function heroPlaced(h: HeroMotion, x: number, facing: 1 | -1 | 0): HeroMotion {
 	const dx = x - h.x;
-	return { ...heroAt(x), ridden: h.ridden, way: Math.abs(dx) > 0.02 && Math.abs(dx) < 3 ? (dx > 0 ? 1 : -1) : facing || h.way };
+	return { ...heroAt(x), ridden: h.ridden, turns: h.turns, way: Math.abs(dx) > 0.02 && Math.abs(dx) < 3 ? (dx > 0 ? 1 : -1) : facing || h.way };
 }
 
-/** Which picture of a strip of `frames` belongs to the distance ridden. */
-export const strideFrame = (ridden: number, stride: number, frames: number) => Math.floor((((ridden / stride) % 1) + 1) % 1 * frames) % frames;
+/** Which picture of a strip of `frames` belongs to so many turns of the legs. */
+export const strideFrame = (turns: number, frames: number) => Math.floor(((turns % 1) + 1) % 1 * frames) % frames;
 
 export function cameraTarget(hero: Pick<HeroMotion, "x" | "v" | "way">, cfg: typeof SIEGE_CONFIG.camera = SIEGE_CONFIG.camera, leadMax: number = cfg.leadMax): number {
 	return hero.x + hero.way * Math.min(leadMax, cfg.leadRest + Math.abs(hero.v) * cfg.leadPerSpeed);

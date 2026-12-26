@@ -6,6 +6,7 @@ import type { Glow } from "@/constants/Glow";
 import type { Season } from "./scenery";
 import type { RideState } from "@/constants/CampWorld";
 import type { MonarchState } from "@/constants/Monarch";
+import type { Stride } from "@/constants/Stride";
 
 /** What the scene tells the renderer. Everything in world cells; the rules stay in React, the renderer only looks. */
 export type SiegeWorld = {
@@ -38,6 +39,8 @@ export type SiegeWorld = {
 	peerMonarch?: MonarchState | null;
 	/** how much lower than on a horse he sits, virtual pixels: his torch goes down with him */
 	saddle?: number;
+	/** cells to one turn of the legs of what he rides (constants/Stride.ts); the chestnut's when not given */
+	legs?: Stride;
 	/** his strength and gait as the rules know them: a tired mount breathes hard */
 	ride?: SharedValue<RideState>;
 	/** this scene is heard: the hub and the cave, not a picture of a camp */

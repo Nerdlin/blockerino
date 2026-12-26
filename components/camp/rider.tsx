@@ -8,10 +8,11 @@ import { Sage } from "../CampExpedition";
 import Svg, { Rect } from "react-native-svg";
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useFrameCallback, useSharedValue, withRepeat, withSequence, withTiming, type SharedValue } from "react-native-reanimated";
 import { saddleOffset } from "@/constants/CampHero";
+import { strideAt, strideOf, TURNS } from "@/constants/Stride";
 import { PEOPLE } from "@/constants/CampPeople";
 import { WATER_TOP } from "@/constants/CampArt";
 import { CORE_X } from "@/constants/CampWorld";
-import { GROUND, SheetView, styles } from "./parts";
+import { BREATH, GROUND, SheetView, styles } from "./parts";
 import { emitFx } from "@/siege-engine/fx";
 import { heroBlink, heroKnock } from "./HeroLoot";
 
@@ -61,7 +62,7 @@ export function Rider({ eating = false, flap = 0, guide, uncrowned, passenger, q
 	const frame = useSharedValue(0);
 	const runFrame = useSharedValue(0);
 	const last = useSharedValue(0);
-  const travelled=useSharedValue(0);
+  const turns=useSharedValue(0),lastFrame=useSharedValue(0),legs=strideOf(sprite[0]);
 	const dir = useSharedValue(1);
 	const moving = useSharedValue(false);
  const lastMotion=useSharedValue(-100);
@@ -70,30 +71,33 @@ export function Rider({ eating = false, flap = 0, guide, uncrowned, passenger, q
 	const engine = useSiegeEngineOn();
 	useEffect(() => {
 		if (quiet) return;
-		idleFrame.value = withRepeat(withTiming(7.49, { duration: 1280, easing: Easing.linear }), -1, false);
+		idleFrame.value = withRepeat(withTiming(7.49, { duration: silver ? 1280 : 2600, easing: Easing.linear }), -1, false);
 		return () => cancelAnimation(idleFrame);
 	}, [idleFrame, silver, quiet]);
 	useFrameCallback(({timestamp}) => {
 		const dx = last.value ? x.value - last.value : 0;
 		if (Math.abs(dx) > .002) {
+   const speed=Math.abs(dx)*1000/Math.max(8,timestamp-lastFrame.value);
    lastMotion.value=timestamp;
    dir.value = dx > 0 ? 1 : -1;
-   travelled.value+=Math.abs(dx);
+   turns.value+=Math.abs(dx)/(gallop.value>0?strideAt(legs.run,speed,TURNS.run):strideAt(legs.walk,speed,TURNS.walk));
   }
+  lastFrame.value=timestamp;
   moving.value=timestamp-lastMotion.value<70;
 		last.value = x.value;
 	});
 	const body = useAnimatedStyle(() => {
 		const walking = moving.value;
-		frame.value = walking ? Math.floor(((travelled.value / (gallop.value > 0 && !run ? 2.6 : 4.2)) % 1 + 1) % 1 * sheet.frames) % sheet.frames : 0;
-		if (run) runFrame.value = walking ? Math.floor(((travelled.value / 7) % 1 + 1) % 1 * run.frames) % run.frames : 0;
+		frame.value = walking ? Math.floor(turns.value % 1 * sheet.frames) % sheet.frames : 0;
+		if (run) runFrame.value = walking ? Math.floor(turns.value % 1 * run.frames) % run.frames : 0;
 		const facing = fighting && !walking ? (x.value < CORE_X + 32 ? -1 : 1) : dir.value;
 		// struck: thrown a little and blinking while he cannot be struck again
 		return { opacity: heroBlink.value, transform: [{ translateX: (x.value + heroKnock.value - sheet.w / (sheet.ppc ?? 6) / 2) * scale }, { scaleX: facing < 0 ? -1 : 1 }] };
 	});
 	const walkStyle = useAnimatedStyle(() => ({
 		transformOrigin: "50% 100%",
-		transform: [{ scaleY: moving.value || silver ? 1 : 1 + 0.014 * Math.sin(idleFrame.value * 2 * Math.PI / 7.49) }],
+		// a breath takes one row out of him: nothing of the picture is ever squeezed
+		transform: [{ scaleY: moving.value || silver || idleFrame.value < 4.2 ? 1 : BREATH }],
 		opacity: wings || ((silver || meal) && !moving.value) || (run && moving.value && gallop.value > 0) ? 0 : 1 }));
 	const runStyle = useAnimatedStyle(() => ({ opacity: moving.value && gallop.value > 0 ? 1 : 0 }));
 	const idleStyle = useAnimatedStyle(() => ({ opacity: moving.value || meal ? 0 : 1 }));
@@ -154,7 +158,7 @@ export function Rider({ eating = false, flap = 0, guide, uncrowned, passenger, q
 			{!mirrorScene && !engine && <View style={[styles.layer, { top: (h + 2 * (WATER_TOP - GROUND)) * scale, opacity: 0.26, transform: [{ scaleY: -1 }] }]}>
 				{model}
  </View>}
-			{fighting && <Slash scale={scale} left={w * 0.8} />}
+			{fighting && !engine && <Slash scale={scale} left={w * 0.8} />}
 		</Animated.View>
 	);
 }
