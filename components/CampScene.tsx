@@ -564,7 +564,7 @@ function SurfaceScene({
   const blow=()=>{
    setCollapse("blast");
    emitFx({t:"caveBlast",x,dir:-1});
-   marks.push(setTimeout(()=>setCollapse(false),2600),setTimeout(()=>emitFx({t:"victory"}),1700));
+   marks.push(setTimeout(()=>setCollapse(false),3400),setTimeout(()=>emitFx({t:"victory"}),1700));
   };
   // the renderer of the surface has only just woken up
   const from=campNow(),wait=setInterval(()=>{if(campNow()-from<350||(engine&&!fxSeen()&&campNow()-from<4000))return;clearInterval(wait);blow();},60);
@@ -1603,7 +1603,7 @@ function SurfaceScene({
 	const folkLook = FOLK[folkLookFor(folkChosen, earned)];
 	const wants = own ? shopNeeds(front, slot, tier) : null;
 	// why nothing can be paid here, where a rider would look for it
-	const hint = !interactive || crowded || mission || front.sailing || landing || mapOpen ? "" : near && shop?.locked?.[near] ? shop.locked[near]!
+	const hint = !interactive || !!collapse || crowded || mission || front.sailing || landing || mapOpen ? "" : near && shop?.locked?.[near] ? shop.locked[near]!
 		: plotNeeds ? t("camp.need." + plotNeeds) : typeof lotOffer === "string" ? lotOffer
 		: tool && toolsOf(front, levels, tool) >= toolRoom(tool, tier) ? t(tool === "bow" && tier < 6 ? "camp.need.bows" : "camp.need.tools")
 		: spot === "stocks" && !front.boat ? (front.launch ? t("camp.ship.rolls") : yard.busy ? t("camp.ship.work") : !hammers ? t("camp.ship.wall") : yard.ready && front.hp.west ? t("camp.ship.portal") : "")
@@ -1746,7 +1746,7 @@ function SurfaceScene({
 					onPress={() => navigate(front.boat ? SITE.bell + inset : SITE.stocks)} style={{position:"absolute", top: 6, left: pad ? 190 : 100}} />}
 				{!clean && front.detonated && shop.expedition.ready && spot !== "heart" && <HudLink testID="ride-to-heart" text={shop.expedition.cave}
 					onPress={() => navigate(RIFT_EAST - inset - 8)} style={{position:"absolute", top: 44, left: pad ? 190 : 100}} />}
-				{wonHere && !!shop.expedition.victory && <Pressable testID="cave-victory" accessibilityRole="button" onPress={() => setWonHere(false)} style={{position:"absolute", alignSelf:"center", bottom: 62, maxWidth:"76%"}}>
+				{wonHere && !collapse && !!shop.expedition.victory && <Pressable testID="cave-victory" accessibilityRole="button" onPress={() => setWonHere(false)} style={{position:"absolute", alignSelf:"center", bottom: 62, maxWidth:"76%"}}>
 					<PixelFrame tone="gold" style={{ paddingHorizontal: 14, paddingVertical: 10 }}><Text style={{fontFamily:"Silkscreen", fontSize:12, lineHeight:17, textAlign:"center", color:"#FFE08A"}}>{shop.expedition.victory}</Text></PixelFrame>
 				</Pressable>}
 			</>}
