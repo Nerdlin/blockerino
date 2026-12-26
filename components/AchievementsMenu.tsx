@@ -35,8 +35,9 @@ import { useLanguage } from "@/constants/Localization";
 import { useSoundSettings } from "@/constants/Sound";
 import { buzz } from "@/constants/Haptic";
 import AchievementRarityLine from "./AchievementRarityLine";
+import { SIEGE_ENABLED } from "@/constants/SiegeFlag";
 
-const GROUPS: AchievementGroup[] = ["solo", "versus", "games", "economy"];
+const GROUPS: AchievementGroup[] = ["solo", "versus", "games", "economy", ...(SIEGE_ENABLED ? ["siege" as const] : [])];
 
 export default function AchievementsMenu() {
 	const { currentTheme } = useTheme();
@@ -67,7 +68,7 @@ export default function AchievementsMenu() {
 	}, [chains, group]);
 
 	const waitingByGroup = useMemo(() => {
-		const counts: Record<AchievementGroup, number> = { solo: 0, versus: 0, games: 0, economy: 0 };
+		const counts: Record<AchievementGroup, number> = { solo: 0, versus: 0, games: 0, economy: 0, siege: 0 };
 		for (const chain of chains) if (chain.claimable.length > 0) counts[ACHIEVEMENT_CHAIN_GROUPS[chain.chain]] += 1;
 		return counts;
 	}, [chains]);
@@ -284,7 +285,7 @@ function ChainCard({
 				<Text style={[styles.howTo, { color: currentTheme.textSecondary }]} numberOfLines={2}>
 					{t(`ach.${focus.id}.unlock`)}
 				</Text>
-				<AchievementRarityLine achievementId={focus.id} />
+				{!focus.legend && <AchievementRarityLine achievementId={focus.id} />}
 				{!done && (
 					<View style={styles.progressTrack}>
 						<View style={[styles.progressFill, { width: `${progressPercent}%` as `${number}%`, backgroundColor: currentTheme.buttonPrimary }]} />
@@ -316,6 +317,10 @@ function ChainCard({
 					style={styles.claimButton}
 					textStyle={styles.claimText}
 				/>
+			) : focus.legend ? (
+				<View style={styles.rewardChip} testID={`ach-legend-${focus.legend}`}>
+					<Text style={[styles.rewardText, { color: done ? "#4ADE80" : currentTheme.accent }]}>{t("ach.legend")}</Text>
+				</View>
 			) : done ? null : (
 				<View style={styles.rewardChip}>
 					<UiIcon name="coin" size={14} />

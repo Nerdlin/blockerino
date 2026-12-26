@@ -253,8 +253,9 @@ export const ARCHERS_FOR_ROWS = [4, 10] as const;
 export const castleTier = (levels: Record<BuildingId, number>) => Math.ceil(BUILDING_IDS.reduce((n, id) => n + clampLevel(levels[id]), 0) / 4);
 export const wallArchers = (levels: Record<BuildingId, number>) => Math.min(4, Math.ceil(clampLevel(levels.tower) / 2));
 
-export function sortieAid(camp: Pick<CampState, "levels">, squads: readonly { archers: number }[] = []): SortieAid {
-	const tier = castleTier(camp.levels), archers = wallArchers(camp.levels) + squads.reduce((n, team) => n + team.archers, 0);
+/** `bows`: archers the village has armed (Works.toolsOf); by the tower when nobody has counted them. */
+export function sortieAid(camp: Pick<CampState, "levels">, squads: readonly { archers: number }[] = [], bows = wallArchers(camp.levels)): SortieAid {
+	const tier = castleTier(camp.levels), archers = bows + squads.reduce((n, team) => n + team.archers, 0);
 	return {
 		longerDays: tier >= 5 ? 2 : tier >= 3 ? 1 : 0,
 		sturdyShield: camp.levels.wall >= 3,

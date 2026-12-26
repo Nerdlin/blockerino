@@ -4,7 +4,7 @@ import { freshFront, type Front } from "@/constants/CampFront";
 import { FoesContext, type Foe, type Foes, type Sweep } from "@/constants/CampFoes";
 import type { Party } from "@/constants/Raids";
 import { onFx, type SiegeFx } from "@/siege-engine/fx";
-import { towerFloor, towerRail } from "@/constants/SceneScale";
+import { SIZE, engineFloor, towerFloor } from "@/constants/SceneScale";
 import { CampWorldLife } from "../CampLife";
 import { Perch } from "./parts";
 
@@ -76,9 +76,13 @@ it("looses the heavy bolt only with the ballista, and through where they stand",
 
 it("gives the top of a tower to the ballista alone, and under a roof leaves no room for its man", async () => {
 	const men = (tree: TestRenderer.ReactTestRenderer) => tree.root.findAll(n => n.type === Perch && n.props.row === towerFloor(3, "classic")).length;
+	const tops = (tree: TestRenderer.ReactTestRenderer) => count(tree, "tower-top");
 	for (const trained of [false, true]) {
 		const tree = await show(scene({ guides: trained ? ["watch"] : [], land: { cleared: 2, built: 2 } }, { trained, loose: () => {} }));
-		expect(men(tree)).toBe(Number(!trained));
+		// the lookout in the wood, and the tower of the castle
+		expect(men(tree)).toBe(trained ? 0 : 2);
+		// whoever is up there stands behind the battlements
+		expect(tops(tree)).toBe(2);
 		expect(count(tree, "ballista-builder")).toBe(trained ? 2 : 0);
 		await close(tree);
 	}
@@ -86,9 +90,30 @@ it("gives the top of a tower to the ballista alone, and under a roof leaves no r
 	expect(count(roofed, "camp-ballista")).toBe(1);
 	expect(count(roofed, "ballista-builder")).toBe(0);
 	await close(roofed);
-	// the man under the roof stands behind the rail, and his head clears it
-	for (const level of [5, 6]) expect(towerFloor(level, "classic") - towerRail(level)!).toBeGreaterThan(.5);
-	expect(towerRail(4)).toBeNull();
+	// nobody and nothing stands on a roof or in the air: the platform is well below the top of every tower
+	for (const look of ["classic", "ember", "jade", "bone", "royal", "crystal"]) for (const level of [1, 2, 3, 4, 5, 6])
+		for (const row of [towerFloor(level, look), engineFloor(level, look)]) expect(row).toBeGreaterThan(24 - SIZE.tower(level) + .6);
+});
+
+it("sends the archer of a tower down while the builders are at it, and up again to the new platform", async () => {
+	const land = { cleared: 2, built: 2 }, high = (p1: number) => ({ west: 3, east: 3, tower: 3, p1, p2: 0, p4: 0, p5: 0 });
+	const at = (raising: { site: "p1"; from: number } | null, p1: number) => scene({ land }, { heights: high(p1), raising });
+	const tree = await show(at(null, 2));
+	expect(count(tree, "tower-archer")).toBe(2);
+	await act(async () => tree.update(at({ site: "p1", from: 2 }, 3)));
+	// he is on the ladder, and nobody hangs over the scaffold
+	expect([count(tree, "tower-archer"), count(tree, "tower-archer-climbs")]).toEqual([1, 1]);
+	await step(2500);
+	expect([count(tree, "tower-archer-climbs"), count(tree, "tower-archer-down")]).toEqual([0, 1]);
+	const perch = tree.root.findAll(n => n.type === Perch && n.props.row === 24);
+	expect(perch).toHaveLength(1);
+	expect(Math.abs(perch[0].props.left + 1.5 - 148)).toBeGreaterThan(5);
+	await act(async () => tree.update(at(null, 3)));
+	expect(count(tree, "tower-archer-climbs")).toBe(1);
+	await step(2500);
+	expect([count(tree, "tower-archer"), count(tree, "tower-archer-down")]).toEqual([2, 0]);
+	expect(tree.root.findAll(n => n.type === Perch && n.props.row === towerFloor(3, "classic"))).toHaveLength(2);
+	await close(tree);
 });
 
 it("puts a ballista on the outer towers too, so that it reaches the foe at the outer wall", async () => {

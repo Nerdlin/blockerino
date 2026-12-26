@@ -52,15 +52,13 @@ export function raiseSite<F extends Land>(front: F, levels: Levels, site: Site, 
 	return { ...pinned, heights: { ...pinned.heights, [site]: to } };
 }
 
-/** Coins for a level the builders know already: a quarter of what it cost to learn it. */
-export const followCost = (kind: Kind, to: number) => Math.ceil(BUILDING_COSTS[kind][to - 1] / 4);
-export type Step = { to: number; /** it is the first of its kind this high: the builders learn it, and the account keeps it */ lead: boolean; price: number };
+export type Step = { to: number; /** it is the first of its kind this high: the builders learn it, and the account keeps it */ lead: boolean; /** every one of them costs the same, whether the builders know this level already or not */ price: number };
 /** What the next level of this one is and costs; null at the top. `first`: the tower of the castle has to stand before it. */
 export function nextStep(front: Land, levels: Levels, site: Site): Step | "first" | null {
 	const kind = kindOf(site), to = heightOf(front, levels, site) + 1;
 	if (to > CAMP_MAX_LEVEL) return null;
 	if (to > levels[kind] + 1) return "first";
-	return to > levels[kind] ? { to, lead: true, price: BUILDING_COSTS[kind][to - 1] } : { to, lead: false, price: followCost(kind, to) };
+	return { to, lead: to > levels[kind], price: BUILDING_COSTS[kind][to - 1] };
 }
 
 /** Where the rider stops to pay for it, and how near he has to be. */
@@ -89,6 +87,9 @@ export function kindState(front: Land, levels: Levels, kind: Kind): KindState {
 export function activeLevels(front: Land, levels: Levels): Levels {
 	return { ...levels, wall: kindState(front, levels, "wall").active, tower: kindState(front, levels, "tower").active };
 }
+
+/** The same for a whole camp: what every payout and every run reads its bonuses from. */
+export const bonusCamp = <C extends { levels: Levels }>(camp: C, front: Land): C => ({ ...camp, levels: activeLevels(front, camp.levels) });
 
 // ---- the two stalls by the fire -------------------------------------------------------------------------------------------
 

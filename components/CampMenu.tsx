@@ -5,17 +5,18 @@ import { Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensio
 import CampScene, { BuildingThumb } from "./CampScene";
 import { BOOTHS, type Booth } from "@/constants/CampWorld";
 import CampFullscreen from "./CampFullscreen";
-import CampHeroShop from "./CampHeroShop";
+import CampLegends from "./CampLegends";
+import CampBonuses, { BUILDING_COLORS, bonusStates, bonusSummary } from "./CampBonuses";
+import { Fold } from "./camp/Fold";
+import { useLegends, type LegendState } from "@/constants/Legends";
 import CampFolkLooks from "./CampFolkLooks";
 import { fitFontSize } from "@/constants/FitName";
-import { type HeroSlot, heroCost, heroKey } from "@/constants/CampHero";
 import { useTheme } from "@/constants/Theme";
 import { useLanguage } from "@/constants/Localization";
 import { useSoundSettings } from "@/constants/Sound";
 import { buzz } from "@/constants/Haptic";
 import { track } from "@/constants/Analytics";
-import { DISTRICT_ART } from "@/constants/DistrictArt";
-import { DISTRICTS, DISTRICT_COST, villagePower, caveOpen, BUILDING_IDS, CAMP_MAX_LEVEL, bonusAtLevel, canUpgrade, coinBonusAtLevel, firstGameCoinsAtLevel, medalBonusAtLevel, nextCost, stonePriceAtLevel, dailyBonusAtLevel, STYLE_IDS, ownedKey, styleCost, type BuildingId, type District, type StyleId } from "@/constants/Camp";
+import { caveOpen, BUILDING_IDS, CAMP_MAX_LEVEL, nextCost, STYLE_IDS, ownedKey, styleCost, type BuildingId, type District, type StyleId } from "@/constants/Camp";
 import { loseCamp, viewAtom, useCamp } from "@/constants/CampStore";
 import { campLoadingAtom } from "@/constants/CampStay";
 import { loadShopState, useShopState } from "@/constants/Shop";
@@ -25,27 +26,26 @@ import { usePhoneCamp } from "@/siege-engine/phone/PhoneCamp";
 import { useSiegeEngine } from "@/siege-engine/SiegeStage";
 import { ShopButton, ShopPlate, ShopTabs } from "./camp/ShopPlate";
 
-const COLORS: Record<BuildingId, string> = { wall: "#B8793B", tower: "#7C8CF8", fire: "#FF8A3D", flag: "#4ADE80" };
 
 /** The camp: what the nights of Siege have built, and what the stones can still build. */
-export default function CampMenu({ sortie, footer }: { /** the way to the board, under the way into the camp */ sortie?: React.ReactNode; footer?: React.ReactNode } = {}) {
+export default function CampMenu({ sortie, board }: { /** the way to the board, under the way into the camp */ sortie?: React.ReactNode; /** the nights of all the players, in a room of its own */ board?: React.ReactNode } = {}) {
 	const enter = useRef<(() => void) | null>(null);
 	const { t } = useLanguage();
 	const { currentTheme } = useTheme();
 	const { playSfx } = useSoundSettings();
 	const front = useAtomValue(frontAtom);
 	const loading = useAtomValue(campLoadingAtom);
-	const { hire, villageAction, camp, meta, collect, upgrade, buy, buyLook, wearLook, buyHeroItem, wearHeroItem } = useCamp();
+	const { hire, villageAction, camp, meta, collect, upgrade, buy, buyLook, wearLook } = useCamp();
+	const { legends, worn, hero, wear } = useLegends();
 
 	const setCamp = useSetAtom(viewAtom);
 	const { commit: commitShopState } = useShopState();
 	const { width } = useWindowDimensions();
 	const [note, setNote] = useState<string | null>(null);
-	const soldAt = useRef<{ id?: BuildingId; time: number }>({ time: 0 });
-	const [tab, setTab] = useState<"build" | "looks" | "hero">("build");
-	// the building whose details (what the next level gives) are open
+	const [tab, setTab] = useState<"camp" | "board">("camp");
 	const [expanded, setExpanded] = useState(false);
-	const [open, setOpen] = useState<BuildingId | null>(null);
+	// one shelf at a time, all of them shut at first: the camp itself is what the screen is for
+	const [unfolded, setUnfolded] = useState<"memo" | "hero" | "looks" | null>(null);
 	// the level the looks are shown at, so every level of a look can be seen before buying
 	const [previewLevel, setPreviewLevel] = useState(CAMP_MAX_LEVEL);
 	// three looks of a building side by side, sized by the room the grid really has
@@ -68,18 +68,6 @@ export default function CampMenu({ sortie, footer }: { /** the way to the board,
 	// a camp drawn before its save is read would be a new campaign, written over the old one
 	if (!camp || loading) return <View style={styles.wrapper} testID="camp-loading" />;
 
-	// what a building does for the whole game (economy only), at a level
-	const globalEffect = (id: BuildingId, level: number) =>
-		id === "wall"
-			? t("camp.global.wall", { n: firstGameCoinsAtLevel(level) })
-			: id === "tower"
-				? t("camp.global.tower", { p: medalBonusAtLevel(level) })
-				: id === "fire"
-					? t("camp.global.fire", { p: coinBonusAtLevel(level) })
-					: t("camp.global.flag", { n: stonePriceAtLevel(level), d: dailyBonusAtLevel(level) });
-
-	const effect = (id: BuildingId, level: number) => (id === "flag" ? t("camp.effect.flag") : level <= 0 ? t("camp.effect.none") : t(`camp.effect.${id}`, { n: bonusAtLevel(id, level) }));
-
 	// stone and iron are learned in the mines of the second and the fourth island
 	const locked = (id: BuildingId) => {
 		const need = techFor(camp.levels[id] + 1);
@@ -94,7 +82,6 @@ export default function CampMenu({ sortie, footer }: { /** the way to the board,
 		}
 		const result = await upgrade(id, shown);
 		if (result.ok) {
-			soldAt.current = { id, time: Date.now() };
 			setNote(null);
 			void playSfx("buildDone");
 			buzz("success");
@@ -109,12 +96,24 @@ export default function CampMenu({ sortie, footer }: { /** the way to the board,
 		}
 		return result.ok;
 	};
-	// the second click of a double click would find the next level on the same button and buy that too
-	const press = (id: BuildingId) => {
-		if (soldAt.current.id !== id || Date.now() - soldAt.current.time > 700) void build(id);
+	const fold = (id: "memo" | "hero" | "looks") => {
+		setUnfolded((now) => (now === id ? null : id));
+		setNote(null);
+		void playSfx("menuClick");
+	};
+	const bonuses = bonusStates(front, camp.levels), memo = bonusSummary(bonuses, t);
+	const chooseLegend = (legend: LegendState) => {
+		if (legend.id === worn) return;
+		if (wear(legend.id)) {
+			setNote(null);
+			void playSfx("menuClick");
+			track("camp_wear_legend", { legend: legend.id });
+			return;
+		}
+		setNote(t(`ach.${legend.deed?.id}.unlock`));
+		void playSfx("invalidPlacement");
 	};
 	const shop = {
-  owned:camp.ownedHero,
 		defeatText: t("over.reason.crown"), retryText: t("over.playAgain"),
 		defeat: async () => {
 			// the treasury and the village go with the crown; the coins of the shop and everything bought are not the king's to lose
@@ -181,29 +180,6 @@ export default function CampMenu({ sortie, footer }: { /** the way to the board,
 		}
 	};
 
-	const chooseHero = async (slot: HeroSlot, item: string) => {
-		// A part can already match the saved outfit while a legend hides it.
-  const custom = slot !== "legend" && camp.hero.legend !== "none";
-  if (custom) await wearHeroItem("legend", "none");
-  if (item === camp.hero[slot]) return;
-  if (heroCost(slot, item) === 0 || camp.ownedHero.includes(heroKey(slot, item))) {
-			await wearHeroItem(slot, item);
-			setNote(null);
-			void playSfx("menuClick");
-			return;
-		}
-		const result = await buyHeroItem(slot, item);
-		if (result.ok) {
-			setNote(null);
-			void playSfx("achievement");
-			buzz("success");
-			track("camp_buy_hero", { slot, item });
-		} else {
-			setNote(result.reason === "stones" ? t("camp.notEnough", { n: heroCost(slot, item) }) : null);
-			void playSfx("invalidPlacement");
-		}
-	};
-
 	// stones for coins (an account only: the coins and the daily limit are the server's)
 	const stonesLeftToday = Math.max(0, meta.buyLimit - meta.boughtToday);
 	const buyStone = async () => {
@@ -226,15 +202,15 @@ export default function CampMenu({ sortie, footer }: { /** the way to the board,
 		<View style={styles.page}>
 		<ScrollView style={styles.wrapper} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
 			<View style={styles.scene}>
-				<CampScene levels={camp.levels} earned={camp.earned} styles={camp.styles} width={sceneWidth} rows={sceneRows} hero={camp.hero} wide lively={expanded ? false : undefined} shop={shop} />
-				<CampFullscreen opener={enter} shop={shop} onVisibility={setExpanded} levels={camp.levels} earned={camp.earned} styles={camp.styles} hero={camp.hero} />
+				<CampScene levels={camp.levels} earned={camp.earned} styles={camp.styles} width={sceneWidth} rows={sceneRows} hero={hero} wide lively={expanded ? false : undefined} shop={shop} />
+				<CampFullscreen opener={enter} shop={shop} onVisibility={setExpanded} levels={camp.levels} earned={camp.earned} styles={camp.styles} hero={hero} />
 			</View>
 			<View style={styles.ways}>
 				<ShopButton big testID="camp-enter" tone="gold" text={t("camp.enter")} detail={t("camp.enterHint")} onPress={() => enter.current?.()} />
 				{sortie}
 			</View>
 			<ShopTabs
-				items={[{ key: "build", label: t("camp.tab.build") }, { key: "looks", label: t("camp.tab.looks") }, { key: "hero", label: t("camp.tab.hero") }] as const}
+				items={[{ key: "camp", label: t("camp.tab.camp") }, { key: "board", label: t("camp.tab.board") }] as const}
 				value={tab}
 				onChange={(key) => {
 					setTab(key);
@@ -242,100 +218,16 @@ export default function CampMenu({ sortie, footer }: { /** the way to the board,
 					void playSfx("menuClick");
 				}}
 			/>
-			{tab === "build" && (
-				<ShopPlate testID="camp-cave" tone={camp.caveUntil ? "gold" : "slate"} style={styles.card}>
-					<Image testID="camp-cave-art" source={require("../assets/camp/cave-card.png")} style={{ width: 80, height: 66, opacity: camp.caveUntil ? 0.35 : 1 }} />
-					<View style={{ flex: 1, gap: 6 }}>
-						<Text style={[styles.cardTitle, { color: "#DC9BFF" }]}>{t("camp.cave.title")}</Text>
-						<Text style={[styles.effect, { color: currentTheme.textPrimary }]}>
-							{camp.caveUntil ? t("camp.cave.buff", { date: new Date(camp.caveUntil).toLocaleDateString() })
-								: !caveOpen(camp) ? t("camp.cave.locked", { n: villagePower(camp) })
-								: !front.detonated ? t("camp.cave.convoy") : t("camp.cave.ready")}
-						</Text>
-						{front.detonated && islandNumber(front.island) === ISLANDS.length && !front.hp.east && caveOpen(camp) && !camp.caveUntil && (
-							<ShopButton testID="camp-cave-finish" tone="gold" text={t("camp.cave.strike")}
-								onPress={async () => {
-									const won = await villageAction().catch(() => false);
-									if (won) void playSfx("menuClick");
-								}} />
-						)}
-					</View>
-				</ShopPlate>
-			)}
-			{tab === "build" && BUILDING_IDS.map((id) => {
-				const level = camp.levels[id];
-				const cost = nextCost(camp, id);
-				const lock = locked(id);
-				const affordable = !lock && canUpgrade(camp, id);
-				const expanded = open === id;
-				return (
-					<ShopPlate key={id} testID={`camp-building-${id}`} style={[styles.card, styles.buildingCard]}>
-						<View style={styles.cardRow}>
-							<BuildingThumb id={id} level={Math.max(1, level)} size={56} />
-							<View style={styles.cardMain}>
-								<Text style={[styles.cardTitle, { color: COLORS[id] }]}>{t(`camp.building.${id}`)}</Text>
-								<View style={styles.pips}>
-									{Array.from({ length: CAMP_MAX_LEVEL }, (_, i) => (
-										<View key={i} style={[styles.pip, { backgroundColor: i < level ? COLORS[id] : "rgba(255,255,255,0.14)" }]} />
-									))}
-								</View>
-								<Text style={[styles.effect, { color: currentTheme.textPrimary }]} numberOfLines={3}>{effect(id, level)}</Text>
-								<Text testID={`camp-global-${id}`} style={[styles.effect, { color: "#FACC15" }]} numberOfLines={3}>{globalEffect(id, level)}</Text>
-							</View>
-							<View style={styles.cardSide}>
-								{cost !== null ? (
-									<ShopButton price text={String(cost)} label={t("camp.build", { n: cost })} short={!affordable} onPress={() => press(id)} />
-								) : (
-									<Text style={[styles.max, { color: COLORS[id] }]}>{t("camp.max")}</Text>
-								)}
-								{cost !== null && (
-									<Pressable accessibilityRole="button" accessibilityState={{ expanded }} accessibilityLabel={t("camp.nextLevel")} onPress={() => setOpen(expanded ? null : id)} hitSlop={8}>
-										<Text style={[styles.more, { color: currentTheme.textSecondary }]}>{(expanded ? "▴ " : "▾ ") + t("camp.nextLevel")}</Text>
-									</Pressable>
-								)}
-							</View>
-						</View>
-						{!!lock && <Text testID={`camp-lock-${id}`} style={[styles.effect, { color: "#9FC3E8" }]}>{lock}</Text>}
-						{expanded && cost !== null && (
-							<View style={styles.details} testID={`camp-next-${id}`}>
-								{id !== "flag" && <Text style={[styles.next, { color: currentTheme.textSecondary }]}>{"→ " + effect(id, level + 1)}</Text>}
-								<Text style={[styles.next, { color: currentTheme.textSecondary }]}>{"→ " + globalEffect(id, level + 1)}</Text>
-							</View>
-						)}
-					</ShopPlate>
-				);
-			})}
-			{tab === "build" && DISTRICTS.map(id => {
-				const level = camp.districts?.[id] ?? 0;
-				const price = DISTRICT_COST[level];
-				return (
-					<ShopPlate key={id} testID={`camp-district-${id}`} style={styles.card}>
-						<Image source={DISTRICT_ART[id][Math.max(0, level - 1)]} resizeMode="contain" style={{ width: 56, height: 60 }} />
-						<View style={{ flex: 1, gap: 4 }}>
-							<Text style={[styles.cardTitle, { color: "#79E6C6" }]}>{t(`camp.district.${id}`)} {level}/3</Text>
-							<Text style={[styles.effect, { color: currentTheme.textPrimary }]}>{t(`camp.district.${id}.effect`, { n: level || 1 })}</Text>
-						</View>
-						{price && <ShopButton testID={`camp-expand-${id}`} price text={String(price)} label={t("camp.lookPrice", { n: price })} short={camp.stones < price} disabled={camp.stones < price}
-							onPress={async () => {
-								const ok = await villageAction(id, price).catch(() => false);
-								if (ok) void playSfx("buildDone");
-							}} />}
-					</ShopPlate>
-				);
-			})}
-			{tab === "build" && meta.signedIn && (
-				<ShopPlate testID="camp-buy-stone" style={styles.card}>
-					<UiIcon name="coin" size={28} />
-					<View style={styles.cardMain}>
-						<Text style={[styles.cardTitle, { color: "#FACC15" }]}>{t("camp.buyStone")}</Text>
-						<Text style={[styles.effect, { color: currentTheme.textSecondary }]}>{t("camp.buyStoneInfo", { price: meta.stonePrice, left: stonesLeftToday })}</Text>
-					</View>
-					<ShopButton text={t("camp.buyButton", { price: meta.stonePrice })} short={stonesLeftToday <= 0} onPress={() => void buyStone()} />
-				</ShopPlate>
-			)}
-			{tab === "looks" && (
+			{tab === "board" && board}
+			{tab === "camp" && <>
+			<Fold id="memo" title={t("camp.memo.title")} note={memo.text} noteTone={memo.tone} open={unfolded === "memo"} onToggle={() => fold("memo")}>
+				<CampBonuses states={bonuses} districts={camp.districts} />
+			</Fold>
+			<Fold id="hero" title={t("camp.tab.hero")} note={t("camp.legends.note", { name: t(`camp.hero.item.legend.${worn}`), n: legends.filter((it) => it.open).length, all: legends.length })} open={unfolded === "hero"} onToggle={() => fold("hero")}>
+				<CampLegends legends={legends} worn={worn} width={Math.min(width - 48, 420)} onChoose={chooseLegend} />
+			</Fold>
+			<Fold id="looks" title={t("camp.tab.looks")} note={t("camp.looksBonus", { n: camp.ownedStyles.length })} open={unfolded === "looks"} onToggle={() => fold("looks")}>
 				<View testID="camp-looks" style={styles.looksGrid} onLayout={(event) => setGridWidth(Math.floor(event.nativeEvent.layout.width))}>
-					<Text style={[styles.looksBonus, { color: currentTheme.textSecondary }]}>{t("camp.looksBonus", { n: camp.ownedStyles.length })}</Text>
 					<View style={styles.levelRow}>
 						<Text style={[styles.levelLabel, { color: currentTheme.textSecondary }]}>{t("camp.previewLevel")}</Text>
 						{Array.from({ length: CAMP_MAX_LEVEL }, (_, i) => i + 1).map((lv) => (
@@ -346,7 +238,7 @@ export default function CampMenu({ sortie, footer }: { /** the way to the board,
 					</View>
 					{BUILDING_IDS.map((id) => (
 						<ShopPlate key={id} testID={`camp-looks-${id}`} style={[styles.card, styles.buildingLooks]}>
-							<Text style={[styles.cardTitle, { color: COLORS[id] }]}>{t(`camp.building.${id}`)}</Text>
+							<Text style={[styles.cardTitle, { color: BUILDING_COLORS[id] }]}>{t(`camp.building.${id}`)}</Text>
 							<View style={styles.lookRow}>
 								{STYLE_IDS.map((style) => {
 									const owned = style === "classic" || camp.ownedStyles.includes(ownedKey(id, style));
@@ -377,9 +269,37 @@ export default function CampMenu({ sortie, footer }: { /** the way to the board,
 					))}
 					<CampFolkLooks earned={camp.earned} />
 				</View>
+			</Fold>
+			{(caveOpen(camp) || !!camp.caveUntil) && (
+				<ShopPlate testID="camp-cave" tone={camp.caveUntil ? "gold" : "slate"} style={styles.card}>
+					<Image testID="camp-cave-art" source={require("../assets/camp/cave-card.png")} style={{ width: 80, height: 66, opacity: camp.caveUntil ? 0.35 : 1 }} />
+					<View style={{ flex: 1, gap: 6 }}>
+						<Text style={[styles.cardTitle, { color: "#DC9BFF" }]}>{t("camp.cave.title")}</Text>
+						<Text style={[styles.effect, { color: currentTheme.textPrimary }]}>
+							{camp.caveUntil ? t("camp.cave.buff", { date: new Date(camp.caveUntil).toLocaleDateString() })
+								: !front.detonated ? t("camp.cave.convoy") : t("camp.cave.ready")}
+						</Text>
+						{front.detonated && islandNumber(front.island) === ISLANDS.length && !front.hp.east && caveOpen(camp) && !camp.caveUntil && (
+							<ShopButton testID="camp-cave-finish" tone="gold" text={t("camp.cave.strike")}
+								onPress={async () => {
+									const won = await villageAction().catch(() => false);
+									if (won) void playSfx("menuClick");
+								}} />
+						)}
+					</View>
+				</ShopPlate>
 			)}
-			{tab === "hero" && <CampHeroShop camp={camp} width={Math.min(width - 48, 420)} onChoose={(slot, item) => void chooseHero(slot, item)} />}
-			{footer}
+			{meta.signedIn && (
+				<ShopPlate testID="camp-buy-stone" style={styles.card}>
+					<UiIcon name="coin" size={28} />
+					<View style={styles.cardMain}>
+						<Text style={[styles.cardTitle, { color: "#FACC15" }]}>{t("camp.buyStone")}</Text>
+						<Text style={[styles.effect, { color: currentTheme.textSecondary }]}>{t("camp.buyStoneInfo", { price: meta.stonePrice, left: stonesLeftToday })}</Text>
+					</View>
+					<ShopButton text={t("camp.buyButton", { price: meta.stonePrice })} short={stonesLeftToday <= 0} onPress={() => void buyStone()} />
+				</ShopPlate>
+			)}
+			</>}
 		</ScrollView>
 		{note && <View pointerEvents="none" style={styles.toast} testID="camp-note"><Text style={styles.note}>{note}</Text></View>}
 		</View>
@@ -392,24 +312,13 @@ const styles = StyleSheet.create({
 	wrapper: { width: "100%", flexGrow: 1 },
 	content: { alignItems: "center", paddingBottom: 24, gap: 10 },
 	ways: { width: "100%", gap: 8 },
-	hint: { fontFamily: "Silkscreen", fontSize: 10, textAlign: "center", paddingHorizontal: 12 },
 	scene: { overflow: "hidden", borderWidth: 2, borderColor: "#715638" },
 	card: { flexDirection: "row", alignItems: "center", gap: 10 },
-	buildingCard: { flexDirection: "column", alignItems: "stretch", gap: 6 },
-	cardRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-	cardSide: { alignItems: "center", gap: 6 },
-	more: { fontFamily: "Silkscreen", fontSize: 11 },
-	details: { gap: 3, paddingTop: 6, borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.12)" },
 	cardMain: { flex: 1, gap: 3 },
 	cardTitle: { fontFamily: "SilkscreenBold", fontSize: 14 },
-	pips: { flexDirection: "row", gap: 4 },
-	pip: { width: 10, height: 6 },
 	effect: { fontFamily: "Silkscreen", fontSize: 11, lineHeight: 15 },
-	next: { fontFamily: "Silkscreen", fontSize: 11 },
-	max: { fontFamily: "SilkscreenBold", fontSize: 12, width: 78, textAlign: "center" },
 	note: { fontFamily: "Silkscreen", fontSize: 11, textAlign: "center", color: "#FFB3A8" },
 	looksGrid: { width: "100%", gap: 8 },
-	looksBonus: { fontFamily: "Silkscreen", fontSize: 10, textAlign: "center" },
 	lookRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "center" },
 	buildingLooks: { flexDirection: "column", alignItems: "stretch", gap: 6 },
 	levelRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },

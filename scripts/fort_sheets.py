@@ -3,7 +3,8 @@
 # walls-slim.png: the classic walls, narrow and tall, whole over broken; the other looks are drawn in and broken the same way.
 # Writes assets/camp/{wall,tower,fire,flag}-<look>-<level>.png, flame-<look>-<level>.png, ramparts.png and
 # constants/BuildingArt.ts. Towers and walls are baked at the size they have in the scene, a pixel for a pixel.
-#   python scripts/fort_sheets.py
+#   python scripts/fort_sheets.py [lookouts]
+import sys
 import time
 from pathlib import Path
 import numpy as np
@@ -171,6 +172,25 @@ def raise_roof(im, n):
 	body = np.concatenate([body[:seam], body[seam + low:]]).astype(np.uint8)
 	return Image.fromarray(np.concatenate([roof, np.repeat(a[eave:eave + 1], more + 1, 0), body]))
 
+# the lookouts that were painted shut: (rows from the ground, columns of the picture) that are taken out, front face and side face,
+# and the row the archer leans on. He stands inside, behind the boards, and shoots out of the opening (SceneScale.towerFloor).
+SHUT = {(look, 2): ([(34, 42, 41, 52), (34, 39, 57, 61)], 33) for look in ("classic", "ember", "jade", "royal", "crystal")} | {
+	("bone", 2): ([(27, 35, 42, 52), (36, 36, 43, 51), (37, 37, 44, 51), (38, 38, 45, 50), (27, 31, 56, 60)], 26),
+	("jade", 3): ([(31, 40, 43, 51), (31, 40, 55, 58)], 30),
+	("jade", 4): ([(37, 47, 42, 52), (37, 47, 56, 60)], 36),
+}
+def open_up(im, look, n):
+	if (look, n) not in SHUT: return im
+	holes, rail = SHUT[look, n]; a = np.asarray(im).copy(); foot = len(a) - 1
+	for low, high, left, right in holes: a[foot - high:foot - low + 1, left:right + 1] = 0
+	if not np.asarray(im)[foot - holes[0][1], holes[0][2], 3]: return im    # open already
+	if n == 2 and look != "bone":                                           # what was left of the painted window is boarded over
+		for row, like in zip(range(29, 34), (26, 27, 28, 26, 27)): a[foot - row, 41:53] = a[foot - like, 41:53]
+	left, right = holes[0][2], holes[-1][3]
+	board = a[foot - rail, left:right + 1]                                  # its edge catches the light
+	board[:, :3] = np.clip(board[:, :3] * 1.25 + 14, 0, 255)
+	return Image.fromarray(a)
+
 def main():
 	atlas = Image.new("RGBA", (576, 648 * 3))
 	whole, broken = slim()
@@ -189,7 +209,7 @@ def main():
 				im = stand(im, w, h); keep(im, OUT / f"{id}-{look}-{n}.png")
 				on = np.asarray(im)[:, :, 3].any(1)[::-1]
 				rows[id].setdefault(look, []).append(int(np.argmin([*on, False])))
-			save("tower", lift(raise_roof(fit(towers[i] if fine else scale2x(towers[i]), TOWER[i]), n)), 102, 144)
+			save("tower", open_up(stand(lift(raise_roof(fit(towers[i] if fine else scale2x(towers[i]), TOWER[i]), n)), 102, 144), look, n), 102, 144)
 			save("flag", banners[i], 60, 120)
 			save("fire", hearths[i], 84, 108)
 			wall = walls[i] if fine else scale2x(walls[i])
@@ -232,4 +252,7 @@ export const WALL_WIDE = [0, {', '.join(map(str, WIDE))}] as const;
 	for id, t in rows.items(): print(id, t)
 
 if __name__ == "__main__":
-	main()
+	# `lookouts` opens the pictures that are there already, without painting the whole camp again
+	if sys.argv[1:] == ["lookouts"]:
+		for look, n in SHUT: keep(open_up(Image.open(OUT / f"tower-{look}-{n}.png").convert("RGBA"), look, n), OUT / f"tower-{look}-{n}.png")
+	else: main()

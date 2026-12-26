@@ -1,3 +1,4 @@
+import { useLegends } from "@/constants/Legends";
 import type { VillageActivity } from "./VillageOrdersScene";
 import React, { useEffect, useState } from "react";
 import Svg, { Rect } from "react-native-svg";
@@ -48,6 +49,7 @@ function Raider({ width, reduced }: { width: number; reduced: boolean }) {
  */
 function SiegeCampStrip({ activity, strike, nightShift = 0, nights, movesToNight, surge, width, farms = 0, builders = 0, summary = false, stolen = 0, coins = 0 }: { activity?: VillageActivity; /** the last move that cleared lines */ strike?: Strike; /** moves the week and the castle add to a day */ nightShift?: number; coins?: number; stolen?: number; fallen?: boolean; summary?: boolean; nights: number; movesToNight: number; surge: number; width: number; farms?: number; builders?: number }) {
 	const { t } = useLanguage();
+	const { hero } = useLegends();
 	const { height } = useWindowDimensions();
 	const reduced = useReducedFx();
 	const [camp, setCamp] = useState<CampState>(emptyCamp());
@@ -82,7 +84,7 @@ function SiegeCampStrip({ activity, strike, nightShift = 0, nights, movesToNight
 	const sceneWidth = Math.min(width, summary ? 256 : 420);
 	return (
 		<Animated.View testID={summary ? "siege-camp-summary" : "siege-camp-strip"} style={[styles.wrapper, { width: sceneWidth }, shakeStyle]} pointerEvents="none">
-			<CampScene activity={summary ? undefined : activity} volley={summary ? undefined : strike} districts={camp.districts} cavern={caveOpen(camp) && !camp.caveUntil} levels={camp.levels} earned={camp.earned} styles={camp.styles} width={sceneWidth} worldScale={Math.min(4, sceneWidth / CAMP_GRID_W)} hero={camp.hero} threat={threat} surge={surge} rows={summary ? 34 : STRIP_ROWS} crew={{ farmers: farms, builders }} wide raids={false} />
+			<CampScene activity={summary ? undefined : activity} volley={summary ? undefined : strike} districts={camp.districts} cavern={caveOpen(camp) && !camp.caveUntil} levels={camp.levels} earned={camp.earned} styles={camp.styles} width={sceneWidth} worldScale={Math.min(4, sceneWidth / CAMP_GRID_W)} hero={hero} threat={threat} surge={surge} rows={summary ? 34 : STRIP_ROWS} crew={{ farmers: farms, builders }} wide raids={false} />
 			{/* the sky darkens as the night nears */}
 			<View style={[StyleSheet.absoluteFill, { backgroundColor: "#02030F", opacity: threat * 0.14 }]} />
 			<Animated.View style={[StyleSheet.absoluteFill, styles.flash, flashStyle]} />

@@ -3,7 +3,7 @@ import { BUILDING_COSTS, STARTER_COINS } from "./Camp";
 import { freshFront, lostFront } from "./CampFront";
 import { STARTER_CHEST } from "./CampWorld";
 import { STREWN } from "./CampLayout";
-import { followCost, TOOL_COST } from "./Works";
+import { TOOL_COST } from "./Works";
 import { ghostSpot, lesson, LESSONS } from "./Mentor";
 
 const none = { wall: 0, tower: 0, fire: 0, flag: 0 };
@@ -34,7 +34,7 @@ it("stays away from a rider who knows the way", () => {
 it("gives enough coins for every lesson", () => {
 	expect(LESSONS).toHaveLength(6);
 	// the second palisade too: a camp open on one side is no camp
-	const price = BUILDING_COSTS.fire[0] + 1 + TOOL_COST.bow + TOOL_COST.hammer + BUILDING_COSTS.wall[0] + followCost("wall", 1);
+	const price = BUILDING_COSTS.fire[0] + 1 + TOOL_COST.bow + TOOL_COST.hammer + 2 * BUILDING_COSTS.wall[0];
 	expect(STARTER_COINS).toBeGreaterThanOrEqual(8);
 	expect(STARTER_COINS).toBeLessThanOrEqual(10);
 	expect(STARTER_COINS + STREWN.length + STARTER_CHEST).toBeGreaterThan(price);

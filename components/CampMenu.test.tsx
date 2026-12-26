@@ -5,6 +5,9 @@ import { View } from "react-native";
 import CampMenu from "./CampMenu";
 import { loadCamp, saveCamp } from "@/constants/CampStore";
 import { emptyCamp } from "@/constants/Camp";
+import { createStore, Provider } from "jotai";
+import { freshFront, frontAtom } from "@/constants/CampFront";
+import { flushAchievementProgress, recordAchievementProgress } from "@/constants/Achievements";
 
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
 jest.mock("@/constants/Sound", () => ({ useSoundSettings: () => ({ playSfx: jest.fn() }) }));
@@ -45,7 +48,13 @@ describe("camp screen", () => {
 		mockBuy.mockReset();
 	});
 
-	it("shows the stones and the four buildings of a camp", async () => {
+	const has = (tree: TestRenderer.ReactTestRenderer, id: string) => tree.root.findAll((node) => node.props?.testID === id).length > 0;
+	const open = async (tree: TestRenderer.ReactTestRenderer, id: string) => {
+		await act(async () => { pressIn(tree, id)(); });
+		await flush();
+	};
+
+	it("shows the purse and three shelves, all of them shut, and sells no levels", async () => {
 		await saveCamp({ ...emptyCamp(), stones: 7, earned: 7 });
 		let tree!: TestRenderer.ReactTestRenderer;
 		await act(async () => {
@@ -53,10 +62,61 @@ describe("camp screen", () => {
 		});
 		await flush();
 		expect(textsOf(tree).some((line) => line.includes("7"))).toBe(true);
-		for (const id of ["wall", "tower", "fire", "flag"]) {
-			expect(tree.root.findAll((node) => node.props?.testID === `camp-building-${id}`).length).toBeGreaterThan(0);
-		}
-		expect(tree.root.findAll((node) => node.props?.testID === "camp-scene").length).toBeGreaterThan(0);
+		for (const id of ["memo", "hero", "looks"]) expect(has(tree, `fold-${id}-head`)).toBe(true);
+		for (const id of ["camp-bonuses", "camp-hero", "camp-looks", "camp-tab-build", "camp-building-wall", "camp-district-mill"]) expect(has(tree, id)).toBe(false);
+		expect(has(tree, "camp-scene")).toBe(true);
+		// one shelf at a time
+		await open(tree, "fold-memo-head");
+		expect(has(tree, "camp-bonuses")).toBe(true);
+		await open(tree, "fold-hero-head");
+		expect([has(tree, "camp-bonuses"), has(tree, "camp-hero")]).toEqual([false, true]);
+		await open(tree, "fold-hero-head");
+		expect(has(tree, "camp-hero")).toBe(false);
+		await act(async () => tree.unmount());
+	});
+
+	it("says which walls hold the bonus down, and when all of them count", async () => {
+		await saveCamp({ ...emptyCamp(), stones: 1, earned: 90, levels: { wall: 3, tower: 1, fire: 2, flag: 0 } });
+		const store = createStore();
+		store.set(frontAtom, { ...freshFront, heights: { west: 3, east: 1 } });
+		let tree!: TestRenderer.ReactTestRenderer;
+		await act(async () => { tree = TestRenderer.create(<Provider store={store}><CampMenu /></Provider>); });
+		await flush();
+		await open(tree, "fold-memo-head");
+		const state = (id: string) => tree.root.findAll((node) => node.props?.testID === `camp-bonus-${id}-state`)[0].props.children;
+		expect(state("wall")).toMatch(/1 .*3.*1/);
+		expect(state("tower")).toMatch(/1/);
+		await act(async () => store.set(frontAtom, { ...freshFront, heights: { west: 3, east: 3 } }));
+		expect(state("wall")).toMatch(/3$/);
+		await act(async () => tree.unmount());
+	});
+
+	it("opens a Legend by its deed alone: no coin buys it, and a won one is put on", async () => {
+		await saveCamp({ ...emptyCamp(), stones: 5000, earned: 5000 });
+		let tree!: TestRenderer.ReactTestRenderer;
+		await act(async () => { tree = TestRenderer.create(<CampMenu />); });
+		await flush();
+		await open(tree, "fold-hero-head");
+		for (const id of ["silver", "fire", "frost", "toxic", "void", "sun"]) expect(has(tree, `camp-hero-legend-${id}`)).toBe(true);
+		for (const id of ["camp-hero-legend-none", "camp-hero-mount", "camp-hero-cape"]) expect(has(tree, id)).toBe(false);
+		await open(tree, "camp-hero-legend-frost");
+		expect((await loadCamp()).stones).toBe(5000);
+		expect(await AsyncStorage.getItem("CAMP_LEGEND_V1")).toBeNull();
+		await act(async () => { await recordAchievementProgress({ siegeSnowNights: 3 }); await flushAchievementProgress(); });
+		await flush();
+		await open(tree, "camp-hero-legend-frost");
+		expect(await AsyncStorage.getItem("CAMP_LEGEND_V1")).toBe("frost");
+		expect((await loadCamp()).stones).toBe(5000);
+		await act(async () => tree.unmount());
+	});
+
+	it("keeps the rating in a room of its own", async () => {
+		let tree!: TestRenderer.ReactTestRenderer;
+		await act(async () => { tree = TestRenderer.create(<CampMenu board={<View testID="the-rating" />} />); });
+		await flush();
+		expect(has(tree, "the-rating")).toBe(false);
+		await open(tree, "camp-tab-board");
+		expect([has(tree, "the-rating"), has(tree, "fold-memo")]).toEqual([true, false]);
 		await act(async () => tree.unmount());
 	});
 
@@ -67,13 +127,9 @@ describe("camp screen", () => {
 			tree = TestRenderer.create(<CampMenu />);
 		});
 		await flush();
-		// the looks are on their own tab
-		expect(tree.root.findAll((node) => node.props?.testID === "camp-looks").length).toBe(0);
-		const tab = tree.root.findAll((node) => typeof node.props?.onPress === "function" && node.findAll((inner) => (inner.type as unknown) === "Text" && /Looks|Облики/.test(inner.children.join(""))).length > 0)[0];
-		await act(async () => {
-			tab.props.onPress();
-		});
-		await flush();
+		// the looks are on their own shelf
+		expect(has(tree, "camp-looks")).toBe(false);
+		await open(tree, "fold-looks-head");
 		expect(tree.root.findAll((node) => node.props?.testID === "camp-looks").length).toBeGreaterThan(0);
 		for (const id of ["wall", "tower", "fire", "flag"]) {
 			expect(tree.root.findAll((node) => node.props?.testID === `camp-looks-${id}`).length).toBeGreaterThan(0);
@@ -105,42 +161,6 @@ describe("camp screen", () => {
 		saved = await loadCamp();
 		expect(saved.styles.tower).toBe("ember");
 		expect(saved.stones).toBe(10);
-		await act(async () => tree.unmount());
-	});
-
-	it("builds a level when the stones cover it, and saves it", async () => {
-		await saveCamp({ ...emptyCamp(), stones: 10, earned: 10 });
-		let tree!: TestRenderer.ReactTestRenderer;
-		await act(async () => {
-			tree = TestRenderer.create(<CampMenu />);
-		});
-		await flush();
-		const press = pressIn(tree, "camp-building-wall");
-		await act(async () => {
-			await press();
-		});
-		await flush();
-		const camp = await loadCamp();
-		expect(camp.levels.wall).toBe(1);
-		expect(camp.stones).toBe(6);
-		await act(async () => tree.unmount());
-	});
-
-	it("does not build what the stones do not cover", async () => {
-		await saveCamp({ ...emptyCamp(), stones: 2, earned: 2 });
-		let tree!: TestRenderer.ReactTestRenderer;
-		await act(async () => {
-			tree = TestRenderer.create(<CampMenu />);
-		});
-		await flush();
-		const press = pressIn(tree, "camp-building-tower");
-		await act(async () => {
-			await press();
-		});
-		await flush();
-		const camp = await loadCamp();
-		expect(camp.levels.tower).toBe(0);
-		expect(camp.stones).toBe(2);
 		await act(async () => tree.unmount());
 	});
 

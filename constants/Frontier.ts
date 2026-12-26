@@ -1,3 +1,4 @@
+import { BUILDING_COSTS } from "./Camp";
 import { hurtSquad, spentSquad, type Front, type Assault, type Attacker } from "./CampFront";
 import { borders, type Flank, type WorldProp } from "./CampWorld";
 
@@ -36,13 +37,13 @@ export function resumePlot(front:Front, now:number):Front {
 	return job.due<=due ? front : {...front,land:{...front.land!,job:{...job,due}}};
 }
 /**
- * Coins for what plot `i` needs next: the axe, then the building. A new wall starts low and is raised from there (Works.ts);
- * one that lies in ruins gets back the height it had, `wall`, for as much more as it was higher.
+ * Coins for what plot `i` needs next: the axe, then the building. A new wall or tower starts low, at the price every other one of its
+ * kind has, and is raised from there (Works.ts); a wall that lies in ruins gets back the height it had, `wall`, for a coin more a level.
  */
 export function plotCost(land:Clearing, i:number, wall=1) {
 	if(!(land.cleared & (1<<i))) return 1;
 	const {type}=plots[i];
-	return type==="wall" ? 2+((land.fallen??0)&(1<<i) ? Math.max(1,wall) : 1) : type==="tower" ? 3 : farmGrows(land,i) ? 3 : 2;
+	return type==="wall" ? BUILDING_COSTS.wall[0]+((land.fallen??0)&(1<<i) ? Math.max(1,wall)-1 : 0) : type==="tower" ? BUILDING_COSTS.tower[0] : farmGrows(land,i) ? 3 : 2;
 }
 export const emptyLand: Clearing = {cleared:0,built:0};
 /** A tree of the front row gives way to the tree on a plot, and further once the plot is cleared. */

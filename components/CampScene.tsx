@@ -353,7 +353,8 @@ function SurfaceScene({
 	const [sites, setSites] = React.useState<number[]>([]);
 	// what the builders are raising: the scaffold stands at once, the building grows inside it once they are there
 	const [rise, setRise] = React.useState<Rise | null>(null);
-	useEffect(() => {
+	// before the picture is drawn, or the finished building would flash up for a moment ahead of its scaffold
+	React.useLayoutEffect(() => {
 		const before = previousLevels.current, stood = previousHeights.current;
 		// what goes up on a plot has its own scaffold until it stands (PlotRaise)
 		const site = SITES.find(id => heights[id] > stood[id] && (plotOf(id) < 0 || stood[id] > 0));
@@ -1550,7 +1551,7 @@ function SurfaceScene({
 	const reign = own && interactive && !!shop && !front.tunnel && !collapse && reignDue(front);
 	const feast = own && interactive && !!shop && !front.tunnel && !collapse && !reign ? triumph(front) : 0;
 	const [loadedTower, setLoadedTower] = React.useState("");
-	const towerReady = loadedTower === (styles?.tower ?? "classic") + heights.tower && rise?.site !== "tower";
+	const towerReady = loadedTower === (styles?.tower ?? "classic") + heights.tower;
 	// the tower of the castle has a height of its own
 	const shown = React.useMemo(() => ({ ...levels, tower: heights.tower }), [levels, heights.tower]);
 	const coreView = (
@@ -1565,10 +1566,10 @@ function SurfaceScene({
 				<View style={{ position: "absolute", left: 0, top: -WATER_TOP * scale, width: CAMP_GRID_W * scale, height: CAMP_GRID_H * scale, transform: [{ translateY: (2 * WATER_TOP - CAMP_GRID_H) * scale }, { scaleY: -1 }] }}>
 					<Tents scale={scale} wide={wide} />
 					<Buildings levels={shown} styles={styles} scale={scale} wide={wide} animate={false} />
-					<CampLife wide={wide} towerReady={towerReady} ballista={wide && own && !!trained(front, "watch")} camp={{ earned, levels }} towerLook={styles?.tower} scale={scale} threat={wide ? 0 : threat} surge={wide ? 0 : surge} lively={animate} fireDx={wide ? FIRE_SHIFT : 0} ambient={false} hero={wide ? undefined : hero} />
+					<CampLife wide={wide} towerReady={towerReady} camp={{ earned, levels: shown }} towerLook={styles?.tower} scale={scale} threat={wide ? 0 : threat} surge={wide ? 0 : surge} lively={animate} fireDx={wide ? FIRE_SHIFT : 0} ambient={false} hero={wide ? undefined : hero} />
 				</View>
  </View>}
-			<CampLife wide={wide} towerReady={towerReady} ballista={wide && own && !!trained(front, "watch")} camp={{ earned, levels }} towerLook={styles?.tower} scale={scale} threat={wide ? 0 : threat} surge={wide ? 0 : surge} lively={animate} hero={wide ? undefined : hero} fireDx={wide ? FIRE_SHIFT : 0} crew={crew} />
+			<CampLife wide={wide} towerReady={towerReady} camp={{ earned, levels: shown }} towerLook={styles?.tower} scale={scale} threat={wide ? 0 : threat} surge={wide ? 0 : surge} lively={animate} hero={wide ? undefined : hero} fireDx={wide ? FIRE_SHIFT : 0} crew={crew} />
 		</View>
 	);
 	if (!wide) {
@@ -1610,7 +1611,7 @@ function SurfaceScene({
 				{interactive && <StallCoins target={held.target} price={held.price} count={held.count} paid={held.paid} scale={scale} heroX={heroX} quiet={!animate} />}
 				{own && !!front.pier && <Spot name={front.pier >= PIER_COINS ? "brokenpier" : "pierwork"} testID="broken-pier" x={pierX} floor={24 + 21 / 6} season={season} scale={scale} tag={siegeTag({ siege: "front" })} />}
 				{collapse === "blast" && !engine && <Image source={require("../scripts/art/siege/blast.png")} style={[PIXELATED,{position:"absolute",left:(portalX(front,"east")-17)*scale,top:-4*scale,width:34*scale,height:34*scale}]}/>}
-    {active && !lost && <CampWorldLife aegis={aegis} breath={breath} eating={eating} flap={flap} trader={setTrader} pour={own && interactive ? pour : undefined} convoy={convoy} loose={own ? setSweep : undefined} dusk={dusk} raising={rise?.site === "tower"} heights={heights} bowsHeld={bows} hammersHeld={hammers} mill={mill} party={party} wrath={wrath} batter={batter} slain={slain} plunder={own && interactive ? plunder : undefined} shot={stage === "attack" ? { time: Math.max(burning, stoneShot), fire: burning > stoneShot } : undefined} engineHit={own && interactive ? engineHit : undefined} engineReady={engineReady} towerLook={styles?.tower} clashHit={own ? clashHit : undefined} rob={own && interactive ? rob : undefined} repair={repair} westWear={westWear} eastWear={eastWear} westDown={westWear === 1} eastDown={eastWear === 1} contact={interactive ? contact : undefined} season={season} blood={moon === "blood" && dark} night={night} burning={ignited && !!burning} stations={stations} tier={tier} front={own ? front : visit} passenger={own && !!passenger(front)} blessed={own && front.blessed} trained={own && trained(front,"watch")} assault={assault} recruits={recruits} daylight={!dark} harvest={harvest && grow} rifts={rifts} hasEngine={hasEngine} crew={crew} skyRows={skyRows} quiet={!animate} manual={manual} pickup={interactive ? shop?.pickup : undefined} camp={{ earned, levels }} scale={scale} threat={threat} surge={surge} hero={localMount ? { ...(hero ?? defaultHero()), legend: "none", mount: steed } : hero ?? defaultHero()} heroX={heroX} gallop={gallop} stage={raids ? stage : "away"} side={side} sites={sites} payment={payment} swinging={swinging} />}
+    {active && !lost && <CampWorldLife aegis={aegis} breath={breath} eating={eating} flap={flap} trader={setTrader} pour={own && interactive ? pour : undefined} convoy={convoy} loose={own ? setSweep : undefined} dusk={dusk} raising={rise} towerReady={towerReady} heights={heights} bowsHeld={bows} hammersHeld={hammers} mill={mill} party={party} wrath={wrath} batter={batter} slain={slain} plunder={own && interactive ? plunder : undefined} shot={stage === "attack" ? { time: Math.max(burning, stoneShot), fire: burning > stoneShot } : undefined} engineHit={own && interactive ? engineHit : undefined} engineReady={engineReady} towerLook={styles?.tower} clashHit={own ? clashHit : undefined} rob={own && interactive ? rob : undefined} repair={repair} westWear={westWear} eastWear={eastWear} westDown={westWear === 1} eastDown={eastWear === 1} contact={interactive ? contact : undefined} season={season} blood={moon === "blood" && dark} night={night} burning={ignited && !!burning} stations={stations} tier={tier} front={own ? front : visit} passenger={own && !!passenger(front)} blessed={own && front.blessed} trained={own && trained(front,"watch")} assault={assault} recruits={recruits} daylight={!dark} harvest={harvest && grow} rifts={rifts} hasEngine={hasEngine} crew={crew} skyRows={skyRows} quiet={!animate} manual={manual} pickup={interactive ? shop?.pickup : undefined} camp={{ earned, levels }} scale={scale} threat={threat} surge={surge} hero={localMount ? { ...(hero ?? defaultHero()), legend: "none", mount: steed } : hero ?? defaultHero()} heroX={heroX} gallop={gallop} stage={raids ? stage : "away"} side={side} sites={sites} payment={payment} swinging={swinging} />}
 		</SweepContext.Provider></FoesContext.Provider>
 	);
 	return (

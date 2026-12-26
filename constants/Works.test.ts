@@ -4,7 +4,7 @@ import { advanceExpedition, expeditionAction, freshFront, gems, passenger, seat,
 import { SITE } from "./CampLayout";
 import { encodeFront, restoreFront } from "./FrontStorage";
 import { fallWall, orderPlot, plotCost, plots, settlePlot } from "./Frontier";
-import { activeLevels, buyTool, farmed, followCost, frontWalls, heightOf, heightsOf, innerWalls, kindState, nextStep, pinHeights, raiseSite, siteX, SITES, toolsOf } from "./Works";
+import { activeLevels, buyTool, farmed, frontWalls, heightOf, heightsOf, innerWalls, kindState, nextStep, pinHeights, raiseSite, siteX, SITES, toolsOf } from "./Works";
 
 const L = (wall: number, tower = 0) => ({ wall, tower, fire: 1, flag: 0 });
 const on = (over: Partial<Front> = {}): Front => ({ ...freshFront, ...over });
@@ -24,7 +24,8 @@ describe("every wall by itself", () => {
 		const second = pay(first.front, first.levels, "west");
 		expect(innerWalls(heightsOf(second.front, second.levels))).toEqual({ west: 2, east: 0 });
 		const east = pay(second.front, second.levels, "east");
-		expect(east.step).toEqual({ to: 1, lead: false, price: followCost("wall", 1) });
+		// the second one costs as much as the first
+		expect(east.step).toEqual({ to: 1, lead: false, price: BUILDING_COSTS.wall[0] });
 		expect(innerWalls(heightsOf(east.front, east.levels))).toEqual({ west: 2, east: 1 });
 	});
 	it("leaves a camp of before as it stood, and then lifts one of its walls alone", () => {
@@ -44,7 +45,9 @@ describe("every wall by itself", () => {
 		front = raiseSite(front, L(4), "p2", 3);
 		const ruin = fallWall(front, "west");
 		expect(heightOf(ruin, L(4), "p2")).toBe(0);
-		expect(plotCost(ruin.land!, 2, ruin.heights!.p2)).toBe(5);
+		expect(plotCost(ruin.land!, 2, ruin.heights!.p2)).toBe(BUILDING_COSTS.wall[0] + 2);
+		expect(plotCost({ cleared: 63, built: 0 }, 2)).toBe(BUILDING_COSTS.wall[0]);
+		expect(plotCost({ cleared: 63, built: 0 }, 1)).toBe(BUILDING_COSTS.tower[0]);
 		expect(heightOf(settlePlot(orderPlot(ruin, 2, 0), 1e9), L(4), "p2")).toBe(3);
 	});
 	it("gives every place a foot of its own", () => {

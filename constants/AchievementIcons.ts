@@ -586,6 +586,76 @@ export const ACHIEVEMENT_GLYPHS = {
 			"...bbbb..",
 		],
 	},
+	snowflake: {
+		palette: { a: "#7DD3FC", b: "#FFFFFF", c: "#0EA5E9", d: "#E0F2FE" },
+		rows: [
+			"..a.a.a..",
+			"...aca...",
+			"a...a...a",
+			".a.dad.a.",
+			"aacabacaa",
+			".a.dad.a.",
+			"a...a...a",
+			"...aca...",
+			"..a.a.a..",
+		],
+	},
+	burningCave: {
+		palette: { a: "#F97316", b: "#4B5563", c: "#FDE047", d: "#9CA3AF" },
+		rows: [
+			"..dddb...",
+			".ddbbbbb.",
+			"ddb.a.bbb",
+			"db..a..bb",
+			"db.aa.abb",
+			"d.aacaa.b",
+			"d.acccaab",
+			"daaccccab",
+			"bbbbbbbbb",
+		],
+	},
+	brokenRift: {
+		palette: { a: "#84CC16", b: "#3F6212", c: "#D9F99D", d: "#A855F7" },
+		rows: [
+			"..aaaa...",
+			".abbbba.c",
+			"abddb..c.",
+			"abdd..cba",
+			"abd..cdba",
+			"ab..cddba",
+			"a..cddba.",
+			"..cabba..",
+			".c..aa...",
+		],
+	},
+	redMoon: {
+		palette: { a: "#EF4444", b: "#7F1D1D", c: "#C4B5FD", d: "#6D28D9" },
+		rows: [
+			"..aaaa...",
+			".aabaaa..",
+			"aabbaaaa.",
+			"aaaaabaa.",
+			"aaaaaaaa.",
+			".aabaaa..",
+			"d.aaaa..d",
+			"dc.dd.cd.",
+			"dcddddcdd",
+		],
+	},
+	fiveSuns: {
+		palette: { a: "#F59E0B", b: "#FFFFFF", c: "#FDE047", d: "#0EA5E9" },
+		rows: [
+			"....a....",
+			".a.....a.",
+			"...ccc...",
+			"..ccbcc..",
+			"a.cbbbc.a",
+			"..ccbcc..",
+			"...ccc...",
+			"dd.ddd.dd",
+			".ddd.ddd.",
+		],
+	},
 } satisfies Record<string, PixelGlyph>;
 
 export type AchievementGlyphName = keyof typeof ACHIEVEMENT_GLYPHS;
@@ -688,6 +758,11 @@ export const ACHIEVEMENT_ICON_BY_ID: Record<string, AchievementGlyphName> = {
 	rank_gold: "medalStar",
 	rank_diamond: "gem",
 	rank_legend: "crown",
+	siege_winter: "snowflake",
+	siege_inferno: "burningCave",
+	siege_rifts: "brokenRift",
+	siege_blood_moon: "redMoon",
+	siege_five_isles: "fiveSuns",
 };
 
 // Recolours so a glyph shared by several achievements still looks distinct.
