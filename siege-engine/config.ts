@@ -1,20 +1,24 @@
 import { DAY_MS, GOLDEN_MS, MARCH_MS } from "@/constants/CampClock";
+import { CELL, DENSITY, PIX, px } from "./grid";
 import type { SelOut } from "./selout";
 
-// Every number worth tuning in the Siege renderer. Lengths are virtual pixels of the 528x270 canvas unless a name says
-// "cells" (one world cell is 6 virtual pixels); times are seconds; colours are 0xRRGGBB.
+export { CELL, DENSITY, PIX, px };
+
+// Every number worth tuning in the Siege renderer. Lengths are pixels of the canvas unless a name says "cells";
+// times are seconds; colours are 0xRRGGBB.
 
 export const SIEGE_CONFIG = {
-	view: { /** wide enough for a long phone to show it at six screen pixels to one of ours: 520x240 on an S25 Ultra */ width: 528, height: 270, cell: 6, /** pixels past either edge that are drawn already, so nothing comes into being in sight */ ahead: 170 },
+	view: { /** wide enough for a long phone to show it at four screen pixels to one of ours: 780x360 on an S25 Ultra; a full HD screen shows 640x360 at three */ width: 99 * CELL, height: 45 * CELL, cell: CELL, /** pixels past either edge that are drawn already, so nothing comes into being in sight */ ahead: px(170) },
 	loop: { step: 1 / 60, maxSteps: 5, maxFps: 105 },
 
 	/** The rider on the screen follows the rider of the game rules on a spring, so he speeds up, coasts and turns with weight. */
 	hero: { stiffness: 190, damping: 25, snapCells: 30, idleBelow: 0.45, trotFrom: 3.6, gallopFrom: 7.4,
-		bobTrot: 0.7, /** the sheet of the gallop flies by itself: lifted once more its hooves would tread on air */ bobGallop: 0, /** a layered mount has no gallop sheet: a longer bounce tells it is running */ bobLayered: 2,
+		bobTrot: 0.7 * PIX, /** the sheet of the gallop flies by itself: lifted once more its hooves would tread on air */ bobGallop: 0, /** a layered mount has no gallop sheet: a longer bounce tells it is running */ bobLayered: 2 * PIX,
 		/** the rider's own colours are a little brighter than the art, so he is found at a glance */ lift: 1.22 },
 	/** By night people, beasts and raiders are lifted out of the dark: brighter colours and a rim of moonlight. */
-	moonlit: { lift: 1.7, rim: 0x9fb6ee, bloodRim: 0xff8a78, rimAmount: 0.62, /** smaller things than this get no rim, grid pixels */ minHeight: 8,
-		/** the raiders are of the colour of the night: they are lifted further out of it, and their edge is paler */ foe: { lift: 2.35, rim: 0xd2bcff, bloodRim: 0xffd0b8, rimAmount: 0.8 },
+	moonlit: { lift: 1.7, rim: 0x9fb6ee, bloodRim: 0xff8a78, rimAmount: 0.62, /** smaller things than this get no rim, grid pixels */ minHeight: px(8),
+		/** the raiders are not lifted at all: away from every flame they are drawn at `dark` of their brightness, a black shape with one bright `eye`. In a light of `seen` and more they have all their colours */
+		foe: { dark: 0.24, seen: 0.42, eye: 0xa02890 },
 		/** by day the sun lies on the shoulders of the people */ sun: { rim: 0xfff0c8, amount: 0.24 } },
 	/** The black line round every sprite takes the sprite's own colour (siege-engine/selout.ts). */
 	selOut: {
@@ -24,7 +28,8 @@ export const SIEGE_CONFIG = {
 		/** deepest line, and how far to look for a colour, in pixels of the art */ width: 2, reach: 3,
 		/** how far along the line a colour travels to a part that has none near it */ spread: 10,
 		/** the raiders have to stand out: most of their line stays, and nothing changes round a glowing eye or a mask */
-		enemies: { files: /greed|monster|fiend|nest|abyss|kidnap/i, selOutStrength: 0.4, width: 1, eyes: 2, eyeLight: 0.72, /** the eyes shine on every frame: 0 as the reduced art has them, 1 in their full colour */ eyesLit: 0.9 },
+		/** sheets drawn a pixel to a pixel (scripts/grid_folk.py) carry a tinted line of their own: it is left as it is */ exact: /(?:[\\/_]|%2F)grid(?:[\\/_]|%2F)(?!mount)/i,
+		enemies: { files: /greed|monster|fiend|nest|abyss|kidnap|grid(?:[\\/_]|%2F)(?:mask|brute|flyer|hunter)/i, selOutStrength: 0.4, width: 1, eyes: 2, eyeLight: 0.72 },
 	},
 	/** Air between us and a layer: how far its colours go towards the sky by day (`haze`), and how rich they are (`rich`, 1 as drawn). */
 	air: {
@@ -34,7 +39,7 @@ export const SIEGE_CONFIG = {
 		/** layers this rich or richer move towards `warmRich` under dusk light */ warmFrom: 1.1, warmRich: 0.88,
 	},
 	/** The deep wood: how much darker the sky and the far trees, the trees by the road, and the road itself; the light that falls through; the mist. */
-	woods: { sky: 0.9, trees: 0.45, road: 0.66, /** over how many pixels round the rider the wood has to stand before it is dark enough for a torch */ gloom: 90, shafts: 0.3, moonShafts: 0.09, mist: 0.5, /** the roof moves a little faster than the road */ roof: 1.14, roofBack: 0.8, roofStep: 70, /** pixels between the five places over which the roof is evened out */ roofFade: 44, /** seconds for the trees of a new glade to go */ fade: 2.4 },
+	woods: { sky: 0.9, trees: 0.45, road: 0.66, /** over how many pixels round the rider the wood has to stand before it is dark enough for a torch */ gloom: px(90), shafts: 0.3, moonShafts: 0.09, mist: 0.5, /** the roof moves a little faster than the road */ roof: 1.14, roofBack: 0.8, roofStep: px(70), /** pixels between the five places over which the roof is evened out */ roofFade: px(44), /** seconds for the trees of a new glade to go */ fade: 2.4 },
 	/** Things behind the road are a little darker than things on it. */
 	depth: { forest: 1, back: 0.8, build: 1, fire: 1, units: 1, hero: 1, front: 1, bank: 1 },
 	/** Spring camera: cells ahead of the rider at rest and at full gallop. */
@@ -42,7 +47,7 @@ export const SIEGE_CONFIG = {
 	/** Multiplies the light and the haze of every hour. */
 	seasons: { spring: [0.97, 1.02, 1], summer: [1.04, 1, 0.94], autumn: [1.07, 0.94, 0.84], winter: [0.92, 0.97, 1.09] },
 
-	wind: { strength: 1, gustSpeed: 1.05, travel: 0.03, bushPixels: 1.2, grassPixels: 2, stormBoost: 1.7 },
+	wind: { strength: 1, gustSpeed: 1.05, /** radians a pixel */ travel: 0.03 / PIX, bushPixels: 1.2 * PIX, grassPixels: 2 * PIX, stormBoost: 1.7 },
 
 	water: {
 		/** The mirror stands still. Share of its rows that are a pixel out of place, and how many times a second a row changes. */
@@ -52,7 +57,7 @@ export const SIEGE_CONFIG = {
 		/** How much of the reflection is lost at the bank and at the bottom of the picture, and how much darker the bottom is. */
 		mixNear: 0.12, mixFar: 0.5, darker: 0.22,
 		/** The ripples: share of the places that hold a dash, its brightness, changes a second, drift in pixels a second, length at the bank and at the bottom. */
-		dashes: 0.12, dashLight: 0.62, dashRate: 0.45, dashDrift: 1.6, dashNear: 3, dashFar: 9,
+		dashes: 0.12, dashLight: 0.62, dashRate: 0.45, dashDrift: 1.6 * PIX, dashNear: 3 * PIX, dashFar: 9 * PIX,
 	},
 
 	/** The golden light on the thing the rider can pay for: seconds to come up, steps, brightness of the last step, colour, gold on its upper edge. */
@@ -91,7 +96,7 @@ export const SIEGE_CONFIG = {
 		contactShadow: 0.32,
 	},
 
-	fog: { ground: 0.3, water: 0.34, groundHeight: 26, waterHeight: 20, speed: 5, scale: 46, steps: 5, vignette: 0.2, /** air between the near forest and the village */ veil: 0.5 },
+	fog: { ground: 0.3, water: 0.34, groundHeight: px(26), waterHeight: px(20), speed: 5 * PIX, scale: 46 * PIX, steps: 5, vignette: 0.2, /** air between the near forest and the village */ veil: 0.5 },
 
 	/** The look of each time of day. `ambient` multiplies the world, `haze` colours the distance and the fog. */
 	phases: {
@@ -124,8 +129,8 @@ export const SIEGE_CONFIG = {
 	 *  sky, haze, water: [colour, how far the hue goes to it (0..1), brightness by day] -- the brightness of the hour is kept
 	 *  ambient, sun, grade: multiply the world, the disc and the whole picture    fog: multiplies the fog of the hour
 	 *  clouds: more or fewer, at what height of the sky (0 top, 1 horizon), how fast they thin out from it, how long, how dark below,
-	 *  how bright above, how solid        lift: pixels the far mountains and the hills are raised
-	 *  air: share of the haze on mountains, hills, far forest, middle forest     sink: pixels the two far forests stand lower
+	 *  how bright above, how solid        lift: sixths of a cell the far mountains and the hills are raised
+	 *  air: share of the haze on mountains, hills, far forest, middle forest     sink: sixths of a cell the two far forests stand lower
 	 *  wood: [colour, amount, brightness] of the far forests     leaf, grass: multiply the near trees and the grass
 	 *  rock: the three tones (lit, middle, shade) of the far mountains and of the hills, and the second colour of each
 	 */
@@ -176,21 +181,68 @@ export const SIEGE_CONFIG = {
 		],
 	},
 
+	/**
+	 * Every day has a sky of its own, laid over the hour, the season and the island; the red hours and the cave take nothing from it.
+	 * `plain` is the hour as it stands above, `wet` belongs to the days of rain; the dry ones come in an order drawn for each island,
+	 * and each leans a little towards another, so no two days are quite alike (daySky in sim.ts).
+	 *  top, mid, low, haze, water: [colour, how far the hue goes to it, brightness]    fog, stars, ambient: multiply those of the hour
+	 *  clouds: more or fewer, how dark below, how bright above, how solid; `veil`: more air before the far land
+	 */
+	skies: {
+		/** how much of it each island takes: the farther ones have a stronger air of their own */ share: [1, 0.72, 0.78, 0.62, 0.62],
+		/** how far a day may lean to another sky */ lean: 0.32,
+		/** how far the rain greys a sky that is not grey itself, and one that is */ rain: { dry: 0.62, wet: 0.22 },
+		list: {
+			plain: { clouds: { cover: 0.02, dark: 1, bright: 1, solid: 1, veil: 0 }, hours: {} },
+			/** pink and violet in the evening, a violet night with broad grey clouds */
+			rose: { clouds: { cover: 0.12, dark: 0.95, bright: 1, solid: 1.18, veil: 0.06 }, hours: {
+				dawn: { top: [0x5c5088, 0.7, 1], mid: [0xc890a8, 0.6, 1], low: [0xf4b4a4, 0.5, 0.98], haze: [0xb498b8, 0.6, 1], water: [0x4a4068, 0.5, 1], fog: 1, stars: 1, ambient: 0xfff4f8 },
+				day: { top: [0x7488c4, 0.7, 1.02], mid: [0xb8aed4, 0.75, 1.02], low: [0xf2cfcc, 0.7, 1], haze: [0xb6a8cc, 0.75, 1], water: [0x4a4a78, 0.55, 1], fog: 1.15, stars: 1, ambient: 0xfff6fa },
+				dusk: { top: [0x56508c, 0.85, 1.15], mid: [0xa87090, 0.85, 1.1], low: [0xd88890, 0.85, 0.94], haze: [0x7c6ca0, 0.9, 1], water: [0x4a4066, 0.7, 1.05], fog: 1.05, stars: 1, ambient: 0xf0e6ff },
+				night: { top: [0x170c2e, 0.85, 1.1], mid: [0x281a46, 0.85, 1.05], low: [0x46365e, 0.8, 1], haze: [0x362a50, 0.85, 1], water: [0x180e2c, 0.7, 1], fog: 1, stars: 0.9, ambient: 0xfff2ff },
+			} },
+			/** a warm grey-brown haze in the morning that turns into a pale, pinkish-white day */
+			pale: { clouds: { cover: 0.15, dark: 0.98, bright: 1.05, solid: 1.15, veil: 0.2 }, hours: {
+				dawn: { top: [0x6e6660, 0.8, 1], mid: [0x9a8f88, 0.8, 0.94], low: [0xb8a89a, 0.75, 0.86], haze: [0xa89a90, 0.8, 0.94], water: [0x4a4444, 0.7, 1], fog: 1.3, stars: 0.3, ambient: 0xfff6ec },
+				day: { top: [0xc4b8c4, 0.85, 1.34], mid: [0xd8ccd4, 0.85, 1.12], low: [0xf0e0e2, 0.8, 1], haze: [0xd0c0c2, 0.8, 1.04], water: [0x5a5658, 0.7, 1.06], fog: 1.5, stars: 1, ambient: 0xfffafa },
+				dusk: { top: [0x5a4c58, 0.8, 1], mid: [0x9a7a80, 0.7, 0.9], low: [0xc89a90, 0.6, 0.84], haze: [0x94808a, 0.7, 0.94], water: [0x4a4048, 0.6, 1], fog: 1.2, stars: 0.5, ambient: 0xf6eef0 },
+				night: { top: [0x0e2028, 0.85, 1.1], mid: [0x1a3038, 0.8, 1.05], low: [0x34484e, 0.75, 1], haze: [0x2c3e46, 0.8, 1], water: [0x10222a, 0.7, 1], fog: 1.1, stars: 0.5, ambient: 0xf2fffe },
+			} },
+			/** bright blue, white heaps of cloud, violet air along the ground */
+			clear: { clouds: { cover: 0.08, dark: 1.12, bright: 1.12, solid: 1.2, veil: 0 }, hours: {
+				dawn: { top: [0x4a5ea8, 0.5, 1], mid: [0xa89ccc, 0.55, 1.02], low: [0xffd0b0, 0.3, 1], haze: [0xb8a8d0, 0.55, 1], water: [0x3c4a78, 0.5, 1], fog: 0.9, stars: 1, ambient: 0xffffff },
+				day: { top: [0x3f86e0, 0.9, 1.05], mid: [0x8fb8f0, 0.85, 1.08], low: [0xcfc6f2, 0.8, 1.03], haze: [0xb4b0e0, 0.85, 1.02], water: [0x3c4c88, 0.65, 1.05], fog: 0.85, stars: 1, ambient: 0xfcfbff },
+				dusk: { top: [0x3a4488, 0.45, 1.05], mid: [0x9a6aa8, 0.45, 1], low: [0xffa878, 0.3, 1], haze: [0x9a80b4, 0.5, 1], water: [0x3c3a6c, 0.45, 1], fog: 0.9, stars: 1.2, ambient: 0xfffaff },
+				night: { top: [0x0a1234, 0.7, 1.12], mid: [0x16245a, 0.7, 1.12], low: [0x30407c, 0.7, 1.05], haze: [0x2a3868, 0.7, 1], water: [0x0e1a40, 0.6, 1.05], fog: 0.85, stars: 1.15, ambient: 0xf8fbff },
+			} },
+			/** rain: flat grey with a breath of lavender, the far land fades; the night after it is blue-black */
+			wet: { clouds: { cover: 0.2, dark: 0.9, bright: 0.74, solid: 1.1, veil: 0.34 }, hours: {
+				dawn: { top: [0x544c68, 0.85, 0.9], mid: [0x7a7088, 0.85, 0.84], low: [0x988a98, 0.8, 0.72], haze: [0x807890, 0.85, 0.84], water: [0x3c3a48, 0.75, 0.95], fog: 1.3, stars: 0.2, ambient: 0xf4f0fa },
+				day: { top: [0x6a6a76, 0.9, 0.92], mid: [0x84828e, 0.9, 0.86], low: [0x9c98a2, 0.9, 0.76], haze: [0x8a8894, 0.9, 0.86], water: [0x44464c, 0.8, 0.92], fog: 1.7, stars: 1, ambient: 0xf0f0f4 },
+				dusk: { top: [0x40343f, 0.85, 0.95], mid: [0x5c4c62, 0.85, 0.76], low: [0x7a647a, 0.8, 0.62], haze: [0x5c5064, 0.85, 0.76], water: [0x342c38, 0.75, 0.92], fog: 1.3, stars: 0.4, ambient: 0xe8e2f0 },
+				night: { top: [0x0c1424, 0.8, 1.05], mid: [0x152034, 0.8, 1], low: [0x26344c, 0.8, 0.9], haze: [0x202c42, 0.8, 0.92], water: [0x0c1626, 0.7, 1], fog: 1.1, stars: 0.35, ambient: 0xf2f8ff },
+			} },
+		},
+	},
+
 	/** Share of the camera's movement each distant row follows. */
 	parallax: { clouds: 0.03, mountains: 0.06, hills: 0.13, farForest: 0.26, midForest: 0.46, /** the trees behind the road and the wall of leaves behind them */ wall: 0.74 },
 
-	particles: { embersPerSecond: 5, motes: 26, fireflies: 14, rain: 210, snow: 120, leaves: 10, rainSpeed: 300, snowSpeed: 21, max: 420 },
+	/** in the air at once over the whole width of the canvas; speeds are sixths of a cell a second */
+	particles: { embersPerSecond: 5, motes: 29, fireflies: 16, rain: 236, snow: 135, leaves: 11, rainSpeed: 300, snowSpeed: 21, max: 420 },
 } as const;
 
 /** The settings of the line for one picture. */
 export function selOutFor(url: string): SelOut {
 	const { selOutStrength, darken, threshold, width, reach, spread, enemies } = SIEGE_CONFIG.selOut;
 	const base = { strength: selOutStrength, darken, threshold, width, reach, spread, eyes: 0, eyeLight: 1 };
+	if (SIEGE_CONFIG.selOut.exact.test(url)) return { ...base, strength: 0 };
 	if (url.startsWith("data:") || !enemies.files.test(url)) return base;
 	return { ...base, strength: enemies.selOutStrength, width: enemies.width, spread: 0, eyes: enemies.eyes, eyeLight: enemies.eyeLight };
 }
 
 export type PhaseId = keyof typeof SIEGE_CONFIG.phases;
+export type SkyId = keyof typeof SIEGE_CONFIG.skies.list;
 export type LightKind = keyof typeof SIEGE_CONFIG.light.kinds;
 
 /** Depth order of the scene, back to front. The sky, the mountains and the far forests are one shader behind all of these. */

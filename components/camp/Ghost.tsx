@@ -8,9 +8,10 @@ import { siegeTag } from "@/siege-engine/tag";
 import { GROUND } from "./parts";
 import { CoinArt } from "./drops";
 import { Sprite, SpriteLoop } from "./Sprite";
+import { CAMPAIGN } from "@/constants/CampaignArt";
 
 /** Cells from the grass to the hem of his robe, and his height. */
-const LIFT = .7, SIZE = 1, TALL = 6 * SIZE, WIDE = 40 / 6 * SIZE;
+const LIFT = .7, SIZE = 1, TALL = 6 * SIZE, WIDE = CAMPAIGN.ghost.w / CAMPAIGN.ghost.cell * SIZE;
 
 /**
  * The spirit of the old king: he floats ahead of the rider to the place of the next lesson and waits there, a small arrow over
@@ -52,7 +53,7 @@ export function Ghost({ step, heroX, scale, quiet, gone }: { step: Lesson | "bye
 		transform: [{ translateX: (x.value - WIDE / 2) * scale }, { translateY: (GROUND - LIFT - TALL - .5 * Math.sin(bob.value * Math.PI * 2) - 3 * (1 - seen.value)) * scale }],
 	}));
 	const arrow = useAnimatedStyle(() => ({ transform: [{ translateY: (Math.abs(Math.sin(bob.value * Math.PI * 4)) * -.7) * scale }] }));
-	const k = scale / 6, g = k * SIZE;
+	const k = scale / 6, g = scale / CAMPAIGN.ghost.cell * SIZE;
 	return <>
 		<Animated.View testID="ghost-mentor" pointerEvents="none" {...siegeTag({ siege: "hero", siegeLight: "gem" })} style={[{ position: "absolute", left: 0, top: 0 }, float]}>
 			{quiet ? <Sprite name="ghost" frame={pose.leads ? 9 : 0} k={g} flip={pose.dir < 0} />

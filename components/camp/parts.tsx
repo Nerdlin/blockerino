@@ -1,40 +1,41 @@
 import { setTimeout, clearTimeout } from "@/constants/CampTime";
-import { SIZE, folkHeight, riderPpc } from "@/constants/SceneScale";
+import { GRID_PPC, SIZE, folkHeight, riderPpc } from "@/constants/SceneScale";
 import React, { useEffect } from "react";
 import { StyleSheet, View } from "react-native";
 import { FrontArt, MarchArt } from "../FrontArt";
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming, type SharedValue } from "react-native-reanimated";
 import { saddleOffset } from "@/constants/CampHero";
 import { PEOPLE, type PeopleSheet } from "@/constants/CampPeople";
-import { FOLK } from "@/constants/CampFolk";
+import { FOLK, FOLK_LOOKS, FOLK_POSES, FOLK_ROLES, SQUAD_ART, type FolkPose, type FolkRole } from "@/constants/CampFolk";
+import { GRID_FOLK } from "@/constants/GridFolk";
 import { FOOT_STRIDE } from "@/constants/Stride";
 import { watchFx } from "@/siege-engine/fx";
 
 export const GROUND = 24;
 
-const pose = (src: PeopleSheet["src"]): PeopleSheet => ({ ...FOLK.classic.archer, src });
-const BOW_SHOT = pose(require("../../assets/camp/folk/shot-archer.png"));
+/** The archer of a squad: the blue of the squads instead of the hunter's green. */
+export const SQUAD_ARCHER: PeopleSheet = SQUAD_ART.walk;
 
-/** The archer of a squad: a helmet, mail and the blue of the squads instead of the hunter's hood. */
-export const SQUAD_ARCHER = pose(require("../../assets/camp/squad-archer.png"));
-const SQUAD_SHOT = pose(require("../../assets/camp/squad-archer-attack.png"));
-
+/** What the man of a walk sheet does otherwise, in the clothes of that sheet. A look whose pose has not been drawn has none. */
+const posesOf = (pose: FolkPose, role: FolkRole) => new Map<PeopleSheet, PeopleSheet>(FOLK_LOOKS.flatMap(look => FOLK_POSES[look][pose] ? [[FOLK[look][role], FOLK_POSES[look][pose]!] as const] : []));
 /** From the hammer over his shoulder to the blow. */
-export const HAMMER_SWING = pose(require("../../assets/camp/folk/hammer-builder.png"));
-
-export const HARVEST = pose(require("../../assets/camp/folk/rest-farmer.png"));
+export const HAMMERING = posesOf("hammer", "builder");
+/** The scythe comes round. */
+export const REAPING = posesOf("reap", "farmer");
+/** Legs of somebody who runs for his life. */
+export const RUNNING = new Map(FOLK_ROLES.flatMap(role => [...posesOf(`run-${role}`, role)]));
+const SHOOTING = posesOf("shot", "archer").set(SQUAD_ARCHER, SQUAD_ART.shot);
+/** at work with the hammer, for whoever has no sheet of his own of it */
+export const HAMMER_SWING: PeopleSheet = FOLK_POSES.classic.hammer!;
 
 export const RESTING = new Map<PeopleSheet, PeopleSheet>([
-	[FOLK.classic.archer, pose(require("../../assets/camp/folk/rest-archer.png"))],
-	[FOLK.classic.builder, pose(require("../../assets/camp/folk/rest-builder.png"))],
-	[FOLK.classic.poor, pose(require("../../assets/camp/folk/rest-poor.png"))],
-	[FOLK.classic.villager, pose(require("../../assets/camp/folk/rest-villager.png"))],
-	[FOLK.classic.farmer, HARVEST],
-	[SQUAD_ARCHER, pose(require("../../assets/camp/squad-archer-idle.png"))],
+	...FOLK_ROLES.flatMap(role => [...(role === "farmer" ? REAPING : []), ...posesOf(`rest-${role}`, role)]),
+	[SQUAD_ARCHER, SQUAD_ART.rest],
 ]);
 
-// all of them are painted at the size of the walk
-const poseHeight = new Map<PeopleSheet, number>([BOW_SHOT, SQUAD_ARCHER, SQUAD_SHOT, HAMMER_SWING, ...RESTING.values()].map(sheet => [sheet, folkHeight(FOLK.classic.archer)!]));
+/** Where a place in the code is the left edge of a man, his box was this wide, in cells: whoever has a narrower one stands in the middle of it. */
+const MAN_BOX = 104 / 27;
+export const inBox = (sheet: PeopleSheet) => sheet.ppc === GRID_PPC ? (MAN_BOX - sheet.w / GRID_PPC) / 2 : 0;
 
 export function seeded(i: number, salt: number): number {
 	const v = Math.sin(i * 12.9898 + salt * 78.233) * 43758.5453;
@@ -89,8 +90,9 @@ function gait(t: number, span: number, stride: number = STRIDE_CELLS): { pos: nu
 /** One sheet of frames shown through a window: `frame` picks the frame, the sheet slides behind the window. */
 export function SheetView({ sheet, scale, frame, full = false }: { full?: boolean; sheet: PeopleSheet; scale: number; frame: SharedValue<number> }) {
 	const k = scale / (sheet.ppc ?? 6); // screen pixels to a sprite pixel
- const bodyPixels=folkHeight(sheet) ?? poseHeight.get(sheet);
- const footScale=bodyPixels?SIZE.foot*(sheet.ppc??6)/bodyPixels:.74;
+	// a sheet of the grid is never resized; an older, denser one is brought to the height of a man
+	const bodyPixels = folkHeight(sheet);
+	const footScale = sheet.ppc === GRID_PPC ? 1 : bodyPixels ? SIZE.foot * (sheet.ppc ?? 6) / bodyPixels : .74;
 	const style = useAnimatedStyle(() => ({ transform: [{ translateX: -Math.round(frame.value) * sheet.w * k }] }));
 	return (
 		<View style={{ width: sheet.w * k, height: sheet.h * k, overflow: "hidden", transformOrigin: "50% 100%", transform: [{scale: full ? 1 : footScale}] }}>
@@ -108,7 +110,7 @@ export function Mover({ sprite, scale, from, to, speed, delay, stride = STRIDE_C
   : [PEOPLE[sprite ?? "v0"]];
 	const sheet = layers[0]; // the layers share one size and one number of frames
 	const resting = RESTING.get(sheet);
-	const span = Math.abs(to - from);
+	const span = Math.abs(to - from), inset = own ? inBox(own) : 0;
 	const cycleMs = (span / speed / 0.4) * 1000;
 	const t = useSharedValue(0);
 	const frame = useSharedValue(0);
@@ -122,7 +124,7 @@ export function Mover({ sprite, scale, from, to, speed, delay, stride = STRIDE_C
 	const body = useAnimatedStyle(() => {
 		const g = gait(t.value, span, stride);
 		frame.value = g.amp > 0 ? Math.floor((g.phase % 1) * sheet.frames) % sheet.frames : resting ? Math.floor(t.value * cycleMs / 150) % sheet.frames : 0;
-		return { transform: [{ scaleY: g.amp === 0 && !resting && Math.sin(t.value * cycleMs / 420) > 0 ? BREATH : 1 }, { translateX: (from + (to - from) * g.pos) * scale }, { scaleX: to < from ? -g.dir : g.dir }] };
+		return { transform: [{ scaleY: g.amp === 0 && !resting && Math.sin(t.value * cycleMs / 420) > 0 ? BREATH : 1 }, { translateX: (from + inset + (to - from) * g.pos) * scale }, { scaleX: to < from ? -g.dir : g.dir }] };
 	});
 	return (
 		<Animated.View style={[styles.actor, { transformOrigin: "50% 100%", top: (GROUND - sheet.h / (sheet.ppc ?? 6)) * scale, width: (sheet.w / (sheet.ppc ?? 6)) * scale, height: (sheet.h / (sheet.ppc ?? 6)) * scale }, body]}>
@@ -136,15 +138,15 @@ export function Mover({ sprite, scale, from, to, speed, delay, stride = STRIDE_C
 	);
 }
 
-/** The strip of the bow: he draws up to the fifth picture and holds it; the last one is the string let go. */
-const DRAWN = 5.4, LOOSED = 7;
+/** The strip of the bow: he draws up to a picture and holds it, and there is one of the string let go. The two drawings differ in which. */
+const bowOf = (sheet: PeopleSheet) => sheet.ppc === GRID_PPC ? { drawn: 5.4, loosed: 6, ms: 620 } : { drawn: 5.4, loosed: 7, ms: 620 };
 /** so long after an arrow he keeps the bow up, ms */
 const ROUSED_MS = 2600;
 /** An archer on the tower, breathing. When monsters are about he stands with the bow drawn, and lets go with the arrow that leaves it. */
 const PERCH_SIZE = 1;
 
 export function Perch({ left, row, scale, delay, alert: called, faceLeft = false, sheet = PEOPLE.archer }: { faceLeft?: boolean; left: number; row: number; scale: number; delay: number; alert: boolean; sheet?: PeopleSheet }) {
-	const drawn = sheet === FOLK.classic.archer || sheet === SQUAD_ARCHER;
+	const bow = SHOOTING.get(sheet), drawn = !!bow;
 	const middle = left + 1.5;
 	// his arrow may be the first thing anybody hears of the raid: then he has the bow up from that moment on
 	const [roused, rouse] = React.useState(false);
@@ -162,7 +164,8 @@ export function Perch({ left, row, scale, delay, alert: called, faceLeft = false
 		return () => { stop(); clearTimeout(calm); rouse(false); };
 	}, [drawn, called, middle]);
 	const alert = called || roused;
-	if (drawn) sheet = alert ? (sheet === SQUAD_ARCHER ? SQUAD_SHOT : BOW_SHOT) : RESTING.get(sheet)!;
+	if (bow) sheet = alert ? bow : RESTING.get(sheet) ?? bow;
+	const { drawn: DRAWN, loosed: LOOSED, ms: DRAW_MS } = bowOf(sheet);
 	const breathe = useSharedValue(0);
 	const frame = useSharedValue(0);
 	useEffect(() => {
@@ -170,7 +173,7 @@ export function Perch({ left, row, scale, delay, alert: called, faceLeft = false
 		frame.value = 0;
 		// the other looks have only the sheet of their walk: nobody marches on the spot up there
 		if (!drawn) return () => cancelAnimation(breathe);
-		const draw = () => withTiming(DRAWN, { duration: 620, easing: Easing.linear });
+		const draw = () => withTiming(DRAWN, { duration: DRAW_MS, easing: Easing.linear });
 		const loosed = () => withSequence(withTiming(LOOSED, { duration: 0 }), withDelay(240, withTiming(0, { duration: 0 })), withDelay(260, draw()));
 		if (!alert) frame.value = withDelay(delay, withRepeat(withTiming(sheet.frames - 1, { duration: 1400, easing: Easing.linear }), -1, true));
 		else frame.value = shot.current ? loosed() : withDelay(delay, draw());
@@ -180,7 +183,7 @@ export function Perch({ left, row, scale, delay, alert: called, faceLeft = false
 			frame.value = loosed();
 		}) : undefined;
 		return () => { loose?.(); cancelAnimation(breathe); cancelAnimation(frame); };
-	}, [breathe, frame, delay, sheet.frames, alert, drawn, middle]);
+	}, [breathe, frame, delay, sheet.frames, alert, drawn, middle, DRAWN, LOOSED, DRAW_MS]);
 	const style = useAnimatedStyle(() => ({ transform: [{ scaleY: breathe.value < -.075 && (alert || !drawn) ? BREATH : 1 }, { scaleX: faceLeft ? -1 : 1 }] }));
 	const ppc = sheet.ppc ?? 6;
 	const w = (sheet.w / ppc) * PERCH_SIZE;
@@ -191,21 +194,14 @@ export function Perch({ left, row, scale, delay, alert: called, faceLeft = false
 }
 
 /** A man at his post. A `squire` has a light shield and a short spear, a `knight` full armour; without either he is a pikeman. */
-export function Guard({ x, scale, walking = false, west = false, knight = false, squire = false, attack, quiet }: {
-	x: number; scale: number; walking?: boolean; west?: boolean; knight?: boolean; squire?: boolean; attack: boolean; quiet: boolean;
+export function Guard({ x, scale, walking = false, west = false, knight = false, squire = false, attack, quiet, travel }: {
+	/** where he is, when he goes there on his own legs */ travel?: SharedValue<number>; x: number; scale: number; walking?: boolean; west?: boolean; knight?: boolean; squire?: boolean; attack: boolean; quiet: boolean;
 }) {
-	const t = useSharedValue(0);
-	useEffect(() => {
-		t.value = attack && !quiet ? withRepeat(withSequence(withTiming(1, { duration: 240 }), withTiming(0, { duration: 470 })), -1, false) : 0;
-		return () => cancelAnimation(t);
-	}, [attack, quiet, t]);
-	// a step into the blow and back: a drawn man is never tipped over
-	const thrust = useAnimatedStyle(() => ({ transform: [{ translateX: t.value * scale * .72 }] }));
+	const name = squire && !knight ? "squire" : knight ? "knight" : "spear", box = GRID_FOLK["rest-" + name]!.w / GRID_PPC;
  const h = SIZE.foot;
-	return <View testID={knight ? "camp-knight" : squire ? "camp-squire" : "camp-pike"} style={[styles.actor, { top: (GROUND - h) * scale, left: (x - 2) * scale, transform: [{ scaleX: west ? -1 : 1 }] }]}>
-		<Animated.View style={[{ transformOrigin: "50% 100%" }, thrust]}>
-			{squire && !knight ? <MarchArt name="squire" height={scale * h} still={quiet || !(walking || attack)} thrust={attack} /> : !quiet && (knight ? walking : attack) ? <MarchArt name={knight ? "knight" : "spear"} height={scale * h} thrust /> : <FrontArt name={knight ? "knight" : "spear"} height={scale * h} />}
-		</Animated.View>
+	const act = quiet ? "stand" : attack ? "blow" : walking ? "walk" : "stand";
+	return <View testID={knight ? "camp-knight" : squire ? "camp-squire" : "camp-pike"} style={[styles.actor, { top: (GROUND - h) * scale, left: (x - box / 2) * scale, transform: [{ scaleX: west ? -1 : 1 }] }]}>
+		<MarchArt key={act} name={name} height={scale * h} still={act === "stand"} quiet={quiet} thrust={act === "blow"} travel={travel} />
 	</View>;
 }
 

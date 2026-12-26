@@ -47,11 +47,6 @@ if __name__ == "__main__":
     for name in SQUAD:
         path = f"assets/camp/{name}.png"
         pop(original(path), "squad").save(path, optimize=True)
-    # the four hermits stand against the same fence; the keeper of the gems, right of them, is light enough
-    path = "scripts/art/siege/keepers.png"
-    sheet = original(path)
-    sheet.paste(pop(sheet.crop((0, 0, 296, sheet.height)), "hermit"), (0, 0))
-    sheet.save(path, optimize=True)
     # the fence is what they stand against: it steps back
     a = np.asarray(original("assets/camp/fence.png")).astype(float)
     grey = a[..., :3].mean(-1, keepdims=True)

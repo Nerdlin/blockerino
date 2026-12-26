@@ -5,6 +5,7 @@ import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useFrameC
 import { STREWN } from "@/constants/CampLayout";
 import { coinHeight, canCollectDrop, DROP_MS } from "@/constants/CampWorld";
 import { emitFx } from "@/siege-engine/fx";
+import { GRID_CELL } from "@/constants/GridArt";
 import { siegeTag } from "@/siege-engine/tag";
 import { GROUND, PIXELATED, styles } from "./parts";
 
@@ -18,7 +19,7 @@ export function CoinArt({ size }: { size: number }) {
 	</View>;
 }
 /** four turns of a coin side by side: the small one of 5 pixels, the large one of 7 */
-const SMALL = require("../../assets/camp/coin-tiny.png"), LARGE = require("../../assets/camp/purse-small.png");
+const SMALL = require("../../assets/camp/purse-small.png"), LARGE = require("../../assets/camp/coin-big.png");
 
 /** A coin that turns; `turn` counts quarter turns of the sheet. */
 export function SpinCoin({ size, turn, large = false }: { size: number; turn: SharedValue<number>; large?: boolean }) {
@@ -28,7 +29,8 @@ export function SpinCoin({ size, turn, large = false }: { size: number; turn: Sh
 	</View>;
 }
 
-const BIG = 7 / 6;
+/** nine pixels of the grid, and seven for the small one (scripts/purse-art.py) */
+const BIG = 9 / 8;
 
 /** One of them: large, turning, it lies there until the rider comes by and leaps after him into the purse. */
 function StrewnCoin({ x, order, scale, quiet, heroX, manual, take }: { x: number; order: number; scale: number; quiet: boolean; heroX: SharedValue<number>; manual: SharedValue<number>; take?: () => void }) {
@@ -59,7 +61,7 @@ function StrewnCoin({ x, order, scale, quiet, heroX, manual, take }: { x: number
 		return { opacity: u >= 1 ? 0 : 1, transform: [{ translateX: (x + (heroX.value - x) * u - BIG / 2) * scale }, { translateY: (GROUND - BIG + .1 - 5 * u - 2 * Math.sin(Math.PI * u)) * scale }] };
 	});
 	const glint = useAnimatedStyle(() => ({ opacity: !taken.value && (clock.value / 1000 + order * .18) % 2.2 > 1.0 && (clock.value / 1000 + order * .18) % 2.2 < 1.16 ? 1 : 0 }));
-	const p = scale / 6;
+	const p = scale / GRID_CELL;
 	return <Animated.View testID="strewn-coin" style={[styles.actor, { top: 0 }, style]}>
 		<SpinCoin large size={BIG * scale} turn={turn} />
 		{/* a star of light on the rim */}
@@ -77,7 +79,7 @@ export function StrewnCoins({ gathered, take, ...rest }: { gathered: number; tak
 }
 
 /** the width of a dropped coin, cells */
-const DROP = 5 / 6;
+const DROP = 7 / 8;
 
 /** When the coin of coinHeight meets the ground, and how hard each time. */
 export const COIN_BOUNCES: readonly (readonly [number, number])[] = [[450, 1], [675, .55], [788, .3]];
@@ -173,7 +175,7 @@ export function CoinDrop({ life = DROP_MS, quiet, scale, x, from, onLost, heroX,
 	return (
 		<Animated.View testID="camp-drop" style={[styles.actor, { top: (GROUND - DROP + .05) * scale, width: DROP * scale, height: DROP * scale }, style]}>
 			<View style={{ position: "absolute", left: 0, top: 0 }}><SpinCoin size={DROP * scale} turn={turn} /></View>
-			{!quiet && <Animated.View testID="coin-glint" style={[{ position: "absolute", left: scale / 6, top: scale / 6, width: scale / 6, height: scale / 6, backgroundColor: "#FFFFFF" }, glint]} />}
+			{!quiet && <Animated.View testID="coin-glint" style={[{ position: "absolute", left: scale / GRID_CELL, top: scale / GRID_CELL, width: 2 * scale / GRID_CELL, height: scale / GRID_CELL, backgroundColor: "#FFFFFF" }, glint]} />}
 		</Animated.View>
 	);
 }

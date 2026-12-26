@@ -1,5 +1,8 @@
 """The living forest of the Siege: every tree, bush, stone and reed is grown here by rules, one art pixel to one pixel of the
-480x270 canvas (six pixels to a cell of the world), for each of the four seasons.
+canvas (`CELL` of them to a cell of the world, as in siege-engine/grid.ts), for each of the four seasons.
+
+Sizes and places are told in sixths of a cell; the brush turns them into pixels (`U` to a sixth). So on a finer grid a tree
+keeps its size and its skeleton, and its bark, leaves and edges are drawn finer. Grain, needles and leaves are told in pixels.
 
     python scripts/forest-art.py            writes assets/camp/forest-<season>.png, forest-far-<season>.png and constants/ForestArt.ts
     python scripts/forest-art.py --sheet X  writes only a contact sheet to X
@@ -16,6 +19,14 @@ import numpy as np
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
+CELL = 8
+U = CELL / 6
+
+
+def pix(v):
+    """So many sixths of a cell in whole pixels."""
+    return int(math.floor(v * U + 0.5))
+
 SEASONS = ("spring", "summer", "autumn", "winter")
 
 
@@ -111,11 +122,20 @@ LEAF["maple-gold"]["autumn"] = ramp("4a2a18", "8a4d1e", "c98127", "eeb23e", "fbd
 
 # ---------------------------------------------------------------------------------------------------- the brush
 class Canvas:
-    """RGBA pixels with the foot of the plant at (ox, h - 1)."""
+    """RGBA pixels with the foot of the plant on the last row. `w` and `h` in sixths of a cell; with `u` = 1 all is told in pixels."""
 
-    def __init__(self, w, h):
-        self.w, self.h = w, h
-        self.px = np.zeros((h, w, 4), np.uint8)
+    def __init__(self, w, h, u=U):
+        self.u, self.foot = u, h - 1
+        self.w, self.h = int(math.floor(w * u + 0.5)), int(math.floor(h * u + 0.5))
+        self.px = np.zeros((self.h, self.w, 4), np.uint8)
+
+    def at(self, x, y):
+        """A place in pixels, not rounded: the foot stays on the last row."""
+        return x * self.u, self.h - 1 - (self.foot - y) * self.u
+
+    def dot(self, x, y, c):
+        x, y = self.at(x, y)
+        self.put(int(round(x)), int(round(y)), c)
 
     def put(self, x, y, c):
         if 0 <= x < self.w and 0 <= y < self.h:
@@ -138,6 +158,8 @@ def value_noise(rng, w, h, step):
 
 def limb(cv, points, w0, w1, bark, rng, shade=0, flare=0):
     """A bough: a line through `points` (y grows down), `w0` pixels wide at the start, round, lit from the left, with a bark grain."""
+    points = [cv.at(*p) for p in points]
+    w0, w1, flare = w0 * cv.u, w1 * cv.u, flare * cv.u
     path = []
     for (x0, y0), (x1, y1) in zip(points, points[1:]):
         n = max(1, int(max(abs(x1 - x0), abs(y1 - y0)) * 1.6))
@@ -160,7 +182,7 @@ def limb(cv, points, w0, w1, bark, rng, shade=0, flare=0):
                 px, py = int(round(x)), int(round(y - half + k))
             tone = 3.3 - 3.4 * u ** 1.1
             if n >= 4:  # furrows run along the bough
-                g = grain[(k * 7 + int((x if not steep else y) / (5 + k % 3)) * 3) % 64]
+                g = grain[(k * 7 + int((x if not steep else y) / (6 + k % 3)) * 3) % 64]
                 tone += -1.25 if g < 0.24 else 0.75 if g > 0.86 else 0
             tone = max(0, min(4, int(round(tone - shade))))
             cv.put(px, py, bark[tone])
@@ -180,6 +202,8 @@ def tufted(rng, w, h, cx, cy, rx, ry, rough=0.34):
 
 def clump(cv, rng, cx, cy, rx, ry, tones, shade=0.0, holes=0.0, texture=1.0):
     """One cushion of foliage: bright on top, a dark belly, broken into little leaves."""
+    cx, cy = cv.at(cx, cy)
+    rx, ry = rx * cv.u, ry * cv.u
     x0, x1 = max(0, int(cx - rx * 1.5) - 2), min(cv.w, int(cx + rx * 1.5) + 3)
     y0, y1 = max(0, int(cy - ry * 1.5) - 2), min(cv.h, int(cy + ry * 1.5) + 3)
     if x1 - x0 < 2 or y1 - y0 < 2:
@@ -190,10 +214,10 @@ def clump(cv, rng, cx, cy, rx, ry, tones, shade=0.0, holes=0.0, texture=1.0):
     nx, ny = (xs - (cx - x0)) / rx, (ys - (cy - y0)) / ry
     light = -0.42 * nx - 0.9 * ny
     fine = value_noise(rng, w, h, 1.35) - 0.5
-    wide = value_noise(rng, w, h, 3.6) - 0.5
+    wide = value_noise(rng, w, h, 3.6 * U) - 0.5
     tone = 1.95 + light * 1.75 + (fine * 2.1 + wide * 1.5) * texture - shade - np.clip(d - 0.72, 0, 1) * 1.2 * (ny > 0.1)
     tone = np.clip(np.rint(tone), 0, 4).astype(int)
-    gap = value_noise(rng, w, h, 2.4) if holes else None
+    gap = value_noise(rng, w, h, 2.4 * U) if holes else None
     for j, i in zip(*np.nonzero(mask)):
         if holes and gap[j, i] < holes:
             continue
@@ -240,7 +264,8 @@ def clean(cv, least=4):
 def snow(cv, rng, depth=2, share=0.85, below=None):
     """Snow lies on everything that has open sky over it, thicker on flat places."""
     a = cv.px[:, :, 3] > 0
-    n = value_noise(rng, cv.w, cv.h, 4)
+    n = value_noise(rng, cv.w, cv.h, 4 * U)
+    depth, below = pix(depth), None if below is None else cv.at(0, below)[1]
     for x in range(cv.w):
         y = 0
         while y < cv.h:
@@ -254,7 +279,7 @@ def snow(cv, rng, depth=2, share=0.85, below=None):
                             cv.put(x, y + k, SNOW[4 if k == 0 else 3 if k == 1 else 2])
                     if y + deep < cv.h and a[y + deep, x] and rng.random() < 0.6:
                         cv.put(x, y + deep, SNOW[1])
-                y += 4
+                y += pix(4)
             y += 1
 
 
@@ -376,24 +401,27 @@ def trunk_marks(cv, rng, x, foot, width, bark, knots, moss, season):
     for _ in range(knots):
         if width < 6:
             break
-        ky = int(foot - 14 - rng.random() * 18)
-        kx = int(x + (rng.random() - 0.5) * width * 0.35)
+        ky = foot - 14 - rng.random() * 18
+        kx, ky = (int(v) for v in cv.at(x + (rng.random() - 0.5) * width * 0.35, ky))
         if cv.solid(kx, ky):
-            for dx, dy, tone in ((0, 0, 0), (1, 0, 0), (0, 1, 0), (1, 1, 0), (0, -1, 3), (1, -1, 3), (-1, 0, 2), (2, 0, 1), (0, 2, 1), (1, 2, 1)):
-                cv.put(kx + dx, ky + dy, bark[tone])
+            # a hollow, lit on its lower lip, under a brow of bark
+            for row, line in enumerate((".333.", "30002", "20001", "30012", ".112.")):
+                for col, tone in enumerate(line):
+                    if tone != "." and cv.solid(kx + col - 1, ky + row - 1):
+                        cv.put(kx + col - 1, ky + row - 1, bark[int(tone)])
     if moss and season != "winter":
-        n = value_noise(rng, cv.w, cv.h, 3.2)
-        for y in range(foot - 26, foot + 1):
-            for i in range(int(x - width), int(x + width)):
-                if cv.solid(i, y) and i < x + width * 0.1 and n[y, i] > 0.52 + (foot - y) * 0.009:
+        n = value_noise(rng, cv.w, cv.h, 3.2 * U)
+        for y in range(cv.h - pix(26), cv.h):
+            for i in range(int((x - width) * U), int((x + width) * U)):
+                if cv.solid(i, y) and i < (x + width * 0.1) * U and n[y, i] > 0.52 + (cv.h - 1 - y) / U * 0.009:
                     cv.put(i, y, MOSS[2 if n[y, i] > 0.72 else 1])
 
 
 def litter(cv, rng, x, foot, tones):
-    for _ in range(12):
-        lx = int(x + rng.gauss(0, cv.w * 0.2))
-        if not cv.solid(lx, foot):
-            cv.put(lx, foot, tones[rng.choice((2, 3, 3, 4))])
+    for _ in range(16):
+        lx = int(x * U + rng.gauss(0, cv.w * 0.2))
+        if not cv.solid(lx, cv.h - 1):
+            cv.put(lx, cv.h - 1, tones[rng.choice((2, 3, 3, 4))])
 
 
 def spruce(seed, w, h, species="spruce", tiers=8, bare=0.13, ragged=1.0, lean=0, thin=0.0, width=5):
@@ -423,21 +451,22 @@ def spruce(seed, w, h, species="spruce", tiers=8, bare=0.13, ragged=1.0, lean=0,
                 reach = half * (0.86 + rng.random() * 0.28)
                 if thin and rng.random() < thin:
                     reach *= 0.55
-                n = int(reach) + 1
                 teeth = rng.random() * 9
-                for k in range(n):
+                for step in range(int(reach * U) + 1):
+                    k = step / U
                     u = k / max(1, reach)
                     # the bough hangs down and its tip turns up a little
                     drop = (u ** 1.25) * (3.0 + 4.5 * f) * ragged - max(0, u - 0.8) * 8 * ragged
                     under = 2.4 + 1.8 * math.sin((k + teeth) * 1.35) + 1.4 * math.sin((k + teeth) * 0.62)
                     y0 = y - rise * (1 - u) ** 1.25 + drop * 0.55
                     y1 = y + drop + under * (1 - u * 0.55) * (0.5 + 0.7 * f)
-                    px = int(round(cx + side * k))
+                    (px, y0), (_, y1), (_, yb) = cv.at(cx + side * k, y0), cv.at(0, y1), cv.at(0, y)
+                    px = int(round(px))
                     span = max(1.0, y1 - y0)
                     for py in range(int(round(y0)), int(round(y1)) + 1):
                         v = (py - y0) / span
                         # needles run outwards and down along the bough
-                        streak = math.sin((k * 1.0 - (py - y) * 0.9 + teeth * 3) * 1.55) + 0.6 * math.sin((k * 0.55 + py * 0.9 + teeth) * 1.9)
+                        streak = math.sin((step * 1.0 - (py - yb) * 0.9 + teeth * 3) * 1.55) + 0.6 * math.sin((step * 0.55 + py * 0.9 + teeth) * 1.9)
                         tone = 2.55 - v * 2.3 + (0.55 if side < 0 else -0.55) + 0.62 * streak - 0.7 * (1 - u) * (v > 0.55)
                         cv.put(px, py, tones[max(0, min(4, int(round(tone))))])
         clean(cv, 4)
@@ -456,13 +485,13 @@ def tier_snow(cv, rng, bands, x, lean, foot):
         cx = x + lean * ((foot - y) / foot) ** 1.4
         for side in (-1, 1):
             start, length = half * (0.2 + rng.random() * 0.25), half * (0.3 + rng.random() * 0.4)
-            for k in range(int(length)):
-                px = int(round(cx + side * (start + k)))
-                u = (start + k) / max(1, half)
-                py = int(round(y - 3 * (1 - u) + u ** 1.25 * (3 + 4.5 * f) - 3))
-                for d in range(2 if rng.random() < 0.7 else 3):
+            for k in range(int(length * U)):
+                out = start + k / U
+                u = out / max(1, half)
+                px, py = (int(round(v)) for v in cv.at(cx + side * out, y - 3 * (1 - u) + u ** 1.25 * (3 + 4.5 * f) - 3))
+                for d in range(3 if rng.random() < 0.7 else 4):
                     if cv.solid(px, py + d):
-                        cv.put(px, py + d, SNOW[4 if d == 0 and side < 0 else 3 if d < 2 else 1])
+                        cv.put(px, py + d, SNOW[4 if d == 0 and side < 0 else 3 if d < 2 else 2 if d < 3 else 1])
 
 
 def scots(seed, w, h, trunk=0.62, lean=0, width=7, clouds=8, bark="pine", species="pine"):
@@ -537,13 +566,12 @@ def birch(seed, w, h, stems=1, lean=0, width=5, species="birch"):
                 clump(cv, rng, ex * 0.75 + ax * 0.25, ey + 5, reach * 0.42 + 4, 6.4, tones, shade=2.2, texture=0.5)
         for line in lines:
             limb(cv, line, width, 1.6, bark, rng, flare=2)
-            for _ in range(int(h * 0.3)):
+            for _ in range(int(h * 0.36)):
                 f = rng.random() ** 1.2
                 at = line[min(6, int(round(f * 6)))]
-                by = int(foot - f * (foot - line[-1][1]))
                 half = width * (1 - f * 0.6) / 2
-                start = int(round(at[0] - half + rng.random() * width * 0.5))
-                for k in range(rng.choice((1, 2, 2, 3))):
+                start, by = (int(round(v)) for v in cv.at(at[0] - half + rng.random() * width * 0.5, foot - f * (foot - line[-1][1])))
+                for k in range(rng.choice((1, 2, 3, 4))):
                     if cv.solid(start + k, by) and tuple(cv.px[by, start + k][:3]) in bark:
                         cv.put(start + k, by, dark[1 if k else 0])
         for ax, ay, ex, ey, reach in sprays:
@@ -560,11 +588,10 @@ def birch(seed, w, h, stems=1, lean=0, width=5, species="birch"):
                 clump(cv, rng, ex * 0.8 + ax * 0.2, ey + 1, reach * 0.4 + 4, 5.4, tones, texture=1.35, holes=0.2 if season == "autumn" else 0.12)
                 # hanging strands
                 for k in range(3):
-                    sx = int(ex + (rng.random() - 0.5) * reach * 0.8)
-                    sy = int(ey + 4)
-                    for d in range(3 + int(rng.random() * 7)):
+                    sx, sy = (int(v) for v in cv.at(ex + (rng.random() - 0.5) * reach * 0.8, ey + 4))
+                    for d in range(4 + int(rng.random() * 9)):
                         if rng.random() < 0.85:
-                            cv.put(sx + (d // 4) * (1 if ex > ax else -1), sy + d, tones[rng.choice((1, 2, 3))])
+                            cv.put(sx + (d // 5) * (1 if ex > ax else -1), sy + d, tones[rng.choice((1, 2, 3))])
         clean(cv, 4)
         outline(cv, 0.6)
         if season == "winter":
@@ -597,8 +624,8 @@ def willow(seed, w, h):
             limb(cv, [line[-1], ((line[-1][0] + hx) / 2, hy + 2), (hx, hy + 1)], 3, 1, bark, rng, shade=0.5)
         roots(cv, rng, x, foot, 9, bark, 4)
         strands = []
-        for i in range(int(w * 0.92)):
-            u = (i / (w * 0.92)) * 2 - 1
+        for i in range(int(cv.w * 0.92)):
+            u = (i / (cv.w * 0.92)) * 2 - 1
             sx = x - 4 + u * w * 0.44
             top = h * (0.13 + 0.2 * u * u) + rng.random() * 5
             end = h * (0.6 + 0.24 * rng.random()) - (1 - abs(u)) * h * 0.1 * rng.random()
@@ -608,9 +635,10 @@ def willow(seed, w, h):
             if not tones and luck < 0.35:
                 continue
             drift = (sx - x) * 0.05
-            for y in range(int(top), int(end)):
-                f = (y - top) / max(1, end - top)
-                px = int(round(sx + drift * f * 3 + math.sin(y * 0.16 + luck * 9) * 0.7))
+            first, last = int(cv.at(0, top)[1]), int(cv.at(0, end)[1])
+            for y in range(first, last):
+                f = (y - first) / max(1, last - first)
+                px = int(round((sx + drift * f * 3 + math.sin(y / U * 0.16 + luck * 9) * 0.7) * U))
                 if tones:
                     tone = 3.5 - f * 2.0 - (0.8 if luck > 0.6 else 0) - 0.5 * (sx - x) / w * 2 + (rng.random() - 0.5) * 1.3
                     cv.put(px, y, tones[max(0, min(4, int(round(tone))))])
@@ -650,28 +678,30 @@ def snag(seed, w, h, lean=0, width=10):
         limb(cv, line, width, width * 0.62, bark, rng, flare=width * 0.7)
         # the break: long splinters
         tx, ty = line[-1]
-        for k in range(int(width * 0.7)):
-            for d in range(int(rng.random() * 9)):
-                cv.put(int(tx - width * 0.3 + k), int(ty - d), bark[3 if k < 3 else 1])
+        tx, ty = cv.at(tx - width * 0.3, ty)
+        for k in range(int(width * 0.7 * U)):
+            for d in range(int(rng.random() * 9 * U)):
+                cv.put(int(tx + k), int(ty - d), bark[3 if k < 4 else 1])
         # the hollow
-        hx, hy = int(x + lean * 0.12), int(foot - h * 0.3)
-        for dy in range(-6, 7):
-            for dx in range(-3, 4):
-                if (dx / 2.6) ** 2 + (dy / 6) ** 2 < 1:
-                    cv.put(hx + dx, hy + dy, rgb("140f16") if dx > -2 else bark[1])
+        hx, hy = (int(v) for v in cv.at(x + lean * 0.12, foot - h * 0.3))
+        for dy in range(-8, 9):
+            for dx in range(-4, 5):
+                if (dx / 3.5) ** 2 + (dy / 8) ** 2 < 1:
+                    cv.put(hx + dx, hy + dy, rgb("140f16") if dx > -2 else bark[1 if dx > -3 else 3])
         roots(cv, rng, x, foot, width * 1.15, bark, 4)
-        n = value_noise(rng, w, h, 3.4)
+        n = value_noise(rng, cv.w, cv.h, 3.4 * U)
         if season != "winter":
-            for y in range(int(h * 0.3), h):
-                for i in range(w):
-                    if cv.solid(i, y) and n[y, i] > 0.6 - 0.16 * (y / h) and (not cv.solid(i, y - 1) or n[y, i] > 0.72):
+            for y in range(int(cv.h * 0.3), cv.h):
+                for i in range(cv.w):
+                    if cv.solid(i, y) and n[y, i] > 0.6 - 0.16 * (y / cv.h) and (not cv.solid(i, y - 1) or n[y, i] > 0.72):
                         cv.put(i, y, MOSS[3 if not cv.solid(i, y - 1) else 2 if n[y, i] > 0.8 else 1])
             for f, side in ((0.2, 1), (0.27, 1), (0.36, -1)):
-                fy = int(foot - h * f)
-                fx = int(x + lean * f + side * width * 0.5)
-                for d in range(5):
+                fx, fy = (int(v) for v in cv.at(x + lean * f + side * width * 0.5, foot - h * f))
+                for d in range(7):
+                    if d < 5:
+                        cv.put(fx + side * d - side, fy - 1, rgb("efc07c"))
                     cv.put(fx + side * d - side, fy, rgb("d9a45c"))
-                    if d < 4:
+                    if d < 5:
                         cv.put(fx + side * d - side, fy + 1, rgb("9a5f38"))
         clean(cv, 4)
         outline(cv)
@@ -720,11 +750,12 @@ def bush(seed, w, h, kind, clumps=6, berries=None):
         dots = (berries or {}).get(season)
         if dots:
             for _ in range(int(w * 0.5)):
-                bx, by = int(rng.random() * w), int(rng.random() * h * 0.8)
-                if cv.solid(bx, by) and cv.solid(bx, by + 1) and cv.solid(bx + 1, by):
+                bx, by = int(rng.random() * cv.w), int(rng.random() * cv.h * 0.8)
+                if all(cv.solid(bx + i, by + j) for i in range(2) for j in range(3)):
                     cv.put(bx, by, rgb(dots[0]))
-                    if len(dots) > 1:
-                        cv.put(bx, by + 1, rgb(dots[1]))
+                    cv.put(bx + 1, by, rgb(dots[0]))
+                    cv.put(bx, by + 1, rgb(dots[0]))
+                    cv.put(bx + 1, by + 1, rgb(dots[-1]))
         if season == "winter":
             snow(cv, rng, 2, 0.95)
         return cv
@@ -732,20 +763,21 @@ def bush(seed, w, h, kind, clumps=6, berries=None):
     return draw
 
 
-def fern(seed, w, h):
+def fern(seed, wide, high):
     greens = {"spring": ramp("1f4a2b", "3b7434", "66a043", "9cc957"), "summer": ramp("1b3f2a", "31633233"[:6], "548a3d", "84b14c"), "autumn": ramp("4a2f1c", "7c4e22", "b07a30", "d8a94a"), "winter": ramp("4a3b34", "6e5a48", "8f7a60", "b7a384")}
 
     def draw(season):
         rng = random.Random(seed)
-        cv = Canvas(w, h)
+        w, h = pix(wide), pix(high)
+        cv = Canvas(w, h, 1)
         foot, tones = h - 1, greens[season]
         for i in range(7):
             u = (i - 3) / 3
             a = -math.pi / 2 + u * 1.05
-            pts, _ = curve(rng, w / 2 + u * 1.5, foot, a, h * (1.12 - 0.22 * abs(u)) * (0.8 + rng.random() * 0.25), u * 1.35, 9)
+            pts, _ = curve(rng, w / 2 + u * 1.5, foot, a, h * (1.12 - 0.22 * abs(u)) * (0.8 + rng.random() * 0.25), u * 1.35, 12)
             for k, (px, py) in enumerate(pts):
                 cv.put(int(round(px)), int(round(py)), tones[1])
-                leaf = max(1, int(round((1 - abs(k - 3) / 8) * 3.2)))
+                leaf = max(1, int(round((1 - abs(k - 4) / 10.5) * 4.2)))
                 for d in range(1, leaf + 1):
                     lit = 3 if u <= 0 else 2
                     cv.put(int(round(px - d * 0.7)), int(round(py + d * 0.55 - 0.4)), tones[lit if d == 1 else 2 if u <= 0 else 1])
@@ -762,10 +794,11 @@ BLADES = {"spring": ramp("28502f", "3f7639", "68a044", "a0c95a", "d2e489"), "sum
           "autumn": ramp("4a3420", "745026", "a37a33", "ca9f46", "ead083"), "winter": ramp("6c6a70", "938c84", "b5aa96", "d3c9b2", "eeeae0")}
 
 
-def tallgrass(seed, w, h, heads=False, flowers=None):
+def tallgrass(seed, wide, high, heads=False, flowers=None):
     def draw(season):
         rng = random.Random(seed)
-        cv = Canvas(w, h)
+        w, h = pix(wide), pix(high)
+        cv = Canvas(w, h, 1)
         foot, tones = h - 1, BLADES[season]
         blades = sorted(({"x": w * (0.18 + 0.64 * rng.random()), "h": h * (0.45 + 0.52 * rng.random()), "lean": (rng.random() - 0.5) * w * 0.5, "tone": rng.randrange(3)} for _ in range(int(w * 0.95))), key=lambda b: b["tone"])
         for b in blades:
@@ -774,20 +807,23 @@ def tallgrass(seed, w, h, heads=False, flowers=None):
                 cv.put(int(round(b["x"] + b["lean"] * up ** 1.8)), foot - y, tones[min(4, b["tone"] + (1 if up > 0.55 else 0))])
             if heads and b["tone"] == 2 and season != "spring":
                 hx, hy = b["x"] + b["lean"], foot - int(b["h"])
-                for d in range(4):
-                    cv.put(int(round(hx + b["lean"] * 0.03 * d)), hy - d + 1, tones[4 if d % 2 else 3])
+                for d in range(5):
+                    cv.put(int(round(hx + b["lean"] * 0.03 * d)) + d % 2, hy - d + 1, tones[4 if d % 2 else 3])
+                    cv.put(int(round(hx + b["lean"] * 0.03 * d)), hy - d + 1, tones[3])
         bloom = (flowers or {}).get(season)
         if bloom:
-            for k in range(max(3, w // 4)):
-                fx = int(w * (0.14 + 0.72 * (k + rng.random() * 0.6) / max(3, w // 4)))
+            count = max(3, wide // 4)
+            for k in range(count):
+                fx = int(w * (0.14 + 0.72 * (k + rng.random() * 0.6) / count))
                 fy = int(foot - h * (0.45 + 0.42 * rng.random()))
                 for y in range(fy, foot):
                     if not cv.solid(fx, y):
                         cv.put(fx, y, tones[1])
                 petal, heart = rgb(bloom[k % (len(bloom) - 1)]), rgb(bloom[-1])
-                for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                for dx, dy in ((-1, 0), (2, 0), (0, -1), (1, -1), (-1, 1), (2, 1), (0, 2), (1, 2)) if k % 2 else ((-1, 0), (1, 0), (0, -1), (0, 1)):
                     cv.put(fx + dx, fy + dy, petal)
-                cv.put(fx, fy, heart)
+                for dx, dy in ((0, 0), (1, 0), (0, 1), (1, 1)) if k % 2 else ((0, 0),):
+                    cv.put(fx + dx, fy + dy, heart)
         if season == "winter":
             for x in range(w):
                 for y in range(h):
@@ -801,14 +837,15 @@ def tallgrass(seed, w, h, heads=False, flowers=None):
 STONE = ramp("2b2f3b", "454b57", "666d74", "8c9290", "b6b8ac")
 
 
-def boulder(seed, w, h, stones=((0.5, 1.0, 1.0),), moss=0.5):
+def boulder(seed, wide, high, stones=((0.5, 1.0, 1.0),), moss=0.5):
     def draw(season):
         rng = random.Random(seed)
-        cv = Canvas(w, h)
+        w, h = pix(wide), pix(high)
+        cv = Canvas(w, h, 1)
         foot = h - 1
         for cx, sw, sh in stones:
             rx, ry, mx = w * 0.46 * sw, (h - 1) * sh, w * cx
-            facet = value_noise(rng, w, h, 4.5)
+            facet = value_noise(rng, w, h, 4.5 * U)
             ph = rng.random() * 6
             for y in range(h):
                 for x in range(w):
@@ -826,11 +863,11 @@ def boulder(seed, w, h, stones=((0.5, 1.0, 1.0),), moss=0.5):
             # a crack
             cx0, cy0 = mx + rx * 0.15, foot - ry * 0.8
             for k in range(int(ry * 0.6)):
-                px, py = int(cx0 + math.sin(k * 0.9 + ph) * 1.3 + k * 0.3), int(cy0 + k)
+                px, py = int(cx0 + math.sin(k * 0.7 + ph) * 1.7 + k * 0.3), int(cy0 + k)
                 if cv.solid(px, py):
                     cv.put(px, py, STONE[0])
         outline(cv, 0.5)
-        n = value_noise(rng, w, h, 3)
+        n = value_noise(rng, w, h, 3 * U)
         if season != "winter" and moss:
             for x in range(w):
                 for y in range(h):
@@ -838,8 +875,8 @@ def boulder(seed, w, h, stones=((0.5, 1.0, 1.0),), moss=0.5):
                         depth = 0
                         while cv.solid(x, y - depth - 1):
                             depth += 1
-                        if depth < 1 + n[y, x] * 6 * moss and n[y, x] > 0.62 - moss * 0.5:
-                            cv.put(x, y, MOSS[4 if depth == 0 and n[y, x] > 0.6 else 3 if depth < 1 else 2 if depth < 2 else 1])
+                        if depth < (1 + n[y, x] * 6 * moss) * U and n[y, x] > 0.62 - moss * 0.5:
+                            cv.put(x, y, MOSS[4 if depth == 0 and n[y, x] > 0.6 else 3 if depth < 1 else 2 if depth < 3 else 1])
         if season == "winter":
             snow(cv, rng, 3, 1.0)
         return cv
@@ -847,35 +884,36 @@ def boulder(seed, w, h, stones=((0.5, 1.0, 1.0),), moss=0.5):
     return draw
 
 
-def log(seed, w, h, birchen=False):
+def log(seed, wide, high, birchen=False):
     def draw(season):
         rng = random.Random(seed)
-        cv = Canvas(w, h)
+        w, h = pix(wide), pix(high)
+        cv = Canvas(w, h, 1)
         foot, bark = h - 1, BARK["birch"] if birchen else BARK["oak"]
-        r = (h - 5) if h > 10 else h - 2
+        r = pix(high - 5 if high > 10 else high - 2)
         top = foot - r
         grain = [rng.random() for _ in range(200)]
-        for x in range(3, w - 3):
-            sag = int(round(math.sin(x / w * 3.14) * 1.0))
+        for x in range(4, w - 4):
+            sag = int(round(math.sin(x / w * 3.14) * 1.3))
             for y in range(top, foot + 1):
                 v = (y - top) / max(1, r)
-                tone = 3.6 - v * 3.7 + (-1 if grain[(y * 13 + x // 5) % 200] < 0.22 else 0.5 if grain[(y * 7 + x // 4) % 200] > 0.86 else 0)
+                tone = 3.6 - v * 3.7 + (-1 if grain[(y * 13 + x // 7) % 200] < 0.22 else 0.5 if grain[(y * 7 + x // 5) % 200] > 0.86 else 0)
                 cv.put(x, y - sag + 1, bark[max(0, min(4, int(round(tone))))])
         # the sawn or broken end, with its rings
         for y in range(top, foot + 1):
-            for x in range(0, 6):
-                nx, ny = (x - 3) / 3.0, (y - (top + foot) / 2) / (r / 2 + 0.6)
+            for x in range(0, 9):
+                nx, ny = (x - 4) / 4.0, (y - (top + foot) / 2) / (r / 2 + 0.6)
                 d = math.hypot(nx, ny)
                 if d <= 1.05:
-                    cv.put(x, y, rgb("6e4a34") if d > 0.8 else rgb("d8ab74") if int(d * 5) % 2 == 0 else rgb("b5844f"))
+                    cv.put(x, y, rgb("6e4a34") if d > 0.8 else rgb("d8ab74") if int(d * 6) % 2 == 0 else rgb("b5844f"))
         # a stub of a bough
         bx = int(w * 0.62)
-        limb(cv, [(bx, top + 2), (bx + 3, top - 3)], 3, 2, bark, rng)
+        limb(cv, [(bx, top + 2), (bx + 4, top - 4)], 4, 3, bark, rng)
         clean(cv, 3)
         outline(cv, 0.55)
-        n = value_noise(rng, w, h, 3.4)
+        n = value_noise(rng, w, h, 3.4 * U)
         if season != "winter":
-            for x in range(5, w):
+            for x in range(7, w):
                 for y in range(h):
                     if cv.solid(x, y) and n[y, x] > 0.5 and (not cv.solid(x, y - 1) or (not cv.solid(x, y - 2) and n[y, x] > 0.62)):
                         cv.put(x, y, MOSS[3 if not cv.solid(x, y - 1) else 2])
@@ -886,69 +924,74 @@ def log(seed, w, h, birchen=False):
     return draw
 
 
-def stump(seed, w, h):
+def stump(seed, wide, high):
     def draw(season):
         rng = random.Random(seed)
-        cv = Canvas(w, h)
+        w, h = pix(wide), pix(high)
+        cv = Canvas(w, h, 1)
         foot, bark, x = h - 1, BARK["oak"], w / 2
         half = w * 0.27
-        for y in range(3, h):
-            v = (y - 3) / (h - 4)
-            wide = half + max(0, v - 0.55) ** 1.6 * w * 0.5
-            for px in range(int(x - wide), int(x + wide) + 1):
-                u = (px - x + wide) / (2 * wide)
-                tone = 3.2 - 3.0 * u + (-1 if (px * 7 + y // 3) % 5 == 0 else 0)
+        for y in range(4, h):
+            v = (y - 4) / (h - 5)
+            side = half + max(0, v - 0.55) ** 1.6 * w * 0.5
+            for px in range(int(x - side), int(x + side) + 1):
+                u = (px - x + side) / (2 * side)
+                tone = 3.2 - 3.0 * u + (-1 if (px * 7 + y // 4) % 5 == 0 else 0)
                 cv.put(px, y, bark[max(0, min(4, int(round(tone))))])
-        for y in range(1, 6):
+        for y in range(1, 9):
             for px in range(int(x - half) - 1, int(x + half) + 2):
-                d = math.hypot((px - x) / (half + 0.6), (y - 3) / 2.4)
+                d = math.hypot((px - x) / (half + 0.6), (y - 4) / 3.3)
                 if d <= 1:
-                    cv.put(px, y, rgb("7a5236") if d > 0.82 else rgb("e0b880") if int(d * 6) % 2 == 0 else rgb("bd8d58"))
+                    cv.put(px, y, rgb("7a5236") if d > 0.82 else rgb("e0b880") if int(d * 7) % 2 == 0 else rgb("bd8d58"))
         # a splinter at the back
-        for k in range(3):
-            cv.put(int(x + half - k), 1 - (k == 1), bark[2])
+        for k in range(4):
+            for d in range((1, 3, 2, 1)[k]):
+                cv.put(int(x + half - k), 2 - d, bark[2 if d else 3])
         clean(cv, 3)
         outline(cv, 0.55)
         if season == "winter":
             snow(cv, rng, 2, 1.0)
         else:
-            n = value_noise(rng, w, h, 3)
-            for y in range(5, h):
+            n = value_noise(rng, w, h, 3 * U)
+            for y in range(7, h):
                 for px in range(w):
                     if cv.solid(px, y) and n[y, px] > 0.62 and px < x + 1:
                         cv.put(px, y, MOSS[2 if n[y, px] > 0.75 else 1])
             if season != "spring":
-                for mx, my in ((int(x + half + 2), foot), (int(x + half + 5), foot)):
-                    mushroom(cv, mx, my, 4 if mx % 2 else 3)
+                for mx, my in ((int(x + half + 2), foot), (int(x + half + 7), foot)):
+                    mushroom(cv, mx, my, 6 if mx % 2 else 4)
         return cv
 
     return draw
 
 
 def mushroom(cv, x, foot, tall, cap="c8452f", light="ee7a4f"):
-    for y in range(tall - 1):
+    for y in range(tall - 2):
         cv.put(x, foot - y, rgb("efe2c6"))
         cv.put(x + 1, foot - y, rgb("c3ab8c"))
-    top = foot - tall + 1
-    for dx in range(-1, 3):
-        cv.put(x + dx, top, rgb(cap if dx else light))
-    for dx in range(0, 2):
-        cv.put(x + dx, top - 1, rgb(light if dx == 0 else cap))
-    cv.put(x + 1, top, rgb("fff4e2"))
+    deep = tuple(int(c * 0.72) for c in rgb(cap))
+    tones = {"l": rgb(light), "c": rgb(cap), "d": deep, "w": rgb("fff4e2")}
+    for row, line in enumerate((".llc..", "lwccwd", "cccccd") if tall > 5 else (".lc..", "lcwcd")):
+        for dx, tone in enumerate(line):
+            if tone != ".":
+                cv.put(x - 2 + dx + (tall <= 5), foot - tall + 1 + row, tones[tone])
 
 
-def mushrooms(seed, w, h, cap, light):
+def mushrooms(seed, wide, high, cap, light):
     def draw(season):
         rng = random.Random(seed)
-        cv = Canvas(w, h)
+        w, h = pix(wide), pix(high)
+        cv = Canvas(w, h, 1)
         if season == "winter":  # only a little mound of snow is left of them
             for x in range(2, w - 2):
                 cv.put(x, h - 1, SNOW[3])
                 if 4 < x < w - 5:
-                    cv.put(x, h - 2, SNOW[4])
+                    cv.put(x, h - 2, SNOW[4 if x < w - 9 else 3])
+                if 8 < x < w - 11:
+                    cv.put(x, h - 3, SNOW[4])
             return cv
-        for i, tall in enumerate((5, 7, 4, 6)):
-            x = 2 + i * 4 + rng.randrange(2)
+        for i, tall in enumerate((7, 9, 5, 8)):
+            x = 3 + i * 6 + rng.randrange(2)
             if x < w - 3 and tall < h:
                 mushroom(cv, x, h - 1, tall, cap, light)
         outline(cv, 0.72)
@@ -957,82 +1000,85 @@ def mushrooms(seed, w, h, cap, light):
     return draw
 
 
-def reeds(seed, w, h, cattails=True):
+def reeds(seed, wide, high, cattails=True):
     def draw(season):
         rng = random.Random(seed)
-        cv = Canvas(w, h)
+        w, h = pix(wide), pix(high)
+        cv = Canvas(w, h, 1)
         foot, tones = h - 1, BLADES[season]
         for i in range(int(w * 0.75)):
             x, tall = w * (0.12 + 0.76 * rng.random()), h * (0.42 + 0.5 * rng.random())
-            lean, tone = (rng.random() - 0.5) * 7, rng.randrange(3)
+            lean, tone = (rng.random() - 0.5) * 7 * U, rng.randrange(3)
             for y in range(int(tall)):
                 up = y / tall
                 cv.put(int(round(x + lean * up ** 2)), foot - y, tones[min(4, tone + (1 if up > 0.6 else 0))])
         if cattails:
-            for i in range(max(2, w // 6)):
-                x, tall = int(w * (0.2 + 0.62 * (i + rng.random() * 0.5) / max(2, w // 6))), int(h * (0.72 + 0.26 * rng.random()))
+            count = max(2, wide // 6)
+            for i in range(count):
+                x, tall = int(w * (0.2 + 0.62 * (i + rng.random() * 0.5) / count)), int(h * (0.72 + 0.26 * rng.random()))
                 for y in range(tall):
                     cv.put(x, foot - y, tones[2])
-                for d in range(2, 6):
-                    cv.put(x, foot - tall + d, rgb("6b3d28"))
+                for d in range(3, 9):
+                    cv.put(x, foot - tall + d, rgb("8a5434" if d == 4 else "6b3d28"))
                     cv.put(x + 1, foot - tall + d, rgb("47261f"))
                 if season == "winter":
-                    cv.put(x, foot - tall + 1, SNOW[4])
-                    cv.put(x + 1, foot - tall + 1, SNOW[3])
+                    cv.put(x, foot - tall + 2, SNOW[4])
+                    cv.put(x + 1, foot - tall + 2, SNOW[3])
         return cv
 
     return draw
 
 
 # ---------------------------------------------------------------------------------------------------- overhead, underfoot, far away
-def canopy(seed, w, h, conifer=False, base=0):
+def canopy(seed, wide, high, conifer=False, closed=0):
     """Boughs that hang into the picture from above: the roof of the deep wood. Dark, for they are between us and the light."""
 
     def draw(season):
         rng = random.Random(seed)
-        cv = Canvas(w, h + 8)  # the top rows are cut off, so no edge is drawn along the top of the picture
+        w, h, base, cut = pix(wide), pix(high), pix(closed), pix(8)
+        cv = Canvas(w, h + cut, 1)  # the top rows are cut off, so no edge is drawn along the top of the picture
         needles = conifer or season == "winter"
         tones = shifted(LEAF["spruce" if needles else "oldoak" if seed % 2 else "oak"][season], 0.86, 0.88, 0.94)
         bark = shifted(BARK["spruce"], 0.85, 0.85, 0.9)
         p0, p1 = rng.random() * 6.28, rng.random() * 6.28
         # the hem: deep lobes and gaps; both ends are thin, the neighbours overlap there
-        # `base` rows are closed leaves: such a piece is the far row, its top is never open
-        hem = lambda x: base + (h - base) * (0.42 + 0.24 * math.sin(x * 0.062 + p0) + 0.15 * math.sin(x * 0.151 + p1)) * min(1, 1.5 * math.sin(math.pi * min(1, max(0, (x + 2) / (w + 4)))))
+        # `closed` rows are nothing but leaves: such a piece is the far row, its top is never open
+        hem = lambda x: base + (h - base) * (0.42 + 0.24 * math.sin(x / U * 0.062 + p0) + 0.15 * math.sin(x / U * 0.151 + p1)) * min(1, 1.5 * math.sin(math.pi * min(1, max(0, (x + 2) / (w + 4)))))
         if needles:
             for k in range(11):
                 x0 = w * (k + rng.random() * 0.9) / 11
                 side = -1 if k % 2 else 1
-                reach, drop = 20 + rng.random() * 20, max(6, (hem(x0) - base) * (0.55 + rng.random() * 0.4))
+                reach, drop = (20 + rng.random() * 20) * U, max(6 * U, (hem(x0) - base) * (0.55 + rng.random() * 0.4))
                 light = 0.5 * (k % 3)
                 for i in range(int(reach)):
                     u = i / reach
                     # the bough goes out, sags and lifts its tip; twigs hang from it like a fringe
                     px, py = x0 + side * i, base * 0.8 + 2 + drop * (1.25 * u - 0.45 * u ** 3)
-                    long = (2 + 11 * math.sin(math.pi * min(1, u * 0.85 + 0.12))) * (0.45 + 0.55 * abs(math.sin(i * 0.9 + k * 2)))
-                    for d in range(-3, int(long)):
+                    long = U * (2 + 11 * math.sin(math.pi * min(1, u * 0.85 + 0.12))) * (0.45 + 0.55 * abs(math.sin(i * 0.9 + k * 2)))
+                    for d in range(-4, int(long)):
                         streak = math.sin((i * 1.1 - d * 1.0 + k) * 1.5)
                         tone = 2.4 - light - d / max(1, long) * 1.9 + 0.7 * streak
                         cv.put(int(round(px + side * d * 0.12)), int(round(py + d)), tones[max(0, min(4, int(round(tone))))])
             for x in range(w):
-                for y in range(int(base + 4 + (hem(x) - base) * 0.3 + 2 * math.sin(x * 0.9))):
+                for y in range(int(base + 4 + (hem(x) - base) * 0.3 + 3 * math.sin(x * 0.8))):
                     if not cv.solid(x, y):
                         cv.put(x, y, tones[1 if math.sin(x * 0.7 + math.sin(y * 0.5) * 2 + y) > 0.55 else 0])
         else:
-            for y in range(0, base, 8):
-                for x in range(-4, w + 4, 8):
-                    clump(cv, rng, x + y % 16 / 2, y, 9, 7, tones, shade=1.5, texture=0.9)
-            for x in range(-4, w + 4, 7):
-                clump(cv, rng, x, base * 0.66 + hem(x) * 0.34, 10, max(4, hem(x) * 0.6), tones, shade=2.0, texture=0.6)
+            for y in range(0, base, pix(8)):
+                for x in range(-5, w + 5, pix(8)):
+                    clump(cv, rng, x + y % pix(16) / 2, y, 9 * U, 7 * U, tones, shade=1.5, texture=0.9)
+            for x in range(-5, w + 5, pix(7)):
+                clump(cv, rng, x, base * 0.66 + hem(x) * 0.34, 10 * U, max(4 * U, hem(x) * 0.6), tones, shade=2.0, texture=0.6)
             for k in range(3):
                 x0 = w * (k + 0.2 + rng.random() * 0.6) / 3
                 side = rng.choice((-1, 1))
-                limb(cv, [(x0, -2), (x0 + side * 9, hem(x0) * 0.5), (x0 + side * 24, hem(x0 + side * 24) * 0.7)], 3, 1, bark, rng, shade=0.4)
-            spots = [(x + rng.random() * 6, base * 0.6 + (hem(x) - base * 0.6) * (0.25 + 0.6 * rng.random())) for x in range(-2, w + 2, 5)]
+                limb(cv, [(x0, -2), (x0 + side * 12, hem(x0) * 0.5), (x0 + side * 32, hem(x0 + side * 32) * 0.7)], 4, 1, bark, rng, shade=0.4)
+            spots = [(x + rng.random() * 8, base * 0.6 + (hem(x) - base * 0.6) * (0.25 + 0.6 * rng.random())) for x in range(-3, w + 3, pix(5))]
             for x, y in sorted(spots, key=lambda q: q[1]):
-                clump(cv, rng, x, y, 7 + rng.random() * 3, 5 + rng.random() * 1.5, tones, shade=0.75, texture=1.2)
+                clump(cv, rng, x, y, (7 + rng.random() * 3) * U, (5 + rng.random() * 1.5) * U, tones, shade=0.75, texture=1.2)
             for k in range(5):  # ivy
                 x, y = rng.random() * w, 0
-                long = hem(x) + 4 + rng.random() * 11
+                long = hem(x) + (4 + rng.random() * 11) * U
                 while y < long:
                     cv.put(int(x), y, tones[1])
                     if y % 3 == 0:
@@ -1043,18 +1089,18 @@ def canopy(seed, w, h, conifer=False, base=0):
             # the closed row ends in leaves, not in a straight cut: a deeper piece shows its side next to a higher one
             for x in range(w):
                 d = min(x, w - 1 - x)
-                if d >= 24:
+                if d >= pix(24):
                     continue
-                low = 8 + h * (0.06 + 0.94 * (d / 24) ** 1.15) + 5 * math.sin(d * 0.8 + p0) + 3 * math.sin(d * 1.9 + p1) + rng.random() * 5
-                cv.px[max(8, int(low)):, x] = 0
+                low = cut + h * (0.06 + 0.94 * (d / pix(24)) ** 1.15) + (5 * math.sin(d / U * 0.8 + p0) + 3 * math.sin(d * 1.9 + p1) + rng.random() * 5) * U
+                cv.px[max(cut, int(low)):, x] = 0
         clean(cv, 5)
         outline(cv, 0.62)
         if season == "winter":
             for x in range(w):
-                for y in range(9, cv.h):
+                for y in range(cut + 1, cv.h):
                     if cv.solid(x, y) and cv.solid(x - 1, y) and tuple(cv.px[y, x][:3]) in tones[3:] and rng.random() < 0.7:
                         cv.put(x, y, SNOW[2 if y % 2 else 3])
-        cv.px = cv.px[8:]
+        cv.px = cv.px[cut:]
         cv.h = h
         return cv
 
@@ -1067,79 +1113,86 @@ TURF = {"spring": ramp("23422d", "3a6a35", "5e9440", "8fbd4e", "c4df76"), "summe
         "autumn": ramp("3a2c22", "5e4526", "87672d", "b08d3c", "d6b659"), "winter": ramp("5b7196", "8ea6c8", "c0d2e6", "e4edf6", "ffffff")}
 
 
-def loam(season, w=1024, h=21):
-    """The bank in section: ragged turf, roots, layers of earth, stones and moss. It joins up with itself at both ends."""
+def loam(season, w=171 * CELL, h=pix(21)):
+    """The bank in section: ragged turf, roots, layers of earth, stones and moss. It joins up with itself at both ends. In pixels."""
     rng = random.Random(77)
-    cv = Canvas(w, h)
+    cv = Canvas(w, h, 1)
+    lip = pix(5)
     wave = [(rng.randrange(3, 40), rng.random() * 6.28, rng.random()) for _ in range(9)]
     soft = lambda x, k: sum(a * math.sin(x / w * 6.283 * n + p * (k + 1)) for n, p, a in wave[k * 3:k * 3 + 3]) / 1.8
     fine = value_noise(rng, w, h, 1.7)
     soil, turf = SOIL[season], TURF[season]
     for x in range(w):
         lift = 1 if soft(x, 0) > 0.35 else 0
-        for y in range(6 - lift, h):
-            v = (y - 5) / (h - 6)
-            band = math.sin((y + soft(x, 1) * 2.4) * 1.45 + math.sin(x * 0.05) * 0.6)
+        for y in range(lip + 1 - lift, h):
+            v = (y - lip) / (h - lip - 1)
+            band = math.sin((y + soft(x, 1) * 3.2) * 1.2 + math.sin(x * 0.04) * 0.6)
             tone = 3.0 - v * 3.0 + band * 0.55 + (fine[y, x] - 0.5) * 2.2 + soft(x, 2) * 0.5
-            if fine[y, (x // 3 * 3) % w] > 0.8:
+            if fine[y, (x // 4 * 4) % w] > 0.8:
                 tone += 0.9
             cv.put(x, y, soil[max(0, min(4, int(round(tone))))])
         for y in range(h - 2, h):
             cv.put(x, y, soil[0])
     # stones in the earth, in families, not in rows
-    x = 6
-    while x < w - 20:
+    x = 8
+    while x < w - 27:
         for _ in range(rng.choice((1, 1, 2, 3))):
-            rx, ry = rng.choice(((3, 2), (4, 2.5), (5, 3), (7, 4), (2, 1.5))), 0
-            cx, cy = x + rng.random() * 16, 9 + rng.random() * 7
+            rx, ry = tuple(r * U for r in rng.choice(((3, 2), (4, 2.5), (5, 3), (7, 4), (2, 1.5)))), 0
+            cx, cy = x + rng.random() * 21, 12 + rng.random() * 9
             for yy in range(int(cy - rx[1]) - 1, int(cy + rx[1]) + 2):
                 for xx in range(int(cx - rx[0]) - 1, int(cx + rx[0]) + 2):
                     nx, ny = (xx - cx) / rx[0], (yy - cy) / rx[1]
-                    if nx * nx + ny * ny <= 1 and 6 < yy < h - 1:
+                    if nx * nx + ny * ny <= 1 and lip + 1 < yy < h - 1:
                         t = 2.1 - nx * 0.9 - ny * 1.5
                         cv.put(xx % w, yy, STONE[max(0, min(4, int(round(t))))])
-                    elif nx * nx + ny * ny <= 1.5 and ny > 0 and 6 < yy < h - 1:
+                    elif nx * nx + ny * ny <= 1.4 and ny > 0 and lip + 1 < yy < h - 1:
                         cv.put(xx % w, yy, soil[0])
-        x += 14 + int(rng.random() ** 1.5 * 70)
+        x += pix(14 + rng.random() ** 1.5 * 70)
     # roots
-    x = 10
-    while x < w - 12:
+    x = 13
+    while x < w - 16:
         for _ in range(rng.choice((1, 2, 3))):
-            px, py = x + rng.random() * 10, 5.0
+            px, py = x + rng.random() * 13, float(lip)
             a = math.pi / 2 + (rng.random() - 0.5) * 1.2
-            for k in range(5 + int(rng.random() * 9)):
-                cv.put(int(px) % w, int(py), BARK["oak"][3 if k < 4 else 2])
+            for k in range(7 + int(rng.random() * 12)):
+                cv.put(int(px) % w, int(py), BARK["oak"][3 if k < 5 else 2])
+                if k < 4:
+                    cv.put((int(px) + 1) % w, int(py), BARK["oak"][1])
                 a += (rng.random() - 0.5) * 0.9
                 px += math.cos(a)
                 py += max(0.25, math.sin(a))
-        x += 22 + int(rng.random() * 74)
+        x += pix(22 + rng.random() * 74)
     # moss runs down the bank
     if season != "winter":
         x = 0
         while x < w:
-            long = 8 + int(rng.random() * 22)
+            long = pix(8 + rng.random() * 22)
             for i in range(long):
-                deep = int((1 - abs(i / long * 2 - 1)) * (2 + rng.random() * 6))
+                deep = int((1 - abs(i / long * 2 - 1)) * (2 + rng.random() * 6) * U)
                 for d in range(deep):
-                    cv.put((x + i) % w, 5 + d, MOSS[3 if d == 0 else 2 if d < 3 else 1])
-            x += long + 24 + int(rng.random() * 90)
+                    cv.put((x + i) % w, lip + d, MOSS[3 if d == 0 else 2 if d < 4 else 1])
+            x += long + pix(24 + rng.random() * 90)
     # turf: a bright lip, a dark underside, blades that stand up and hang down
     for x in range(w):
-        up = 2 + (1 if fine[1, x] > 0.55 else 0) + (1 if fine[3, x] > 0.72 else 0) - 1
-        down = 5 + int(1.5 + 1.5 * soft(x, 0) + (2 if fine[5, x] > 0.74 else 0))
-        for y in range(3 - up, min(h - 3, down)):
-            tone = 3.4 - (y - 1) * 0.62 + (fine[y, x] - 0.5) * 2.4
+        # as high as the picture allows: the ground line lies on the third row of sixths
+        up = 2 + (1 if fine[1, x] > 0.5 else 0) + (1 if fine[3, x] > 0.72 else 0)
+        down = lip + int((1.5 + 1.5 * soft(x, 0) + (2 if fine[5, x] > 0.74 else 0)) * U)
+        for y in range(4 - up, min(h - 3, down)):
+            tone = 3.4 - (y - 1) * 0.62 / U + (fine[y, x] - 0.5) * 2.4
             cv.put(x, max(0, y), turf[max(0, min(4, int(round(tone))))])
         cv.put(x, min(h - 3, down), shifted(soil, 0.75, 0.75, 0.8)[0])
     if season == "winter":  # icicles
-        for x in range(0, w, 5):
+        for x in range(0, w, 6):
             if fine[7, x] > 0.62:
-                for d in range(2 + int(fine[9, x] * 4)):
-                    cv.put(x, 7 + d, SNOW[3 if d < 2 else 2])
+                long = 3 + int(fine[9, x] * 6)
+                for d in range(long):
+                    cv.put(x, 9 + d, SNOW[3 if d < 3 else 2])
+                    if d < long // 2:
+                        cv.put(x + 1, 9 + d, SNOW[1])
     return cv.px
 
 
-def far(season, w=1024, row=128):
+def far(season, w=171 * CELL, row=pix(128)):
     """Two rows of distance: a solid, uneven wall of the wood, and in front of it groves with trunks between which it is seen."""
     rng = random.Random(500)
     out = np.zeros((row * 2, w, 4), np.uint8)
@@ -1178,16 +1231,16 @@ def far(season, w=1024, row=128):
     hill = lambda x: 0.5 + 0.28 * math.sin(x / w * 6.283 * 3 + swell[0]) + 0.16 * math.sin(x / w * 6.283 * 7 + swell[1]) + 0.1 * math.sin(x / w * 6.283 * 13 + swell[2])
     far_tint = {"spring": (70, 98, 98), "summer": (56, 84, 90), "autumn": (104, 84, 78), "winter": (118, 138, 164)}[season]
     # the wall: three ranks, each lower and darker than the one behind
-    for rank, (rise, tint, step) in enumerate(((44, 0.62, 9), (24, 0.5, 10), (6, 0.4, 11))):
+    for rank, (rise, tint, step) in enumerate(((44 * U, 0.62, 9 * U), (24 * U, 0.5, 10 * U), (6 * U, 0.4, 11 * U))):
         layer = np.zeros((row, w, 4), np.uint8)
         x = 0
         while x < w:
-            stamp(layer, one_of(small), x - 14, row - int(rise * (0.35 + 0.9 * hill(x + rank * 90))))
+            stamp(layer, one_of(small), x - pix(14), row - int(rise * (0.35 + 0.9 * hill(x + rank * pix(90)))))
             x += int(step * (0.6 + rng.random() * 0.9))
         for i in range(w):  # nothing is seen under the crowns
             col = np.nonzero(layer[:, i, 3])[0]
             if len(col):
-                layer[col[0] + 22:, i] = (*[int(c * 0.62) for c in far_tint], 255)
+                layer[col[0] + pix(22):, i] = (*[int(c * 0.62) for c in far_tint], 255)
         tinted(layer, far_tint, tint)
         a = layer[:, :, 3] > 0
         out[:row][a] = layer[a]
@@ -1195,19 +1248,20 @@ def far(season, w=1024, row=128):
     near_tint = {"spring": (40, 64, 58), "summer": (32, 54, 52), "autumn": (66, 50, 46), "winter": (72, 88, 116)}[season]
     layer = np.zeros((row, w, 4), np.uint8)
     x = 0
-    while x < w - 24:
+    while x < w - pix(24):
         for _ in range(rng.choice((2, 3, 3, 4, 5))):
-            stamp(layer, one_of(tall), x - 20, row - 4 - rng.randrange(5))
-            x += 9 + rng.randrange(12)
-        x += 16 + rng.randrange(40)
+            stamp(layer, one_of(tall), x - pix(20), row - pix(4) - pix(rng.randrange(5)))
+            x += pix(9 + rng.randrange(12))
+        x += pix(16 + rng.randrange(40))
     under = [bush(631, 40, 22, "box", 7), bush(632, 30, 17, "juniper", 5), bush(633, 34, 19, "berry", 6)]
     under = [f(season).px for f in under]
     x = 0
     while x < w:
         art = rng.choice(under)
-        stamp(layer, art if rng.random() < 0.5 else art[:, ::-1], x, row - 2 - rng.randrange(4))
-        x += 12 + rng.randrange(26)
-    layer[row - 7:, :] = np.where(layer[row - 7:, :, 3:] > 0, layer[row - 7:, :], np.array([*[int(c * 0.8) for c in near_tint], 255], np.uint8))
+        stamp(layer, art if rng.random() < 0.5 else art[:, ::-1], x, row - pix(2) - pix(rng.randrange(4)))
+        x += pix(12 + rng.randrange(26))
+    low = row - pix(7)
+    layer[low:, :] = np.where(layer[low:, :, 3:] > 0, layer[low:, :], np.array([*[int(c * 0.8) for c in near_tint], 255], np.uint8))
     tinted(layer, near_tint, 0.42)
     out[row:] = layer
     return Image.fromarray(out)
@@ -1219,7 +1273,7 @@ FLOWERS_B = {"spring": ("ffd95a", "ffb83c", "e07a2c"), "summer": ("e8503f", "f27
 BERRIES = {"summer": ("d8343f", "8e1f35"), "autumn": ("7a3fa0", "4a2470"), "winter": ("d8343f", "8e1f35")}
 BLOOM = {"spring": ("fff3f6", "f0b6cc")}
 
-# name -> (kind, width, height, painter). Trees come first; `deep` ones belong to the heart of the wood.
+# name -> (kind, width, height, painter), sixths of a cell. Trees come first; `deep` ones belong to the heart of the wood.
 PLANTS = [
     # tall slim fir / the same, thinner and crooked
     ("fir-tall", "tree", 48, 128, spruce(11, 48, 128, "spruce", 10, 0.12)),
@@ -1286,13 +1340,14 @@ PLANTS = [
     ("canopy-far-3", "canopy", 104, 82, canopy(213, 104, 82, False, 32)),
     ("canopy-far-4", "canopy", 104, 72, canopy(214, 104, 72, True, 28)),
 ]
-SHEET_W = 1024
+SHEET_W = 1366
 
 
 def layout():
     """Shelves: tall things first, one empty pixel round each."""
     rects, x, y, shelf = {}, 1, 1, 0
     for name, _, w, h, _ in sorted(PLANTS, key=lambda p: -p[3]):
+        w, h = pix(w), pix(h)
         if x + w + 1 > SHEET_W:
             x, y, shelf = 1, y + shelf + 2, 0
         rects[name] = (x, y, w, h)
@@ -1304,7 +1359,7 @@ def layout():
 def atlas(season, rects, height):
     sheet = np.zeros((height, SHEET_W, 4), np.uint8)
     for name, _, w, h, draw in PLANTS:
-        x, y, *_ = rects[name]
+        x, y, w, h = rects[name]
         sheet[y:y + h, x:x + w] = draw(season).px
     return Image.fromarray(sheet)
 
@@ -1326,12 +1381,12 @@ def main():
     rects, height = layout()
     if "--sheet" in sys.argv:
         out = Path(sys.argv[sys.argv.index("--sheet") + 1])
-        whole = Image.new("RGBA", (SHEET_W, (height + 256 + 30) * 4), (122, 140, 156, 255))
+        whole = Image.new("RGBA", (1368, (height + 342 + 40) * 4), (122, 140, 156, 255))
         for i, s in enumerate(SEASONS):
-            top = i * (height + 286)
+            top = i * (height + 382)
             whole.alpha_composite(atlas(s, rects, height), (0, top))
             whole.alpha_composite(far(s), (0, top + height))
-            whole.alpha_composite(Image.fromarray(loam(s)), (0, top + height + 260))
+            whole.alpha_composite(Image.fromarray(loam(s)), (0, top + height + 346))
         whole.convert("RGB").save(out)
         return
     camp = ROOT / "assets" / "camp"
@@ -1342,7 +1397,8 @@ def main():
         size += write(Image.fromarray(loam(s)), camp / f"loam-{s}.png")
     kinds = {k: [n for n, kind, *_ in PLANTS if kind == k] for k in ("tree", "young", "bush", "stone", "reed", "canopy")}
     lines = ["// Made by scripts/forest-art.py: do not edit by hand.", "",
-             "/** Where each plant stands in the sheet of its season: x, y, width, height. One pixel is one pixel of the canvas, six to a cell. */",
+             "/** Where each plant stands in the sheet of its season: x, y, width, height. One pixel is one pixel of the canvas, PLANT_CELL to a cell. */",
+             f"export const PLANT_CELL = {CELL};",
              f"export const FOREST_SHEET = [{SHEET_W}, {height}] as const;", "export const PLANTS = {"]
     lines += [f'\t"{n}": [{", ".join(map(str, rects[n]))}],' for n, *_ in PLANTS]
     lines += ["} as const;", "export type Plant = keyof typeof PLANTS;"]

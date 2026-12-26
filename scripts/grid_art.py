@@ -1,0 +1,239 @@
+# The art drawn one to one: a pixel of a sheet in scripts/art/siege/grid is a pixel of the grid of the Siege, `CELL` of them to a
+# cell, and the last row is the ground. This takes every sheet that is there into the shipped pictures and tells the code their
+# sizes (constants/GridArt.ts); a sheet that has not been drawn yet is passed over, and the scene keeps the picture it has.
+#   python scripts/grid_art.py            then python scripts/crest-art.py, for the arms on the banners
+# grid/sheets.json says how large every sheet is: {"name": {"cell": [w, h], "frames": n}}. One that is another size is refused.
+# Safe to run again: it only reads the folder and writes its own pictures.
+import json, math, re, sys
+from pathlib import Path
+import numpy as np
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parent.parent
+GRID, CAMP = ROOT / "scripts/art/siege/grid", ROOT / "assets/camp"
+LOOKS = ("classic", "ember", "jade", "bone", "royal", "crystal")
+# the one density there is, that of the renderer
+CELL = int(re.search(r"\bCELL\b[^=\n]*= (\d+)", (ROOT / "siege-engine/grid.ts").read_text(encoding="utf8"))[1])
+SHEETS = json.loads((GRID / "sheets.json").read_text(encoding="utf8"))
+done = {}  # name -> (file, w, h, frames)
+
+def there(name): return (GRID / (name + ".png")).exists()
+def cut(name, n=None):
+    """the frames of a sheet; hard edges only: a pixel is there or it is not"""
+    p = np.array(Image.open(GRID / (name + ".png")).convert("RGBA")); told = SHEETS.get(name)
+    if not told: raise SystemExit(f"{name}.png is not in sheets.json: nobody has said how large it should be")
+    (w, h), frames = told["cell"], told["frames"]
+    if p.shape[:2] != (h, w * frames): raise SystemExit(f"{name}.png is {p.shape[1]}x{p.shape[0]}, and sheets.json says {frames} of {w}x{h}")
+    if n and n != frames: raise SystemExit(f"{name}: {frames} frames, and the scene plays {n}")
+    p[:, :, 3] = np.where(p[:, :, 3] > 127, 255, 0); p[p[:, :, 3] == 0] = 0
+    return [p[:, i * w:(i + 1) * w] for i in range(frames)]
+def load(name): return cut(name, 1)[0]
+def save(name, frames, file=None):
+    """frames of one size, side by side"""
+    if not isinstance(frames, list): frames = [frames]
+    if len({f.shape for f in frames}) != 1: raise SystemExit(f"{name}: frames of different sizes {[f.shape for f in frames]}")
+    h, w = frames[0].shape[:2]
+    Image.fromarray(np.concatenate(frames, 1)).save(CAMP / ((file or name) + ".png"), optimize=True)
+    done[name] = (file or name, w, h, len(frames))
+lum = lambda p: p[..., 0] * .3 + p[..., 1] * .55 + p[..., 2] * .15
+
+# ---- the stalls: two tools on the rack, one, none -------------------------------------------------------------------------------
+# where the first and the second hang: left, right, top, bottom as shares of the picture
+TOOLS = {"bow": ((.285, .44, .37, .91), (.49, .64, .37, .92)), "hammer": ((.225, .405, .43, .79), (.42, .60, .43, .79)), "shield": ((.165, .49, .48, .81), (.49, .77, .48, .81))}
+BARE = (.18, .27)  # the columns of the scythes' stall where nothing stands before the boards of the rack
+def stalls():
+    for tool in ("bow", "hammer", "scythe", "shield"):
+        name = "stall-" + tool
+        if not there(name): continue
+        full = load(name); h, w = full.shape[:2]
+        if tool not in TOOLS or not there("stall-scythe"): save(name, full); continue
+        clean = load("stall-scythe")
+        if clean.shape != full.shape: raise SystemExit("the stalls are one drawing with other goods: they have to be of one size")
+        bare = list(range(round(BARE[0] * w), round(BARE[1] * w))); bare += bare[-2:0:-1]
+        # the first board, by its own pixels
+        boards = [y for y in range(round(.5 * h), round(.77 * h)) if clean[y, bare[0], 3]]; board = boards[0]
+        air = clean.copy(); air[[y for y in range(h) if y not in boards]] = 0
+        frames, now, pegs = [full], full.copy(), []
+        for l, r, t, b in TOOLS[tool]:
+            for x in range(round(l * w), round(r * w)):
+                # at the post the stall of the scythes has its own pixels to give
+                now[round(t * h):round(b * h), x] = clean[round(t * h):round(b * h), x] if x >= .72 * w else air[round(t * h):round(b * h), bare[x % len(bare)]]
+            pegs.append((l + r) / 2)
+            f = now.copy(); y = board
+            for at in pegs:  # the peg it hung on: a knob of lighter wood and its shadow
+                x = round(at * f.shape[1]); f[y, x] = (172, 118, 70, 255); f[y + 1, x] = (112, 70, 44, 255)
+            frames.append(f)
+        save(name, frames)
+
+def dropped():
+    """the tools by themselves, cut out of the stalls by their own pixels: upright as they hung, and as they lie on the road"""
+    def rect(l, t, r, b): return lambda y, x: l <= x <= r and t <= y <= b
+    snath = lambda y, x: 27 <= y <= 52 and abs(x - (17 + (y - 27) * .28)) <= 1.2
+    OF = {"bow": [rect(17, 22, 18, 25), rect(17, 26, 17, 46), rect(17, 44, 19, 47), lambda y, x: 23 <= y <= 47 and 19 <= x <= 23 and abs(y - 35) <= 13 - (x - 19) * 1.0],
+          "hammer": [rect(24, 26, 32, 29), rect(27, 30, 29, 41)], "scythe": [rect(13, 20, 33, 26), snath, rect(20, 36, 24, 38)]}
+    for tool, parts in OF.items():
+        if not there("stall-" + tool): continue
+        p = load("stall-" + tool); h, w = p.shape[:2]
+        if (w, h) != (56, 54): raise SystemExit(f"stall-{tool} is not 56x54 any more: tell dropped() where its first tool hangs")
+        q = p.copy()
+        for y in range(h):
+            for x in range(w):
+                if not any(part(y, x) for part in parts): q[y, x] = 0
+        ys, xs = np.nonzero(q[..., 3]); q = q[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+        side = max(q.shape[:2]); frames = []
+        for f in (q, np.rot90(q, -1)):
+            cell = np.zeros((side, side, 4), q.dtype); at = (side - f.shape[1]) // 2; cell[side - f.shape[0]:, at:at + f.shape[1]] = f; frames.append(cell)
+        save("drop-" + tool, frames)
+
+# ---- the banner of the camp ----------------------------------------------------------------------------------------------------
+# cloth and pole of the bought looks, dark to light, as they have always been told apart
+CLOTH = {"ember": "2A1018 51161D 651A21 702125 81292B 99452F", "jade": "22352D 34493F 3E5C4E 4B6E5A 527660 6A8C78", "bone": "1C2B3C 304D6E 3A5A7B 456484 55779A 7389A4",
+         "royal": "2E222F 49384E 5C3E5C 644866 75567A 906F94", "crystal": "304050 4F6876 5E818C 6E949A 7B9CA3 9CC0C6"}
+POLE = {"ember": "1C1117 3A1A16 552326 7A3A24 A75F41", "jade": "272425 3D463E 666856 959A82 C0C1A4", "bone": "323436 4F4F54 6F6760 A1907C CBC6B4", "royal": "2E222F 5A4030 8A6A40 A68863 E1C98D", "crystal": "304050 5F7078 738B95 AFBFC4 E3E9E9"}
+# what a bought one shows until the player has arms of their own: a charge of crest-art.py in the colour of its fittings
+EMBLEM = {"ember": ("sun", "D79A5A"), "jade": ("leaf", "C0C1A4"), "bone": ("wolf", "CBC6B4"), "royal": ("crown", "E1C98D"), "crystal": ("moon", "E3E9E9")}
+rgb = lambda s: [tuple(int(c[i:i + 2], 16) for i in (0, 2, 4)) for c in s.split()]
+def is_cloth(p):
+    """the blue of the drawing, in one piece: not the cold light on an iron ring or on the end of the bar"""
+    r, g, b = (p[..., i].astype(int) for i in range(3))
+    blue = (p[..., 3] > 0) & (b > r + 10) & (b > r * 1.22) & (b >= g); left, best = set(zip(*(v.tolist() for v in np.where(blue)))), set()
+    while left:
+        stack = [left.pop()]; piece = set(stack)
+        while stack:
+            y, x = stack.pop()
+            for q in ((y + j, x + i) for j in (-1, 0, 1) for i in (-1, 0, 1)):
+                if q in left: left.discard(q); piece.add(q); stack.append(q)
+        if len(piece) > len(best): best = piece
+    out = np.zeros(blue.shape, bool); out[tuple(np.array(sorted(best)).T)] = True
+    return out & (out.sum(0) > CELL // 2)[None]
+def ramped(p, mask, ramp):
+    out, l = p.copy(), lum(p.astype(float))
+    lo, hi = np.percentile(l[mask], 2), np.percentile(l[mask], 98)
+    t = np.clip((l - lo) / max(1, hi - lo), 0, 1) * (len(ramp) - 1)
+    for y, x in zip(*np.where(mask)): out[y, x, :3] = ramp[int(round(t[y, x]))]
+    return out
+WAVES, SINK = 6, max(1, CELL // 6)  # frames, and how far a column goes down at most
+def sunk(x, f):
+    """how far column `x` of the cloth is down in frame `f`: a wave two cells long goes along it"""
+    return round((1 - math.cos(2 * math.pi * (x / (2 * CELL) - f / WAVES))) / 2 * SINK)
+def ripples(p, cloth, lee=.88):
+    """the wind goes along the cloth: its columns sink by whole pixels, one after another; under the bar it never moves"""
+    ys, xs = np.where(cloth); x0, top, frames = xs.min(), ys.min() + CELL * 2 // 3, []
+    for f in range(WAVES):
+        q = p.copy()
+        for x in range(x0, xs.max() + 1):
+            down = sunk(x - x0, f)
+            for y in range(p.shape[0] - 1, top + down - 1, -1) if down else ():
+                if cloth[y - down, x]: q[y, x] = p[y - down, x]
+            if sunk(x + 1 - x0, f) < down:  # its lee
+                for y in range(top + 1, p.shape[0]):
+                    if (cloth[y, x] or cloth[y - down, x]) and q[y, x, 3]: q[y, x, :3] = (q[y, x, :3] * lee).astype(np.uint8)
+        frames.append(q)
+    return frames
+def banner(look, level):
+    """the plain cloth of a level in a look, no emblem on it; and which of its pixels are cloth"""
+    p = lowered(load(f"banner-{level}"), level); cloth = is_cloth(p)
+    if look != "classic":
+        p = ramped(ramped(p, cloth, rgb(CLOTH[look])), (p[..., 3] > 0) & ~cloth, rgb(POLE[look]))
+    return p, cloth
+def field(cloth):
+    """the box of the whole cloth"""
+    ys, xs = np.where(cloth); return int(xs.min()), int(ys.min()), int(xs.max() + 1), int(ys.max() + 1)
+def body(cloth):
+    """the rows between the loops it hangs on and the cut of its hem, where the sign lies: those down the middle that are cloth from side to side"""
+    x0, y0, x1, y1 = field(cloth); mid = (x0 + x1) // 2
+    runs = []
+    for y in range(y0, y1):
+        if not cloth[y, mid - 1:mid + 1].any(): continue
+        if runs and y - runs[-1][1] <= 3: runs[-1][1] = y  # a deep fold is darker than cloth is told by
+        else: runs.append([y, y])
+    top, end = max(runs, key=lambda r: r[1] - r[0])
+    return top, min(end + 1, y1 - CELL // 2)
+# the tower beside it: no banner stands higher than the tower of its level
+_forts = (ROOT / "constants/BuildingArt.ts").read_text(encoding="utf8")
+TOWER = [int(n) / int(re.search(r"FORT_CELL = (\d+)", _forts)[1]) * CELL for n in re.search(r"TOWER_ROWS = \[([^\]]*)\]", _forts)[1].split(",")]
+def lowered(p, level):
+    """rows out of the bare pole under the cloth, and when there is no more of it to spare, out of the plain cloth over the hem"""
+    over = p.shape[0] - math.floor(TOWER[level])
+    if over <= 0: return p
+    cloth = is_cloth(p); _, _, _, end = field(cloth); wide = (p[..., 3] > 0).sum(1)
+    pole = [y for y in range(end + 1, p.shape[0]) if wide[y] <= np.median(wide[end + 1:end + 8]) + 1]  # not the stone it is set in
+    pole = pole[1:-3]; take = min(over, max(0, len(pole) - CELL // 2)); out = [pole[round((i + .5) * len(pole) / take - .5)] for i in range(take)]
+    if over > take:
+        top, low = body(cloth); mid = (top + low) // 2 + CELL; out += list(range(mid, mid + over - take))
+    return np.delete(p, sorted(set(out)), 0)
+PENNANT = 1  # the level whose cloth is a rag on a stick: it takes the colours and no sign
+def banners():
+    marks = {}
+    exec((ROOT / "scripts/crest-art.py").read_text(encoding="utf8").split("SMALL = {")[0].split("NAMES = ")[1].split("\n", 1)[1], {}, marks)
+    for level in range(1, 7):
+        if not there(f"banner-{level}"): continue
+        for look in LOOKS:
+            p, cloth = banner(look, level)
+            if look in EMBLEM and level != PENNANT:
+                name, colour = EMBLEM[look]; x0, _, x1, _ = field(cloth); top, end = body(cloth)
+                rows = marks["BIG"][name].strip().split("\n") if x1 - x0 >= 21 and end - top >= 18 else marks["MID"][name].split("/"); n = len(rows)
+                cx, cy = (x0 + x1 - n) // 2, (top + end - n) // 2
+                tone = np.median(lum(p[cloth].astype(float)))
+                for y, row in enumerate(rows):
+                    for x, c in enumerate(row):
+                        if c == "#" and cloth[cy + y, cx + x]:
+                            k = .5 + .5 * lum(p[cy + y, cx + x].astype(float)) / tone
+                            p[cy + y, cx + x, :3] = [min(255, int(v * k)) for v in rgb(colour)[0]]
+            save(f"flag-{look}-{level}", ripples(p, cloth))
+
+# ---- the engine ----------------------------------------------------------------------------------------------------------------
+cup = None
+def catapult():
+    """loaded, empty, and five of the arm on its way up; where the cup is at the end of the swing is read off the last"""
+    global cup
+    if not there("catapult"): return
+    f = cut("catapult", 7)
+    foot = max(np.where(p[..., 3].any(1))[0].max() for p in f) + 1; f = [p[:foot] for p in f]  # its wheels stand on the last row
+    save("catapult", f)
+    risen = (f[6][..., 3] > 0) & (f[1][..., 3] == 0); ys, xs = np.where(risen)
+    top = ys < ys.min() + CELL * 3 // 4
+    cup = (round(float(xs[top].mean() + .5) / CELL, 2), round((f[6].shape[0] - float(ys[top].mean())) / CELL, 2), round(float(np.where(f[1][..., 3].any(0))[0].max() + 1) / CELL, 2))
+
+# ---- everything that is taken as it is -----------------------------------------------------------------------------------------
+# name -> frames. The size is that of the drawing; what the scene expects of it is told in the report of the sheet.
+AS_IS = {"donkey": 8, "cart": 8, "dog": 16, "stag": 8,
+         **{f"mill-{n}": 1 for n in (2, 3)}, **{f"mill-{n}-sails": 8 for n in (2, 3)},
+         **{f"forge-{n}": 1 for n in (1, 2, 3)}, **{f"forge-{n}-fire": 6 for n in (1, 2, 3)}, **{f"range-{n}": 1 for n in (1, 2, 3)}, **{f"range-{n}-cloth": 6 for n in (2, 3)}}
+PROPS = {"swallow": 3}  # those with more than one frame
+def dressed(p, like):
+    """in the colours of a bought look: the tones of its picture of old, dark for dark and light for light"""
+    old = np.array(Image.open(CAMP / like).convert("RGBA")); old = old[old[..., 3] > 200][:, :3]
+    old = old[np.argsort(lum(old.astype(float)))]; ramp = [tuple(int(v) for v in np.median(part, 0)) for part in np.array_split(old, 9)]
+    return ramped(p, p[..., 3] > 0, ramp)
+def hearths():
+    for look in LOOKS:
+        for n in range(1, 7):
+            if there(f"hearth-{n}"):
+                p = load(f"hearth-{n}"); save(f"hearth-{look}-{n}", p if look == "classic" else dressed(p, f"fire-{look}-{n}.png"))
+        if there("hearth-flame"):
+            f = cut("hearth-flame", 8); save(f"flame-{look}", f if look == "classic" else np.split(dressed(np.concatenate(f, 1), f"flame-{look}-1.png"), 8, 1), f"grid-flame-{look}")
+def plain():
+    for name, n in AS_IS.items():
+        # the shipped name has a prefix of its own: the pictures drawn before stay until every use of them is gone
+        if there(name): save(name, cut(name, n), "grid-" + name)
+    for file in sorted(GRID.glob("prop-*.png")):
+        name = file.stem; save(name, cut(name, PROPS.get(name[5:], 1)), "grid-" + name)
+
+def table():
+    lines = ["// Made by scripts/grid_art.py from scripts/art/siege/grid: pictures drawn one to one, a pixel of theirs is a pixel of the grid.",
+             'import type { ImageSourcePropType } from "react-native";', 'import { CELL } from "@/siege-engine/grid";', "",
+             "export type GridPicture = { src: ImageSourcePropType; /** one frame, pixels */ w: number; h: number; frames: number };",
+             "export const GRID: Readonly<Record<string, GridPicture | undefined>> = {"]
+    for name, (file, w, h, n) in sorted(done.items()):
+        lines.append(f'\t"{name}": {{ src: require("../assets/camp/{file}.png"), w: {w}, h: {h}, frames: {n} }},')
+    lines += ["};", "/** pixels of the grid to a cell: the one density of the renderer */", "export const GRID_CELL = CELL;",
+             "/** The engine: the cup at the top of its swing, from its left edge and over the ground, and how wide it is; cells. */",
+             "export const ENGINE_ART: { x: number; up: number; wide: number } | undefined = " + (f"{{ x: {cup[0]}, up: {cup[1]}, wide: {cup[2]} }}" if cup else "undefined") + ";",
+             "/** The height of the banner of each level that has been drawn, rows. */",
+              "export const BANNER_ROWS: Readonly<Record<number, number | undefined>> = { " + ", ".join(f"{n}: {done[f'flag-classic-{n}'][2]}" for n in range(1, 7) if f"flag-classic-{n}" in done) + " };"]
+    (ROOT / "constants/GridArt.ts").write_text("\n".join(lines) + "\n", encoding="utf8", newline="\n")
+
+if __name__ == "__main__":
+    stalls(); dropped(); banners(); catapult(); hearths(); plain(); table()
+    print(len(done), "pictures:", ", ".join(f"{n} {w}x{h}x{k}" for n, (_, w, h, k) in sorted(done.items())))

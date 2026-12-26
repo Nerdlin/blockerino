@@ -1,5 +1,5 @@
 import { campNow, setInterval, clearInterval } from "@/constants/CampTime";
-import { riderPpc, SIZE } from "@/constants/SceneScale";
+import { GRID_PPC, riderPpc, SIZE } from "@/constants/SceneScale";
 import React,{useEffect,useState} from "react";
 import {View,Image,Pressable,Text} from "react-native";
 import {useAtom} from "jotai";
@@ -18,16 +18,31 @@ import {BakeHouse} from "./camp/Bakery";
 import {HUD_TONES,HudHint,HudLink,PixelFrame} from "./camp/PixelHud";
 import {siegeTag} from "@/siege-engine/tag";
 import {emitFx} from "@/siege-engine/fx";
+import {GRID,GRID_CELL} from "@/constants/GridArt";
+import {GridArt} from "./camp/GridArt";
+import {GRID_FOLK} from "@/constants/GridFolk";
 
 // (u, v, width, height); the height ends on the last painted row, so a picture stands on the ground and not above it
-// the four hermits, the beacon, the gate, the dog, the boar, the keeper of the gems
-const art=[ [12,57,65,127],[86,61,80,122],[168,54,56,130],[231,57,60,127],
- [8,47,37,81],[49,70,53,58],[8,96,102,72],[152,95,47,33],[304,58,65,125] ];
-const KEEPERS={src:require("../scripts/art/siege/keepers.png"),w:384,h:216},COAST={src:require("../scripts/art/siege/coast.png"),w:200,h:200},DOGS={src:require("../assets/camp/dog.png"),w:944,h:168};
+// the beacon, the gate, the dog, the boar; 0 to 3 are the hermits, who have sheets of their own (scripts/grid_folk.py)
+const art:Record<number,readonly [number,number,number,number]>={4:[8,47,37,81],5:[49,70,53,58],6:[8,96,102,72],7:[152,95,47,33]};
+const COAST={src:require("../scripts/art/siege/coast.png"),w:200,h:200},DOGS={src:require("../assets/camp/dog.png"),w:944,h:168};
 const pos={position:"absolute"} as const;
 export const guideIds:Guide[]=["watch","baker","groom","guard"];
 export function CoastArt({id,h,x=0,y=0,flip=false}:{id:number;h:number;x?:number;y?:number;flip?:boolean}){
- const [u,v,w,height]=art[id],k=h/height,from=id<4||id===8?KEEPERS:id===6?DOGS:COAST;
+ const man=GRID_FOLK["hermit-"+guideIds[id]];
+ if(man){
+  // a hermit is asked for at the height of a man, and his picture is that high already
+  const p=h/SIZE.foot/GRID_PPC;
+  return <View style={{...pos,top:y-man.h*p,left:x-man.w*p/2,width:man.w*p,height:man.h*p,overflow:"hidden",transform:[{scaleX:flip?-1:1}]}}>
+   <Image source={man.src} resizeMode="stretch" style={[{...pos,left:0,top:0,width:man.w*man.frames*p,height:man.h*p},{imageRendering:"pixelated"} as object]}/>
+  </View>;
+ }
+ const drawn=id===6?"dog":id===7?"prop-boar":undefined;
+ if(drawn&&GRID[drawn]){
+  const {w,h:rows}=GRID[drawn]!,k=h/(id===6?SIZE.dog:3.2)/GRID_CELL;
+  return <View style={{...pos,left:x-w*k/2,top:y-rows*k}}><GridArt name={drawn} k={k} flip={flip}/></View>;
+ }
+ const [u,v,w,height]=art[id],k=h/height,from=id===6?DOGS:COAST;
  return <View {...siegeTag(id===4?{siege:"back",siegeLight:"beacon"}:{})} style={{...pos,top:y-h,left:x-w*k/2,width:w*k,height:h,overflow:"hidden",transform:[{scaleX:flip?-1:1}]}}>
   <Image source={from.src} resizeMode="stretch"
    style={[{...pos,left:-u*k,top:-v*k,width:from.w*k,height:from.h*k},{imageRendering:"pixelated"} as object]}/>

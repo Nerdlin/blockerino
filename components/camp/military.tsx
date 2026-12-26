@@ -11,10 +11,12 @@ import { canPayAt, BOMB_FROM, convoyStep, convoyWaits, SHIELDS, SMITH_MS, shopSt
 import Svg, { Path } from "react-native-svg";
 import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useDerivedValue, useFrameCallback, useSharedValue, withRepeat, withTiming, type SharedValue } from "react-native-reanimated";
 import type { PeopleSheet } from "@/constants/CampPeople";
-import { FOLK_RUN, KEEPS, KEEP_X, RIFT_WEST, RIFT_EAST } from "@/constants/CampWorld";
-import { GROUND, SheetView, Perch, Guard, SQUAD_ARCHER, styles } from "./parts";
+import { FOLK_RUN, RIFT_WEST, RIFT_EAST } from "@/constants/CampWorld";
+import { GRID_FOLK } from "@/constants/GridFolk";
+import { GROUND, inBox, SheetView, Perch, Guard, SQUAD_ARCHER, styles } from "./parts";
 import type { Season } from "@/siege-engine/scenery";
 import { siegeTag } from "@/siege-engine/tag";
+import { Stall } from "./GridArt";
 import { Spot, SpotArt, spotSize } from "./Spot";
 import { Arrow } from "./arrow";
 import { CoinArt, type CoinDrop, Litter } from "./drops";
@@ -22,15 +24,12 @@ import { CoinArt, type CoinDrop, Litter } from "./drops";
 /** What the soldiers need from the world around them and the raid does not pass down: is it day, and where each squad is. */
 export const CampDayContext = React.createContext<{ day: boolean; live: Map<string, SharedValue<number>> }>({ day: true, live: new Map() });
 
-/** cells from the middle of the long hall to the posts of its front */
-const HALL_POSTS = { west: [-5.2, -1.3], east: [2.7, 6.8] } as const;
-
 /** A man with a spear or a sword: legs going while he walks, the guard's stance and thrust when he stands. `x` is his middle. */
-function Soldier({ x, knight = false, squire = false, moving, facing = 1, west, attack, quiet, scale }: {
-	x: number; knight?: boolean; squire?: boolean; moving: boolean; facing?: number; west: boolean; attack: boolean; quiet: boolean; scale: number;
+function Soldier({ x, knight = false, squire = false, moving, facing = 1, west, attack, quiet, scale, travel }: {
+	/** what carries him: his legs go with it */ travel?: SharedValue<number>; x: number; knight?: boolean; squire?: boolean; moving: boolean; facing?: number; west: boolean; attack: boolean; quiet: boolean; scale: number;
 }) {
 	// a knight's march strip is the guard's own; a spearman's strip doubles as his thrust, so it is drawn without the lunge
-	if (!moving || knight || squire || quiet) return <Guard x={x} knight={knight} squire={squire} walking={moving} west={moving ? facing < 0 : west} attack={attack && !moving} quiet={quiet} scale={scale} />;
+	if (!moving || knight || squire || quiet || GRID_FOLK.spear) return <Guard travel={travel} x={x} knight={knight} squire={squire} walking={moving} west={moving ? facing < 0 : west} attack={attack && !moving} quiet={quiet} scale={scale} />;
 	const h = SIZE.foot;
 	return <View testID="camp-pike" style={[styles.actor, { left: (x - h * 56 / 44 / 2) * scale, top: (GROUND - h) * scale, transform: [{ scaleX: facing }] }]}>
 		<MarchArt name="spear" height={h * scale} />
@@ -101,7 +100,7 @@ export function Pikeman({ side, gate, post, daylight, alert, ...drops }: Omit<Re
 	const fishing = there && daylight && !errand && !moving;
 	return <>
 		<Animated.View testID={side === "west" ? "shore-pike" : "east-pike"} style={[styles.actor, walk]}>
-			<Soldier x={0} west={side === "west"} moving={moving} facing={dir} attack={alert && !errand} quiet={quiet} scale={scale} />
+			<Soldier x={0} west={side === "west"} moving={moving} facing={dir} attack={alert && !errand} quiet={quiet} scale={scale} travel={x} />
 			{fishing && !quiet && <View testID="fishing-line" style={{ position: "absolute", left: 0, top: 0, transform: [{ scaleX: out }] }}><Spot name="spearline" x={3} floor={GROUND + 2.6} scale={scale} ms={620} tag={siegeTag({ siege: "bank" })} /></View>}
 		</Animated.View>
 		{fish && daylight && <Catch key={fish.id} x={shore + out * 2.6} to={shore - out * 1.5} {...drops} />}
@@ -195,7 +194,7 @@ export function BombTrain({ escorts, at, target, heroX, scale, quiet, sheet, sta
 	const wheel = useAnimatedStyle(() => ({ transform: [{ rotate: (x.value - BOMB_FROM) / .8 + "rad" }] }));
 	const suspension = useAnimatedStyle(() => ({ transform: [{ translateY: quiet || !rolling.value ? 0 : -scale * .14 * Math.abs(Math.sin(x.value * 1.9)) }] }));
 	return <Animated.View testID="camp-bomb-train" style={[styles.actor, legs]}>
-		{[-8.6, -5.6].map(dx => <View key={dx} testID="bomb-pusher" style={[styles.actor, { left: dx * scale, top: (GROUND - sheet.h / (sheet.ppc ?? 6)) * scale, width: sheet.w / (sheet.ppc ?? 6) * scale }]}>
+		{[-8.6, -5.6].map(dx => <View key={dx} testID="bomb-pusher" style={[styles.actor, { left: (dx + inBox(sheet)) * scale, top: (GROUND - sheet.h / (sheet.ppc ?? 6)) * scale, width: sheet.w / (sheet.ppc ?? 6) * scale }]}>
 			<SheetView sheet={sheet} scale={scale} frame={step} />
 		</View>)}
 		{Array.from({ length: escorts }, (_, i) => <View key={i} style={[styles.actor, { left: (i ? -16 : -12) * scale, width: 0 }]}>
@@ -203,7 +202,7 @@ export function BombTrain({ escorts, at, target, heroX, scale, quiet, sheet, sta
 		</View>)}
 		<Animated.View style={[styles.actor, { top: (GROUND - 4) * scale }]}>
 			<Animated.View testID="bomb-cart" {...siegeTag({ siegeGlow: "yes" })} style={suspension}>
-				<FrontArt name="bomb" height={4 * scale}/>
+				<FrontArt name="bomb" height={4 * scale} scale={scale}/>
 				<Animated.View style={[styles.actor, {top: 2.37 * scale, left: .08 * scale, width: 1.6 * scale, height: 1.6 * scale}, wheel]}>
 					<Svg width={1.6 * scale} height={1.6 * scale} viewBox="0 0 16 16">
 						<Path fill="#241620" stroke="#ac7146" strokeWidth="1.5" d="M5 1h6l4 4v6l-4 4H5l-4-4V5z"/>
@@ -303,7 +302,7 @@ function Squad({ hunter, fresh, post, from, west, knight, gone, armour, archers,
 		<Animated.View testID="camp-squad" style={[styles.actor, group]}>
 			<Animated.View testID={forge === undefined ? undefined : "squire-at-forge"} style={[styles.actor, own]}>
 				{!gone && <Soldier x={0} knight={knight} squire moving={moving || smith.moving} facing={smith.moving ? smith.dir : heading}
-					west={forge === undefined ? west : forge < post} attack={alert && forge === undefined} quiet={quiet} scale={scale} />}
+					west={forge === undefined ? west : forge < post} attack={alert && forge === undefined} quiet={quiet} scale={scale} travel={smith.moving ? errand : x} />}
 			</Animated.View>
 			{Array.from({ length: gone ? 0 : armour }, (_, j) => <View key={j} testID="squad-shield" style={[styles.actor, { top: (GROUND - 4.8) * scale, left: (.75 * j - armour * .375) * scale }]}><CoinArt size={.6 * scale} /></View>)}
 			{!quiet && Array.from({ length: Math.min(joined, archers) }, (_, j) => moving
@@ -316,21 +315,21 @@ function Squad({ hunter, fresh, post, from, west, knight, gone, armour, archers,
 	</>;
 }
 
-export function MilitaryPosts({ front, stations, scale, tier, keep, quiet, sheet, alert, season, villager }: {
-	/** who comes for a bought shield */ villager: PeopleSheet; season: Season; front: Front; stations: Record<Station, number>; scale: number; tier: number; /** how high the hall stands, in cells: the arms hang under its roof */ keep?: number; quiet: boolean; sheet: PeopleSheet; alert: boolean;
+export function MilitaryPosts({ front, stations, scale, tier, quiet, sheet, alert, season, villager }: {
+	/** who comes for a bought shield */ villager: PeopleSheet; season: Season; front: Front; stations: Record<Station, number>; scale: number; tier: number; quiet: boolean; sheet: PeopleSheet; alert: boolean;
 }) {
 	// squads that were here when the scene opened stand at their posts; one bought later walks out from the keep
 	const [known] = React.useState(() => new Set(front.squads?.map((_, i) => i)));
 	const [armed, setArmed] = React.useState(() => new Set(known));
 	const enlisted = (i: number) => quiet || armed.has(i) || front.assault?.squad === front.squads?.[i];
-	/** what hangs on hook `n` of a side: the shield, or the banner of the squad that has taken it */
+	/** how many shields of a side are off their pegs */
 	const taken = (side: string) => front.squads?.filter((s, i) => s.side === side && enlisted(i)).length ?? 0;
 	if (tier < 2) return null;
 	// a man is 3.2 cells: the anvil comes to his waist and a little over
 	const rack = (slot: "forge" | "bomb") =>
 		<View testID={"post-" + slot} {...siegeTag({ siegeGlow: "yes" })} style={[styles.actor, { left: (stations[slot] - 3) * scale, top: (GROUND - 7) * scale }]}>
 			<View style={{ width: scale * 6, height: scale * 7, alignItems: "center", justifyContent: "flex-end" }}>
-				<FrontArt name={slot === "bomb" ? "bomb" : "anvil"} height={scale * (slot === "bomb" ? 3.2 : 1.8)} />
+				<FrontArt name={slot === "bomb" ? "bomb" : "anvil"} height={scale * (slot === "bomb" ? 3.2 : 1.8)} scale={scale} />
 			</View>
 		</View>;
 	// the border: a banner on a pole, a lantern under it and a board that points the way out
@@ -341,17 +340,9 @@ export function MilitaryPosts({ front, stations, scale, tier, keep, quiet, sheet
 		</View>;
 	};
 	return <>
-		{(["west","east"] as const).map(side=>{
-			const slot=side==="west"?"westShield":"eastShield";
-			// on the front wall of the keep: over a man's head, clear of the gate below the middle
-			return <View key={side} testID={"post-"+slot} {...siegeTag({ siegeGlow: "yes" })} style={[styles.actor,{left:stations[slot]*scale,top:(GROUND-8)*scale}]}>
-				{Array.from({length:SHIELDS},(_,n)=>{
-					const art=n<taken(side)?"banner":"shield";
-					// the first halls have a roof where the later ones have a wall: there they hang on the posts under its eaves
-					const low=(keep??20)<KEEPS[2][0],at=low?KEEP_X+HALL_POSTS[side][n]-stations[slot]:(n-(SHIELDS-1)/2)*2.7;
-					return <View key={n} testID={"keep-"+art} style={[styles.actor,{left:(at-spotSize(art).w/2)*scale,top:(low?3.6:0)*scale}]}><SpotArt name={art} k={scale/6}/></View>;
-				})}
-			</View>
+		{(["west", "east"] as const).map(side => {
+			const slot = side === "west" ? "westShield" : "eastShield";
+			return <Stall key={side} testID={"post-" + slot} tool="shield" left={SHIELDS - taken(side)} x={stations[slot]} scale={scale} tag={siegeTag({ siege: "build", ...(taken(side) < SHIELDS ? { siegeGlow: "yes" as const } : {}) })} />;
 		})}
 		{post("westFlag")}{post("eastFlag")}
 		{tier === 6 && !front.hp.east && !front.bomb && !front.detonated && rack("bomb")}
@@ -427,7 +418,7 @@ export function Sortie({ scale, order, quiet }: { scale: number; order: Assault;
 			{firing && !quiet ? <>
 				<Perch scale={scale} row={GROUND} left={-dir * d - 1.5} faceLeft={dir < 0} sheet={sheet} delay={i * 320} alert />
 				<Arrow fromX={-dir * d} target={dir * 6} row={GROUND - 2.3} targetRow={GROUND - 4} dir={dir} scale={scale} delay={950 + i * 320} />
-			</> : <View style={[styles.actor, { top: (GROUND - sheet.h / (sheet.ppc ?? 6)) * scale, left: (-dir * d - 2) * scale, transform: [{ scaleX: returning ? -dir : dir }] }]}>
+			</> : <View style={[styles.actor, { top: (GROUND - sheet.h / (sheet.ppc ?? 6)) * scale, left: (-dir * d - sheet.w / (sheet.ppc ?? 6) / 2) * scale, transform: [{ scaleX: returning ? -dir : dir }] }]}>
 				<SheetView sheet={sheet} frame={frame} scale={scale} />
 			</View>}
 		</React.Fragment>)}

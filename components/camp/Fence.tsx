@@ -5,6 +5,7 @@ import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, wi
 import type { Season } from "@/siege-engine/scenery";
 import { emitFx } from "@/siege-engine/fx";
 import { frontier } from "@/constants/Frontier";
+import { GRID_CELL } from "@/constants/GridArt";
 import { siegeTag } from "@/siege-engine/tag";
 import { GROUND, PIXELATED, seeded, styles } from "./parts";
 import { Spot } from "./Spot";
@@ -53,7 +54,7 @@ function FallingBay({ x, w, offset, wait, way, source, scale }: Art & { x: numbe
 		return () => { clearTimeout(dust); cancelAnimation(t); };
 	}, [t, wait, x, w]);
 	// whole pixels of the art, so that the stakes keep their shape on the way down
-	const fall = useAnimatedStyle(() => ({ opacity: t.value < 1 ? 1 : 0, transform: [{ translateX: Math.round(way * 3 * t.value) / 6 * scale }, { translateY: Math.round(HIGH * 6 * t.value * t.value) / 6 * scale }] }));
+	const fall = useAnimatedStyle(() => ({ opacity: t.value < 1 ? 1 : 0, transform: [{ translateX: Math.round(way * GRID_CELL / 2 * t.value) / GRID_CELL * scale }, { translateY: Math.round(HIGH * GRID_CELL * t.value * t.value) / GRID_CELL * scale }] }));
 	return <View style={{ position: "absolute", left: x * scale, top: (GROUND - HIGH) * scale, width: w * scale, height: HIGH * scale, overflow: "hidden" }}>
 		<Animated.View testID="fence-falls" style={[{ width: w * scale, height: HIGH * scale, overflow: "hidden" }, fall]}>
 			<Image source={source} resizeMode="stretch" style={[PIXELATED, { position: "absolute", left: -offset * scale, width: TILE * scale, height: HIGH * scale }]} />
@@ -82,7 +83,7 @@ function Stretch({ side, from, to, up, wrecked, season, quiet, live, ...art }: A
 			return <FallingBay key={i} x={x} w={Math.min(BAY, to - x)} offset={i * BAY % TILE} wait={order / bays * SPREAD_MS} way={west ? 1 : -1} {...art} />;
 		})}
 		{falling && [0, 1, 2].map(i => <Splinters key={i} x={west ? from + 4 + i * 11 : to - 4 - i * 11} w={9} scale={art.scale} />)}
-		{wrecked && !up && Array.from({ length: Math.floor((to - from) / 13) }, (_, i) => <Spot key={i} name="splinters" testID="fence-debris" frame={i % 3} x={Math.round((from + 7 + i * 13 + seeded(i, from) * 6) * 6) / 6} season={season} scale={art.scale} />)}
+		{wrecked && !up && Array.from({ length: Math.floor((to - from) / 13) }, (_, i) => <Spot key={i} name="splinters" testID="fence-debris" frame={i % 3} x={Math.round((from + 7 + i * 13 + seeded(i, from) * 6) * GRID_CELL) / GRID_CELL} season={season} scale={art.scale} />)}
 	</>;
 }
 

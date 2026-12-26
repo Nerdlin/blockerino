@@ -1,5 +1,6 @@
 import {SIZE} from "./SceneScale";
 
+import { ENGINE_ART, GRID, GRID_CELL } from "./GridArt";
 import type { BuildingId, District } from "./Camp";
 import type { ImageSourcePropType } from "react-native";
 import { WOOD, plantSize } from "./Wildwood";
@@ -12,7 +13,7 @@ import type { Plant } from "./ForestArt";
 export const WORLD_W = 640;
 export const VILLAGE_OFFSET = (WORLD_W - 192) / 2;
 export const RIFT_WIDTH = 12;
-export const RIFT_HEIGHT = 10.8;
+export const RIFT_HEIGHT = 10.75;
 export const RIFT_WEST = 18;
 export const RIFT_EAST = WORLD_W - RIFT_WEST;
 export { DAY_MS, DUSK_MS, MARCH_MS } from "./CampClock";
@@ -20,7 +21,7 @@ export { DAY_MS, DUSK_MS, MARCH_MS } from "./CampClock";
 export const FARM_X = VILLAGE_OFFSET - 17;
 export const FIRE_REACH = 17;
 export const IMPACT_MS = 722;
-export const ENGINE_X = 9.7;
+export const ENGINE_X = 7.9;
 /** Where the engine stands behind the wall at `west`: behind the outer one the stall of the pikemen comes first. */
 export const engineAt = (west: number) => west + (west < VILLAGE_OFFSET ? 17.2 : ENGINE_X);
 /** cells a second: raiders who have broken a wall and run for the next one; people who run for their lives; the engine on its wheels */
@@ -29,13 +30,17 @@ export const RAID_RUN = 9, FOLK_RUN = 14, ENGINE_ROLL = 5;
 export const BREAK_MS = 700;
 /** from a wall that has fallen to the next one */
 export const pursuitMs = (from: number, to: number) => BREAK_MS + Math.abs(to - from) / RAID_RUN * 1000;
+/** The cup of the engine at the top of its swing: cells from its left edge and over the ground (scripts/grid_art.py). */
+export const ENGINE_CUP = ENGINE_ART ?? { x: 5.9, up: 7.9 };
+/** how wide the engine is, cells */
+export const ENGINE_WIDE = ENGINE_ART?.wide ?? 9.9;
 export function siegeProjectile(progress: number, from: number = ENGINE_X) {
 	"worklet";
 	const t = Math.max(0, Math.min(1, progress));
 	// Coordinates relative to the outside of the wall and the ground.
 	// it leaves the cup at the top of the swing (components/SiegeMachine.tsx)
-	return { x: from + 5.9 - (from + 5.9 + FIRE_REACH / 2) * t,
-		height: .75 + 7.15 * (1 - t) + 52 * t * (1 - t) };
+	return { x: from + ENGINE_CUP.x - (from + ENGINE_CUP.x + FIRE_REACH / 2) * t,
+		height: .75 + (ENGINE_CUP.up - .75) * (1 - t) + 52 * t * (1 - t) };
 }
 
 export const TENT_X = VILLAGE_OFFSET + 268;
@@ -60,18 +65,18 @@ export const CORE_X = VILLAGE_OFFSET + 64;
 /** The bank the things stand on. */
 export const GROUND_Y = 24;
 
-export type WorldProp = { /** a plant of the seasons (constants/Wildwood.ts), drawn from their sheets instead of `src` */ plant?: Plant; src: ImageSourcePropType; x: number; w: number; h: number; flip?: boolean; motion?: "wind" | "portal" | "field"; /** earned stones needed for it to appear */ from?: number; /** the district that takes its place */ until?: District; /** the district it belongs to */ with?: District; };
+export type WorldProp = { /** a stall of the tools (components/camp/GridArt.tsx) */ stall?: "bow" | "hammer" | "scythe"; /** a plant of the seasons (constants/Wildwood.ts), drawn from their sheets instead of `src` */ plant?: Plant; src: ImageSourcePropType; x: number; w: number; h: number; flip?: boolean; motion?: "wind" | "portal" | "field"; /** earned stones needed for it to appear */ from?: number; /** the district that takes its place */ until?: District; /** the district it belongs to */ with?: District; };
 
 // art pixels per cell
 const P = 6;
 const K = (n: string): ImageSourcePropType =>
-	({ portal: require("../assets/camp/forest-rift.png"), farm: require("../assets/camp/field.png"), bow: require("../assets/kingdom/stand-bow.png"), hammer: require("../assets/kingdom/stand-hammer.png"), scythe: require("../assets/kingdom/stand-scythe.png"), flag: require("../assets/kingdom/flag1.png"), shed: require("../assets/kingdom/shed.png"), target: require("../assets/kingdom/target.png"), scaffold: require("../assets/kingdom/scaffold.png"), hall2: require("../assets/kingdom/hall2.png"), hall3: require("../assets/kingdom/hall3.png") } as Record<string, ImageSourcePropType>)[n];
+	({ portal: require("../assets/camp/forest-rift.png"), farm: require("../assets/camp/field.png"), flag: require("../assets/kingdom/flag1.png"), shed: require("../assets/kingdom/shed.png"), target: require("../assets/kingdom/target.png"), scaffold: require("../assets/kingdom/scaffold.png"), hall2: require("../assets/kingdom/hall2.png"), hall3: require("../assets/kingdom/hall3.png") } as Record<string, ImageSourcePropType>)[n];
 
 /** The stalls of the hammers and of the bows, west and east of the castle. */
-export const HAMMER_X = CORE_X - .4, BOW_X = CORE_X + 25.4;
+export const HAMMER_X = CORE_X + .45, BOW_X = CORE_X + 24.75, SCYTHE_X = FARM_X + 33.85;
 /** Back to front. `w` and `h` are in cells. */
 // Height in cells and proportions of the picture (width / height in its own pixels): the width always follows from them.
-export const KEEPS = [[56 / 6, 74 / 56], [9.8, 124 / 69], [12.6, 111 / 88], [15.5, 107 / 121], [16.4, 118 / 109], [21, 120 / 188]] as const;
+export const KEEPS = [[56 / 6, 74 / 56], [9.8, 124 / 69], [12.6, 111 / 88], [121 / 8, 107 / 121], [16.4, 118 / 109], [21, 120 / 188]] as const;
 /** The middle of the keep. */
 export const KEEP_X = CORE_X + 12.5;
 /** The camp of the first day (scripts/camp-start.py): the king's tent and a hearth, `fire` cells from its left edge. */
@@ -113,6 +118,19 @@ const wood = (plant: Plant, x: number, flip?: boolean): WorldProp => {
 	return { plant, src: 0, x: x - w / 2, w, h, flip, motion: "wind" };
 };
 
+/** the flag of the farm, cells high */
+export const FARM_FLAG = SIZE.rider * 1.296;
+/** A thing that has been drawn one to one, if it has. */
+const drawn = (name: string, x: number, more: Partial<WorldProp> = {}): WorldProp | undefined => {
+	const art = GRID[name];
+	return art && { src: art.src, x: x - art.w / GRID_CELL / 2, w: art.w / GRID_CELL, h: art.h / GRID_CELL, ...more };
+};
+/** A stall as wide and as high as it is drawn, its middle at `x`. */
+const stall = (tool: NonNullable<WorldProp["stall"]>, x: number, more: Partial<WorldProp> = {}): WorldProp => {
+	const art = GRID["stall-" + tool]!;
+	return { stall: tool, src: art.src, x: x - art.w / GRID_CELL / 2, w: art.w / GRID_CELL, h: art.h / GRID_CELL, ...more };
+};
+
 export const WORLD_PROPS: readonly WorldProp[] = [
 	{ src: K("portal"), motion: "portal", x: RIFT_WEST - RIFT_WIDTH / 2, w: RIFT_WIDTH, h: RIFT_HEIGHT },
 	{ src: K("portal"), motion: "portal", x: RIFT_EAST - RIFT_WIDTH / 2, w: RIFT_WIDTH, h: RIFT_HEIGHT, flip: true },
@@ -121,14 +139,14 @@ export const WORLD_PROPS: readonly WorldProp[] = [
 	// Nothing is ploughed until somebody has paid for the farm by the brook (the mill, CampLayout.ts): its field and its scythes
 	// come with it. The target grows into the range.
 	{ src: K("farm"), with: "mill", motion: "field", x: FARM_X + 12, w: 19, h: 40 / P },
-	{ src: K("scythe"), with: "mill", x: FARM_X + 32.95-0.4*SIZE.stand, w: 32/40*SIZE.stand, h: SIZE.stand },
-	{ src: K("flag"), motion: "wind", x: FARM_X - 2.7-0.25*SIZE.banner(3), w: 32/64*SIZE.banner(3), h: SIZE.banner(3) },
+	stall("scythe", SCYTHE_X, { with: "mill" }),
+	drawn("prop-farm-flag", FARM_X - 2.7, { motion: "wind" }) ?? { src: K("flag"), motion: "wind", x: FARM_X - 2.7-0.25*FARM_FLAG, w: 32/64*FARM_FLAG, h: FARM_FLAG },
 	wood("bush-berry", FARM_X + 39.7),
 	// the two stalls of the tools stand on either side of the fire, before the castle: twelve or thirteen cells from it, as there
-	{ src: K("hammer"), x: HAMMER_X-0.4*SIZE.stand, w: 32/40*SIZE.stand, h: SIZE.stand },
-	{ src: K("bow"), x: BOW_X-0.4*SIZE.stand, w: 32/40*SIZE.stand, h: SIZE.stand },
+	stall("hammer", HAMMER_X),
+	stall("bow", BOW_X),
 	wood("bush-box", VILLAGE_OFFSET + 168.7, true),
-	{ src: K("target"), until: "range", x: VILLAGE_OFFSET + 176+4-0.42857142857142855*SIZE.target, w: 48/56*SIZE.target, h: SIZE.target },
+	drawn("prop-target", VILLAGE_OFFSET + 180, { until: "range" }) ?? { src: K("target"), until: "range", x: VILLAGE_OFFSET + 176+4-0.42857142857142855*SIZE.target, w: 48/56*SIZE.target, h: SIZE.target },
 ];
 
 export const SCAFFOLD = { src: K("scaffold"), w: 80 / P, h: 112 / P };
@@ -162,7 +180,7 @@ export const HERO_ROUTE: readonly { x: number; wait: number }[] = [
 	{ x: CORE_X + 36, wait: 900 },
 ];
 export const STANDS = {
-	scythe: { x: FARM_X + 32.95, building: "fire", role: "farmer" },
+	scythe: { x: SCYTHE_X, building: "fire", role: "farmer" },
 	hammer: { x: HAMMER_X, building: "wall", role: "builder" },
 	bow: { x: BOW_X, building: "tower", role: "archer" },
 } as const;

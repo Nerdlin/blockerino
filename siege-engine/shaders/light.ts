@@ -43,12 +43,12 @@ void main() {
 	if (strength > 2.0) lamps *= 2.0 / strength;
 	// feet and walls darken the ground right under them
 	float shade = 0.0;
-	if (p.y >= uGround && p.y < uGround + 4.0) shade = step(0.9, at(uWorld, vec2(p.x, uGround - 5.0)).a) * uShadow * (1.0 - (p.y - uGround) * 0.25);
+	if (p.y >= uGround && p.y < uGround + 4.0 * PIX) shade = step(0.9, at(uWorld, vec2(p.x, uGround - floor(5.0 * PIX))).a) * uShadow * (1.0 - (p.y - uGround) / (4.0 * PIX));
 	float deep = thicket(p.x);
 	// the wood begins as a ragged wall of leaves far behind the road, not as a line drawn down the sky
-	vec2 leaf = floor(vec2(p.x + uCamera, p.y) / 2.0);
-	float ragged = (noise(vec2(p.y / 19.0, 4.0)) - 0.5) * 58.0 + (noise(leaf / vec2(2.6, 2.1)) - 0.5) * 16.0;
-	float wall = step(0.2, thicket(clamp(p.x + ragged, 0.0, SIZE.x - 1.0)));
+	vec2 leaf = floor(vec2(p.x + uCamera, p.y) / 2.0) * 2.0 / PIX;
+	float ragged = (noise(vec2(p.y / PIX / 19.0, 4.0)) - 0.5) * 58.0 + (noise(leaf / vec2(5.2, 4.2)) - 0.5) * 16.0;
+	float wall = step(0.2, thicket(clamp(p.x + ragged * PIX, 0.0, SIZE.x - 1.0)));
 	sky *= 1.0 - uDusk.x * mix(deep, wall, 0.8);
 	// white feathers and linen drink less of a lamp than wood and earth: their folds have to stay
 	float pale = smoothstep(0.52, 0.92, dot(world.rgb, vec3(0.34, 0.5, 0.16)));
@@ -61,9 +61,9 @@ void main() {
 	vec3 c = lit + sky * (1.0 - world.a) + air;
 	if (deep > 0.0 && p.y < uGround) {
 		// slanting shafts that slowly open and close, brighter between the trunks than over them
-		float along = p.x + uCamera * 0.9 + p.y * 0.62;
+		float along = (p.x + uCamera * 0.9 + p.y * 0.62) / PIX;
 		float ray = smoothstep(0.52, 0.74, noise(vec2(along / 27.0, uTime * 0.07))) * (0.55 + 0.45 * noise(vec2(along / 6.0, 9.0 + uTime * 0.13)));
-		ray *= deep * (1.0 - 0.7 * p.y / uGround) * smoothstep(0.0, 46.0, p.y);
+		ray *= deep * (1.0 - 0.7 * p.y / uGround) * smoothstep(0.0, 46.0 * PIX, p.y);
 		c += uShaft * ray * mix(1.0, 0.34, world.a);
 	}
 	finalColor = vec4(c, 1.0);

@@ -1,5 +1,6 @@
+import { EYE, eyeIn, foeSheet } from "./eyes";
 import { ID, around, boxOf, cut, invert, mul, parseColor, parseOrigin, parseTransform, upright, type Box, type M } from "./matrix";
-import { LAYERS, SIEGE_CONFIG, type LightKind } from "./config";
+import { LAYERS, PIX, px, SIEGE_CONFIG, type LightKind } from "./config";
 import { FIELD_STEPS, SWAY, type Baker, type Crop } from "./baker";
 import { EFFECT_POOLS } from "./effects";
 import { richAt, strideFrame, windAt, type HeroMotion } from "./sim";
@@ -17,14 +18,14 @@ type Node = {
 	url?: string; tag?: string; light?: LightKind; wind?: string; glow?: boolean; cold?: boolean; like?: number; smoke?: boolean;
 	/** its own for as long as it lives, so its flame wavers the same wherever the camera is */ seed: number;
 };
-export type Item = { layer: number; texture: Texture | null; x: number; y: number; w: number; h: number; flip: boolean; tilt: M | null; tint: number; alpha: number; /** rows he has sunk into himself as he breathes: they are left out over his legs, nothing is squeezed */ dip?: number };
+export type Item = { layer: number; texture: Texture | null; x: number; y: number; w: number; h: number; flip: boolean; tilt: M | null; tint: number; alpha: number; /** rows he has sunk into himself as he breathes: they are left out over his legs, nothing is squeezed */ dip?: number; /** a raider: out of the light he is a black shape */ foe?: boolean };
 export type Lamp = { x: number; y: number; kind: LightKind; color: [number, number, number]; seed: number; size: number; /** 1 when not given */ power?: number };
 export type Shot = {
 	/** CSS pixels to virtual pixels */ k: number;
 	/** left edge of the view in the world, whole virtual pixels */ camera: number;
 	top: number; time: number; still: boolean; gust: number;
-	/** how deep the snow lies on the roofs, 0..3 */ snow: number;
-	/** how much people are lifted out of the dark, 0..1 */ night: number; /** the moon is red */ blood: boolean; /** warmth of the light, 0..1 */ warm: number;
+	/** how deep the snow lies on the roofs, whole pixels */ snow: number;
+	/** how much people are lifted out of the dark, 0..1 */ night: number; /** how dark it is for the eye of a raider to be seen: the night, or a cave */ dark: number; /** the moon is red */ blood: boolean; /** warmth of the light, 0..1 */ warm: number;
 	/** where the rider and what he carries stand on the screen, whole pixels */ heroScreen: number;
 	hero: HeroMotion | null; /** his spent horse is at the bottom of a breath */ heaves?: boolean; /** where the rules have the rider, cells */ ruleX: number; forestShift: number;
 	/** the whole canvas in virtual pixels */ width: number; height: number;
@@ -33,7 +34,6 @@ export type Shot = {
 };
 type Ctx = { layer: number; alpha: number; clips: { m: M; box: Box }[]; wind?: string; seed: number; light?: { kind: LightKind; done: boolean }; hero?: "hero-walk" | "hero-run" | "hero-idle" | "hero-graze" | "hero-flap"; forest: boolean; shade: number; glow?: boolean; cold?: boolean; /** the row whose light it takes, when that is not its own */ like?: number };
 
-const FOES = SIEGE_CONFIG.selOut.enemies.files;
 const UNITS = LAYERS.indexOf("units"), BUILD = LAYERS.indexOf("build");
 /** the rows the buildings, the trees by the road and the stands are in */
 const STANDING = ["back", "build", "fire"].map((id) => LAYERS.indexOf(id as (typeof LAYERS)[number]));
@@ -47,8 +47,10 @@ export class Mirror {
 	private observer: MutationObserver;
 	private root: Node;
 	items: Item[] = [];
+	/** masks and eyes that the night does not put out */
+	shines: { texture: Texture; x: number; y: number; flip: boolean; alpha: number }[] = [];
 	lamps: Lamp[] = [];
-	/** tops of the chimneys in view, screen pixels: the first `chimneys` places of the list */
+	/** tops of the chimneys in view, sixths of a cell on the screen: the first `chimneys` places of the list */
 	readonly smokes = Array.from({ length: EFFECT_POOLS.chimneys }, () => ({ x: 0, y: 0 }));
 	chimneys = 0;
 	/** the rider was in the last reading */
@@ -194,6 +196,7 @@ export class Mirror {
 		this.flush();
 		this.changed = false;
 		this.items = [];
+		this.shines = [];
 		this.lamps = [];
 		this.chimneys = 0;
 		this.mounted = false;
@@ -244,7 +247,7 @@ export class Mirror {
 				const come = (name: string) => { const el = pose(name); return !!el && Array.from(el.querySelectorAll("img")).every((img) => this.baker.source(img.src)); };
 				const gait = shot.hero?.gait ?? "idle";
 				// a beat of the wings is seen whatever he is doing
-				const show = come("hero-flap") ? "hero-flap" : gait === "idle" && come("hero-graze") ? "hero-graze" : gait === "idle" && has("hero-idle") ? "hero-idle" : gait === "gallop" && come("hero-run") ? "hero-run" : "hero-walk";
+				const show = come("hero-flap") ? "hero-flap" : gait === "idle" && come("hero-graze") ? "hero-graze" : gait === "idle" && come("hero-idle") ? "hero-idle" : gait === "gallop" && come("hero-run") ? "hero-run" : "hero-walk";
 				if (node.tag !== show) return;
 				if (show === "hero-flap") {
 					this.flapping = true;
@@ -257,7 +260,7 @@ export class Mirror {
 				ctx.alpha = from.alpha;
 				if (node.tag === "hero-walk") this.layered = node.children.length > 1 && !has("hero-run");
 				// over the sheet of the meal or of the wings the saddle and the outfit keep still
-				if (node.tag !== "hero-idle" && node.children.length > 1 && this.stacked(node, m, ctx.alpha, ctx, shot)) return;
+				if (node.children.length > 1 && this.stacked(node, m, ctx.alpha, ctx, shot)) return;
 			}
 		}
 		// trees further off are darker, never see-through
@@ -282,10 +285,10 @@ export class Mirror {
 	/** The middle of the top edge of a box that smokes. */
 	private chimney(m: M, width: number, shot: Shot) {
 		const x = m[0] * (width / 2) + m[4], y = m[1] * (width / 2) + m[5];
-		if (x < -12 || x > shot.width + 12 || this.chimneys >= this.smokes.length) return;
+		if (x < -px(12) || x > shot.width + px(12) || this.chimneys >= this.smokes.length) return;
 		const at = this.smokes[this.chimneys++];
-		at.x = Math.round(x);
-		at.y = Math.round(y);
+		at.x = Math.round(x) / PIX;
+		at.y = Math.round(y) / PIX;
 	}
 
 	/** Which frame of the hero's sheet goes with the distance ridden. */
@@ -330,7 +333,7 @@ export class Mirror {
 			dy.push(Math.round((layer.m[5] + window.m[5]) / k));
 		}
 		// nothing is shown until every layer has loaded: a head without a body is worse than a blink
-		const whole = ready && this.baker.stack(urls, dx, dy, fw, fh, this.heroFrame(ctx.hero, frames, shot, this.layered), ctx.hero === "hero-graze" || ctx.hero === "hero-flap" ? 0 : undefined, wide, high);
+		const whole = ready && this.baker.stack(urls, dx, dy, fw, fh, ctx.hero === "hero-idle" ? Math.floor(shot.time * 4) % frames : this.heroFrame(ctx.hero, frames, shot, this.layered), ctx.hero === "hero-graze" || ctx.hero === "hero-flap" || ctx.hero === "hero-idle" ? 0 : undefined, wide, high);
 		if (whole) this.picture({ ...node, url: whole.url, w: whole.w * k, h: whole.h * k }, mul(m, [1, 0, 0, 1, whole.x * k, whole.y * k]), alpha, ctx, shot, false);
 		return true;
 	}
@@ -355,7 +358,7 @@ export class Mirror {
 		if (!g || !g.step || ctx.forest || ctx.hero) return false;
 		if (g.mark ? !ctx.glow : !ctx.glow && !STANDING.includes(ctx.like ?? ctx.layer)) return false;
 		if (w > SIEGE_CONFIG.glow.widest * SIEGE_CONFIG.view.cell) return false;
-		const slack = ctx.glow ? 12 : 3;
+		const slack = px(ctx.glow ? 12 : 3);
 		return g.at.some((at) => at >= x - slack && at <= x + w + slack);
 	}
 
@@ -393,8 +396,8 @@ export class Mirror {
 		const crop: Crop = { x: snap(part.x * sx), y: snap(part.y * sy), w: snap(part.w * sx), h: snap(part.h * sy) };
 		const N = SIEGE_CONFIG.moonlit, kin = ctx.like ?? ctx.layer, living = !!ctx.hero || kin === UNITS;
 		const base = ctx.hero ? SIEGE_CONFIG.hero.lift : 1;
-		const foe = living && !ctx.hero && FOES.test(url), dark = foe ? N.foe : N;
-		let lift = living ? base + (dark.lift - base) * shot.night : base;
+		const foe = living && !ctx.hero && !!foeSheet(url);
+		let lift = living ? base + (foe ? 0 : N.lift - base) * shot.night : base;
 		const G = SIEGE_CONFIG.glow, gold = shot.glow ? shot.glow.step / G.steps : 0;
 		const warm = (color: number) => {
 			lift *= 1 + G.lift * gold;
@@ -431,12 +434,16 @@ export class Mirror {
 		{
 			const lit = this.golden(x, w, ctx, shot);
 			if (lit) tint = warm(tint);
-			const rim = lit ? G.rimAmount * gold : living && h >= N.minHeight ? Math.max(dark.rimAmount * shot.night, ctx.hero || foe ? 0 : N.sun.amount * (1 - shot.night)) : 0;
+			const rim = lit ? G.rimAmount * gold : living && h >= N.minHeight ? Math.max(foe ? 0 : N.rimAmount * shot.night, ctx.hero || foe ? 0 : N.sun.amount * (1 - shot.night)) : 0;
 			// a building cut off by its scaffold has no roof yet: snow lies only on a top that is there
-			const snow = (ctx.cold ?? kin === BUILD) && w >= 9 && h >= 9 && !field ? shot.snow : 0;
-			const texture = this.baker.get(url, crop, w, h, wind, field, lift, rim, rich, lit ? G.rim : shot.night < 0.3 ? N.sun.rim : shot.blood ? dark.bloodRim : dark.rim, snow);
+			const snow = (ctx.cold ?? kin === BUILD) && w >= px(9) && h >= px(9) && !field ? shot.snow : 0;
+			const texture = this.baker.get(url, crop, w, h, wind, field, lift, rim, rich, lit ? G.rim : shot.night < 0.3 ? N.sun.rim : shot.blood ? N.bloodRim : N.rim, snow);
 			const pad = texture ? (texture.width - w) / 2 : 0;
-			if (texture) this.items.push({ layer: ctx.layer, texture, x: x - pad, y, w: texture.width, h, flip: m[0] < 0, tilt: null, tint, alpha, ...(breathes || (ctx.hero && shot.heaves) ? { dip: Math.max(1, Math.round(h * (1 - squash))) } : {}) });
+			if (foe && shot.dark > 0.05) {
+				const at = eyeIn(url, crop);
+				if (at) this.shines.push({ texture: this.baker.eye(), x: x + (m[0] < 0 ? w - at[0] - EYE.w : at[0]), y: y + at[1], flip: false, alpha: alpha * shot.dark });
+			}
+			if (texture) this.items.push({ layer: ctx.layer, texture, x: x - pad, y, w: texture.width, h, flip: m[0] < 0, tilt: null, tint, alpha, foe, ...(breathes || (ctx.hero && shot.heaves) ? { dip: Math.max(1, Math.round(h * (1 - squash))) } : {}) });
 		}
 		if (ctx.light?.kind === "window") {
 			if (ctx.light.done) return;

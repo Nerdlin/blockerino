@@ -1,5 +1,6 @@
 import { textureOf } from "./baker";
 import { flame } from "./brush";
+import { px } from "./grid";
 import { Rectangle, Texture } from "pixi.js";
 
 // The torch the rider holds by night: a stick with a wrapped head, drawn here pixel by pixel, and a flame of the brush. While he
@@ -9,20 +10,23 @@ import { Rectangle, Texture } from "pixi.js";
 const INK: Record<string, string> = { r: "#c8401c", c: "#5a3a2c", C: "#8a6048", s: "#c08a4e", S: "#6a4228" };
 
 const STICK = [
-	"rCccr",
-	".Ccc.",
-	".cSc.",
-	"..sS.",
-	"..sS.",
-	"..sS.",
-	"..sS.",
-	"..sS.",
-	"..sS.",
-	"..sS.",
+	".r.Cc.r",
+	"rCCcccr",
+	".CCccS.",
+	".CccSc.",
+	"..csS..",
+	"..ssS..",
+	"..ssS..",
+	"..ssS..",
+	"..ssS..",
+	"..ssS..",
+	"..ssS..",
+	"..ssS..",
+	"..sSS..",
 ];
 
 /** pixels the tip of the flame is blown back, one strip for each */
-const BLOWN = [0, 3, 6, 9] as const;
+const BLOWN = [0, 3, 6, 9].map(px);
 const FRAMES = 8;
 
 function draw(rows: readonly string[]): Texture {
@@ -39,11 +43,11 @@ function draw(rows: readonly string[]): Texture {
 }
 
 /** How far in front of the middle of the rider the fist is, and how high above the ground on the chestnut's back, pixels. */
-export const TORCH = { reach: 6, fist: 22 } as const;
+export const TORCH = { reach: px(6), fist: px(22), /** from the fist up to where the flame begins */ wick: px(9) } as const;
 /** `flames` by how far they are blown back, drawn for a rider who goes east; `foot` is the column of a strip its flame stands on. */
 export type TorchArt = { stick: Texture; flames: { frames: Texture[]; foot: number }[] };
 export const torchArt = (): TorchArt => ({ stick: draw(STICK), flames: BLOWN.map((back, i) => {
-	const s = flame(back ? 6 : 7, back ? 13 : 12, FRAMES, 11 + i, { lean: -back, soot: back < 6 });
+	const s = flame(px(back ? 6 : 7), px(back ? 13 : 12), FRAMES, 11 + i, { lean: -back, soot: i < 2 });
 	const canvas = document.createElement("canvas");
 	canvas.width = s.w * s.frames;
 	canvas.height = s.h;

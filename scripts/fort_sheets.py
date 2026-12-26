@@ -1,9 +1,10 @@
 # The walls, towers, hearths and banners in the six looks, six levels each, from the SpriteCook sheets (scripts/art/siege/
 # fort-<look>.png: towers over walls; camp-<look>.png: hearths over banners; flames.png: one flame a look, eight frames).
 # walls-slim.png: the classic walls, narrow and tall, whole over broken; the other looks are drawn in and broken the same way.
-# Writes assets/camp/{wall,tower,fire,flag}-<look>-<level>.png, flame-<look>-<level>.png, ramparts.png and
-# constants/BuildingArt.ts. Towers and walls are baked at the size they have in the scene, a pixel for a pixel.
-#   python scripts/fort_sheets.py [lookouts]
+# Writes assets/camp/{wall,tower}-<look>-<level>.png, ramparts.png and constants/BuildingArt.ts. Towers and walls are baked at the size
+# they have in the scene, a pixel for a pixel (`CELL` of them to a cell, as in siege-engine/grid.ts); of the hearths and the banners only
+# the rows are counted: their pictures have been redrawn since. `hearths` writes the hearths and their flames again as well.
+#   python scripts/fort_sheets.py [hearths | lookouts]
 import sys
 import time
 from pathlib import Path
@@ -15,12 +16,14 @@ from rider_sheets import shrink
 ROOT = Path(__file__).resolve().parent.parent
 ART, OUT = ROOT / "scripts/art/siege", ROOT / "assets/camp"
 LOOKS = ["classic", "ember", "jade", "bone", "royal", "crystal"]          # the order of STYLE_IDS and of the flames
-TOWER = [39, 47, 51, 58, 72, 77]                                          # rows a tower has in the scene, by level
-WALL = [38, 46, 48, 58, 62, 66]                                           # rows of a wall
-WIDE = [27, 32, 30, 32, 32, 32]                                           # and its columns
-DECK = [29, 37, 39, 49, 53, 57]                                           # where the archers stand on it
-CROWN = {"bone": [4, 6, 0, 0, 0, 6]}                                      # carved heads over the stakes, not part of the height
-FOOT_X = 4                                                                # the outer foot of a wall in its cell of the atlas
+CELL = 8
+TOWER = [52, 63, 68, 77, 96, 103]                                         # rows a tower has in the scene, by level
+WALL = [51, 61, 64, 77, 83, 88]                                           # rows of a wall
+WIDE = [36, 43, 40, 43, 43, 43]                                           # and its columns
+DECK = [39, 49, 52, 65, 71, 76]                                           # where the archers stand on it
+CROWN = {"bone": [5, 8, 0, 0, 0, 8]}                                      # carved heads over the stakes, not part of the height
+FOOT_X = 5                                                                # the outer foot of a wall in its cell of the atlas
+TILE_W, TILE_H = 16 * CELL, 18 * CELL                                     # a wall in the atlas
 FLAME = [34, 42, 44, 46, 46, 48]                                          # rows of the flame, by level of the hearth
 BED = [12, 12, 25, 34, 45, 54]                                            # where the flame stands in the hearth
 
@@ -71,15 +74,24 @@ def scale2x(im):
 	return Image.fromarray(out)
 
 def rows_to(im, want):
-	"""Courses taken out or laid in, two rows of the art at a time, where it shows least; the crown is never touched."""
+	"""Courses taken out, two rows of the art at a time, or laid in, a whole band at a time, where it shows least; the crown is never touched."""
 	a = np.asarray(im)
 	if (len(a) - want) % 2: a = a[:-1] if len(a) > want else np.concatenate([a, a[-1:]])
-	while len(a) != want:
-		cut = len(a) > want
-		def cost(y): return np.abs(a[y - 1].astype(int) - a[y + 1 if cut else y].astype(int)).sum()
-		ys = [y for y in range(20, len(a) - 6, 2)]
-		y = min(ys, key=cost)
-		a = np.concatenate([a[:y], a[y + 2:]]) if cut else np.concatenate([a[:y], a[y - 2:y], a[y:]])
+	while len(a) > want:
+		def cost(y): return np.abs(a[y - 1].astype(int) - a[y + 1].astype(int)).sum()
+		y = min(range(26, len(a) - 8, 2), key=cost)
+		a = np.concatenate([a[:y], a[y + 2:]])
+	laid = []
+	while len(a) < want:
+		# the band above y is laid in once more under itself: the row that would follow it is like the one it begins with
+		need, crown = want - len(a), min(20, len(a) // 3)
+		def cost(at):
+			y, tall = at
+			return np.abs(a[y - tall].astype(int) - a[y].astype(int)).sum() / a.shape[1] + 40 * sum(abs(y - v) < 6 for v in laid) + (60 if tall < 6 else 0)
+		talls = [t for t in range(2, min(need, 18, len(a) - 6 - crown) + 1, 2) if need - t == 0 or need - t >= 6] or [need]
+		y, tall = min(((y, t) for t in talls for y in range(crown + t, len(a) - 5, 2)), key=cost)
+		laid = [v + (tall if v >= y else 0) for v in laid] + [y]
+		a = np.concatenate([a[:y], a[y - tall:y], a[y:]])
 	return Image.fromarray(a)
 
 def cols_to(im, want):
@@ -143,9 +155,10 @@ def stand(im, w, h):
 
 def brazier(cell, x, top):
 	"""An iron basket on the inner end of the battlements: the torch of the wall burns in it."""
-	iron, light, dark = (52, 50, 62, 255), (112, 108, 122, 255), (30, 27, 38, 255)
-	for dx, dy, c in [(i, 0, light if i in (0, 6) else iron) for i in range(7)] + [(i, 1, iron) for i in range(1, 6)] + [(i, 2, dark) for i in range(2, 5)] + [(3, d, iron if d < 5 else dark) for d in range(3, 7)]:
-		cell.putpixel((x + dx, 107 - top - 5 + dy), c)
+	tones = {"i": (52, 50, 62, 255), "l": (112, 108, 122, 255), "d": (30, 27, 38, 255), "m": (76, 73, 88, 255)}
+	for dy, line in enumerate(("l.i.i.i.l", "liiimiiid", ".limimid.", "..iiidd..", "...lid...", "...mid...", "...mid...", "...mid...", "..miidd..")):
+		for dx, c in enumerate(line):
+			if c != ".": cell.putpixel((x + dx, TILE_H - 1 - top - 7 + dy), tones[c])
 
 def keep(im, path):
 	"""Windows now and then refuses a file somebody is looking at for a moment: it is asked again."""
@@ -156,28 +169,28 @@ def keep(im, path):
 			time.sleep(.5)
 
 # the gallery under the roof of the last two towers: rows the posts grow by, and rows the roof and the shaft give up for it
-GALLERY = {5: (10, 4, 4), 6: (8, 4, 4)}
+GALLERY = {5: (13, 5, 5), 6: (10, 5, 5)}
 def raise_roof(im, n):
-	"""A man is eighteen rows tall, and the painted gallery eight: the posts are drawn out until he and his engine stand under the roof."""
+	"""A man is three cells tall, and the painted gallery a cell and a half: the posts are drawn out until he and his engine stand under the roof."""
 	if n not in GALLERY: return im
 	more, less, low = GALLERY[n]
 	a = np.asarray(im); on = (a[:, :, 3] > 128).sum(1)
-	brim = 6 + int(np.argmax(on[6:26]))                                       # the widest row of the roof, and under it the one with least but the posts
-	eave = brim + int(np.argmin(on[brim:brim + 8]))
-	roof = a[:eave]; drop = set(np.linspace(4, eave - 8, less).round().astype(int))
+	brim = 8 + int(np.argmax(on[8:35]))                                       # the widest row of the roof, and under it the one with least but the posts
+	eave = brim + int(np.argmin(on[brim:brim + 11]))
+	roof = a[:eave]; drop = set(np.linspace(5, eave - 11, less).round().astype(int))
 	roof = np.stack([row for y, row in enumerate(roof) if y not in drop])
 	# the shaft loses a course where the rows above and below the cut are most alike
 	body = a[eave + 1:].astype(int)
-	seam = min(range(18, len(body) - 18), key=lambda y: np.abs(body[y] - body[y + low]).sum())
+	seam = min(range(24, len(body) - 24), key=lambda y: np.abs(body[y] - body[y + low]).sum())
 	body = np.concatenate([body[:seam], body[seam + low:]]).astype(np.uint8)
 	return Image.fromarray(np.concatenate([roof, np.repeat(a[eave:eave + 1], more + 1, 0), body]))
 
 # the lookouts that were painted shut: (rows from the ground, columns of the picture) that are taken out, front face and side face,
 # and the row the archer leans on. He stands inside, behind the boards, and shoots out of the opening (SceneScale.towerFloor).
-SHUT = {(look, 2): ([(34, 42, 41, 52), (34, 39, 57, 61)], 33) for look in ("classic", "ember", "jade", "royal", "crystal")} | {
-	("bone", 2): ([(27, 35, 42, 52), (36, 36, 43, 51), (37, 37, 44, 51), (38, 38, 45, 50), (27, 31, 56, 60)], 26),
-	("jade", 3): ([(31, 40, 43, 51), (31, 40, 55, 58)], 30),
-	("jade", 4): ([(37, 47, 42, 52), (37, 47, 56, 60)], 36),
+SHUT = {(look, 2): ([(45, 56, 54, 69), (45, 52, 76, 80)], 44) for look in ("classic", "ember", "jade", "royal", "crystal")} | {
+	("bone", 2): ([(36, 47, 56, 70), (48, 48, 57, 69), (49, 49, 58, 68), (50, 50, 59, 67), (51, 51, 60, 66), (36, 42, 75, 80)], 35),
+	("jade", 3): ([(41, 53, 57, 68), (41, 53, 72, 78)], 40),
+	("jade", 4): ([(49, 62, 56, 70), (49, 62, 74, 79)], 48),
 }
 def open_up(im, look, n):
 	if (look, n) not in SHUT: return im
@@ -185,14 +198,14 @@ def open_up(im, look, n):
 	for low, high, left, right in holes: a[foot - high:foot - low + 1, left:right + 1] = 0
 	if not np.asarray(im)[foot - holes[0][1], holes[0][2], 3]: return im    # open already
 	if n == 2 and look != "bone":                                           # what was left of the painted window is boarded over
-		for row, like in zip(range(29, 34), (26, 27, 28, 26, 27)): a[foot - row, 41:53] = a[foot - like, 41:53]
+		for row, like in zip(range(39, 45), (34, 35, 36, 37, 35, 36)): a[foot - row, 54:70] = a[foot - like, 54:70]
 	left, right = holes[0][2], holes[-1][3]
 	board = a[foot - rail, left:right + 1]                                  # its edge catches the light
 	board[:, :3] = np.clip(board[:, :3] * 1.25 + 14, 0, 255)
 	return Image.fromarray(a)
 
 def main():
-	atlas = Image.new("RGBA", (576, 648 * 3))
+	atlas = Image.new("RGBA", (6 * TILE_W, 6 * TILE_H * 3))
 	whole, broken = slim()
 	whole = [fit(im, r) for im, r in zip(whole, WALL)]
 	# the fourth gives way on the side the raiders come from
@@ -206,23 +219,25 @@ def main():
 		for i in range(6):
 			n = i + 1
 			def save(id, im, w, h):
-				im = stand(im, w, h); keep(im, OUT / f"{id}-{look}-{n}.png")
+				im = stand(im, w, h)
+				if id in ("tower", "wall") or id == "fire" and HEARTHS: keep(im, OUT / f"{id}-{look}-{n}.png")
 				on = np.asarray(im)[:, :, 3].any(1)[::-1]
 				rows[id].setdefault(look, []).append(int(np.argmin([*on, False])))
-			save("tower", open_up(stand(lift(raise_roof(fit(towers[i] if fine else scale2x(towers[i]), TOWER[i]), n)), 102, 144), look, n), 102, 144)
+			save("tower", open_up(stand(lift(raise_roof(fit(towers[i] if fine else scale2x(towers[i]), TOWER[i]), n)), 17 * CELL, 24 * CELL), look, n), 17 * CELL, 24 * CELL)
 			save("flag", banners[i], 60, 120)
 			save("fire", hearths[i], 84, 108)
 			wall = walls[i] if fine else scale2x(walls[i])
 			wall = whole[i] if look == "classic" else drawn_in(wall, WALL[i] + CROWN.get(look, [0] * 6)[i], WIDE[i])
 			torn = broken[i] if look == "classic" else ruin(wall, broken[i], whole[i])
 			wall, torn = lift(wall), lift(torn)
-			for row, part in ((1, torn), (2, rows_to(torn, max(26, round(torn.height * .6))))):
-				spot = Image.new("RGBA", (96, 108)); spot.paste(part, (max(0, FOOT_X + (WIDE[i] - part.width) // 2), 108 - part.height), part)
-				atlas.paste(spot, (i * 96, j * 108 + row * 648))
-			cell = Image.new("RGBA", (96, 108)); cell.paste(wall, (FOOT_X, 108 - wall.height), wall)
-			if n >= 4: brazier(cell, FOOT_X + WIDE[i] - 10, WALL[i])
-			atlas.paste(cell, (i * 96, j * 108))
-			save("wall", wall, 144, 120)
+			for row, part in ((1, torn), (2, rows_to(torn, max(35, round(torn.height * .6))))):
+				spot = Image.new("RGBA", (TILE_W, TILE_H)); spot.paste(part, (max(0, FOOT_X + (WIDE[i] - part.width) // 2), TILE_H - part.height), part)
+				atlas.paste(spot, (i * TILE_W, (j + row * 6) * TILE_H))
+			cell = Image.new("RGBA", (TILE_W, TILE_H)); cell.paste(wall, (FOOT_X, TILE_H - wall.height), wall)
+			if n >= 4: brazier(cell, FOOT_X + WIDE[i] - 13, WALL[i])
+			atlas.paste(cell, (i * TILE_W, j * TILE_H))
+			save("wall", wall, 24 * CELL, 20 * CELL)
+			if not HEARTHS: continue
 			sheet = Image.new("RGBA", (84 * 8, 108))
 			tongues = [Image.fromarray(flames[:, f * 256 + j * 42 + (2 if j else 0):f * 256 + j * 42 + 42 + (2 if j else 0)]) for f in range(8)]
 			tall = max(t.getbbox()[3] - t.getbbox()[1] for t in tongues)
@@ -234,9 +249,11 @@ def main():
 			sheet.save(OUT / f"flame-{look}-{n}.png", optimize=True)
 	atlas.save(OUT / "ramparts.png", optimize=True)
 	body = "\n".join(f"\t{id}: {{\n" + "\n".join(f"\t\t{look}: [{', '.join(map(str, v))}]," for look, v in table.items()) + "\n\t}," for id, table in rows.items())
-	(ROOT / "constants/BuildingArt.ts").write_text(f"""// Generated by scripts/fort_sheets.py: how the pictures of the buildings are made, in pixels of the art, six to a cell.
+	(ROOT / "constants/BuildingArt.ts").write_text(f"""// Generated by scripts/fort_sheets.py: how the pictures of the buildings are made, in pixels of the art.
 import type {{ BuildingId, StyleId }} from "./Camp";
 
+/** pixels of the towers and the walls to a cell */
+export const FORT_CELL = {CELL};
 /** rows from the ground to the top, by level from the first */
 export const BUILDING_ROWS: Record<BuildingId, Record<StyleId, readonly number[]>> = {{
 {body}
@@ -253,6 +270,7 @@ export const WALL_WIDE = [0, {', '.join(map(str, WIDE))}] as const;
 
 if __name__ == "__main__":
 	# `lookouts` opens the pictures that are there already, without painting the whole camp again
+	HEARTHS = "hearths" in sys.argv
 	if sys.argv[1:] == ["lookouts"]:
 		for look, n in SHUT: keep(open_up(Image.open(OUT / f"tower-{look}-{n}.png").convert("RGBA"), look, n), OUT / f"tower-{look}-{n}.png")
 	else: main()

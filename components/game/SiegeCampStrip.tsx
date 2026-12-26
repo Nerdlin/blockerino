@@ -1,12 +1,12 @@
 import { useLegends } from "@/constants/Legends";
 import type { VillageActivity } from "./VillageOrdersScene";
 import React, { useEffect, useState } from "react";
-import Svg, { Rect } from "react-native-svg";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
 import type { Strike } from "../camp/BoardBattle";
 import { SIEGE_STRIP_FROM } from "@/constants/Board";
 import SiegePurse from "../SiegePurse";
+import { GRID_FOLK } from "@/constants/GridFolk";
 import { caveOpen } from "@/constants/Camp";
 import CampScene from "../CampScene";
 import { CAMP_GRID_W } from "@/constants/CampArt";
@@ -17,6 +17,8 @@ import { movesBetweenNights } from "@/constants/Siege";
 import { useLanguage } from "@/constants/Localization";
 import { useReducedFx } from "../SkinFx";
 
+/** the raider who runs off with a coin, in his own pixels */
+const thief = GRID_FOLK["greed-coin"]!;
 const STRIP_ROWS = 28;
 
 /** A fleeing raider carries the stolen coin across the bank, then stops at the edge. */
@@ -25,19 +27,12 @@ function Raider({ width, reduced }: { width: number; reduced: boolean }) {
 	useEffect(() => {
 		t.value = reduced ? 1 : withTiming(1, { duration: 840, easing: Easing.linear });
 	}, [t, reduced]);
-	const walk = useAnimatedStyle(() => ({ transform: [{ translateX: (width / 2 - 10) * (1 - t.value) + 5 * t.value }] }));
-	const frames = useAnimatedStyle(() => ({ transform: [{ translateX: -(Math.floor(t.value * 24) % 8) * 20 }] }));
-	const loot = useAnimatedStyle(() => ({ transform: [{ translateY: 5 - Math.abs(Math.sin(t.value * Math.PI * 6)) }] }));
+	const walk = useAnimatedStyle(() => ({ transform: [{ translateX: (width / 2 - thief.w / 2) * (1 - t.value) + 5 * t.value }] }));
+	const frames = useAnimatedStyle(() => ({ transform: [{ translateX: -(Math.floor(t.value * 24) % 8) * thief.w }] }));
 	return (
-		<Animated.View testID="siege-coin-stolen" style={[{ position: "absolute", bottom: "14%", width: 20 }, walk]}>
-			<Animated.View style={loot}>
-				<Svg width={20} height={14} viewBox="0 0 20 14">
-					<Rect x={5} y={3} width={10} height={10} rx={4} fill="#FFCE3A" stroke="#FFF4BC" />
-					<Rect x={9} y={7} width={2} height={3} fill="#FFF3B2" />
-				</Svg>
-			</Animated.View>
-			<View style={{ width: 20, height: 20, overflow: "hidden", transform: [{ scaleX: -1 }] }}>
-				<Animated.Image source={require("../../assets/kingdom/greed-walk.png")} resizeMode="stretch" style={[{ width: 160, height: 20 }, frames]} />
+		<Animated.View testID="siege-coin-stolen" style={[{ position: "absolute", bottom: "14%", width: thief.w }, walk]}>
+			<View style={{ width: thief.w, height: thief.h, overflow: "hidden", transform: [{ scaleX: -1 }] }}>
+				<Animated.Image source={thief.src} resizeMode="stretch" style={[{ width: thief.w * thief.frames, height: thief.h, imageRendering: "pixelated" } as object, frames]} />
 			</View>
 		</Animated.View>
 	);

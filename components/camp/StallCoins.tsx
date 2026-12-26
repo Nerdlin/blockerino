@@ -12,7 +12,7 @@ import { SpotArt } from "./Spot";
 const ROW = 14.6, HAND = 17, FLY = 190, FALL = 450, BACK = 250, APART = 40;
 const coin = { position: "absolute", left: 0, top: 0 } as const;
 /** a coin in the price and the thin ring that waits for it, cells */
-const COIN = 5 / 6, RING = 7 / 6;
+const COIN = 7 / 8, RING = 9 / 8;
 
 /** how many of the slots the coins paid so far fill */
 export const slotsFilled = (count: number, price: number) => Math.floor(count * Math.min(price, SLOTS) / Math.max(1, price) + 1e-9);

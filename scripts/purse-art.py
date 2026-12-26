@@ -169,6 +169,19 @@ def small():
                 if c != ".": p[f * 7 + x, y] = G[int(c)]
     return strip
 
+def big():
+    # the coin that lies on the road, 9 px with its outline, four turns
+    G = [hexc(c) for c in ("#5a2a12", "#c9771c", "#f0a526", "#ffcf45", "#fff0a0")]
+    face = ["...000...", ".0043300.", ".0433220.", "043133220", "033133210", "033133210", ".0322210.", ".0021100.", "...000..."]
+    lean = ["...000...", "..04330..", ".0432320.", ".0331320.", ".0331320.", ".0331210.", ".0332210.", "..02110..", "...000..."]
+    edge = ["....0....", "...040...", "..04320..", "..03320..", "..03320..", "..03320..", "..03210..", "...010...", "....0...."]
+    strip = Image.new("RGBA", (36, 9)); p = strip.load()
+    for f, rows in enumerate((face, lean, edge, lean)):
+        for y, row in enumerate(rows):
+            for x, c in enumerate(row):
+                if c != ".": p[f * 9 + x, y] = G[int(c)]
+    return strip
+
 def gem():
     # a cut stone, 7x6, in the two colours of the island's gems
     rows = [".00000.", "0342110", "0432110", ".03210.", "..020..", "...0..."]
@@ -191,6 +204,6 @@ def shadow():
     return im
 
 for n in range(3): save(back(n), "purse-back-%d" % n); save(front(n), "purse-front-%d" % n)
-save(small(), "purse-small"); save(gem(), "purse-gem")
+save(small(), "purse-small"); save(gem(), "purse-gem"); big().save(OUT + "coin-big.png", optimize=True)
 save(coin(), "purse-coin")
 shadow().save(OUT + "purse-shadow.png", optimize=True)

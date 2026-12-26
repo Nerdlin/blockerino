@@ -121,12 +121,12 @@ describe("whole-pixel zoom", () => {
 			const fit = fitView(w, h, dpr);
 			expect(Number.isInteger(fit.zoom)).toBe(true);
 			expect((fit.width * dpr) / fit.zoom).toBeLessThanOrEqual(SIEGE_CONFIG.view.width + 0.001);
-			expect((fit.height * dpr) / fit.zoom).toBeLessThanOrEqual(270.001);
-			expect(fit.scale * dpr).toBeCloseTo(6 * fit.zoom);
+			expect((fit.height * dpr) / fit.zoom).toBeLessThanOrEqual(SIEGE_CONFIG.view.height + 0.001);
+			expect(fit.scale * dpr).toBeCloseTo(SIEGE_CONFIG.view.cell * fit.zoom);
 		}
-		expect(fitView(1920, 1080, 1)).toMatchObject({ zoom: 4, width: 1920, height: 1080 });
-		// a long phone on its side: six screen pixels to one of ours, as wide a world as the canvas holds
-		expect(fitView(780, 360, 4)).toMatchObject({ zoom: 6, width: 780, height: 360 });
+		expect(fitView(1920, 1080, 1)).toMatchObject({ zoom: 3, width: 1920, height: 1080 });
+		// a long phone on its side: four screen pixels to one of ours, as wide a world as the canvas holds
+		expect(fitView(780, 360, 4)).toMatchObject({ zoom: 4, width: 780, height: 360 });
 	});
 });
 

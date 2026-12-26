@@ -5,7 +5,7 @@ import type { Season } from "./scenery";
 
 // What the blows, the beasts and the weather throw about: rubble, slime, splashes, rings of rain on the water, smoke of the
 // chimneys. Every list is made once and used round and round, so a battle allocates nothing; a spent speck has alpha 0.
-// Places are virtual pixels, x in the world, y on the screen. Whatever is larger than a crumb is a drawn strip of the brush
+// Places are sixths of a cell, x in the world, y on the screen; the engine puts them on the grid. Whatever is larger than a crumb is a drawn strip of the brush
 // (siege-engine/brush.ts); nothing here is ever half transparent: it comes apart or is gone.
 
 export const EFFECT_POOLS = { dust: 360, glow: 200, rings: 40, splashes: 12, leap: 64, chimneys: 8, puffs: 5 } as const;
@@ -32,7 +32,7 @@ export type EffectStage = {
 export type EffectStep = {
 	dt: number; time: number; left: number; width: number; height: number; line: number | null; wind: number;
 	/** rain on open water */ rain: boolean; night: boolean;
-	/** tops of the chimneys in view, screen pixels */ chimneys: readonly { x: number; y: number }[]; chimneyCount: number;
+	/** tops of the chimneys in view, on the screen */ chimneys: readonly { x: number; y: number }[]; chimneyCount: number;
 };
 
 const bit = (): Bit => ({ x: 0, y: 0, vx: 0, vy: 0, age: 0, life: 0, w: 1, h: 1, color: 0xffffff, alpha: 0, g: 0, drag: 0, floor: 1e9, bounce: 0 });
@@ -73,7 +73,7 @@ export class Effects {
 		const b = list[this.at[key]];
 		this.at[key] = (this.at[key] + 1) % list.length;
 		b.x = x; b.y = y; b.vx = vx; b.vy = vy; b.age = -delay; b.life = life; b.w = w; b.h = h; b.color = color;
-		b.art = undefined; b.flip = false; b.turn = 0;
+		b.art = undefined; b.flip = false; b.turn = 0; b.dx = b.dy = 0; b.exact = false;
 		b.alpha = delay > 0 ? 0 : 1; b.g = g; b.floor = floor; b.bounce = bounce; b.drag = drag;
 		return b;
 	}
@@ -85,7 +85,7 @@ export class Effects {
 	}
 	/** A bit of a splash: it falls back and is gone at its own floor. */
 	private drop(x: number, y: number, vx: number, vy: number, w: number, h: number, color: number, floor: number, delay = 0, life = 1.2) {
-		this.launch(this.leap, "leap", x, y, vx, vy, life, w, h, color, 190, floor, -1, 0, delay);
+		return this.launch(this.leap, "leap", x, y, vx, vy, life, w, h, color, 190, floor, -1, 0, delay);
 	}
 	private pick<T>(list: readonly T[]): T { return list[Math.floor(this.random() * list.length) % list.length]; }
 	private span(a: number, b: number) { return a + this.random() * (b - a); }
@@ -112,7 +112,7 @@ export class Effects {
 		}
 	}
 
-	/** Shows what has happened; returns how hard the screen shakes for it, virtual pixels. */
+	/** Shows what has happened; returns how hard the screen shakes for it, sixths of a cell. */
 	handle(e: SiegeFx, stage: EffectStage): number {
 		const { ground, line } = stage;
 		const earth = stage.snow ? 0xe8f0fa : DUST[0];
@@ -207,8 +207,8 @@ export class Effects {
 				for (let i = 0; i < 18; i++) this.drop(x + this.span(-3, 3), at, this.span(-30, 30), -this.span(25, 75), i % 4 ? 1 : 2, i % 4 ? 1 : 2, this.pick(WATERDROP), at + this.span(0, 5));
 				// the fish: back, belly, tail and eye, all thrown alike so it stays a fish
 				const way = this.random() < 0.5 ? -1 : 1, from = x - way * 12;
-				const part = (dx: number, dy: number, w: number, h: number, color: number) => this.drop(from + (way > 0 ? dx : -dx - w), at - 3 + dy, way * 22, -105, w, h, color, at + 3 + dy, 0.06);
-				part(0, 0, 7, 1, 0x4d6f8c); part(-1, 1, 9, 1, 0x8fb4c8); part(0, 2, 7, 1, 0xe6f2f4); part(-3, 0, 2, 1, 0x4d6f8c); part(-3, 2, 2, 1, 0x4d6f8c); part(5, 1, 1, 1, 0x1c2c3c);
+				const part = (dx: number, dy: number, w: number, color: number) => Object.assign(this.drop(from, at - 3, way * 22, -105, w, 1, color, at + 3, 0.06), { dx: way > 0 ? dx : -dx - w, dy, exact: true });
+				part(1, 0, 7, 0x4d6f8c); part(-1, 1, 11, 0x5f86a4); part(-1, 2, 12, 0x8fb4c8); part(1, 3, 8, 0xe6f2f4); part(-4, 0, 2, 0x4d6f8c); part(-3, 1, 2, 0x4d6f8c); part(-3, 2, 2, 0x4d6f8c); part(-4, 3, 2, 0x4d6f8c); part(8, 1, 1, 0x1c2c3c); part(4, -1, 3, 0x4d6f8c);
 				for (let i = 0; i < 8; i++) this.drop(x + way * 14 + this.span(-4, 4), at + 1, this.span(-24, 24), -this.span(15, 50), 1, 1, this.pick(WATERDROP), at + 2, 1.08, 0.6);
 				return 0;
 			}
@@ -358,9 +358,10 @@ export class Effects {
 		this.smoulder(i);
 	}
 
-	private ringPart(slot: number, x: number, y: number, w: number, alpha: number) {
+	/** `dx`, `dy` and `w` in pixels of the grid: a ring is drawn, not scattered. */
+	private ringPart(slot: number, x: number, y: number, dx: number, dy: number, w: number, alpha: number) {
 		const b = this.water[slot];
-		b.x = x; b.y = y; b.w = w; b.h = 1; b.alpha = alpha; b.color = 0xc4dcf0;
+		b.x = x; b.y = y; b.dx = dx; b.dy = dy; b.exact = true; b.w = w; b.h = 1; b.alpha = alpha; b.color = 0xc4dcf0;
 	}
 
 	private rain(i: EffectStep) {
@@ -372,7 +373,7 @@ export class Effects {
 			this.at.ring = (this.at.ring + 1) % this.rings.length;
 			const depth = r() ** 1.25;
 			ring.x = i.left + r() * i.width;
-			ring.y = Math.round(line! + 2 + depth * Math.max(1, i.height - line! - 3));
+			ring.y = (line! + 2 + depth * Math.max(1, i.height - line! - 4));
 			ring.age = 0;
 			ring.wide = depth > 0.3;
 		}
@@ -380,12 +381,12 @@ export class Effects {
 			const ring = this.rings[n], from = n * RING_PARTS;
 			if (ring.age < RING_LIFE) ring.age += i.dt;
 			const stage = ring.age >= RING_LIFE ? -1 : Math.floor((ring.age / RING_LIFE) * 3);
-			const x = Math.round(ring.x), y = ring.y;
+			const { x, y } = ring;
 			for (let k = 0; k < RING_PARTS; k++) this.water[from + k].alpha = 0;
-			if (stage === 0) this.ringPart(from, x, y, 1, 0.75);
-			else if (stage === 1) { this.ringPart(from, x - 1, y, 1, 0.6); this.ringPart(from + 1, x + 1, y, 1, 0.6); }
-			else if (stage === 2 && !ring.wide) { this.ringPart(from, x - 1, y, 1, 0.28); this.ringPart(from + 1, x + 1, y, 1, 0.28); }
-			else if (stage === 2) { this.ringPart(from, x - 2, y, 1, 0.42); this.ringPart(from + 1, x + 2, y, 1, 0.42); this.ringPart(from + 2, x - 1, y - 1, 3, 0.2); this.ringPart(from + 3, x - 1, y + 1, 3, 0.36); }
+			if (stage === 0) this.ringPart(from, x, y, 0, 0, 2, 0.75);
+			else if (stage === 1) { this.ringPart(from, x, y, -2, 0, 1, 0.6); this.ringPart(from + 1, x, y, 2, 0, 1, 0.6); this.ringPart(from + 2, x, y, -1, 1, 3, 0.3); }
+			else if (stage === 2 && !ring.wide) { this.ringPart(from, x, y, -2, 0, 1, 0.28); this.ringPart(from + 1, x, y, 2, 0, 1, 0.28); }
+			else if (stage === 2) { this.ringPart(from, x, y, -3, 0, 1, 0.42); this.ringPart(from + 1, x, y, 3, 0, 1, 0.42); this.ringPart(from + 2, x, y, -2, -1, 5, 0.2); this.ringPart(from + 3, x, y, -2, 1, 5, 0.36); }
 		}
 		this.splashOwed = on ? this.splashOwed + i.dt * 22 * (i.width / 480) : 0;
 		const base = this.rings.length * RING_PARTS;

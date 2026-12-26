@@ -6,7 +6,7 @@ import { boltAt, FoesContext, placesOf, type Sweep } from "@/constants/CampFoes"
 import type { PeopleSheet } from "@/constants/CampPeople";
 import { emitFx } from "@/siege-engine/fx";
 import { siegeTag } from "@/siege-engine/tag";
-import { GROUND, HAMMER_SWING, SheetView, styles } from "./parts";
+import { GROUND, HAMMERING, HAMMER_SWING, SheetView, styles } from "./parts";
 import { SpotArt, spotSize } from "./Spot";
 
 /** From the first look at the enemy to the first bolt, and the winding of the string after each. */
@@ -54,10 +54,10 @@ export function Ballista({ x, row, roofed = false, battle, sheet, season, scale,
 	const { w, h } = spotSize("ballista");
 	const t = useSharedValue(0);
 	const winding = state === "winding" && !quiet;
-	const swing = winding ? HAMMER_SWING : sheet;
+	const swing = winding ? HAMMERING.get(sheet) ?? HAMMER_SWING : sheet;
 	useEffect(() => {
 		t.value = 0;
-		if (winding) t.value = withRepeat(withTiming(swing.frames - .01, { duration: 620, easing: Easing.linear }), -1, true);
+		if (winding) t.value = withRepeat(withTiming(swing.frames - .51, { duration: 620, easing: Easing.linear }), -1, true);
 		return () => cancelAnimation(t);
 	}, [winding, t, swing.frames]);
 	const ppc = swing.ppc ?? 6;

@@ -2,7 +2,8 @@
 // and aperture advance. Row 0 opens, row 1 is a seamless active cycle.
 const { PNG } = require("pngjs");
 const fs = require("node:fs");
-const W = 80, H = 72, FRAMES = 12;
+// Told in units of the old drawing, 80 to its width; painted by the pixel, eight of them to a cell (siege-engine/grid.ts).
+const S = 96 / 80, W = 96, H = 86, FRAMES = 12;
 const atlas = new PNG({ width: W * FRAMES, height: H * 2 });
 const tau = Math.PI * 2;
 const clamp = v => Math.max(0, Math.min(1, v));
@@ -18,7 +19,9 @@ function paint(index, row) {
 		for (let i = 0; i < 3; i++) atlas.data[offset + i] = Math.round((((c >> (16 - i * 8)) & 255) * a + atlas.data[offset + i] * back) / out);
 		atlas.data[offset + 3] = Math.round(out * 255);
 	}
-	function poly(c, ...points) {
+	const spot = (x, y, c, alpha) => dot(x * S, y * S, c, alpha);
+	function poly(c, ...told) {
+		const points = told.map(([x, y]) => [x * S, y * S]);
 		for (let y = 0; y < H; y++) {
 			const hits = [];
 			for (let j = 0; j < points.length; j++) {
@@ -42,36 +45,37 @@ function paint(index, row) {
 	poly(0x3d2a49,[57,47],[65,39],[61,53],[56,56]);
 	poly(0x30203e,[25,61],[25,40],[33,23],[43,15],[50,22],[57,40],[55,64]);
 	// A dim fissure grows into an irregular luminous lens, never a moving stone frame.
-	for (let y=0;y<71;y++) for (let x=0;x<W;x++) {
+	for (let row_=0;row_<H-1;row_++) for (let col=0;col<W;col++) {
+		const x = col / S, y = row_ / S;
 		const dy = (y-44)/24;
 		const dx = (x-41 + dy*1.7 + Math.sin(y*.23 + phase)*power*.82)/(3 + power*11);
 		const d = Math.sqrt(dx*dx + dy*dy);
 		const a = Math.atan2(dy,dx);
-		if (d < 1.08) dot(x,y,0x280e36);
+		if (d < 1.08) dot(col,row_,0x280e36);
 		if (d < 1) {
 			const wave = Math.sin(a*2 - phase + d*10 + .5*Math.sin(phase+a));
 			const arc = Math.sin(a*3 + phase*2 - d*7);
 			const value = d*.48 + wave*.19 + arc*.1 + .22;
 			const color = value > .82 ? 0xff66de : value > .64 ? 0xf012ae : value > .48 ? 0xaf0aa1 : value > .33 ? 0x751079 : 0x390d56;
-			dot(x,y,color,.29 + power*.71);
-			if (d < .25) dot(x,y,0x240d48,.8);
-			if (d > .92) dot(x,y,0xff37bd,power * (.66 + .29*Math.sin(phase+3*a)));
+			dot(col,row_,color,.29 + power*.71);
+			if (d < .25) dot(col,row_,0x240d48,.8);
+			if (d > .92) dot(col,row_,0xff37bd,power * (.66 + .29*Math.sin(phase+3*a)));
 		}
-		if (d < 2.4) dot(x,y,0xf516ae,Math.exp(-Math.abs(d-1)*3.4)*.33*power);
+		if (d < 2.4) dot(col,row_,0xf516ae,Math.exp(-Math.abs(d-1)*3.4)*.33*power);
 	}
 	for (let i=0;i<9;i++) {
 		const t = (index / FRAMES + i*.277)%1;
 		const x = 41 + (i%2 ? -1:1)*(15 + i%3*4 + 4*Math.sin(phase+i));
 		const y = 62 - t*55;
 		const light = Math.sin(t*Math.PI)*power;
-		dot(x,y,0xff52d8,light); dot(x,y+1,0xd70999,light); dot(x+1,y,0xf72fb5,light*.6);
+		spot(x,y,0xff52d8,light); dot(x*S,y*S+1,0xd70999,light); dot(x*S+1,y*S,0xf72fb5,light*.6);
 	}
 	for (const [x,y,w,h] of [[4,71,18,12],[13,71,20,17],[51,71,14,16],[60,71,16,10],[27,72,10,6],[47,72,9,7]]) {
 		poly(ink,[x,y],[x+2,y-h*.67],[x+w*.6,y-h],[x+w-2,y-h*.8],[x+w,y]);
 		poly(rock,[x+2,y-2],[x+3,y-h*.58],[x+w*.55,y-h+1],[x+w-2,y-h*.53],[x+w-3,y-2]);
 		poly(edge,[x+3,y-h*.58],[x+w*.55,y-h+1],[x+w-2,y-h*.53],[x+w*.56,y-h*.66]);
 		const xx = x < 40 ? x+w-3 : x+2;
-		for (let j=0;j<h*.45;j++) dot(xx, y-h*.6+j,0xdf36ae,power*.6);
+		for (let j=0;j<h*.45;j+=1/S) spot(xx, y-h*.6+j,0xdf36ae,power*.6);
 	}
 }
 for (let i=0;i<FRAMES;i++) { paint(i,0);paint(i,1); }

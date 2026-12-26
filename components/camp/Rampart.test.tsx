@@ -1,7 +1,7 @@
 import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
 import { emitFx, onFx, type SiegeFx } from "@/siege-engine/fx";
-import { WALL_DECK, WALL_ROWS, WALL_WIDE } from "@/constants/BuildingArt";
+import { FORT_CELL, WALL_DECK, WALL_ROWS, WALL_WIDE } from "@/constants/BuildingArt";
 import { Rampart, rampartWidth, rubble, standing, wallStage } from "./Rampart";
 
 const count = (tree: TestRenderer.ReactTestRenderer, testID: string) => tree.root.findAll(n => n.props?.testID === testID && typeof n.type === "string").length;
@@ -19,12 +19,12 @@ it("has a picture for every stage on every level and look, the heap as wide as t
 		expect(standing(level, 5)).toHaveLength(0);
 		const heap = rubble(level);
 		// a stone or two may roll past the inner face
-		const reach = rampartWidth(level) * 6 + 6;
-		expect(deck).toBeLessThan(WALL_ROWS[level] - 6);
+		const reach = (rampartWidth(level) + 1) * FORT_CELL;
+		expect(deck).toBeLessThan(WALL_ROWS[level] - FORT_CELL);
 		expect(Math.min(...heap.map(b => b.x))).toBeGreaterThanOrEqual(0);
 		expect(Math.max(...heap.map(b => b.x + b.w))).toBeLessThanOrEqual(reach);
 		expect(Math.max(...heap.map(b => b.x + b.w))).toBeGreaterThan(reach * .8);
-		expect(Math.max(...heap.map(b => b.y + b.h))).toBeLessThan(25);
+		expect(Math.max(...heap.map(b => b.y + b.h))).toBeLessThan(25 / 6 * FORT_CELL);
 		expect(heap.length).toBeLessThan(30);
 	}
 });

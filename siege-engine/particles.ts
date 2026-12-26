@@ -3,19 +3,19 @@ import { SIEGE_CONFIG } from "./config";
 import type { Season } from "./scenery";
 import type { Gait } from "./sim";
 
-// Sparks, dust, fireflies and weather, in virtual pixels of the world, stepped by the fixed clock.
+// Sparks, dust, fireflies and weather, in sixths of a cell of the world, stepped by the fixed clock. The engine puts them on the grid.
 
 /** A speck is a square of `w` x `h`; with `art` it is a drawn strip instead (siege-engine/brush.ts), its middle at the place, played once over its life. */
-export type Speck = { x: number; y: number; vx: number; vy: number; age: number; life: number; w: number; h: number; color: number; alpha: number; art?: ArtId; /** looks to the left */ flip?: boolean; /** quarter turns, clockwise */ turn?: 0 | 1 | 2 | 3 };
+export type Speck = { x: number; y: number; vx: number; vy: number; age: number; life: number; w: number; h: number; color: number; alpha: number; art?: ArtId; /** looks to the left */ flip?: boolean; /** quarter turns, clockwise */ turn?: 0 | 1 | 2 | 3; /** whole pixels of the grid off its place, for the parts of a small thing drawn of several */ dx?: number; dy?: number; /** `w` and `h` are pixels of the grid */ exact?: boolean };
 /** Where a list is drawn: lit by the lamps, shining by itself, or in front of everything. */
 export type Air = { dust: Speck[]; glow: Speck[]; front: Speck[] };
 export type AirInput = {
-	dt: number; time: number; /** left edge of the view */ left: number; width: number; ground: number;
+	dt: number; time: number; /** left edge of the view */ left: number; width: number; /** of the whole picture */ height?: number; ground: number;
 	day: number; dark: boolean; season: Season; weather: "clear" | "rain" | "snow"; wind: number; cave: boolean;
 	fires: { x: number; y: number; rate: number }[];
 	/** the rider's horse; `speed` signed, cells a second */
 	hoof?: { x: number; speed: number; /** turns of its legs */ turns: number; gait: Gait; /** where he looks */ way?: 1 | -1 };
-	/** the horse is spent: it breathes hard; `x` in virtual pixels */
+	/** the horse is spent: it breathes hard; `x` in sixths of a cell */
 	breath?: { x: number; way: 1 | -1; moving: boolean };
 	/** fireflies do not come out under a blood moon */
 	blood?: boolean;
@@ -85,9 +85,9 @@ export class Particles {
 
 		// weather comes on gently
 		this.rain += ((i.weather === "clear" || i.cave ? 0 : 1) - this.rain) * Math.min(1, i.dt * 0.8);
-		const snow = i.weather === "snow";
+		const snow = i.weather === "snow", high = i.height ?? 270;
 		const count = i.cave ? 0 : Math.round((snow ? C.snow : C.rain) * this.rain);
-		while (this.drops.length < count) this.drops.push({ x: i.left + r() * i.width, y: r() * 270, vx: 0, vy: 0, age: r() * 9, life: 0, w: 1, h: 1, color: 0xffffff, alpha: 1, deep: r() });
+		while (this.drops.length < count) this.drops.push({ x: i.left + r() * i.width, y: r() * high, vx: 0, vy: 0, age: r() * 9, life: 0, w: 1, h: 1, color: 0xffffff, alpha: 1, deep: r() });
 		if (this.drops.length > count) this.drops.length = count;
 		for (const d of this.drops) {
 			d.age += i.dt;
@@ -96,7 +96,7 @@ export class Particles {
 			d.vx = snow ? i.wind * 12 + Math.sin(d.age * 1.4 + d.deep * 20) * 7 : d.vy * 0.2 * (0.6 + i.wind);
 			d.x += d.vx * i.dt;
 			d.y += d.vy * i.dt;
-			if (d.y > 272) { d.y = -6; d.x = i.left + r() * i.width; }
+			if (d.y > high + 2) { d.y = -6; d.x = i.left + r() * i.width; }
 			d.x = inView(d.x);
 			d.w = snow && d.deep > 0.78 ? 2 : 1;
 			d.h = snow ? d.w : 4 + Math.round(d.deep * 8);

@@ -1,11 +1,11 @@
-import { PLANTS, type Plant } from "./ForestArt";
+import { PLANT_CELL, PLANTS, type Plant } from "./ForestArt";
 
 // Where the forest of the island grows. Trees stand in groves of two to four that share their crowns, with glades between
 // them: birch and maple at the edge of the village, firs, old pines and dead wood in the deep. No tree has its own kind
 // among the three before it, and most kinds come in two builds (constants/ForestArt.ts), either of them facing either way.
 
 /** art pixels to a cell */
-export const GROWN = 6;
+export const GROWN = PLANT_CELL;
 /** Size of a plant, cells. */
 export const plantSize = (plant: Plant) => ({ w: PLANTS[plant][2] / GROWN, h: PLANTS[plant][3] / GROWN });
 
@@ -73,7 +73,7 @@ const KIN: Record<number, Kin> = {
 		"sapling-oak": "sapling-fir",
 	},
 };
-/** Where the trunk is, in pixels from the middle of the picture, for the trees that lean: the axe, the mark and the fall go by the trunk. */
+/** Where the trunk is, in sixths of a cell from the middle of the picture, for the trees that lean: the axe, the mark and the fall go by the trunk. */
 const TRUNK: Partial<Record<Plant, number>> = { leaning: -13, birch: -3, "birch-b": 2.5, "maple-slim": -3, "pine-old-b": 5, "oak-gnarled": 2, "oak-gnarled-b": -3, "snag-b": 4, "fir-lean": -4, "fir-tall-b": 1, "sapling-birch": -2 };
 /** how far to move a tree so that its trunk stands on its place, cells */
 export const trunkShift = (plant: Plant) => -(TRUNK[plant] ?? 0) / 6;
@@ -164,7 +164,7 @@ export function backdropOf(island: number): readonly Backdrop[] {
 		grown.set(island, (out = BACKDROP.map((b, i) => {
 			let plant = kinOf(b.plant, island);
 			if (last.includes(plant)) {
-				const free = kinds.filter((k) => !last.includes(k) && PLANTS[k][2] <= PLANTS[plant][2] + 12);
+				const free = kinds.filter((k) => !last.includes(k) && PLANTS[k][2] <= PLANTS[plant][2] + 2 * GROWN);
 				plant = free.length ? free[i % free.length] : b.plant;
 			}
 			last.push(plant);

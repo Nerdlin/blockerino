@@ -4,7 +4,7 @@ import { StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import type { PeopleSheet } from "@/constants/CampPeople";
 import { GUNNERS, type Front } from "@/constants/CampFront";
-import { ENGINE_ROLL, FIRE_REACH, FOLK_RUN, IMPACT_MS, engineAt } from "@/constants/CampWorld";
+import { ENGINE_CUP, ENGINE_ROLL, ENGINE_WIDE, FIRE_REACH, FOLK_RUN, IMPACT_MS, engineAt } from "@/constants/CampWorld";
 import { FoesContext, placesOf } from "@/constants/CampFoes";
 import { SITE } from "@/constants/CampLayout";
 import type { Season } from "@/siege-engine/scenery";
@@ -12,12 +12,12 @@ import { emitFx } from "@/siege-engine/fx";
 import { siegeTag } from "@/siege-engine/tag";
 import { EngineBody } from "../game/VillageOrdersScene";
 import { Splinters } from "./Fence";
-import { GROUND, HAMMER_SWING, styles } from "./parts";
+import { GROUND, HAMMERING, HAMMER_SWING, styles } from "./parts";
 import { useWalk, Walker } from "./people";
 import { Spot } from "./Spot";
 
 /** how wide the engine is, in cells, and where the two men stand to it: one pushes behind, one holds the shaft in front */
-const WIDE = 9.9, PLACES = [11, -1.1] as const;
+const WIDE = ENGINE_WIDE, PLACES = [WIDE + 1.1, -1.1] as const;
 /** its left edge while it stands before the workshop */
 const YARD = SITE.workshop - WIDE / 2;
 /** between two blows on the engine */
@@ -115,7 +115,7 @@ export function Catapult({ front, line, shelter, battle, asleep, shot, incendiar
 		setCranking(true);
 		// it comes down before the wall in a cloud of its own rubble; a barrel has a fire of its own
 		const target = line - FIRE_REACH / 2;
-		emitFx({ t: "catapult", x: at.value + 5.9, toX: target, flightMs: IMPACT_MS });
+		emitFx({ t: "catapult", x: at.value + ENGINE_CUP.x, toX: target, flightMs: IMPACT_MS });
 		const down = setTimeout(() => emitFx({ t: incendiary ? "fireBurst" : "stoneHit", x: target }), IMPACT_MS);
 		const done = setTimeout(() => setCranking(false), 2100);
 		return () => { clearTimeout(done); clearTimeout(down); setCranking(false); };
@@ -127,7 +127,7 @@ export function Catapult({ front, line, shelter, battle, asleep, shot, incendiar
 	// (at the very moment it breaks the wreck is not there yet, and the men must not start anew from the keep)
 	if (!engine && !wreck && !last.current) return null;
 	return <>
-		{wreck && !engine && !spent && [1.6, 5, 8.4].map((dx, i) => <Spot key={i} name="splinters" testID="engine-wreck" frame={i} x={wreck.x + dx} season={season} scale={scale} />)}
+		{wreck && !engine && !spent && [.16, .5, .85].map((dx, i) => <Spot key={i} name="splinters" testID="engine-wreck" frame={i} x={wreck.x + dx * WIDE} season={season} scale={scale} />)}
 		{engine && <Animated.View testID="siege-engine" {...siegeTag({ siegeGlow: "yes" })} style={[styles.actor, { top: (GROUND - 7) * scale }, place]}>
 			<View style={front.cracked ? { transform: [{ rotate: "-4deg" }] } : undefined}>
 				<EngineBody scale={scale} offset={home - line} charge={(front.barrels ?? 0) > 0 && !battle ? 0 : 2} hit={shot} incendiary={incendiary} quiet={quiet} />
@@ -137,7 +137,7 @@ export function Catapult({ front, line, shelter, battle, asleep, shot, incendiar
 		{!quiet && !left && crew.map(key => {
 			const i = GUNNERS.indexOf(key), work = engine && !overrun;
 			return <Walker key={key} testID="siege-operator" who={{ key, tool: "hammer" }} sheet={sheet} scale={scale} from={back(key) ?? (had && !fetching && joined[key] ? target + PLACES[i] : SITE.keep + i * 2)}
-				to={work ? target + PLACES[i] : battle || asleep ? shelter + i * 1.8 : SITE.keep + i * 2} speed={joined[key] ? ENGINE_ROLL : FOLK_RUN} face={i ? 1 : -1} work={work && cranking ? HAMMER_SWING : undefined}
+				to={work ? target + PLACES[i] : battle || asleep ? shelter + i * 1.8 : SITE.keep + i * 2} speed={joined[key] ? ENGINE_ROLL : FOLK_RUN} face={i ? 1 : -1} work={work && cranking ? HAMMERING.get(sheet) ?? HAMMER_SWING : undefined}
 				onArrive={() => { if (work) setJoined(was => was[key] ? was : { ...was, [key]: true }); else if (!engine && !battle && !asleep) setLeft(true); }} />;
 		})}
 		{quiet && engine && crew.map(key => <Walker key={key} testID="siege-operator" sheet={sheet} scale={scale} quiet to={home + PLACES[GUNNERS.indexOf(key)]} speed={1} />)}

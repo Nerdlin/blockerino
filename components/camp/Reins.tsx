@@ -38,7 +38,8 @@ export function Reins({ width }: { width: number }) {
 }
 const start = { current: [0, 0] };
 
-const CHEVRON = ["#....", ".#...", "..#..", "...#.", "....#", "...#.", "..#..", ".#...", "#...."];
+// drawn for the grid of the canvas, two pixels to a stroke
+const CHEVRON = ["##.....", ".##....", "..##...", "...##..", "....##.", ".....##", "....##.", "...##..", "..##...", ".##....", "##....."];
 
 /** Beside the rider while the finger leads him: a dot, and one arrow for a trot, two for a gallop. */
 export function ReinMark({ width, height, pixel }: { width: number; height: number; pixel: number }) {
@@ -48,12 +49,12 @@ export function ReinMark({ width, height, pixel }: { width: number; height: numb
 	const { dir, fast } = mark, top = Math.round(height * 0.42);
 	const dot = (key: string, x: number, y: number, w = 1) => <View key={key} style={{ position: "absolute", left: x * pixel, top: y * pixel, width: w * pixel, height: w * pixel, backgroundColor: "#C9CCD2" }} />;
 	const arrow = (n: number, dim: boolean) => (
-		<View key={n} style={{ position: "absolute", left: width / 2 + dir * (20 + n * 26) * pixel - 2.5 * pixel, top, opacity: dim ? 0.22 : 0.5, transform: [{ scaleX: dir }], width: 7 * pixel, height: 9 * pixel }}>
-			{CHEVRON.flatMap((row, y) => [...row].map((c, x) => c === "#" && dot(`${x}:${y}`, x, y, 1.6)))}
+		<View key={n} style={{ position: "absolute", left: width / 2 + dir * (27 + n * 35) * pixel - 3.5 * pixel, top, opacity: dim ? 0.22 : 0.5, transform: [{ scaleX: dir }], width: 7 * pixel, height: 11 * pixel }}>
+			{CHEVRON.flatMap((row, y) => [...row].map((c, x) => c === "#" && dot(`${x}:${y}`, x, y)))}
 		</View>
 	);
 	return <View pointerEvents="none" testID="rein-mark" style={StyleSheet.absoluteFill}>
-		<View style={{ position: "absolute", left: width / 2 - pixel, top: top + 3 * pixel, width: 3 * pixel, height: 3 * pixel, backgroundColor: "#C9CCD2", opacity: 0.45 }} />
+		<View style={{ position: "absolute", left: width / 2 - 2 * pixel, top: top + 4 * pixel, width: 4 * pixel, height: 4 * pixel, backgroundColor: "#C9CCD2", opacity: 0.45 }} />
 		{arrow(0, false)}{arrow(1, !fast)}
 	</View>;
 }

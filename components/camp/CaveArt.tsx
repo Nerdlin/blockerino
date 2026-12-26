@@ -3,6 +3,7 @@ import React from "react";
 import { Image, Platform, View, type ImageSourcePropType } from "react-native";
 import { SEA, SLUMP_S, incubatorOpen, nestsOf, heartOf, hpOf, type Raid } from "@/constants/CaveRaid";
 import { Cliff, CLIFF_CELLS } from "./Cliff";
+import { GRID_CELL } from "@/constants/GridArt";
 import { siegeTag } from "@/siege-engine/tag";
 import type { LightKind } from "@/siege-engine/config";
 
@@ -31,11 +32,11 @@ const ART = {
 // the back planes: `from`, `rows` cut the part out of a picture; `sink` puts its foot under the ground, null hangs it from the top
 const NEAR = require("../../assets/camp/cave-back-near.png");
 const PLATES = [
-	{ src: require("../../assets/camp/cave-back-far.png"), w: 1280, h: 208, from: 0, rows: 208, share: .2, shift: 40, sink: 6 },
-	{ src: require("../../assets/camp/cave-back-mid.png"), w: 960, h: 200, from: 0, rows: 200, share: .45, shift: 20, sink: 4 },
+	{ src: require("../../assets/camp/cave-back-far.png"), w: 1707, h: 277, from: 0, rows: 277, share: .2, shift: 53, sink: 8 },
+	{ src: require("../../assets/camp/cave-back-mid.png"), w: 1280, h: 267, from: 0, rows: 267, share: .45, shift: 27, sink: 5 },
 	// the floor of the near picture, then the vault in its top rows
-	{ src: NEAR, w: 832, h: 112, from: 64, rows: 48, share: .75, shift: 90, sink: 6 },
-	{ src: NEAR, w: 832, h: 112, from: 0, rows: 64, share: .6, shift: 300, sink: null },
+	{ src: NEAR, w: 1109, h: 149, from: 85, rows: 64, share: .75, shift: 120, sink: 8 },
+	{ src: NEAR, w: 1109, h: 149, from: 0, rows: 85, share: .6, shift: 400, sink: null },
 ];
 const uri = (source: ImageSourcePropType) => typeof source === "string" ? source
 	: Image.resolveAssetSource?.(source as number)?.uri ?? (source as { uri?: string }).uri ?? "";
@@ -58,10 +59,10 @@ export function Sprite({ art, x, foot, scale, frame = 0, light, flip, opacity, t
 
 /** The back of the hall for a screen without the renderer (which paints the same planes itself). */
 export function PlainHall({ camera, ground, scale, width }: { camera: number; ground: number; scale: number; width: number }) {
-	const u = scale / 6;
+	const u = scale / GRID_CELL;
 	return <>{PLATES.map((p, n) => {
-		const from = -((((Math.floor(camera * 6 * p.share) + p.shift) % p.w) + p.w) % p.w);
-		const top = p.sink === null ? 0 : (ground * 6 - p.rows + p.sink) * u;
+		const from = -((((Math.floor(camera * GRID_CELL * p.share) + p.shift) % p.w) + p.w) % p.w);
+		const top = p.sink === null ? 0 : (ground * GRID_CELL - p.rows + p.sink) * u;
 		return Array.from({ length: Math.ceil((width / u) / p.w) + 1 }, (_, i) =>
 			<View key={n + ":" + i} style={[abs, { left: (from + i * p.w) * u, top, width: p.w * u + 1, height: p.rows * u, overflow: "hidden" }]}>
 				<Image source={p.src} resizeMode="stretch" style={[abs, pixel, { top: -p.from * u, width: p.w * u + 1, height: p.h * u }]} />

@@ -9,14 +9,15 @@ import { squadPosition } from "@/constants/Frontier";
 import { AEGIS_REACH, BREATH_BURNS, type Aegis } from "@/constants/MountPowers";
 import { emitFx } from "@/siege-engine/fx";
 import { siegeTag } from "@/siege-engine/tag";
+import { GRID_CELL } from "@/constants/GridArt";
 import { GROUND, SheetView, styles } from "./parts";
 
 // The pictures come from scripts/powers_art.py.
-const strip = (src: number, w: number, h: number, frames: number): PeopleSheet => ({ src, w, h, frames, ppc: 6 });
-const DOME = strip(require("../../assets/camp/power-aegis.png"), 66, 46, 8);
-const JET = strip(require("../../assets/camp/power-breath.png"), 85, 36, 4);
-const BLAZE = strip(require("../../assets/camp/power-blaze.png"), 65, 27, 6);
-const GLOOM = strip(require("../../assets/camp/power-gloom.png"), 66, 25, 6);
+const strip = (src: number, w: number, h: number, frames: number): PeopleSheet => ({ src, w, h, frames, ppc: GRID_CELL });
+const DOME = strip(require("../../assets/camp/power-aegis.png"), 88, 61, 8);
+const JET = strip(require("../../assets/camp/power-breath.png"), 114, 48, 4);
+const BLAZE = strip(require("../../assets/camp/power-blaze.png"), 87, 36, 6);
+const GLOOM = strip(require("../../assets/camp/power-gloom.png"), 88, 33, 6);
 
 /** A strip that runs round and round; the middle of its foot at the place it is put. */
 function Loop({ sheet, ms, scale, quiet, start = 0 }: { sheet: PeopleSheet; /** to a frame */ ms: number; scale: number; quiet: boolean; start?: number }) {
@@ -27,7 +28,7 @@ function Loop({ sheet, ms, scale, quiet, start = 0 }: { sheet: PeopleSheet; /** 
 		frame.value = withRepeat(withTiming(sheet.frames - .51, { duration: sheet.frames * ms, easing: Easing.linear }), -1, false);
 		return () => cancelAnimation(frame);
 	}, [frame, quiet, sheet, ms]);
-	return <View style={{ position: "absolute", left: -sheet.w / 12 * scale, top: -sheet.h / 6 * scale }}><SheetView full sheet={sheet} scale={scale} frame={frame} /></View>;
+	return <View style={{ position: "absolute", left: -sheet.w / GRID_CELL / 2 * scale, top: -sheet.h / GRID_CELL * scale }}><SheetView full sheet={sheet} scale={scale} frame={frame} /></View>;
 }
 
 type Place = { scale: number; quiet: boolean };
@@ -84,8 +85,8 @@ function Breath({ sweep, scale, quiet }: Place & { sweep: Sweep }) {
 			{Array.from({ length: patches }, (_, i) => <Patch key={i} at={way * (i + .5) * step} after={sweep.ms * (i + .5) / patches} index={i} scale={scale} quiet={quiet} />)}
 		</Animated.View>
 		{stage === "jet" && <Animated.View testID="breath-jet" {...siegeTag({ siege: "front", siegeLight: "blaze" })}
-			style={[styles.actor, { left: sweep.x * scale, top: (GROUND - 6.1) * scale, width: JET.w / 6 * scale, height: JET.h / 6 * scale, transformOrigin: "0% 50%" }, jet]}>
-			<View style={{ position: "absolute", left: JET.w / 12 * scale, top: JET.h / 6 * scale }}><Loop sheet={JET} ms={70} scale={scale} quiet={quiet} /></View>
+			style={[styles.actor, { left: sweep.x * scale, top: (GROUND - 6.1) * scale, width: JET.w / GRID_CELL * scale, height: JET.h / GRID_CELL * scale, transformOrigin: "0% 50%" }, jet]}>
+			<View style={{ position: "absolute", left: JET.w / GRID_CELL / 2 * scale, top: JET.h / GRID_CELL * scale }}><Loop sheet={JET} ms={70} scale={scale} quiet={quiet} /></View>
 		</Animated.View>}
 	</>;
 }

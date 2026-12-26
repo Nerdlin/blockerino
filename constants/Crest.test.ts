@@ -1,6 +1,7 @@
 import { crestOf, DEFAULT_CREST, DIVISIONS, fieldAt, randomCrest, readable, readCrest, recolor, SYMBOLS, TINCTURES, turn, writeCrest } from "./Crest";
 import { CREST_CLOTH } from "./CrestCloth";
-import { SYMBOLS_16, SYMBOLS_7 } from "./CrestSymbols";
+import { GRID, GRID_CELL } from "./GridArt";
+import { SYMBOLS_11, SYMBOLS_16, SYMBOLS_7 } from "./CrestSymbols";
 import { bears, charge, clothName, dye, type Pixels } from "@/siege-engine/crest";
 
 jest.mock("@react-native-async-storage/async-storage", () => ({ getItem: jest.fn(async () => null), setItem: jest.fn(async () => undefined) }));
@@ -43,6 +44,7 @@ it("never throws a symbol that is lost on its field", () => {
 
 it("has a big and a small picture of every symbol", () => {
 	expect([SYMBOLS_16.length, SYMBOLS_7.length]).toEqual([SYMBOLS.length, SYMBOLS.length]);
+	expect(SYMBOLS_11.length === SYMBOLS.length && SYMBOLS_11.every((s) => s.length === 11 && s.some(Boolean))).toBe(true);
 	expect(SYMBOLS_16.every((s) => s.length === 16 && s.some(Boolean)) && SYMBOLS_7.every((s) => s.length === 7 && s.some(Boolean))).toBe(true);
 });
 
@@ -69,24 +71,49 @@ it("knows the pictures by their address, on a dev server and in a build", () => 
 	expect([bears("flag-ember-4", false), bears("flag-ember-4", true), bears("flag-classic-4", false), bears("spots", false)]).toEqual([false, true, true, true]);
 });
 
-it("dyes only the cloth, keeps its folds, and sets the symbol pixel to pixel", () => {
+it("dyes only the cloth and keeps its folds", () => {
 	const map = read("crest-cloth"), before = read("flag-classic-6"), art = read("flag-classic-6");
-	const crest = { division: "pale", symbol: "crown", a: 3, b: 0, c: 2 } as const;
-	dye(art, "flag-classic-6", map, crest);
-	const changed: number[] = [];
+	dye(art, "flag-classic-6", map, { division: "pale", symbol: "crown", a: 3, b: 0, c: 2 });
+	const changed: number[] = [], pieces = CREST_CLOTH["flag-classic-6"];
 	for (let i = 0; i < art.data.length; i += 4) {
 		expect(art.data[i + 3]).toBe(before.data[i + 3]);
 		if (art.data[i] !== before.data[i]) changed.push(i / 4);
 	}
-	const [left, top, w, h] = CREST_CLOTH["flag-classic-6"][0];
-	expect(changed.every((i) => i % art.width >= left && i % art.width < left + w && Math.floor(i / art.width) >= top && Math.floor(i / art.width) < top + h)).toBe(true);
+	expect(changed.every((i) => pieces.some(([left, top, w, h]) => i % art.width >= left && i % art.width < left + w && Math.floor(i / art.width) >= top && Math.floor(i / art.width) < top + h))).toBe(true);
 	expect(new Set(changed.map((i) => art.data[i * 4])).size).toBeGreaterThan(12);
+});
 
-	// as on the canvas: 24 x 48
-	const small: Pixels = { data: new Uint8ClampedArray(24 * 48 * 4), width: 24, height: 48 };
-	charge(small, "flag-classic-6", map, crest, { x: 0, y: 0, w: 60, h: 120 });
-	const set = Array.from({ length: 24 * 48 }, (_, i) => i).filter((i) => small.data[i * 4 + 3]);
-	const xs = set.map((i) => i % 24), ys = set.map((i) => Math.floor(i / 24));
-	expect([Math.max(...xs) - Math.min(...xs) + 1, Math.max(...ys) - Math.min(...ys) + 1]).toEqual([7, 6]);
-	expect(set.length).toBe(SYMBOLS_7[SYMBOLS.indexOf("crown")].join().split(",").reduce((n, row) => n + Number(row).toString(2).replace(/0/g, "").length, 0));
+it("sets a sign pixel to pixel on a picture of old that is brought to the grid, and none on a rag", () => {
+	const map = read("crest-cloth"), [left, top, w, h] = CREST_CLOTH.spots[0];
+	const crest = { division: "plain", symbol: "tower", a: 3, b: 3, c: 2 } as const;
+	const inked = (k: number) => {
+		const small: Pixels = { data: new Uint8ClampedArray(Math.round(w * k) * Math.round(h * k) * 4), width: Math.round(w * k), height: Math.round(h * k) };
+		charge(small, "spots", map, crest, { x: left, y: top, w, h });
+		return Array.from({ length: small.width * small.height }, (_, i) => i).filter((i) => small.data[i * 4 + 3]).length;
+	};
+	expect(inked(GRID_CELL / 6)).toBeGreaterThan(20);
+	expect(inked(.3)).toBe(0);
+	// the pennant of the first level takes the colours and no sign
+	const flag = GRID["flag-classic-1"]!, rag: Pixels = { data: new Uint8ClampedArray(flag.w * flag.h * 4), width: flag.w, height: flag.h };
+	charge(rag, "flag-classic-1", map, crest, { x: 0, y: 0, w: flag.w, h: flag.h });
+	expect(rag.data.some(Boolean)).toBe(false);
+});
+
+it("lays the sign into the folds of a banner drawn one to one, whole in every frame", () => {
+	const map = read("crest-cloth"), pieces = CREST_CLOTH["flag-classic-4"];
+	const crest = { division: "plain", symbol: "tower", a: 3, b: 3, c: 2 } as const;
+	const inked = SYMBOLS_16[SYMBOLS.indexOf("tower")].reduce((n, row) => n + row.toString(2).replace(/0/g, "").length, 0);
+	const { w: W, h: H, frames } = GRID["flag-classic-4"]!;
+	expect(pieces.length).toBe(frames);
+	const shapes = pieces.map(([left, top, w, h]) => {
+		const small: Pixels = { data: new Uint8ClampedArray(W * H * 4), width: W, height: H };
+		const x = Math.floor(left / W) * W;
+		charge(small, "flag-classic-4", map, crest, { x, y: 0, w: W, h: H });
+		const set = Array.from({ length: W * H }, (_, i) => i).filter((i) => small.data[i * 4 + 3]);
+		expect(set.length).toBe(inked);
+		expect(set.every((i) => i % W >= left - x && i % W < left - x + w && Math.floor(i / W) >= top && Math.floor(i / W) < top + h)).toBe(true);
+		return set.join();
+	});
+	// it waves
+	expect(new Set(shapes).size).toBeGreaterThan(2);
 });

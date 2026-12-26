@@ -10,7 +10,7 @@ import { siegeTag } from "@/siege-engine/tag";
 import { EngineBody } from "../game/VillageOrdersScene";
 import { Arrow } from "./arrow";
 import { SpinCoin } from "./drops";
-import { GREED } from "./greed";
+import { ACT, DEATH, FoeArt, foeBox } from "./greed";
 import { GROUND, SheetView, styles } from "./parts";
 import { Monster } from "./raiders";
 
@@ -53,19 +53,17 @@ function Foe({ from, to, runMs, delay = 0, dieAt, still = false, scale }: { /** 
 		// one life, set when he appears
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
-	const sheet = GREED[pose];
 	useEffect(() => {
 		frame.value = 0;
 		if (still) return;
-		const once = withTiming(sheet.frames - 0.51, { duration: pose === "die" ? DIE_MS - 200 : sheet.frames * 62, easing: Easing.linear });
+		const once = withTiming((pose === "die" ? DEATH : ACT) - 0.01, { duration: pose === "die" ? DIE_MS - 200 : ACT * 62, easing: Easing.linear });
 		frame.value = pose === "die" ? once : withRepeat(once, -1, false);
 		return () => cancelAnimation(frame);
-	}, [pose, frame, sheet.frames]);
+	}, [pose, frame]);
 	const style = useAnimatedStyle(() => ({ opacity: seen.value, transform: [{ translateX: x.value * scale }] }));
-	const size = sheet.h / sheet.ppc!;
 	return (
-		<Animated.View testID="board-foe" style={[styles.actor, { top: (GROUND - size) * scale, width: (sheet.w / sheet.ppc!) * scale, height: size * scale }, style]}>
-			<SheetView full sheet={sheet} scale={scale} frame={frame} />
+		<Animated.View testID="board-foe" style={[styles.actor, foeBox(scale), { top: (GROUND - MONSTER_SIZE) * scale }, style]}>
+			<FoeArt kind="raider" act={pose} scale={scale} frame={frame} />
 		</Animated.View>
 	);
 }

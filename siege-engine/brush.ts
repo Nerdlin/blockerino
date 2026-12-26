@@ -2,7 +2,11 @@
 // has a direction and a sharp end: fire is tongues, smoke is strokes that curl and break, dust is a torn wedge flying off the
 // ground, a blow is a ragged star. Never a round puff: stamped side by side they look like cauliflower. Nothing is ever half
 // transparent either; it thins out, falls to crumbs and is gone.
+// Sizes are asked for in pixels of the grid; what winds or trembles does so by sixths of a cell (PIX), so a finer grid
+// shows the same stroke with a finer edge.
 // Pure: no canvas and no clock, so the shapes are tested, and scripts/bake-fire.mjs makes files of the same art.
+
+import { PIX, px } from "./grid";
 
 export type Ink = readonly [number, number, number];
 /** A strip of frames, `w` x `h` each, side by side. */
@@ -54,7 +58,7 @@ function tidy(s: Strip, frame: number) {
  * out, is drawn thin and tears into strokes.
  */
 export function gout(long: number, tall: number, frames: number, seed: number, ramp: readonly Ink[] = RAMPS.fire): Strip {
-	const s = strip(long + 4, tall + 6, frames), random = seeded(seed), mid = (s.h - 1) / 2;
+	const s = strip(long + px(4), tall + px(6), frames), random = seeded(seed), mid = (s.h - 1) / 2;
 	const licks = Array.from({ length: 5 }, (_, i) => ({ y: (i / 4 - 0.5) * tall * 0.62, long: 0.55 + random() * 0.45, wide: 0.5 + random() * 0.5, at: random() * 6 }));
 	const torn = Array.from({ length: s.h }, () => random());
 	for (let f = 0; f < frames; f++) {
@@ -66,10 +70,10 @@ export function gout(long: number, tall: number, frames: number, seed: number, r
 				const reach = tip * l.long + (l === licks[2] ? tip * (1 - l.long) : 0);
 				if (u > reach || u < tail * (0.5 + 0.5 * l.long)) continue;
 				const k = (u - tail * 0.6) / Math.max(0.05, reach - tail * 0.6), body = Math.max(0, Math.sin(Math.min(1, 0.22 + 0.78 * k) * Math.PI)) ** 0.8;
-				const half = tall * 0.36 * l.wide * body * (1 - 0.72 * t), side = Math.abs(y - mid - l.y * (1 - 0.55 * u) - Math.sin(u * 7 + l.at + t * 9) * 1.1) / Math.max(0.45, half);
+				const half = tall * 0.36 * l.wide * body * (1 - 0.72 * t), side = Math.abs(y - mid - l.y * (1 - 0.55 * u) - Math.sin(u * 7 + l.at + t * 9) * 1.1 * PIX) / Math.max(0.45, half);
 				if (side < 1 && half > 0.4) deep = Math.max(deep, 1 - side);
 			}
-			if (deep < 0 || (t > 0.62 && (torn[y] + x * 0.137) % 1 < (t - 0.62) * 1.5)) continue;
+			if (deep < 0 || (t > 0.62 && (torn[y] + x / PIX * 0.137) % 1 < (t - 0.62) * 1.5)) continue;
 			const heat = 0.32 + 0.72 * deep + 0.22 * u - 0.95 * t ** 1.3;
 			put(s, f, x + 1, y, ramp[Math.round((1 - clamp01(heat)) * (ramp.length - 2))]);
 		}
@@ -84,9 +88,9 @@ export function wisp(high: number, frames: number, seed: number, tones: readonly
 	for (let f = 0; f < frames; f++) {
 		const t = (f + 0.5) / frames, head = high * (0.3 + 0.7 * Math.min(1, t * 1.6)), foot = high * clamp01((t - 0.28) / 0.72) * 0.95;
 		for (let up = Math.floor(foot); up < head; up++) {
-			const k = (up - foot) / Math.max(1, head - foot), sway = Math.sin(up * 0.36 * turn + at + t * 2.2) * wide * 0.27 * (0.4 + up / high);
+			const k = (up - foot) / Math.max(1, head - foot), sway = Math.sin(up / PIX * 0.36 * turn + at + t * 2.2) * wide * 0.27 * (0.4 + up / high);
 			// the pen presses hardest in the middle of a stroke
-			const press = Math.max(0, Math.sin(k * Math.PI)) * high * 0.11 * (1 - 0.6 * t) + 0.5;
+			const press = Math.max(0, Math.sin(k * Math.PI)) * high * 0.11 * (1 - 0.6 * t) + 0.5 * PIX;
 			if (t > 0.5 && (up * 5 + f * 3) % 7 < (t - 0.5) * 9) continue;
 			const x0 = wide / 2 + sway;
 			for (let x = Math.round(x0 - press); x <= Math.round(x0 + press - 0.6); x++) put(s, f, x, high - 1 - up, tones[x < x0 - press * 0.3 ? 0 : x > x0 + press * 0.45 ? 2 : 1]);
@@ -98,8 +102,8 @@ export function wisp(high: number, frames: number, seed: number, tones: readonly
 
 /** Earth thrown up to the right by a hoof, a stone or a falling wall: a torn wedge that leaves the ground, flies apart and rains down. */
 export function scuff(long: number, high: number, frames: number, seed: number, tones: readonly Ink[] = MATTER.pale): Strip {
-	const s = strip(long + 4, high + 3, frames), random = seeded(seed), foot = s.h - 1, count = Math.max(4, Math.round(long / 3.2));
-	const jets = Array.from({ length: count }, (_, i) => ({ x: i / count, up: (0.35 + 0.65 * random()) * (0.45 + 0.55 * Math.sin(((i + 0.8) / count) * Math.PI)), lean: 0.3 + random() * 0.9, w: random() < 0.4 ? 2 : 1 }));
+	const s = strip(long + px(4), high + px(3), frames), random = seeded(seed), foot = s.h - 1, count = Math.max(4, Math.round(long / PIX / 3.2));
+	const jets = Array.from({ length: count }, (_, i) => ({ x: i / count, up: (0.35 + 0.65 * random()) * (0.45 + 0.55 * Math.sin(((i + 0.8) / count) * Math.PI)), lean: 0.3 + random() * 0.9, w: (random() < 0.4 ? 2 : 1) * PIX }));
 	for (let f = 0; f < frames; f++) {
 		const t = (f + 0.5) / frames, rise = Math.sin(Math.min(1, t * 1.25) * Math.PI * 0.62), gone = clamp01((t - 0.35) / 0.65);
 		for (const [i, j] of jets.entries()) {
@@ -108,7 +112,7 @@ export function scuff(long: number, high: number, frames: number, seed: number, 
 				// it frays from the ground up
 				if (gone > 0.2 && (y * 3 + i * 5 + f) % 6 < gone * 5) continue;
 				const x = (0.1 + 0.62 * j.x) * long * (0.55 + 0.45 * t) + (y / Math.max(1, high)) * j.lean * long * 0.36 * (0.5 + t);
-				const thick = Math.max(1, Math.round((j.w + 1.6 * (1 - y / Math.max(1, top))) * (1 - gone * 0.7)));
+				const thick = Math.max(1, Math.round((j.w + 1.6 * PIX * (1 - y / Math.max(1, top))) * (1 - gone * 0.7)));
 				for (let k = 0; k < thick; k++) put(s, f, Math.round(x) + k, foot - y, tones[y > top - 2 ? 0 : k === thick - 1 && thick > 1 ? 2 : 1]);
 			}
 		}
@@ -121,17 +125,17 @@ export function scuff(long: number, high: number, frames: number, seed: number, 
  * wind (`lean`, pixels to the right at the tip) and tears off in rags; over it a few strokes of black smoke. It loops.
  */
 export function flame(w: number, h: number, frames: number, seed: number, { ramp = RAMPS.fire as readonly Ink[], lean = 0, soot = true, tongues = 1 } = {}): Strip {
-	const top = soot ? Math.round(h * 0.45) : 0, s = strip(w + Math.abs(lean) * 2 + 4, h + top, frames), random = seeded(seed), foot = s.h - 1, mid = (s.w - 1) / 2;
+	const top = soot ? Math.round(h * 0.45) : 0, s = strip(w + Math.abs(lean) * 2 + px(4), h + top, frames), random = seeded(seed), foot = s.h - 1, mid = (s.w - 1) / 2;
 	const parts = Array.from({ length: tongues }, (_, i) => ({
 		x: tongues === 1 ? 0 : ((i + 0.5) / tongues - 0.5) * w * 0.8, h: h * (tongues === 1 ? 1 : 0.62 + random() * 0.38), w: (w / (tongues === 1 ? 1 : tongues * 0.62)) / 2, at: random(), sway: 0.8 + random() * 0.5,
 	}));
 	const rags = Array.from({ length: 2 + tongues }, () => ({ at: random(), x: (random() - 0.5) * w * 0.5, size: random() }));
 	for (let f = 0; f < frames; f++) {
 		const t = f / frames;
-		const bend = (up: number, own: number, sway: number) => lean * up ** 1.4 + Math.sin((own + t - up * 0.9) * Math.PI * 2) * sway * up * Math.max(1, w * 0.13);
+		const bend = (up: number, own: number, sway: number) => lean * up ** 1.4 + Math.sin((own + t - up * 0.9) * Math.PI * 2) * sway * up * Math.max(PIX, w * 0.13);
 		if (soot) for (const [i, r] of rags.entries()) {
 			// a stroke of smoke: born at the tip, thinner as it goes
-			const k = (r.at + t) % 1, y = foot - h * 0.72 - k * (top + h * 0.2), long = Math.max(1, Math.round((1 - k) * (2 + r.size * h * 0.16)));
+			const k = (r.at + t) % 1, y = foot - h * 0.72 - k * (top + h * 0.2), long = Math.max(1, Math.round((1 - k) * (2 * PIX + r.size * h * 0.16)));
 			for (let n = 0; n < long; n++) {
 				const up = (foot - y + n) / h, x = Math.round(mid + r.x * (1 - k * 0.4) + bend(up, r.at, 1.4));
 				put(s, f, x, Math.round(y) - n, i % 2 ? MATTER.soot[2] : MATTER.soot[1]);
@@ -154,7 +158,7 @@ export function flame(w: number, h: number, frames: number, seed: number, { ramp
 			}
 			// a smaller tongue climbs one side, then the other
 			const climb = (p.at * 5 + t * 2) % 1, side = Math.floor(p.at * 5 + t * 2) % 2 ? 1 : -1, small = p.w * 0.42, from = high * climb * 0.62;
-			if (p.w > 2.4) for (let y = 0; y < high * 0.36; y++) {
+			if (p.w > 2.4 * PIX) for (let y = 0; y < high * 0.36; y++) {
 				const up = (from + y) / high, half = small * (1 - y / (high * 0.36)), x0 = mid + p.x + bend(up, p.at, p.sway) + side * (p.w * (1 - up * 0.75) + y * 0.16);
 				for (let x = Math.ceil(x0 - half); x <= x0 + half; x++) if (!solid(s, f, x, foot - Math.round(from + y))) put(s, f, x, foot - Math.round(from + y), ramp[climb < 0.35 ? 3 : 4]);
 			}
@@ -163,7 +167,7 @@ export function flame(w: number, h: number, frames: number, seed: number, { ramp
 			if (k < 0.6) {
 				const y = foot - Math.round(high + k * h * 0.22), x = Math.round(mid + p.x + bend(1 + k * 0.3, p.at, p.sway)), c = ramp[k < 0.25 ? 3 : 4];
 				put(s, f, x, y, c); put(s, f, x, y - 1, c);
-				if (w > 7 && k < 0.35) { put(s, f, x + 1, y, c); put(s, f, x + 1, y + 1, c); }
+				if (w > px(7) && k < 0.35) { put(s, f, x + 1, y, c); put(s, f, x + 1, y + 1, c); }
 			}
 		}
 	}
@@ -172,24 +176,24 @@ export function flame(w: number, h: number, frames: number, seed: number, { ramp
 
 /** Breath in cold air: a curl that opens, breaks into dots and is gone. White, for the tint. */
 export function curl(frames = 8): Strip {
-	const s = strip(13, 9, frames), white = MATTER.pale[0], grey = MATTER.pale[1];
+	const s = strip(17, 12, frames), white = MATTER.pale[0], grey = MATTER.pale[1];
 	const SHAPES: readonly (readonly string[])[] = [
-		["#"], ["##", "#."], [".##", "#.#", "##."], ["..##.", ".#..#", "#..#.", ".##.."], [".##..#", "#..#..", "#....#", ".#.##."], [".#..#..", "#....#.", "..#...#", ".#..#.."], ["#...#..", "..#...#", "#....#."], ["..#...#", "......."],
+		["##"], [".##", "##."], ["..##.", ".#..#", "##.#."], ["...##..", ".##..#.", "#...##.", ".#.....", "..###.."], ["..###..#", ".#...#..", "#....#..", "#..##..#", ".#...##."], ["..##...#.", ".#...#...", "#.....#..", "...#...#.", ".#..##..."], ["#...##...", "......#..", ".#......#", "...#..#.."], ["..#....#.", ".........", ".#...#..."],
 	];
 	for (let f = 0; f < frames; f++) {
 		const shape = SHAPES[Math.min(SHAPES.length - 1, Math.floor((f / frames) * SHAPES.length))];
-		shape.forEach((row, y) => [...row].forEach((c, x) => { if (c === "#") put(s, f, x + Math.round(f * 0.6), y + 5 - Math.round(shape.length / 2), f > 5 ? grey : white); }));
+		shape.forEach((row, y) => [...row].forEach((c, x) => { if (c === "#") put(s, f, x + Math.round(f * 0.8), y + 7 - Math.round(shape.length / 2), f > 5 ? grey : white); }));
 	}
 	return s;
 }
 
 /** A gust as it is drawn in old books: a line that runs forward and rolls itself up at the end, then lets go from the tail. */
 export function gust(long: number, frames: number, seed: number): Strip {
-	const random = seeded(seed), roll = 3 + Math.floor(random() * 2), s = strip(long + roll * 2 + 2, roll * 2 + 6, frames), y0 = s.h - 2;
+	const random = seeded(seed), roll = px(3 + Math.floor(random() * 2)), turns = px(26), s = strip(long + roll * 2 + 2, roll * 2 + px(6), frames), y0 = s.h - 2;
 	const path: [number, number][] = [];
-	for (let x = 0; x < long; x++) path.push([x, y0 - Math.round(1.4 * Math.sin((x / long) * Math.PI))]);
-	for (let a = 0; a < 26; a++) {
-		const turn = Math.PI / 2 - (a / 26) * Math.PI * 1.75, r = roll * (1 - a / 60);
+	for (let x = 0; x < long; x++) path.push([x, y0 - Math.round(1.4 * PIX * Math.sin((x / long) * Math.PI))]);
+	for (let a = 0; a < turns; a++) {
+		const turn = Math.PI / 2 - (a / turns) * Math.PI * 1.75, r = roll * (1 - a / turns * 0.43);
 		path.push([Math.round(long + Math.cos(turn) * r), Math.round(y0 - roll + Math.sin(turn) * r)]);
 	}
 	for (let f = 0; f < frames; f++) {
@@ -197,7 +201,7 @@ export function gust(long: number, frames: number, seed: number): Strip {
 		for (let i = tail; i < head; i++) {
 			// broken while it runs out
 			if (t > 0.6 && (i * 7 + f) % 5 === 0) continue;
-			put(s, f, path[i][0], path[i][1], MATTER.pale[i > head - 5 || i < tail + 3 ? 1 : 0]);
+			put(s, f, path[i][0], path[i][1], MATTER.pale[i > head - px(5) || i < tail + px(3) ? 1 : 0]);
 		}
 	}
 	return s;
@@ -231,14 +235,14 @@ export function glint(size: number, frames = 6): Strip {
 	return s;
 }
 
-/** A splinter, a clod, a leaf turning over: three or four frames of a tumbling thing. White, for the tint. */
+/** A splinter, a clod, a leaf turning over: four frames of a tumbling thing. White, for the tint. */
 export function tumble(kind: "leaf" | "chip" | "clod"): Strip {
 	const SHAPES = {
-		leaf: [["##.", ".##"], [".#.", "##."], ["###"], [".#", ".#", "#."]],
-		chip: [["###"], ["#..", ".#.", "..#"], ["#", "#", "#"], ["..#", ".#.", "#.."]],
-		clod: [["##.", "#++", ".+-"], [".#.", "#++", "+--"], ["##", "+-"], [".##", "#+-", "+-."]],
+		leaf: [["##..", ".##+", "..+."], ["..#.", ".##.", "+#.."], [".##.", "+##+"], [".#..", ".##.", "..#.", "..+."]],
+		chip: [["###+"], ["#...", ".#..", "..#.", "...+"], ["#", "#", "#", "+"], ["...#", "..#.", ".#..", "+..."]],
+		clod: [[".##.", "##++", "#++-", ".+-."], [".##.", "#+++", "++--", ".--."], [".##", "#++", "+--"], ["..#.", ".##+", "#++-", ".+-."]],
 	}[kind];
-	const s = strip(3, 3, 4);
+	const s = strip(4, 4, 4);
 	SHAPES.forEach((shape, f) => shape.forEach((row, y) => [...row].forEach((c, x) => { if (c !== ".") put(s, f, x, y, MATTER.pale[c === "#" ? 0 : c === "+" ? 1 : 2]); })));
 	return s;
 }
@@ -264,19 +268,19 @@ export function stone(r: number, seed: number): Strip {
 	return s;
 }
 
-/** Every strip the engine's effects are drawn with. The name says what it is, then its size, then which of its kind. */
+/** Every strip the engine's effects are drawn with. The name says what it is, then its size in sixths of a cell, then which of its kind. */
 export const ART = {
-	gout10: () => gout(10, 5, 7, 3), gout18: () => gout(18, 8, 8, 5), gout30: () => gout(30, 12, 9, 7), gout30b: () => gout(30, 12, 9, 19), gout52: () => gout(52, 19, 10, 11), gout52b: () => gout(52, 19, 10, 23),
-	soot9: () => wisp(9, 9, 2, MATTER.soot), soot16: () => wisp(16, 11, 4, MATTER.soot), soot30: () => wisp(30, 13, 6, MATTER.soot), soot30b: () => wisp(30, 13, 15, MATTER.soot),
-	wisp7: () => wisp(7, 9, 3), wisp11: () => wisp(11, 10, 5), wisp16: () => wisp(16, 11, 8),
-	scuff7: () => scuff(7, 4, 6, 1), scuff12: () => scuff(12, 6, 7, 3), scuff20: () => scuff(20, 9, 8, 5), scuff34: () => scuff(34, 15, 9, 7),
-	curl: () => curl(), gust14: () => gust(14, 9, 2), gust24: () => gust(24, 11, 5), gust36: () => gust(36, 12, 9),
-	flash12: () => flash(12, 5, 3), flash26: () => flash(26, 6, 5), flash60: () => flash(60, 7, 8),
-	glint2: () => glint(2), glint4: () => glint(4, 7),
-	stone4: () => stone(2, 3), stone6: () => stone(3, 7), stone9: () => stone(4, 11),
+	gout10: () => gout(px(10), px(5), 7, 3), gout18: () => gout(px(18), px(8), 8, 5), gout30: () => gout(px(30), px(12), 9, 7), gout30b: () => gout(px(30), px(12), 9, 19), gout52: () => gout(px(52), px(19), 10, 11), gout52b: () => gout(px(52), px(19), 10, 23),
+	soot9: () => wisp(px(9), 9, 2, MATTER.soot), soot16: () => wisp(px(16), 11, 4, MATTER.soot), soot30: () => wisp(px(30), 13, 6, MATTER.soot), soot30b: () => wisp(px(30), 13, 15, MATTER.soot),
+	wisp7: () => wisp(px(7), 9, 3), wisp11: () => wisp(px(11), 10, 5), wisp16: () => wisp(px(16), 11, 8),
+	scuff7: () => scuff(px(7), px(4), 6, 1), scuff12: () => scuff(px(12), px(6), 7, 3), scuff20: () => scuff(px(20), px(9), 8, 5), scuff34: () => scuff(px(34), px(15), 9, 7),
+	curl: () => curl(), gust14: () => gust(px(14), 9, 2), gust24: () => gust(px(24), 11, 5), gust36: () => gust(px(36), 12, 9),
+	flash12: () => flash(px(12), 5, 3), flash26: () => flash(px(26), 6, 5), flash60: () => flash(px(60), 7, 8),
+	glint2: () => glint(px(2)), glint4: () => glint(px(4), 7),
+	stone4: () => stone(px(2), 3), stone6: () => stone(px(3), 7), stone9: () => stone(px(4), 11),
 	leaf: () => tumble("leaf"), chip: () => tumble("chip"), clod: () => tumble("clod"),
-	lick12: () => flame(7, 12, 8, 3, { soot: false }), lick20: () => flame(10, 20, 8, 5, { soot: false }), lick32: () => flame(15, 32, 8, 9, { soot: false }),
-	burn16: () => flame(16, 13, 8, 4, { soot: false, tongues: 3 }), burn28: () => flame(28, 20, 8, 6, { soot: false, tongues: 4 }),
+	lick12: () => flame(px(7), px(12), 8, 3, { soot: false }), lick20: () => flame(px(10), px(20), 8, 5, { soot: false }), lick32: () => flame(px(15), px(32), 8, 9, { soot: false }),
+	burn16: () => flame(px(16), px(13), 8, 4, { soot: false, tongues: 3 }), burn28: () => flame(px(28), px(20), 8, 6, { soot: false, tongues: 4 }),
 } satisfies Record<string, () => Strip>;
 export type ArtId = keyof typeof ART;
 /** Strips that go round and round; the others are played once over the life of a speck. */

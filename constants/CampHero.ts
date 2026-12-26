@@ -96,8 +96,8 @@ export function heroSheets(wear: HeroWear): string[] {
 	return HERO_SLOTS.filter((slot) => slot !== "legend").map((slot) => `hero_${slot}_${wear[slot]}`);
 }
 
-/** The back of every mount above the ground, in sheet pixels: scripts/mounts_sheets.py lays each of them on such a line. */
-export const MOUNT_BACK: Record<string, number> = { chestnut: 35, bone: 34, unicorn: 34, fire: 30, wolf: 30, crocodile: 17, stag: 29, griffin: 27 };
+/** The back of every mount above the ground, in sheet pixels: scripts/mounts_sheets.py lays each of them on such a line, scripts/rider_grid.py brings it to the grid. */
+export const MOUNT_BACK: Record<string, number> = { chestnut: 23, bone: 22, unicorn: 22, fire: 20, wolf: 20, crocodile: 11, stag: 19, griffin: 18 };
 
 /** How far the rider's layers sit below their place on the chestnut, in sheet pixels: he goes down with the back he sits on. */
 export function saddleOffset(base: string): number {
