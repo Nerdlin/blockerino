@@ -391,6 +391,7 @@ function SurfaceScene({
 	const heroX = useSharedValue(shop && front.detonated && campNow()-(front.escapedAt??0)<1500 ? portalX(front,"east")-8 : placed ? CORE_X + 24 : leftHere()?.x ?? CORE_X + (cold && shop ? 34 : 24));
 	const manual = useSharedValue(1);
 	const [near, setNear] = React.useState<Booth | null>(null);
+	const [linked, setLinked] = React.useState(false);
 	const lastStand = useSharedValue<Booth | null>(null);
 	const [payment, setPayment] = React.useState<{ id: Stand; from: number; time: number }>();
 	useEffect(() => {
@@ -1542,6 +1543,8 @@ function SurfaceScene({
 	// on a phone the words go under the link to the ship, which stands where they would begin
 	// and in the narrow window of the hub under the plate with the gems, which reaches to the middle of it
 	const wordsTop = Math.max(width < 620 ? Math.round(8 + purse * 1.15) + 32 : width < 1100 ? 44 : 0, Math.round((skyRows + 1.5) * scale));
+	// that window has no room for the words and a button over the scene: they come back once he rides on
+	const aside = width < 620 && linked;
 	const besides = pad ? { right: 24, bottom: crowded ? 108 : 31 } : crowded ? { left: 54, bottom: 56 } : { bottom: 5, alignSelf: "center" as const };
 	const teach = own && interactive && !!shop && !front.sailing && !front.assault ? lesson(front, levels, earned) : null;
 	// the first coins of a campaign lie on the glade, for as long as he is new here
@@ -1678,14 +1681,14 @@ function SurfaceScene({
 			)}
 			{shop && <View pointerEvents="none" testID="camp-stones" style={{ position: "absolute", right: 6, top: 5 }}><SiegePurse coins={inPurse} gems={own ? gems(front) + (front.vault ?? 0) : 0} size={purse} denied={denied} /></View>}
 			{interactive && <HudStamina ride={ride} />}
-			{interactive && shop?.hire && <CoastActions trader={trader} horn={horn} offer={(label, x, pay) => crowded || mission ? null : <View pointerEvents="box-none" style={dock}><CampPayment {...stall(x, 1)} key={label} label={label} price={1} big={roomy} affordable={shop.coins >= 1}
+			{interactive && shop?.hire && <CoastActions trader={trader} horn={horn} linked={setLinked} offer={(label, x, pay) => crowded || mission ? null : <View pointerEvents="box-none" style={dock}><CampPayment {...stall(x, 1)} key={label} label={label} price={1} big={roomy} affordable={shop.coins >= 1}
 				sound={shop.sound} width={width} destination={(skyRows + 17) * scale} animate={animate} pay={pay} /></View>} farm={!!districts?.mill||!!shop.districts?.mill||!!levels.fire} owned={shop.owned??[]} heroX={heroX} busy={spending} hire={() => spend(1)} west={boundary.west} east={boundary.east}
     jump={x=>{cancelAnimation(heroX);dir.value=velocity.value=lead.value=0;manual.value=1;heroX.value=x;emitFx({t:"teleport",x});}}/>}
    {interactive && shop?.expedition && <HudStats gems={gems(front)} vault={front.vault} island={front.island ?? 1} done={deeds} small={!roomy} style={{ position: "absolute", right: 6, top: 8 + purse * 1.15 }} />}
 			{own && shop && wide && active && !lost && <Crossing sailing={front.sailing} landed={front.landed} big={roomy} quiet={!animate} title={t("camp.island." + islandId)} detail={t(front.wreck ? "camp.landed.wreck" : "camp.island." + islandId + ".about")} />}
-			{teach && !landing && !mapOpen && !dawn && <GhostWords big={roomy} step={teach} heroX={heroX} width={width} scale={scale} top={wordsTop} quiet={!animate} text={t("camp.ghost." + (teach !== "bye" && stage !== "away" ? "night" : teach))} />}
-			{omen && heeded !== day && !dawn && !reign && <GhostWords key={"omen" + day} big={roomy} step="bye" heroX={heroX} width={width} scale={scale} top={wordsTop} quiet={!animate} text={t("camp.ghost." + omen)} />}
-			{interactive && own && wrath && stage === "walk" && <GhostWords key="wrath" big={roomy} step="bye" heroX={heroX} width={width} scale={scale} top={wordsTop} quiet={!animate} text={t("camp.ghost.wrath")} />}
+			{teach && !landing && !mapOpen && !dawn && !aside && <GhostWords big={roomy} step={teach} heroX={heroX} width={width} scale={scale} top={wordsTop} quiet={!animate} text={t("camp.ghost." + (teach !== "bye" && stage !== "away" ? "night" : teach))} />}
+			{omen && heeded !== day && !dawn && !reign && !aside && <GhostWords key={"omen" + day} big={roomy} step="bye" heroX={heroX} width={width} scale={scale} top={wordsTop} quiet={!animate} text={t("camp.ghost." + omen)} />}
+			{interactive && own && wrath && stage === "walk" && !aside && <GhostWords key="wrath" big={roomy} step="bye" heroX={heroX} width={width} scale={scale} top={wordsTop} quiet={!animate} text={t("camp.ghost.wrath")} />}
 			{reign && <Reign front={front} name={t("camp.island." + islandId)} quiet={!animate} big={roomy && rows * scale >= 420} done={() => setFront(prev => ({ ...prev, tally: { ...prev.tally, told: 1 } }))} />}
 			{!!hint && <HudHint text={hint} big={roomy} pad={pad} />}
 			{interactive && fresh(60000) && !landing && !front.chase && <ToCamp heroX={heroX} text={t("camp.toCamp")} pad={pad} go={() => navigate(CORE_X + 21)} />}
