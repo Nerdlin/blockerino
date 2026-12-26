@@ -1,3 +1,4 @@
+import { campNow, setTimeout, clearTimeout, setInterval, clearInterval } from "@/constants/CampTime";
 import React, { useContext, useEffect } from "react";
 import { View } from "react-native";
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
@@ -32,10 +33,10 @@ export function Ballista({ x, row, rail = null, battle, sheet, season, scale, qu
 	const nose = row - 2.4;
 	useEffect(() => {
 		if (!battle || !foes) return;
-		let next = Date.now() + AIM_MS + delay;
-		const timers: ReturnType<typeof setTimeout>[] = [];
+		let next = campNow() + AIM_MS + delay;
+		const timers: number[] = [];
 		const watch = setInterval(() => {
-			const now = Date.now();
+			const now = campNow();
 			if (now < next) return;
 			const to = boltAt(x, placesOf(foes).flatMap(at => at ?? []), REACH);
 			if (to === null) return;

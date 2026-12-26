@@ -211,6 +211,7 @@ function AppContent({ bootLanguage }: { bootLanguage: Language }) {
 		const subscription = AppState.addEventListener("change", (nextAppState) => {
 			if (shouldPauseMusicForAppState(nextAppState)) {
 				soundManager.pauseMusic();
+				soundManager.stopSfx();
 			}
 		});
 

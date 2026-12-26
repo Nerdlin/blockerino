@@ -1,3 +1,4 @@
+import { campNow, setTimeout, clearTimeout } from "@/constants/CampTime";
 import React, { useEffect } from "react";
 import { View } from "react-native";
 import Animated, { useAnimatedStyle, useDerivedValue, useSharedValue } from "react-native-reanimated";
@@ -58,7 +59,7 @@ export function Merchant({ front, day, season, pour, present, ...drops }: Omit<R
 	const { moving, dir } = useWalk(x, { to: stop === "fire" ? TRADE_X : MERCHANT_X, speed: PACE, quiet, onArrive: () => {
 		if (stop !== "fire") return;
 		const n = goodsOf(front);
-		if (n) { setHeap({ id: Date.now(), n }); emitFx({ t: "chest", x: TRADE_X + 2, row: 20 }); }
+		if (n) { setHeap({ id: campNow(), n }); emitFx({ t: "chest", x: TRADE_X + 2, row: 20 }); }
 		pour?.();
 		setWaits(true);
 	} });

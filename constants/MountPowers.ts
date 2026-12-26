@@ -1,3 +1,4 @@
+import { campNow } from "./CampTime";
 import { GUST_REST_MS, GUST_STAMINA, mountStats, type RideState } from "./CampWorld";
 import type { Sweep } from "./CampFoes";
 import type { Attacker } from "./CampFront";
@@ -46,7 +47,7 @@ export const HARES_A_DAY = 2;
 export const small = (kind: Attacker) => kind !== "brute" && kind !== "flyer";
 let pounced = 0;
 /** He leaps at somebody at `x`; false while he has not landed from the last leap. */
-export function pounce(x: number, dir: 1 | -1, now = Date.now()) {
+export function pounce(x: number, dir: 1 | -1, now = campNow()) {
 	if (now - pounced < POUNCE_REST_MS && now >= pounced) return false;
 	pounced = now;
 	emitFx({ t: "pounce", x, dir });

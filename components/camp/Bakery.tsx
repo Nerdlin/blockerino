@@ -1,3 +1,4 @@
+import { campNow } from "@/constants/CampTime";
 import React from "react";
 import { View } from "react-native";
 import type { Season } from "@/siege-engine/scenery";
@@ -34,7 +35,7 @@ const FAR = [520, 190, 500] as const;
 /** The smell of bread: for every loaf on the shelf a vagrant runs to the bakery, however far he was. */
 export function BreadRun({ loaves, scale, quiet, sheet }: { loaves: number[]; scale: number; quiet: boolean; sheet: PeopleSheet }) {
 	return <>{loaves.map(baked => {
-		const from = FAR[baked % FAR.length], to = SITE.bakery + (from > SITE.bakery ? 2.6 : -2.6), age = Math.max(0, Date.now() - baked);
+		const from = FAR[baked % FAR.length], to = SITE.bakery + (from > SITE.bakery ? 2.6 : -2.6), age = Math.max(0, campNow() - baked);
 		// whoever looks later finds him on his way
 		return <Walker key={baked} testID="bread-vagrant" sheet={sheet} scale={scale} quiet={quiet} from={from + (to - from) * Math.min(1, age / LOAF_MS)} to={to} speed={Math.abs(to - from) * 1000 / (LOAF_MS - 500)} face={from > SITE.bakery ? -1 : 1} />;
 	})}</>;

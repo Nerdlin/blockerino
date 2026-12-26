@@ -1,3 +1,4 @@
+import { campNow, setTimeout, clearTimeout } from "@/constants/CampTime";
 import React, { useEffect, useRef } from "react";
 import Svg, { Path } from "react-native-svg";
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from "react-native-reanimated";
@@ -22,12 +23,12 @@ export function Arrow({ targetRow = GROUND - 2, fromX, row, scale, delay, dir = 
 		return () => cancelAnimation(t);
 	}, [t, delay, once, flight]);
 	useEffect(() => {
-		let timer: ReturnType<typeof setTimeout>;
+		let timer: number;
 		let due = 0;
 		const loose = () => {
 			const { fromX: x, to: toX, heard: who } = shot.current;
 			if (who === true) emitFx({ t: "arrowLoose", x, toX, flightMs: flight });
-			due = Date.now() + flight;
+			due = campNow() + flight;
 			timer = setTimeout(land, flight);
 		};
 		const land = () => {
@@ -39,7 +40,7 @@ export function Arrow({ targetRow = GROUND - 2, fromX, row, scale, delay, dir = 
 		return () => {
 			clearTimeout(timer);
 			// what it kills takes it off the picture in the very moment it lands: that hit is still heard
-			if (due && Date.now() >= due - 30 && shot.current.heard) emitFx({ t: "arrowHit", x: shot.current.to });
+			if (due && campNow() >= due - 30 && shot.current.heard) emitFx({ t: "arrowHit", x: shot.current.to });
 		};
 	}, [delay, once, flight]);
 	const style = useAnimatedStyle(() => {

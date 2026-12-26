@@ -244,7 +244,7 @@ describe("the camp above the board in Siege", () => {
 		let tree!: TestRenderer.ReactTestRenderer;
 		try {
 			await act(async () => {
-				tree = TestRenderer.create(<CampScene levels={{ wall: 0, tower: 2, fire: 1, flag: 0 }} earned={30} width={384} wide />);
+				tree = TestRenderer.create(<CampScene levels={{ wall: 0, tower: 2, fire: 1, flag: 0 }} districts={{ mill: 1 }} earned={30} width={384} wide />);
 			});
 			const count = (testID: string) => tree.root.findAllByProps({ testID }).length;
 			expect(count("camp-hare")).toBeGreaterThan(0);
@@ -280,7 +280,7 @@ describe("the people of the wide camp", () => {
 	const camp = { earned: 30, levels: { wall: 2, tower: 2, fire: 1, flag: 0 } };
 	const at = (v: number) => ({ value: v }) as never;
 	const world = (props: Partial<React.ComponentProps<typeof CampWorldLife>>) =>
-		<CampWorldLife camp={camp} scale={4} heroX={at(300)} gallop={at(0)} {...props} />;
+		<CampWorldLife camp={camp} mill={1} scale={4} heroX={at(300)} gallop={at(0)} {...props} />;
 	const host = (tree: TestRenderer.ReactTestRenderer, id: string) => tree.root.findAll(n => n.props?.testID === id && typeof n.type === "string");
 	beforeEach(() => jest.useFakeTimers());
 	afterEach(() => jest.useRealTimers());
@@ -354,7 +354,7 @@ it("sends a new recruit off from the tent in his rags and keeps him on screen un
 	// most of his way is behind him: every millisecond of it costs the mocked clock a frame
 	const way = trainingMs(2, FARM_X + 23.5), left = 4000;
 	try {
-		await act(async () => { tree = TestRenderer.create(<CampWorldLife camp={{ earned: 30, levels: { wall: 0, tower: 0, fire: 0, flag: 0 } }} scale={4} heroX={{ value: 300 } as never} gallop={{ value: 0 } as never} recruits={[0, 0, Date.now() - (way - left)]} />); });
+		await act(async () => { tree = TestRenderer.create(<CampWorldLife mill={1} camp={{ earned: 30, levels: { wall: 0, tower: 0, fire: 0, flag: 0 } }} scale={4} heroX={{ value: 300 } as never} gallop={{ value: 0 } as never} recruits={[0, 0, Date.now() - (way - left)]} />); });
 		expect(has()).toBe(1);
 		await act(async () => { jest.advanceTimersByTime(left + 500); });
 		expect(has()).toBe(1);

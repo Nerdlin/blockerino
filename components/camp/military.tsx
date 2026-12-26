@@ -1,3 +1,4 @@
+import { campNow, setTimeout, clearTimeout, setInterval, clearInterval } from "@/constants/CampTime";
 import { SIZE } from "@/constants/SceneScale";
 import { squadPosition } from "@/constants/Frontier";
 import React, { useContext, useEffect } from "react";
@@ -72,7 +73,7 @@ export function Pikeman({ side, gate, post, daylight, alert, ...drops }: Omit<Re
 		if (quiet || errand || ++uses.current < SPEAR_USES) return;
 		uses.current = 0;
 		emitFx({ t: "spearBreak", x: x.value + out * 2 });
-		setBroken({ id: Date.now(), x: x.value + out * 2 });
+		setBroken({ id: campNow(), x: x.value + out * 2 });
 		setThere(false);
 		setErrand("stall");
 	};
@@ -86,12 +87,12 @@ export function Pikeman({ side, gate, post, daylight, alert, ...drops }: Omit<Re
 	useEffect(() => { if (daylight) caught.current = 0; }, [daylight]);
 	useEffect(() => {
 		if (!there || !daylight || errand) return;
-		let landed: ReturnType<typeof setTimeout>;
+		let landed: number;
 		const bite = setInterval(() => {
 			if (caught.current >= CATCH) return;
 			const n = ++caught.current;
 			emitFx({ t: "splash", x: shore + out * 2.6 });
-			setFish({ id: Date.now(), n });
+			setFish({ id: campNow(), n });
 			landed = setTimeout(() => wear.current(), LAND_MS + 200);
 		}, BITE_MS);
 		return () => { clearInterval(bite); clearTimeout(landed); };
@@ -226,7 +227,7 @@ function Dot({ i, t, scale }: { i: number; t: SharedValue<number>; scale: number
 function Blade({ forge, start, scale, quiet }: { forge: number; start: number; scale: number; quiet: boolean }) {
 	const p = useSharedValue(0);
 	useEffect(() => {
-		const age = Math.max(0, Date.now() - start);
+		const age = Math.max(0, campNow() - start);
 		p.value = quiet ? 1 : Math.min(1, age / SMITH_MS);
 		if (!quiet) p.value = withTiming(1, {duration: Math.max(1, SMITH_MS - age), easing: Easing.linear});
 		return () => cancelAnimation(p);
@@ -372,7 +373,7 @@ export function Sortie({ scale, order, quiet }: { scale: number; order: Assault;
 	const destination = (order.target ?? (dir === 1 ? RIFT_EAST : RIFT_WEST)) - dir * 7;
 	const [march, setMarch] = React.useState(true);
 	useEffect(() => {
-		const elapsed = Math.max(0, Date.now() - order.start);
+		const elapsed = Math.max(0, campNow() - order.start);
 		const end = 2 * ASSAULT_MS + 6000;
 		age.value = elapsed;
 		if (!quiet) age.value = withTiming(end, { duration: Math.max(0, end - elapsed), easing: Easing.linear });
@@ -385,7 +386,7 @@ export function Sortie({ scale, order, quiet }: { scale: number; order: Assault;
 	const ease = useSharedValue(0);
 	useEffect(() => {
 		const at = live.get(order.side);
-		const off = at && !quiet && Date.now() - order.start < 1500 ? at.value - (order.origin ?? at.value) : 0;
+		const off = at && !quiet && campNow() - order.start < 1500 ? at.value - (order.origin ?? at.value) : 0;
 		if (Math.abs(off) > 8) return;
 		ease.value = off;
 		// even steps, slower than the march, so that closing the gap never carries them backwards

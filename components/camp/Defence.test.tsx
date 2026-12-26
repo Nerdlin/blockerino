@@ -55,7 +55,7 @@ describe("the fence", () => {
 });
 
 describe("the people outside the walls", () => {
-	const life = (front: Front, props = {}) => <CampWorldLife camp={{ earned: 30, levels: { wall: 4, tower: 4, fire: 4, flag: 4 } }} scale={6} tier={4} front={front} heroX={{ value: 310 } as any} gallop={{ value: 0 } as any} rifts={{ west: 3, east: 3 }} {...props} />;
+	const life = (front: Front, props = {}) => <CampWorldLife camp={{ earned: 30, levels: { wall: 4, tower: 4, fire: 4, flag: 4 } }} scale={6} tier={4} mill={1} front={front} heroX={{ value: 310 } as any} gallop={{ value: 0 } as any} rifts={{ west: 3, east: 3 }} {...props} />;
 	const walk = (tree: Tree, testID: string) => tree.root.findAll(n => n.props?.testID === testID && n.props.to !== undefined).map(n => ({ to: n.props.to as number, speed: n.props.speed as number }));
 
 	it("run behind the nearest whole wall when dusk falls, and out again in the morning", async () => {

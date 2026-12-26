@@ -5,9 +5,9 @@ import { DISTRICTS } from "./Camp";
 import { DISTRICT_X } from "./DistrictArt";
 import { borders, engineAt, keepFor, KEEPS, KEEP_X, SCAFFOLD, constructionSites, STANDS, TENT_X, WORLD_PROPS } from "./CampWorld";
 import { frontier, plots } from "./Frontier";
-import { ISLANDS, posts, stationAt } from "./CampFront";
+import { ISLANDS, posts, riftSites, stationAt } from "./CampFront";
 import { SPOTS } from "./SpotArt";
-import { SIZE, bowmanAt } from "./SceneScale";
+import { SIZE } from "./SceneScale";
 import { WALL_FOOT, WALL_WIDE } from "./BuildingArt";
 
 type Foot = { name: string; from: number; to: number };
@@ -40,7 +40,7 @@ function footprints({ wall, built, district, engine, ring }: { wall: number; bui
 		around("first chest", SITE.firstChest, 3.2), around("ship", SITE.stocks, 25), around("mine", SITE.mine, 14),
 		prop("west flag", SITE.stable - 8.7),
 		...(district ? DISTRICTS.map((id) => around(id, DISTRICT_X[id], districtWidth(id, district)))
-			: [prop("farmhouse", SITE.mill), prop("target", 404), around("smithy", SITE.forge, SPOTS.smithy[2] / 6)]),
+			: [prop("target", 404), around("smithy", SITE.forge, SPOTS.smithy[2] / 6)]),
 		...plots.flatMap(({ x, type }, i) => (!(ring & (1 << i)) || type === "wall" ? [] : [around("plot " + i, x, type === "farm" ? 11.4 : 8.6)])),
 	];
 	if (wall) things.push({ name: "west wall", from: inner.west, to: inner.west + thick }, { name: "east wall", from: inner.east - thick, to: inner.east });
@@ -62,10 +62,13 @@ it("never puts one structure on top of another, whatever has been built", () => 
 	expect([...found]).toEqual([]);
 });
 
-it("leaves the hermit a glade of his own, clear of the caravan, the field and the archers behind the wall", () => {
-	const man = { from: SITE.hermit + .4, to: SITE.hermit + 2.6 };
-	for (const [x, w] of [[SITE.caravan, 10.6], [SITE.eastFarm, 11.4], [SITE.eastTower, 8.6]]) expect(man.to <= x - w / 2 + .35 || man.from >= x + w / 2 - .35).toBe(true);
-	expect(man.to).toBeLessThan(SITE.outerEastWall - bowmanAt(5, 2) - 2);
+it("puts the hut of the hermit deep in the wood, clear of the dog, the chest, the mine and every portal", () => {
+	const hut = { from: SITE.hermit - 7.5, to: SITE.hermit + 7.5 };
+	expect(hut.from).toBeGreaterThan(DOG_X + 2);
+	expect(hut.to).toBeLessThan(SITE.gemChest - 1.5);
+	// beyond the outer wall and the fire of the vagrants
+	expect(hut.from).toBeGreaterThan(SITE.outerEastWall + 30);
+	for (const island of [1, 2, 3, 4, 5]) for (const { x } of riftSites({ island, hp: { west: 3, east: 3 } })) expect(Math.abs(x - SITE.hermit)).toBeGreaterThan(20);
 });
 
 it("keeps the shape of every keep: as wide as its own picture says", () => {

@@ -1,3 +1,4 @@
+import { campNow } from "@/constants/CampTime";
 import "pixi.js/unsafe-eval"; // pages with a strict content policy
 import "pixi.js/mesh";
 import { BufferImageSource, Container, GlProgram, Matrix, Mesh, MeshGeometry, RenderTexture, Shader, Sprite, Texture, UniformGroup, WebGLRenderer } from "pixi.js";
@@ -316,7 +317,7 @@ export class SiegeEngine {
 		this.land();
 		if (s.still) {
 			this.shake = 0;
-			this.hero = heroPlaced(this.hero, s.hero.value, s.castOff !== undefined && Date.now() >= s.castOff - 500 ? -1 : this.mirror.facing);
+			this.hero = heroPlaced(this.hero, s.hero.value, s.castOff !== undefined && campNow() >= s.castOff - 500 ? -1 : this.mirror.facing);
 			const moved = Math.abs(this.hero.x - this.heroWas) > 0.02;
 			if (!moved && !this.dirty && !this.mirror.changed && this.baker.arrivals === this.arrivals) return;
 			const dx = Math.abs(this.hero.x - this.heroWas);
@@ -470,7 +471,7 @@ export class SiegeEngine {
 		const rode = this.hero.ridden;
 		this.hero = heroStep(this.hero, s.hero.value, dt, C.hero, this.mirror.layered ? C.hero.bobLayered : C.hero.bobGallop);
 		// aboard, the ship carries him: he stands on her deck, facing the bow
-		if (s.castOff !== undefined && Date.now() >= s.castOff - 500) this.hero = { ...heroAt(s.hero.value), ridden: this.hero.ridden, way: -1 };
+		if (s.castOff !== undefined && campNow() >= s.castOff - 500) this.hero = { ...heroAt(s.hero.value), ridden: this.hero.ridden, way: -1 };
 		const snapped = Math.abs(this.hero.x - this.heroWas) > 3;
 		if (snapped) this.heroWas = this.hero.x;
 		this.footfalls(rode, this.hero.ridden, this.hero.gait);
@@ -749,7 +750,7 @@ export class SiegeEngine {
 	private morning() {
 		const s = this.state, C = SIEGE_CONFIG.dawn;
 		if (!s.dawn) return;
-		const { alpha, dots } = dawnFrame(s.dawn, s.still ? 0 : Math.max(0, Date.now() - s.dawn.start), Math.min(VW, s.width) * C.room, s.still);
+		const { alpha, dots } = dawnFrame(s.dawn, s.still ? 0 : Math.max(0, campNow() - s.dawn.start), Math.min(VW, s.width) * C.room, s.still);
 		if (!dots.length) return;
 		const top = Math.round(s.height * C.top);
 		this.numeral.begin();
@@ -780,7 +781,7 @@ export class SiegeEngine {
 	/** As the day goes the rider takes a torch: the stick stands in his row, lit like the rest of him; not at sea or under the hill. */
 	private hold(look: Look, left: number, ground: number, heroX: number) {
 		const s = this.state, t = this.torch;
-		const sails = s.castOff !== undefined && Date.now() >= s.castOff - 500;
+		const sails = s.castOff !== undefined && campNow() >= s.castOff - 500;
 		t.lit = s.day.cave || s.watch || sails || !this.mirror.mounted ? 0 : Math.max(0, Math.min(1, (0.55 - look.day) / 0.25));
 		if (!t.lit) return;
 		const h = this.hero, gait = s.still ? "idle" : h.gait;

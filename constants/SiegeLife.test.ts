@@ -72,7 +72,7 @@ describe("the save", () => {
 });
 
 describe("the golden light", () => {
-	const scene = { stands: ["bow" as const], stations: posts(260, 378), tier: 1, flag: 0, tower: 0, wall: 1, ready: false };
+	const scene = { stands: ["bow" as const], stations: posts(260, 378), tier: 1, flag: 0, tower: 0, hammer: 1, cold: false, ready: false };
 	it("falls on the nearest thing for sale, and on the tree of a plot rather than on the plot", () => {
 		const list = glowTargets({ front: freshFront, ...scene });
 		const wall = glowAt(list, plots[5].x)!;

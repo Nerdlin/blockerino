@@ -1,3 +1,4 @@
+import { campNow, setTimeout, clearTimeout, setInterval, clearInterval } from "@/constants/CampTime";
 import React, { useContext, useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import Svg, { Path } from "react-native-svg";
@@ -34,12 +35,12 @@ export function Volleys({ bows, blades, stage, swift, scale, quiet, random = Mat
 	useEffect(() => {
 		if (!foes || !fighting) return;
 		const due = new Map<string, number>(), coming = new Map<string, number>(), was = new Map<string, { x: number; v: number }>();
-		const timers = new Set<ReturnType<typeof setTimeout>>();
+		const timers = new Set<number>();
 		const later = (ms: number, run: () => void) => { const id = setTimeout(() => { timers.delete(id); run(); }, ms); timers.add(id); };
 		let n = 0;
 		const place = (foe: Foe) => { const air = foe.air?.(); if (air) return air; const x = foe.at(); return x === null ? null : { x, h: 0 }; };
 		const look = () => {
-			const { bows: archers, blades: men, swift: fast, random: roll } = now.current, time = Date.now();
+			const { bows: archers, blades: men, swift: fast, random: roll } = now.current, time = campNow();
 			const field = [...foes].flatMap(([key, foe]) => {
 				const at = place(foe);
 				if (!at) return [];

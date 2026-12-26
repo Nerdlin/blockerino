@@ -1,3 +1,4 @@
+import { campNow, setTimeout, clearTimeout } from "@/constants/CampTime";
 import React, { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
@@ -12,12 +13,12 @@ export function Crossing({ sailing, landed, title, detail, big, quiet }: { saili
 	const [named, setNamed] = useState(false);
 	useEffect(() => {
 		if (!sailing) return;
-		const left = Math.max(0, sailing + VOYAGE_MS - DARK_MS - Date.now());
+		const left = Math.max(0, sailing + VOYAGE_MS - DARK_MS - campNow());
 		veil.value = withDelay(left, withTiming(1, { duration: quiet ? 0 : DARK_MS - 60 }));
 		return () => cancelAnimation(veil);
 	}, [sailing, veil, quiet]);
 	useEffect(() => {
-		const left = landed ? landed + WORDS_MS - Date.now() : 0;
+		const left = landed ? landed + WORDS_MS - campNow() : 0;
 		if (sailing) return;
 		if (left <= 0) { veil.value = 0; setNamed(false); return; }
 		veil.value = quiet ? 0 : 1;

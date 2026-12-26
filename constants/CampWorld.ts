@@ -20,7 +20,7 @@ export { DAY_MS, DUSK_MS, MARCH_MS } from "./CampClock";
 export const FARM_X = VILLAGE_OFFSET - 17;
 export const FIRE_REACH = 17;
 export const IMPACT_MS = 722;
-export const ENGINE_X = 11.5;
+export const ENGINE_X = 9.7;
 /** Where the engine stands behind the wall at `west`: behind the outer one the stall of the pikemen comes first. */
 export const engineAt = (west: number) => west + (west < VILLAGE_OFFSET ? 17.2 : ENGINE_X);
 /** cells a second: raiders who have broken a wall and run for the next one; people who run for their lives; the engine on its wheels */
@@ -60,13 +60,15 @@ export const CORE_X = VILLAGE_OFFSET + 64;
 /** The bank the things stand on. */
 export const GROUND_Y = 24;
 
-export type WorldProp = { /** a plant of the seasons (constants/Wildwood.ts), drawn from their sheets instead of `src` */ plant?: Plant; src: ImageSourcePropType; x: number; w: number; h: number; flip?: boolean; motion?: "wind" | "portal" | "field"; /** earned stones needed for it to appear */ from?: number; /** the district that takes its place */ until?: District; };
+export type WorldProp = { /** a plant of the seasons (constants/Wildwood.ts), drawn from their sheets instead of `src` */ plant?: Plant; src: ImageSourcePropType; x: number; w: number; h: number; flip?: boolean; motion?: "wind" | "portal" | "field"; /** earned stones needed for it to appear */ from?: number; /** the district that takes its place */ until?: District; /** the district it belongs to */ with?: District; };
 
 // art pixels per cell
 const P = 6;
 const K = (n: string): ImageSourcePropType =>
 	({ portal: require("../assets/camp/forest-rift.png"), farm: require("../assets/camp/field.png"), bow: require("../assets/kingdom/stand-bow.png"), hammer: require("../assets/kingdom/stand-hammer.png"), scythe: require("../assets/kingdom/stand-scythe.png"), flag: require("../assets/kingdom/flag1.png"), shed: require("../assets/kingdom/shed.png"), target: require("../assets/kingdom/target.png"), scaffold: require("../assets/kingdom/scaffold.png"), hall2: require("../assets/kingdom/hall2.png"), hall3: require("../assets/kingdom/hall3.png") } as Record<string, ImageSourcePropType>)[n];
 
+/** The stalls of the hammers and of the bows, west and east of the castle. */
+export const HAMMER_X = CORE_X - .4, BOW_X = CORE_X + 25.4;
 /** Back to front. `w` and `h` are in cells. */
 // Height in cells and proportions of the picture (width / height in its own pixels): the width always follows from them.
 export const KEEPS = [[10, 74 / 56], [9.8, 124 / 69], [14, 111 / 88], [17, 107 / 121], [18, 118 / 109], [26, 120 / 188]] as const;
@@ -97,11 +99,12 @@ export const LEFT_WALL_BOX = -26;
 export const RIGHT_WALL_BOX = 66;
 
 /** The first palisade wraps the centre. Expanding both fronts never moves a portal. */
-export function borders(level: number) {
-	const inset = [0, 1, 2, 3, 4, 5, 6].includes(level) ? 6 - level : 0;
+export function borders(level: number | { west: number; east: number }) {
+	const [left, right] = typeof level === "number" ? [level, level] : [level.west, level.east];
+	const inset = [0, 1, 2, 3, 4, 5, 6].includes(right) ? 6 - right : 0;
 	// The yard behind either wall is as wide from the first palisade on: the engine, the treasury and the workshops need it.
-	const west = level === 0 ? CORE_X + 1 : CORE_X + LEFT_WALL_BOX - 2;
-	const east = level === 0 ? CORE_X + 32 : CORE_X + RIGHT_WALL_BOX + 24 - inset * .5;
+	const west = left === 0 ? CORE_X + 1 : CORE_X + LEFT_WALL_BOX - 2;
+	const east = right === 0 ? CORE_X + 32 : CORE_X + RIGHT_WALL_BOX + 24 - inset * .5;
 	return { west, east };
 }
 
@@ -115,15 +118,15 @@ export const WORLD_PROPS: readonly WorldProp[] = [
 	{ src: K("portal"), motion: "portal", x: RIFT_EAST - RIFT_WIDTH / 2, w: RIFT_WIDTH, h: RIFT_HEIGHT, flip: true },
 	...WOOD.map(({ plant, x, flip }) => wood(plant, x, flip)),
 	// the left side
-	// the farmhouse grows into the mill, and the target into the range (see CampLayout.ts)
-	{ src: K("shed"), until: "mill", x: FARM_X + 15+8-0.75*SIZE.house(2), w: 96/64*SIZE.house(2), h: SIZE.house(2), from: 15 },
-	{ src: K("farm"), motion: "field", x: FARM_X + 12, w: 19, h: 40 / P, from: 15 },
-	{ src: K("scythe"), x: FARM_X + 32.95-0.4*SIZE.stand, w: 32/40*SIZE.stand, h: SIZE.stand },
+	// Nothing is ploughed until somebody has paid for the farm by the brook (the mill, CampLayout.ts): its field and its scythes
+	// come with it. The target grows into the range.
+	{ src: K("farm"), with: "mill", motion: "field", x: FARM_X + 12, w: 19, h: 40 / P },
+	{ src: K("scythe"), with: "mill", x: FARM_X + 32.95-0.4*SIZE.stand, w: 32/40*SIZE.stand, h: SIZE.stand },
 	{ src: K("flag"), motion: "wind", x: FARM_X - 2.7-0.25*SIZE.banner(3), w: 32/64*SIZE.banner(3), h: SIZE.banner(3) },
 	wood("bush-berry", FARM_X + 39.7),
-		// the right side, past the second wall (which stands at CORE_X + 65)
-	{ src: K("hammer"), x: VILLAGE_OFFSET + 162+2.6666666666666665-0.4*SIZE.stand, w: 32/40*SIZE.stand, h: SIZE.stand },
-	{ src: K("bow"), x: VILLAGE_OFFSET + 170+2.6666666666666665-0.4*SIZE.stand, w: 32/40*SIZE.stand, h: SIZE.stand },
+	// the two stalls of the tools stand on either side of the fire, before the castle: twelve or thirteen cells from it, as there
+	{ src: K("hammer"), x: HAMMER_X-0.4*SIZE.stand, w: 32/40*SIZE.stand, h: SIZE.stand },
+	{ src: K("bow"), x: BOW_X-0.4*SIZE.stand, w: 32/40*SIZE.stand, h: SIZE.stand },
 	wood("bush-box", VILLAGE_OFFSET + 168.7, true),
 	{ src: K("target"), until: "range", x: VILLAGE_OFFSET + 176+4-0.42857142857142855*SIZE.target, w: 48/56*SIZE.target, h: SIZE.target },
 ];
@@ -136,7 +139,7 @@ export function constructionSites(id: BuildingId, levels: Record<BuildingId, num
 	switch (id) {
 		case "wall": {
 			const { west, east } = borders(levels.wall);
-			return [west + 6 - mid, east - 6 - mid];
+			return [west + 3 - mid, east - 3 - mid];
 		}
 		case "fire": return [KEEP_X - mid];
 		case "tower": return [CORE_X + 52.5 - mid];
@@ -153,19 +156,19 @@ export const HERO_ROUTE: readonly { x: number; wait: number }[] = [
 	{ x: FARM_X + 34, wait: 2200 }, // the scythe stand and the field
 	{ x: CORE_X + 14, wait: 900 },
 	{ x: CORE_X + 52, wait: 1200 },
-	{ x: VILLAGE_OFFSET + 164, wait: 2200 }, // the stands past the right wall
-	{ x: VILLAGE_OFFSET + 172, wait: 1800 },
+	{ x: BOW_X, wait: 2200 }, // the stalls by the fire
+	{ x: HAMMER_X, wait: 1800 },
 	{ x: TENT_X - 10, wait: 2100 },
 	{ x: CORE_X + 36, wait: 900 },
 ];
 export const STANDS = {
 	scythe: { x: FARM_X + 32.95, building: "fire", role: "farmer" },
-	hammer: { x: VILLAGE_OFFSET + 164.7, building: "wall", role: "builder" },
-	bow: { x: VILLAGE_OFFSET + 172.7, building: "tower", role: "archer" },
+	hammer: { x: HAMMER_X, building: "wall", role: "builder" },
+	bow: { x: BOW_X, building: "tower", role: "archer" },
 } as const;
 export type Stand = keyof typeof STANDS;
-/** Every place of the village where a building is paid for: the stands of the three trades, and the pole of the banner. */
-export const BOOTHS = { ...STANDS, banner: { x: CORE_X + 59, building: "flag" } } as const;
+/** Where the levels that the account keeps are asked for. The hall and the banner are paid for right there; `hammer` and `bow` stand for the next level of the walls and of the towers, each of which is paid for at its own foot (Works.ts). */
+export const BOOTHS = { hall: { x: KEEP_X, building: "fire" }, hammer: STANDS.hammer, bow: STANDS.bow, banner: { x: CORE_X + 59, building: "flag" } } as const;
 export type Booth = keyof typeof BOOTHS;
 
 export const HIRE_MS = 3900;
@@ -213,13 +216,13 @@ export function canCollectDrop(manual: number, rider: number, coin: number, elap
 	"worklet";
 	return manual === 1 && elapsed >= 450 && elapsed < life && Math.abs(rider - coin) <= 3.5;
 }
-/** `cold`: nobody has lit the fire yet, and it is bought at the hearth itself as well as at the scythe. */
+/** `cold`: nobody has lit the fire yet, and the hearth before the tent is where it is bought. */
 export function standAt(x: number, cold = false): Booth | null {
 	"worklet";
-	if (cold && Math.abs(x - HEARTH_X) < 4.5) return "scythe";
-	if (Math.abs(x - STANDS.scythe.x) < 3.6) return "scythe";
-	if (Math.abs(x - STANDS.hammer.x) < 3.6) return "hammer";
-	if (Math.abs(x - STANDS.bow.x) < 3.6) return "bow";
+	if (cold && Math.abs(x - HEARTH_X) < 4.5) return "hall";
+	if (Math.abs(x - KEEP_X) < 3.1) return "hall";
+	if (Math.abs(x - STANDS.hammer.x) < 3.1) return "hammer";
+	if (Math.abs(x - STANDS.bow.x) < 3.1) return "bow";
 	if (Math.abs(x - BOOTHS.banner.x) < 2.6) return "banner";
 	return null;
 }

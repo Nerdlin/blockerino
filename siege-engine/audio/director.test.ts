@@ -376,3 +376,43 @@ test("every blow and beast of the scene has its sound", () => {
 	expect(warn).not.toHaveBeenCalled();
 	warn.mockRestore();
 });
+
+describe("behind another app", () => {
+	const bells: SiegeFx[] = [{ t: "duskBell" }, { t: "bell", x: 0 }, { t: "nightFalls", night: 3, blood: true }, { t: "coinPick", x: 0 }, hoof()];
+	test("no bell, no coin and no step is heard, nothing wakes the sound up, and it sleeps at once", () => {
+		const { audio, ctx, owner, fire } = setup();
+		audio.setMusicVolume(1);
+		audio.stay(owner);
+		audio.ambience(day, owner);
+		audio.suspend();
+		// at once: the page of a phone may get no more time to do it later
+		expect(ctx().state).toBe("suspended");
+		const made = sources(ctx().nodes).length, resumed = jest.spyOn(ctx(), "resume");
+		for (const e of bells) emitFx(e);
+		audio.crown("dawn");
+		audio.ambience({ ...day, night: 1 }, owner);
+		audio.setVolume(0.9);
+		fire("pointerdown");
+		jest.advanceTimersByTime(60_000);
+		expect(sources(ctx().nodes)).toHaveLength(made);
+		expect(resumed).not.toHaveBeenCalled();
+		expect(ctx().state).toBe("suspended");
+		audio.resume();
+		expect(ctx().state).toBe("running");
+		emitFx({ t: "duskBell" });
+		expect(sources(ctx().nodes).length).toBeGreaterThan(made);
+		audio.depart(owner);
+	});
+	test("a hidden page is just as quiet, and a sound that is switched off stays off on the way back", () => {
+		const { doc, fire, ctx, audio } = setup();
+		doc.visibilityState = "hidden";
+		fire("visibilitychange");
+		expect(ctx().state).toBe("suspended");
+		audio.setVolume(0);
+		doc.visibilityState = "visible";
+		fire("visibilitychange");
+		emitFx({ t: "duskBell" });
+		expect(audio.stats.voices).toBe(0);
+		expect(ctx().state).toBe("suspended");
+	});
+});

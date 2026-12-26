@@ -1,3 +1,4 @@
+import { setTimeout, clearTimeout } from "@/constants/CampTime";
 import React, { useEffect, useState } from "react";
 import { View } from "react-native";
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withTiming } from "react-native-reanimated";

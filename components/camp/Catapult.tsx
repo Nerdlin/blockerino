@@ -1,3 +1,4 @@
+import { campNow, setTimeout, clearTimeout, setInterval, clearInterval } from "@/constants/CampTime";
 import React, { useContext, useEffect } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
@@ -90,7 +91,7 @@ export function Catapult({ front, line, shelter, battle, asleep, shot, incendiar
 		if (!battle || !engine || !foes) return;
 		let next = 0;
 		const watch = setInterval(() => {
-			const now = Date.now();
+			const now = campNow();
 			if (now < next || !strike.current) return;
 			const near = placesOf(foes).some(x => { return x !== null && x > at.value - 1.5 && x < at.value + WIDE + 1.5; });
 			if (!near) return;

@@ -1,3 +1,4 @@
+import { campNow, setTimeout, clearTimeout, setInterval, clearInterval } from "@/constants/CampTime";
 import React, { useEffect } from "react";
 import { View } from "react-native";
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useFrameCallback, useSharedValue, withRepeat, withTiming, type SharedValue } from "react-native-reanimated";
@@ -36,7 +37,7 @@ function Dome({ at, until, scale, quiet, testID }: Place & { at: () => number; u
 	const x = useSharedValue(at());
 	const show = useSharedValue(quiet ? 1 : 0);
 	useEffect(() => {
-		const left = Math.max(0, until - Date.now());
+		const left = Math.max(0, until - campNow());
 		if (!quiet) show.value = withTiming(1, { duration: 180 });
 		const move = setInterval(() => { x.value = at(); }, 40);
 		const fade = setTimeout(() => { if (!quiet) show.value = withTiming(0, { duration: 320 }); }, Math.max(0, left - 320));
@@ -57,7 +58,7 @@ function Shield({ aegis, heroX, walls, order, ...place }: Place & { aegis: Aegis
 	const squad = aegis.squad && order ? order : undefined;
 	return <>
 		<Dome testID="aegis-rider" at={() => heroX.value} until={aegis.until} {...place} />
-		{squad ? <Dome testID="aegis-squad" at={() => squadPosition(squad, Date.now())} until={aegis.until} {...place} />
+		{squad ? <Dome testID="aegis-squad" at={() => squadPosition(squad, campNow())} until={aegis.until} {...place} />
 			: post !== undefined && Math.abs(post - aegis.x) > DOME_APART && <Dome testID="aegis-gate" at={() => post} until={aegis.until} {...place} />}
 	</>;
 }

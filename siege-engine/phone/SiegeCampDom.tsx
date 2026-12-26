@@ -11,6 +11,7 @@ import type { DOMProps } from "expo/dom";
 import CampScene from "@/components/CampScene";
 import { effectsProfileSetting } from "@/constants/EffectsProfile";
 import { languageAtom, type Language } from "@/constants/Localization";
+import { holdCamp } from "@/constants/CampTime";
 import { flushScene, stayAtom, type CampStay } from "@/constants/CampStay";
 import { siegeAudio } from "../audio";
 import { createGuestSync, type FrontLink } from "./bridge";
@@ -64,7 +65,11 @@ export default function SiegeCampDom({ scene, shop: data, link, stay, flush, env
 	useLayoutEffect(() => siegeAudio.setVolume(env.sfx), [env.sfx]);
 	useLayoutEffect(() => siegeAudio.trust(), []);
 	useLayoutEffect(() => siegeAudio.setMusicVolume(env.music), [env.music]);
-	useLayoutEffect(() => (env.awake ? siegeAudio.resume() : siegeAudio.suspend()), [env.awake]);
+	useLayoutEffect(() => {
+		holdCamp("app", !env.awake);
+		if (env.awake) siegeAudio.resume();
+		else siegeAudio.suspend();
+	}, [env.awake]);
 	// while the page has music of its own, the songs of the app keep still
 	useEffect(() => siegeAudio.onClaim((on) => void calls.current("music", on)), []);
 

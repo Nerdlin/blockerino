@@ -1,3 +1,4 @@
+import { campNow, setTimeout, clearTimeout, setInterval, clearInterval } from "@/constants/CampTime";
 import React, { useEffect, useState } from "react";
 import { Image, View } from "react-native";
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
@@ -19,19 +20,19 @@ type Change = (next: (front: Front) => Front) => void;
 
 /** The clock of the stocks: a stage shows when its work is done, and the finished ship rolls once the portal in her way is gone. */
 export function useShipyard(front: Front, change: Change, on: boolean) {
-	const [now, look] = useState(() => Date.now());
+	const [now, look] = useState(() => campNow());
 	const busy = shipBusy(front, now), ready = shipReady(front, now);
 	// an order given after the last look: until its work is done the older hour says "busy" too
-	useEffect(() => { look(Date.now()); }, [on, front.shipAt]);
+	useEffect(() => { look(campNow()); }, [on, front.shipAt]);
 	useEffect(() => {
 		if (!on || !busy) return;
-		const done = setTimeout(() => look(Date.now()), Math.max(0, front.shipAt! + SHIP_WORK_MS - Date.now()) + 20);
+		const done = setTimeout(() => look(campNow()), Math.max(0, front.shipAt! + SHIP_WORK_MS - campNow()) + 20);
 		return () => clearTimeout(done);
 	}, [on, busy, front.shipAt]);
-	useEffect(() => { if (on && ready && !front.hp.west) change((f) => launchShip(f, Date.now())); }, [on, ready, front.hp.west, change]);
+	useEffect(() => { if (on && ready && !front.hp.west) change((f) => launchShip(f, campNow())); }, [on, ready, front.hp.west, change]);
 	useEffect(() => {
 		if (!on || !front.launch) return;
-		const afloat = setTimeout(() => change((f) => settleLaunch(f, Math.max(Date.now(), (f.launch ?? 0) + LAUNCH_MS))), Math.max(0, front.launch + LAUNCH_MS - Date.now()) + 10);
+		const afloat = setTimeout(() => change((f) => settleLaunch(f, Math.max(campNow(), (f.launch ?? 0) + LAUNCH_MS))), Math.max(0, front.launch + LAUNCH_MS - campNow()) + 10);
 		return () => clearTimeout(afloat);
 	}, [on, front.launch, change]);
 	return { busy, ready, stage: shipStage(front, now) };
@@ -43,7 +44,7 @@ export function Shipyard({ front, stage, busy, scale, quiet, builder }: { front:
 	const roll = useSharedValue(0);
 	useEffect(() => {
 		if (!front.launch) { roll.value = 0; return; }
-		const age = Math.max(0, Date.now() - front.launch);
+		const age = Math.max(0, campNow() - front.launch);
 		roll.value = quiet ? 0 : age / LAUNCH_MS;
 		if (!quiet) roll.value = withTiming(1, { duration: Math.max(0, LAUNCH_MS - age), easing: Easing.linear });
 		// the rollers groan, the crew sings out: a knock now and then, and a splash at the end
@@ -102,7 +103,7 @@ export function Bell({ front, scale, quiet }: { front: Front; scale: number; qui
 	const x = SITE.bell + islandOf(front).inset;
 	const [ringing, ring] = useState(false);
 	useEffect(() => {
-		const left = front.bell ? front.bell + 3600 - Date.now() : 0;
+		const left = front.bell ? front.bell + 3600 - campNow() : 0;
 		if (left <= 0 || quiet) { ring(false); return; }
 		ring(true);
 		const still = setTimeout(() => ring(false), left);
@@ -180,7 +181,7 @@ function Boarder({ hand, from, to, scale, quiet, wait, folk }: { hand: Hand; fro
 export function Crew({ hands, inset, since, ashore = false, scale, quiet, folk }: { hands: Hand[]; inset: number; since: number; ashore?: boolean; scale: number; quiet: boolean; folk: { archer: PeopleSheet; builder: PeopleSheet } }) {
 	const berth = SITE.pier + inset;
 	// whoever opens the scene later finds them where they went
-	const [late] = useState(() => Date.now() - since > CREW_MS);
+	const [late] = useState(() => campNow() - since > CREW_MS);
 	return <View testID={ashore ? "crew-ashore" : "crew-boarding"} pointerEvents="none" style={{ position: "absolute", left: 0, top: 0 }} {...siegeTag({ siege: "units" })}>
 		{hands.map((hand, i) => {
 			const deck = berth + deckSpot(i), inland = berth + (ashore ? 110 : 34) + i * 2.4;

@@ -1,3 +1,4 @@
+import { campNow, setTimeout, clearTimeout } from "@/constants/CampTime";
 import React, { useEffect, useRef, useState } from "react";
 import { AppState, View } from "react-native";
 import Svg, { Rect } from "react-native-svg";
@@ -79,7 +80,7 @@ export function HeroLoot({ chase, heroX, manual, pickup, bows = [], scale, quiet
 	useEffect(() => {
 		if (!chase || !live || chase.paused !== undefined || known.current.has(chase.start)) return;
 		known.current.add(chase.start);
-		const now = Date.now();
+		const now = campNow();
 		if (now - chase.start > 500) {
 			// saved, or struck while nobody watched: the rider must see it from the start
 			const again = replayChase(chase, now);
@@ -101,7 +102,7 @@ export function HeroLoot({ chase, heroX, manual, pickup, bows = [], scale, quiet
 		const sub = AppState.addEventListener("change", state => {
 			const of = latest.current;
 			if (!of) return;
-			const next = state === "active" ? resumeChase(of, Date.now()) : pauseChase(of, Date.now());
+			const next = state === "active" ? resumeChase(of, campNow()) : pauseChase(of, campNow());
 			if (next === of) return;
 			known.current.add(next.start);
 			change(of, next);
@@ -116,16 +117,16 @@ export function HeroLoot({ chase, heroX, manual, pickup, bows = [], scale, quiet
 		const flank = chase.portal < chase.x ? "west" : "east";
 		const bow = bows.find(b => b.side === flank && Math.abs(b.x - (chase.land ?? chase.x)) <= ARCHER_SAVES);
 		if (!bow) return;
-		const grab = grabAt(chase), age = Date.now() - chase.start;
+		const grab = grabAt(chase), age = campNow() - chase.start;
 		const loose = setTimeout(() => !quiet && setShot({ from: bow.x, row: bow.row, at: thiefAt(chase, grab + 750).x }), Math.max(0, grab + 300 - age));
-		const land = setTimeout(() => { setShot(undefined); change(chase, killThief(chase, Date.now() - chase.start)); }, Math.max(0, grab + 750 - age));
+		const land = setTimeout(() => { setShot(undefined); change(chase, killThief(chase, campNow() - chase.start)); }, Math.max(0, grab + 750 - age));
 		return () => { clearTimeout(loose); clearTimeout(land); };
 	}, [chase, live]);
 
 	const take = () => {
 		const of = latest.current;
 		if (!of || !pickup || taken.current === of.start) return;
-		const ms = Date.now() - of.start;
+		const ms = campNow() - of.start;
 		if (!canTake(of, ms, heroX.value)) return;
 		taken.current = of.start;
 		const thief = thiefAt(of, ms);
@@ -163,7 +164,7 @@ const figureBox = (scale: number) => {
 
 /** One state of the chase: it is drawn anew whenever the thief dies or the game is paused. */
 function Theft({ chase, scale, quiet, heroX, manual, take }: { chase: Chase; scale: number; quiet: boolean; heroX: SharedValue<number>; manual?: SharedValue<number>; take: () => void }) {
-	const clock = () => (chase.paused ?? Date.now()) - chase.start;
+	const clock = () => (chase.paused ?? campNow()) - chase.start;
 	const ms = useSharedValue(clock());
 	const frame = useSharedValue(0);
 	const shown = useSharedValue<ThiefPose["phase"]>(thiefAt(chase, clock()).phase);
@@ -173,7 +174,7 @@ function Theft({ chase, scale, quiet, heroX, manual, take }: { chase: Chase; sca
 	const grab = grabAt(chase);
 	const tick = () => {
 		"worklet";
-		const t = (chase.paused ?? Date.now()) - chase.start;
+		const t = (chase.paused ?? campNow()) - chase.start;
 		ms.value = t;
 		const pose = thiefAt(chase, t);
 		const dead = pose.phase === "dead" ? t - chase.slain!.ms : 0;

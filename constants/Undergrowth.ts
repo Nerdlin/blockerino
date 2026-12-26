@@ -12,7 +12,7 @@ export type Growth = { plant: Plant; x: number; flip: boolean; /** on the road's
 /** Places kept free, the middle and half the width, cells. */
 export const KEPT: readonly (readonly [number, number])[] = [
 	[RIFT_WEST, 8], [RIFT_EAST, 8], [SITE.beacon, 5], [SITE.forestChest, 3], [SITE.wildMount, 5], [SITE.shrine, 6.5], [SITE.stable, 6],
-	[SITE.mill, 14], [SITE.range, 9], [SITE.caravan, 7], [SITE.hermit, 3.5], [SITE.hearth, 4], [SITE.tent, 5.5], [SITE.gemChest, 3],
+	[SITE.mill, 14], [SITE.range, 9], [SITE.caravan, 7], [SITE.hermit, 8.5], [SITE.hearth, 4], [SITE.tent, 5.5], [SITE.gemChest, 3],
 	// the stands of the tools and the coins laid at them
 	[388.7, 4], [396.7, 4],
 	...plots.map(({ x, type }) => [x, type === "farm" ? 6 : 4.5] as const),

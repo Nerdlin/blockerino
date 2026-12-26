@@ -1,3 +1,4 @@
+import { setTimeout, clearTimeout, setInterval, clearInterval } from "@/constants/CampTime";
 import { siegeTag, useSiegeEngineOn } from "@/siege-engine/tag";
 import { riderPpc, mirrorScene } from "@/constants/SceneScale";
 import type { Guide } from "@/constants/CampFront";

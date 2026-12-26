@@ -15,7 +15,7 @@ import { useSoundSettings } from "@/constants/Sound";
 import { buzz } from "@/constants/Haptic";
 import { track } from "@/constants/Analytics";
 import { DISTRICT_ART } from "@/constants/DistrictArt";
-import { DISTRICTS, DISTRICT_COST, villagePower, caveOpen, BUILDING_IDS, CAMP_MAX_LEVEL, bonusAtLevel, canUpgrade, coinBonusAtLevel, firstGameCoinsAtLevel, medalBonusAtLevel, nextCost, stonePriceAtLevel, dailyBonusAtLevel, STYLE_IDS, ownedKey, styleCost, type BuildingId, type StyleId } from "@/constants/Camp";
+import { DISTRICTS, DISTRICT_COST, villagePower, caveOpen, BUILDING_IDS, CAMP_MAX_LEVEL, bonusAtLevel, canUpgrade, coinBonusAtLevel, firstGameCoinsAtLevel, medalBonusAtLevel, nextCost, stonePriceAtLevel, dailyBonusAtLevel, STYLE_IDS, ownedKey, styleCost, type BuildingId, type District, type StyleId } from "@/constants/Camp";
 import { loseCamp, viewAtom, useCamp } from "@/constants/CampStore";
 import { campLoadingAtom } from "@/constants/CampStay";
 import { loadShopState, useShopState } from "@/constants/Shop";
@@ -149,10 +149,15 @@ export default function CampMenu({ sortie, footer }: { /** the way to the board,
 		locked: Object.fromEntries((Object.keys(BOOTHS) as Booth[]).flatMap((stand) => { const why = locked(BOOTHS[stand].building); return why ? [[stand, why]] : []; })) as Partial<Record<Booth, string>>,
 		price: (stand: Booth) => nextCost(camp, BOOTHS[stand].building),
 		buy: (stand: Booth, shown?: number) => build(BOOTHS[stand].building, shown),
+		grow: async (yard: District, shown: number) => {
+			const ok = await villageAction(yard, shown).catch(() => false);
+			void playSfx(ok ? "buildDone" : "invalidPlacement");
+			return ok;
+		},
 		label: (stand: Booth) => {
 			const id = BOOTHS[stand].building;
 			const price = nextCost(camp, id);
-			return price === null ? null : `${t(`camp.hire.${stand}`)} · ${t(`camp.building.${id}`)}`;
+			return price === null ? null : t("camp.lot", { name: t(`camp.building.${id}`), n: camp.levels[id] + 1 });
 		},
 	};
 

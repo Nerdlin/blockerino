@@ -327,3 +327,18 @@ it("turns down the effects that were recorded louder than the music", () => {
 	expect(sfxGain("placeBlock", "sfxWoodPlace")).toBe(0.7);
 	expect(sfxGain("chatPing", "chatPing")).toBe(0.75);
 });
+
+describe("sounds behind another app", () => {
+	const was = Object.getOwnPropertyDescriptor(AppState, "currentState");
+	afterEach(() => { if (was) Object.defineProperty(AppState, "currentState", was); });
+	it.each(["background", "inactive"])("plays nothing at all while the app is %s, the bell of the dawn included", async (state) => {
+		Object.defineProperty(AppState, "currentState", { configurable: true, value: state });
+		const manager = new SoundManager(), play = jest.spyOn(manager as unknown as { playOneShot: () => void }, "playOneShot").mockImplementation(() => undefined);
+		await manager.playSfx("dawnBell", 1);
+		await manager.playSfx("coinIn", 1);
+		expect(play).not.toHaveBeenCalled();
+		Object.defineProperty(AppState, "currentState", { configurable: true, value: "active" });
+		await manager.playSfx("dawnBell", 1);
+		expect(play).toHaveBeenCalledTimes(1);
+	});
+});

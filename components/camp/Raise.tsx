@@ -1,3 +1,4 @@
+import { campNow, setTimeout, clearTimeout } from "@/constants/CampTime";
 import React, { useEffect, useState } from "react";
 import { View } from "react-native";
 import type { Season } from "@/siege-engine/scenery";
@@ -8,9 +9,9 @@ import { SpotArt } from "./Spot";
 
 /** True from the hour `at` on (ms, as Date.now); looked at again when it strikes. */
 export function usePast(at: number | undefined) {
-	const [past, setPast] = useState(() => at !== undefined && Date.now() >= at);
+	const [past, setPast] = useState(() => at !== undefined && campNow() >= at);
 	useEffect(() => {
-		const left = at === undefined ? Infinity : at - Date.now();
+		const left = at === undefined ? Infinity : at - campNow();
 		setPast(left <= 0);
 		if (left <= 0 || left === Infinity) return;
 		const strike = setTimeout(() => setPast(true), left);
@@ -41,9 +42,9 @@ export function Scaffold({ x, w, h, scale, season, testID }: { x: number; w: num
  * blow of the hammer, `ms` the length of the work. The children keep their places in the world.
  */
 export function Raise({ x, w, h, start, ms, scale, quiet, least = 0, children }: { x: number; w: number; h: number; start: number; ms: number; /** what stands from the first: something was here before */ least?: number; scale: number; quiet: boolean; children: React.ReactNode }) {
-	const [step, setStep] = useState(() => raisedStep(Date.now() - start, ms));
+	const [step, setStep] = useState(() => raisedStep(campNow() - start, ms));
 	useEffect(() => {
-		const timers = [.25, .62].map((part, i) => [start + ms * part - Date.now(), i + 1] as const).filter(([left]) => left > 0)
+		const timers = [.25, .62].map((part, i) => [start + ms * part - campNow(), i + 1] as const).filter(([left]) => left > 0)
 			.map(([left, next]) => setTimeout(() => { setStep(next); if (!quiet) emitFx({ t: "raise", x, w: w * .7 }); }, left));
 		return () => timers.forEach(clearTimeout);
 	}, [start, ms, x, w, quiet]);

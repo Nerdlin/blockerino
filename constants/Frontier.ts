@@ -35,11 +35,14 @@ export function resumePlot(front:Front, now:number):Front {
 	const due=now+travelMs(job.index)+(front.land!.cleared & (1<<job.index) ? BUILD_MS : CUT_MS);
 	return job.due<=due ? front : {...front,land:{...front.land!,job:{...job,due}}};
 }
-/** Coins for what plot `i` needs next: the axe, then the building; a wall costs as much more as it is higher. */
-export function plotCost(land:Clearing, i:number, wall:number) {
+/**
+ * Coins for what plot `i` needs next: the axe, then the building. A new wall starts low and is raised from there (Works.ts);
+ * one that lies in ruins gets back the height it had, `wall`, for as much more as it was higher.
+ */
+export function plotCost(land:Clearing, i:number, wall=1) {
 	if(!(land.cleared & (1<<i))) return 1;
 	const {type}=plots[i];
-	return type==="wall" ? 2+Math.max(1,wall) : type==="tower" ? 3 : farmGrows(land,i) ? 3 : 2;
+	return type==="wall" ? 2+((land.fallen??0)&(1<<i) ? Math.max(1,wall) : 1) : type==="tower" ? 3 : farmGrows(land,i) ? 3 : 2;
 }
 export const emptyLand: Clearing = {cleared:0,built:0};
 /** A tree of the front row gives way to the tree on a plot, and further once the plot is cleared. */
@@ -77,9 +80,12 @@ export function settlePlot(front:Front, now:number): Front {
  regrowth[land.job.index]=land.job.due;
  const built=land.built|(land.cleared & bit), fallen=(land.fallen??0) & ~built;
  const manor=(land.manor??0)|(farmGrows(land,land.job.index)?bit:0);
- return {...front,regrowth,land:{cleared:land.cleared|bit,built,...(fallen?{fallen}:{}),...(manor?{manor}:{})}};
+ // whatever goes up on bare ground is of the first level; a wall out of its ruins is as high as it was
+ const raised=(built & ~land.built & ~(land.fallen??0)) && plots[land.job.index].type!=="farm" ? {heights:{...front.heights,["p"+land.job.index]:1}} : {};
+ return {...front,...raised,regrowth,land:{cleared:land.cleared|bit,built,...(fallen?{fallen}:{}),...(manor?{manor}:{})}};
 }
-export function frontier(level:number, built=0) {
+/** `level`: of the inner walls, one number for both or each side by itself. */
+export function frontier(level:number|{west:number;east:number}, built=0) {
 	const inner=borders(level);
 	return {west:built&4?plots[2].x-4:inner.west,east:built&32?plots[5].x+4:inner.east};
 }
