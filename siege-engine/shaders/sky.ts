@@ -75,33 +75,64 @@ vec3 openSea(vec2 p, float horizon) {
 	if (p.y < horizon + 1.0) c = mix(far, uLow, 0.6);
 	return c;
 }
+/**
+ * A row of clouds as a painter lays them: a flat foot, heaps of round tops over it, the light on the crowns and a cool belly.
+ * row: height in the sky (0 top, 1 horizon), size, how fast it drifts.
+ */
+vec3 clouds(vec3 c, vec2 p, vec3 row, vec3 bright, vec3 shade, float h, float seed) {
+	float room = 118.0 * row.y / max(0.4, uCloud.w), x = p.x + floor(uScroll.x * (0.6 + row.z) + uTime * (0.7 + 1.5 * row.z));
+	float cell = floor(x / room), light = -1.0;
+	for (float k = -1.0; k <= 1.0; k += 1.0) {
+		float id = cell + k, own = hash(vec2(id, seed));
+		if (own > 0.62 + uCloud.x * 2.2) continue;
+		float foot = floor(uHorizon * (row.x + 0.17 * (hash(vec2(id, seed + 1.0)) - 0.5)) + 14.0 * row.y);
+		float half_ = room * (0.34 + 0.34 * hash(vec2(id, seed + 2.0))), from = (id + 0.5 + 0.4 * (own - 0.3)) * room;
+		vec2 q = vec2(x - from, p.y - foot);
+		if (abs(q.x) > half_ + 12.0 || q.y > 7.0 || q.y < -34.0 * row.y) continue;
+		// the heaps: great in the middle, small towards the ends, and ragged tatters under the foot
+		float step_ = 8.0 * row.y, at_ = floor(q.x / step_);
+		for (float i = -2.0; i <= 2.0; i += 1.0) {
+			float n = at_ + i, r1 = hash(vec2(n + id * 57.0, seed + 5.0)), r2 = hash(vec2(n * 1.7 + id * 31.0, seed + 9.0));
+			float mid = (n + 0.5 + 0.5 * (r1 - 0.5)) * step_, big = max(0.0, 1.0 - pow(abs(mid) / half_, 1.8));
+			if (big <= 0.0) continue;
+			float r = step_ * (0.45 + 0.85 * r2) * (0.45 + 0.75 * big), up = step_ * big * (0.25 + 0.95 * r1);
+			vec2 e = vec2(q.x - mid, q.y + up);
+			float far = length(e);
+			// the flat foot cuts them, but for a few tatters
+			float low = 1.5 + 2.5 * step(0.6, r1) * row.y;
+			if (far < r && q.y < low) light = max(light, 0.5 - 0.62 * e.y / r - 0.34 * e.x / r - 0.5 * smoothstep(-0.55 * step_, 1.5, q.y));
+		}
+	}
+	if (light < -0.5) return c;
+	vec3 body = mix(shade, bright, light > 0.62 ? 1.0 : light > 0.26 ? 0.66 : light > -0.05 ? 0.34 : 0.1);
+	return mix(c, body, min(0.94, (0.42 + 0.30 * uDay) * uCloudTone.z) * (1.0 - 0.45 * smoothstep(0.55, 0.95, h)));
+}
 void main() {
 	vec2 p = pixel();
 	float h = clamp(p.y / uHorizon, 0.0, 1.0);
-	float g = stepped(h, 26.0, p);
-	vec3 c = g < 0.55 ? mix(uTop, uMid, g / 0.55) : mix(uMid, uLow, (g - 0.55) / 0.45);
+	// every row of the sky is of one colour
+	vec3 c = h < 0.55 ? mix(uTop, uMid, h / 0.55) : mix(uMid, uLow, (h - 0.55) / 0.45);
 
 	float s = hash(p + floor(uScroll.x * 0.2));
 	float twinkle = 0.55 + 0.45 * sin(uTime * (1.0 + s * 900.0 - floor(s * 900.0)) + s * 90.0);
 	c += vec3(0.85, 0.9, 1.0) * step(0.9972, s) * twinkle * uStars * (1.0 - h) * 1.3;
 
-	// the sun or the moon, with a halo in steps
+	// the sun or the moon behind thin air: a pale disc in a few flat rings of light
 	float d = distance(p + 0.5, uDisc.xy);
-	float halo = pow(max(0.0, 1.0 - d / (uDisc.z * 6.5)), 2.4);
-	c += uSun * stepped(halo, 9.0, p) * 0.5 * uDisc.w;
+	float halo = pow(max(0.0, 1.0 - d / (uDisc.z * 7.5)), 2.0);
+	c += uSun * (0.26 * halo + 0.07 * step(d, uDisc.z * 1.9)) * uDisc.w;
 	if (d < uDisc.z) {
-		float spot = noise(p * 0.21 + 4.0);
-		c = mix(c, uSun * (uDay > 0.3 ? 1.0 : 0.86 + 0.14 * step(0.42, spot)), uDisc.w);
+		// two seas on the moon, drawn with a hard edge
+		float spot = step(0.56, noise(floor(p / 1.0) * 0.17 + 4.0));
+		c = mix(c, uSun * (uDay > 0.3 ? 1.04 : 1.0 - 0.13 * spot), uDisc.w);
 	}
 
-	// clouds: long, flat below, lit on the side of the disc
-	vec2 q = vec2((p.x + uScroll.x + uTime * 1.6) * 0.0115 * uCloud.w, p.y * 0.052);
-	float thin = 0.10 - uCloud.x + abs(h - uCloud.y) * uCloud.z;
-	float puff = smoothstep(0.40, 0.56, fbm(q) - thin);
-	float under = smoothstep(0.40, 0.56, fbm(q + vec2(0.0, 0.17)) - thin);
-	vec3 bright = mix(uLow, vec3(1.0), 0.45 * uDay) * (0.55 + 0.5 * uDay) * uCloudTone.y + uSun * halo * 0.5;
-	vec3 shade = mix(uMid, uHaze, 0.5) * uCloudTone.x;
-	c = mix(c, mix(bright, shade, under * 0.75), min(1.0, stepped(puff, 4.0, p) * (0.24 + 0.5 * uDay) * uCloudTone.z));
+	// three rows of clouds: the far ones small and low, the near ones great and slow to pass
+	vec3 bright = mix(uLow, vec3(1.0), 0.5 * uDay) * (0.6 + 0.44 * uDay) * uCloudTone.y;
+	vec3 shade = mix(mix(uMid, uTop, 0.25), uHaze, 0.45) * uCloudTone.x;
+	c = clouds(c, p, vec3(0.62 + 0.10 * uCloud.y, 0.9, 0.55), bright, shade, h, 3.0);
+	c = clouds(c, p, vec3(0.34 + 0.10 * uCloud.y, 1.5, 0.95), bright, shade, h, 11.0);
+	c = clouds(c, p, vec3(0.02 + 0.10 * uCloud.y, 2.3, 1.5), bright, shade, h, 23.0);
 
 	vec3 dim = uAmbient;
 	vec4 m = strip(uMountains, p.x + uScroll.x * 2.0, p.y, uHorizon + 4.0 - uLift.x, 0.0);
@@ -113,7 +144,7 @@ void main() {
 	m = strip(uMountains, p.x + uScroll.y + 300.0, p.y, uHorizon + 12.0 - uLift.y, 1.0);
 	c = mix(c, mix(m.rgb * dim, uHaze, floor((air.y + foot) * 28.0 + 0.5) / 28.0), m.a);
 	float sea = 0.0;
-	if (uShore.w > 0.5 && p.y >= uHorizon - 5.0 && p.x < uShore.x + uShore.z + bayer(p) * 24.0) {
+	if (uShore.w > 0.5 && p.y >= uHorizon - 5.0 && p.x < uShore.x + uShore.z + floor(noise(vec2(p.y * 0.6, 3.0)) * 24.0)) {
 		c = openSea(p, uHorizon - 5.0);
 		sea = 1.0;
 	}

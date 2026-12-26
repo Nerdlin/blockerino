@@ -71,7 +71,7 @@ const K = (n: string): ImageSourcePropType =>
 export const HAMMER_X = CORE_X - .4, BOW_X = CORE_X + 25.4;
 /** Back to front. `w` and `h` are in cells. */
 // Height in cells and proportions of the picture (width / height in its own pixels): the width always follows from them.
-export const KEEPS = [[10, 74 / 56], [9.8, 124 / 69], [14, 111 / 88], [17, 107 / 121], [18, 118 / 109], [26, 120 / 188]] as const;
+export const KEEPS = [[56 / 6, 74 / 56], [9.8, 124 / 69], [12.6, 111 / 88], [15.5, 107 / 121], [16.4, 118 / 109], [21, 120 / 188]] as const;
 /** The middle of the keep. */
 export const KEEP_X = CORE_X + 12.5;
 /** The camp of the first day (scripts/camp-start.py): the king's tent and a hearth, `fire` cells from its left edge. */

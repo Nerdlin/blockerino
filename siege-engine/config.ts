@@ -1,11 +1,11 @@
 import { DAY_MS, GOLDEN_MS, MARCH_MS } from "@/constants/CampClock";
 import type { SelOut } from "./selout";
 
-// Every number worth tuning in the Siege renderer. Lengths are virtual pixels of the 480x270 canvas unless a name says
+// Every number worth tuning in the Siege renderer. Lengths are virtual pixels of the 528x270 canvas unless a name says
 // "cells" (one world cell is 6 virtual pixels); times are seconds; colours are 0xRRGGBB.
 
 export const SIEGE_CONFIG = {
-	view: { width: 480, height: 270, cell: 6, /** pixels past either edge that are drawn already, so nothing comes into being in sight */ ahead: 170 },
+	view: { /** wide enough for a long phone to show it at six screen pixels to one of ours: 520x240 on an S25 Ultra */ width: 528, height: 270, cell: 6, /** pixels past either edge that are drawn already, so nothing comes into being in sight */ ahead: 170 },
 	loop: { step: 1 / 60, maxSteps: 5, maxFps: 105 },
 
 	/** The rider on the screen follows the rider of the game rules on a spring, so he speeds up, coasts and turns with weight. */
@@ -86,8 +86,6 @@ export const SIEGE_CONFIG = {
 		},
 		/** Side light on the edges of sprites facing a lamp: what makes them look round. */
 		relief: 0.75,
-		/** Steps of brightness, joined by a pixel dither. */
-		steps: 22,
 		/** By day the lamps are barely seen. */
 		dayPower: 0.16,
 		contactShadow: 0.32,

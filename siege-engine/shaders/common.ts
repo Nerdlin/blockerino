@@ -1,3 +1,5 @@
+import { SIEGE_CONFIG } from "../config";
+
 export const VERTEX = `#version 300 es
 in vec2 aPosition;
 in vec2 aUV;
@@ -15,7 +17,7 @@ export const HEAD = `#version 300 es
 precision highp float;
 in vec2 vUV;
 out vec4 finalColor;
-const vec2 SIZE = vec2(480.0, 270.0);
+const vec2 SIZE = vec2(${SIEGE_CONFIG.view.width}.0, ${SIEGE_CONFIG.view.height}.0);
 vec2 pixel() { return floor(vUV * SIZE); }
 vec4 at(sampler2D t, vec2 p) { return texture(t, (p + 0.5) / SIZE); }
 float hash(vec2 p) {
@@ -34,5 +36,6 @@ float bayer(vec2 p) {
 	int m[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
 	return (float(m[i.y * 4 + i.x]) + 0.5) / 16.0;
 }
-float stepped(float v, float n, vec2 p) { return floor(v * n + bayer(p)) / n; }
+// flat steps with a clean edge: a chequer of two tones is the mark of a machine, not of a hand
+float stepped(float v, float n, vec2 p) { return floor(v * n + 0.5) / n; }
 `;

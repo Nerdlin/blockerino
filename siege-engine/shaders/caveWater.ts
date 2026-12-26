@@ -32,7 +32,7 @@ void main() {
 	float sx = clamp(p.x + shift, 0.0, SIZE.x - 1.0);
 	vec3 mirror = at(uScene, vec2(sx, max(0.0, uLine - up))).rgb;
 	vec3 deep = mix(vec3(0.030, 0.014, 0.055), vec3(0.012, 0.006, 0.026), depth);
-	vec3 c = mix(mirror, deep, stepped(mix(0.28, 0.74, depth), 12.0, p));
+	vec3 c = mix(mirror, deep, mix(0.28, 0.74, depth));
 
 	// columns of colour, torn across by the ripples
 	float cx = clamp(p.x + shift * 2.0, 0.0, SIZE.x - 1.0);

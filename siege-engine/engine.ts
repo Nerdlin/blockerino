@@ -3,6 +3,8 @@ import "pixi.js/unsafe-eval"; // pages with a strict content policy
 import "pixi.js/mesh";
 import { BufferImageSource, Container, GlProgram, Matrix, Mesh, MeshGeometry, RenderTexture, Shader, Sprite, Texture, UniformGroup, WebGLRenderer } from "pixi.js";
 import { Baker, textureOf } from "./baker";
+import { Brushes, stands } from "./brushes";
+import { CaveFall } from "./caveFall";
 import { LAYERS, SIEGE_CONFIG, type LayerId } from "./config";
 import { Mirror, type Lamp, type Shot } from "./mirror";
 import { Particles, type Speck } from "./particles";
@@ -13,7 +15,6 @@ import { dawnFrame } from "@/constants/DawnCounter";
 import { CANOPYS, PLANTS } from "@/constants/ForestArt";
 import { UNDERGROWTH } from "@/constants/Undergrowth";
 import { ATMOSPHERE } from "./shaders/atmosphere";
-import { BLAST, BURST } from "./shaders/blast";
 import { CAVE_BACK, CAVE_LAMPS } from "./shaders/caveBack";
 import { CAVE_WATER } from "./shaders/caveWater";
 import { VERTEX } from "./shaders/common";
@@ -25,7 +26,7 @@ import { biomeIndex, biomeOf, blendLook, cameraTarget, clampCamera, fixedSteps, 
 import { CAMERA_WEST, SHORE_X } from "@/constants/CampLayout";
 import { SWELL_S } from "@/constants/CaveRaid";
 import { onFx, emitFx, type HoofGait, type SiegeFx } from "./fx";
-import { BLAST_SECONDS, Effects, type EffectStage, type EffectStep } from "./effects";
+import { Effects, type EffectStage, type EffectStep } from "./effects";
 import { TORCH, torchArt, type TorchArt } from "./torch";
 import { beats, siegeAudio, surfaceAt } from "./audio";
 import type { SiegeWorld } from "./state";
@@ -137,6 +138,9 @@ export class SiegeEngine {
 	private mirror: Mirror;
 	private particles = new Particles();
 	private effects = new Effects();
+	private brushes = new Brushes();
+	private caveFall = new CaveFall();
+	private flood = new Pool();
 	private torchArt: TorchArt | null = null;
 	/** the torch in the rider's hand: where its flame burns on the screen, and how much of it there is */
 	private torch = { x: 0, y: 0, way: 1 as 1 | -1, lit: 0 };
@@ -146,7 +150,7 @@ export class SiegeEngine {
 	/** seconds to the next spark off the torch */
 	private sputter = 0;
 	private targets: Record<"sky" | "world" | "lit" | "wet", RenderTexture>;
-	private passes: Record<"sky" | "light" | "water" | "air" | "blast" | "burst" | "caveBack" | "caveWater", Pass>;
+	private passes: Record<"sky" | "light" | "water" | "air" | "caveBack" | "caveWater", Pass>;
 	private columns = new Columns();
 	private world = new Container();
 	private layers: Record<LayerId, Pool>;
@@ -225,11 +229,9 @@ export class SiegeEngine {
 		this.ridges = { island, season: state.season, art: new Turning(null, mountains(island, state.season), ...this.ridgeSize) };
 		this.passes = {
 			sky: new Pass("siege-sky", SKY, { uTop: v3(), uMid: v3(), uLow: v3(), uHaze: v3(), uSun: v3(), uAmbient: v3(), uDisc: v4(), uTime: f(), uStars: f(), uHorizon: f(180), uDay: f(1), uScroll: v4(), uShore: v4(), uWater: v3(), uCloud: v4(), uCloudTone: v4(), uAir: v4(), uLift: v4(), uGrove: v4(), uShade: f(1), uWall: v4() }, { uColumns: this.columns, uMountains: this.ridges.art.texture, uForest: Texture.EMPTY }),
-			light: new Pass("siege-light", LIGHT, { uAmbient: v3(), uLamps: v4(L.max), uColors: v4(L.max), uCount: f(), uRelief: f(L.relief), uSteps: f(L.steps), uGround: f(), uShadow: f(L.contactShadow), uDusk: v4(), uShaft: v3(), uTime: f(), uCamera: f() }, { uSky: this.targets.sky, uWorld: this.targets.world, uColumns: this.columns }),
-			blast: new Pass("siege-blast", BLAST, { uTime: f(), uFront: f(), uGround: f(), uTop: f(), uCamera: f() }, {}),
+			light: new Pass("siege-light", LIGHT, { uAmbient: v3(), uLamps: v4(L.max), uColors: v4(L.max), uCount: f(), uRelief: f(L.relief), uGround: f(), uShadow: f(L.contactShadow), uDusk: v4(), uShaft: v3(), uTime: f(), uCamera: f() }, { uSky: this.targets.sky, uWorld: this.targets.world, uColumns: this.columns }),
 			water: new Pass("siege-water", WATER, { uDeep: v3(), uGlint: v3(), uTime: f(), uLine: f(), uBottom: f(VH), uCamera: f(), uShore: f(), uMirror: v4(), uDash: v4(), uMix: v4(), uTorch: v4() }, { uScene: this.targets.lit }),
-			air: new Pass("siege-atmosphere", ATMOSPHERE, { uHaze: v3(), uTint: v3(), uFog: v4(), uFogMove: v4(), uDusk: v4(), uTime: f(), uCamera: f(), uGround: f(), uLine: f(), uVignette: f(), uBottom: f(VH), uWidth: f(VW) }, { uScene: this.targets.wet, uColumns: this.columns }),
-			burst: new Pass("siege-burst", BURST, { uAge: f(), uGround: f(), uCamera: f(), uMouth: v4() }, {}),
+			air: new Pass("siege-atmosphere", ATMOSPHERE, { uHaze: v3(), uTint: v3(), uFog: v4(), uFogMove: v4(), uDusk: v4(), uTime: f(), uCamera: f(), uGround: f(), uLine: f(), uVignette: f(), uBottom: f(VH), uWidth: f(VW), uGlare: v4() }, { uScene: this.targets.wet, uColumns: this.columns }),
 			// the hall and the water under the eastern portal
 			caveBack: new Pass("siege-cave-back", CAVE_BACK, { uTime: f(), uCamera: f(), uGround: f(), uLamps: v4(CAVE_LAMPS), uColors: v4(CAVE_LAMPS), uCount: f() }, { uFar: Texture.EMPTY, uMid: Texture.EMPTY, uNear: Texture.EMPTY }),
 			caveWater: new Pass("siege-cave-water", CAVE_WATER, { uTime: f(), uLine: f(), uBottom: f(VH), uCamera: f(), uLamps: v4(CAVE_LAMPS), uColors: v4(CAVE_LAMPS), uCount: f() }, { uScene: this.targets.lit }),
@@ -507,12 +509,21 @@ export class SiegeEngine {
 		n.rain = s.weather === "rain"; n.night = this.look.day < 0.45;
 		n.chimneyCount = this.mirror.chimneys;
 		this.effects.step(n);
+		if (this.wave !== null) {
+			// the nearer the flash, the harder the hall trembles and the thicker it rains stone
+			const near = this.closeness();
+			this.caveFall.step(dt, near, left, VW, s.ground * CELL);
+			this.shake = Math.max(this.shake, 0.7 + 2.4 * near * near);
+		} else if (this.caveFall.bits.length) this.caveFall.out();
+		else this.brushes.warm();
 		if (this.torch.lit > 0.3 && (this.sputter -= dt) <= 0) {
 			this.sputter = 0.08 + Math.random() * 0.3;
 			this.effects.ember(this.torch.x + this.drawnLeft, this.torch.y - 6);
 		}
 	}
 	private drawnLeft = 0;
+	/** How near the flash in the cave is to the rider: 0 far behind, 1 upon him. */
+	private closeness() { return this.wave === null ? 0 : Math.max(0, Math.min(1, 1 - (this.wave - this.hero.x) / 42)); }
 	private shakeNow = 0;
 	/** the front of the fire in the cave: the rules move it 25 times a second, the picture glides after it */
 	private wave: number | null = null;
@@ -679,6 +690,7 @@ export class SiegeEngine {
 		this.dust.begin();
 		if (!s.still) this.specks(this.dust, air.dust, left);
 		if (!s.still) this.specks(this.dust, fx.dust, left);
+		if (!s.still) this.specks(this.dust, this.caveFall.bits, left);
 		this.specks(this.dust, fx.smoke, left);
 		this.dust.end();
 		this.renderer.render({ container: this.world, target: this.targets.world, clear: true, clearColor: [0, 0, 0, 0] });
@@ -697,14 +709,11 @@ export class SiegeEngine {
 		this.glow.end();
 		this.renderer.render({ container: this.glow.box, target: this.targets.lit, clear: false });
 		this.burn();
-		if (s.wave) {
-			this.passes.blast.set({ uTime: this.time, uFront: this.front0(left), uGround: ground + shake, uTop: Math.round((ground + shake) * (1 - this.swell)), uCamera: left });
-			this.renderer.render({ container: this.passes.blast.mesh, target: this.targets.lit, clear: false });
-		}
-		const burst = fx.blast;
-		if (burst.on) {
-			this.passes.burst.set({ uAge: burst.age, uGround: ground + shake, uCamera: left, uMouth: [burst.x - left, burst.y + shake, burst.dir, BLAST_SECONDS] });
-			this.renderer.render({ container: this.passes.burst.mesh, target: this.targets.lit, clear: false });
+		if (this.effects.flood.on) {
+			this.flood.begin();
+			this.specks(this.flood, this.effects.gush(ground + shake), left);
+			this.flood.end();
+			this.renderer.render({ container: this.flood.box, target: this.targets.lit, clear: false });
 		}
 
 		this.morning();
@@ -732,7 +741,7 @@ export class SiegeEngine {
 		const F = C.fog;
 		this.passes.air.set({
 			uDusk: dusk, uHaze: look.haze, uTint: look.tint, uFog: [F.ground, F.water, F.groundHeight, F.waterHeight], uFogMove: [F.speed, F.scale, F.steps, look.fog * (s.weather === "clear" ? 1 : 1.3)],
-			uTime: this.time, uCamera: left, uGround: ground, uLine: line, uVignette: F.vignette, uBottom: s.height, uWidth: s.width,
+			uTime: this.time, uCamera: left, uGround: ground, uLine: line, uVignette: F.vignette, uBottom: s.height, uWidth: s.width, uGlare: this.glare(left),
 		});
 		this.renderer.render({ container: this.passes.air.mesh, clear: true });
 	}
@@ -740,6 +749,15 @@ export class SiegeEngine {
 	private front0(left: number) {
 		const s = this.state;
 		return Math.round((s.still || this.wave === null ? s.wave!.value : this.wave) * CELL - left);
+	}
+	/**
+	 * What bleaches the picture: the flash that comes up the cave behind the rider (its front, and how far before it the light
+	 * goes), or the whole of it at once, as he bursts out into the day. The last two: how strong each is, 1 is pure white.
+	 */
+	private glare(left: number): number[] {
+		const s = this.state;
+		if (s.wave) return [this.front0(left), 78, this.swell, s.still ? 0 : 0.05 * this.swell + 0.13 * this.closeness() ** 3];
+		return [0, 1, 0, this.effects.glare];
 	}
 	private empty = new Container();
 	private matrix = new Matrix();
@@ -766,13 +784,26 @@ export class SiegeEngine {
 	}
 
 	/** Adds to a pool between its `begin` and `end`. */
-	private specks(pool: Pool, list: Speck[], left: number, tint = 0xffffff) {
+	private specks(pool: Pool, list: readonly Speck[], left: number, tint = 0xffffff) {
 		for (const p of list) {
-			const x = Math.round(p.x - left);
-			if (p.alpha <= 0.02 || x < -4 || x > VW + 4) continue;
-			const sprite = pool.next(Texture.WHITE);
-			sprite.position.set(x, Math.round(p.y));
-			sprite.scale.set(p.w / Texture.WHITE.width, p.h / Texture.WHITE.height);
+			const x = Math.round(p.x - left), slack = p.art ? 40 : 4;
+			if (p.alpha <= 0.02 || x < -slack || x > VW + slack) continue;
+			const sprite = pool.next(p.art ? this.brushes.at(p.art, p.age, p.life) : Texture.WHITE);
+			sprite.rotation = 0;
+			if (p.art) {
+				// whole pixels whichever way it is turned: a quarter turn goes round the corner of a pixel
+				const { width: w, height: h } = sprite.texture, turn = p.turn ?? 0, y = Math.round(p.y);
+				sprite.scale.set(p.flip ? -1 : 1, 1);
+				if (turn) {
+					sprite.rotation = (turn * Math.PI) / 2;
+					// a flame lying on its side keeps its foot at the place
+					sprite.position.set(turn === 3 ? x - (stands(p.art) ? h : h >> 1) : x + (stands(p.art) ? h : h >> 1), turn === 3 ? y + (w >> 1) : y - (w >> 1));
+					sprite.scale.set(1, 1);
+				} else sprite.position.set(x - (w >> 1) + (p.flip ? w : 0), stands(p.art) ? y - h : y - (h >> 1));
+			} else {
+				sprite.position.set(x, Math.round(p.y));
+				sprite.scale.set(p.w / Texture.WHITE.width, p.h / Texture.WHITE.height);
+			}
 			sprite.tint = times(p.color, tint);
 			sprite.alpha = p.alpha;
 		}
@@ -928,13 +959,10 @@ export class SiegeEngine {
 		// the torch comes up as the day goes, not at a switch; its light comes from the flame itself
 		const t = this.torch;
 		if (t.lit > 0) list.push({ lamp: { x: t.x, y: t.y - 3, kind: "rider", color: [1, 0.72, 0.4], seed: 3, size: 1, power: t.lit }, far: 0 });
-		const burst = this.effects.blast;
-		if (burst.on) list.push({ lamp: { x: burst.x - left, y: burst.y, kind: "blast", color: burst.age < 0.3 ? [1, 0.82, 0.55] : [0.82, 0.44, 1], seed: 11, size: 1, power: Math.max(0, 1 - burst.age / BLAST_SECONDS) / Math.max(0.35, night) }, far: 0 });
+		const flood = this.effects.flood;
+		if (flood.on) list.push({ lamp: { x: flood.x - left + flood.dir * flood.long * 0.4, y: s.ground * CELL - 20, kind: "blast", color: [0.82, 0.3, 0.86], seed: 11, size: 1, power: 0.5 * Math.min(1, flood.long / 90) / Math.max(0.35, night) }, far: 0 });
 		const gold = this.gold;
 		if (gold.on && gold.amount > 0) for (const x of gold.on.lit ?? [gold.on.x]) list.push({ lamp: { x: x * CELL - left, y: s.ground * CELL - 12, kind: "glow", color: [1, 0.8, 0.36], seed: 1, size: 1, power: gold.amount * (0.55 + 0.45 * look.day) }, far: 1 });
-		// the fire lights the cave from its whole height
-		if (s.wave) for (const [n, up] of [16, 62, 108].entries())
-			list.push({ lamp: { x: Math.min(VW + 60, this.front0(left) + 14), y: s.ground * CELL - up, kind: "blast", color: [1, 0.56, 0.24], seed: n * 5, size: 1, power: 0.62 }, far: n });
 		list.sort((a, b) => a.far - b.far);
 		const spots = new Float32Array(C.max * 4), colors = new Float32Array(C.max * 4);
 		const count = Math.min(C.max, list.length);
@@ -1010,6 +1038,8 @@ export class SiegeEngine {
 		this.ridges.art.texture.destroy(true);
 		if (this.torchArt) for (const t of [this.torchArt.stick, ...this.torchArt.flames]) t.destroy(true);
 		this.flame.box.destroy({ children: true });
+		this.flood.box.destroy({ children: true });
+		this.brushes.destroy();
 		for (const t of this.plates.values()) t.destroy(true);
 		this.renderer.destroy({ removeView: false });
 		this.baker.destroy();

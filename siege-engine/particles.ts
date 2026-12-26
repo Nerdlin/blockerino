@@ -1,10 +1,12 @@
+import type { ArtId } from "./brush";
 import { SIEGE_CONFIG } from "./config";
 import type { Season } from "./scenery";
 import type { Gait } from "./sim";
 
 // Sparks, dust, fireflies and weather, in virtual pixels of the world, stepped by the fixed clock.
 
-export type Speck = { x: number; y: number; vx: number; vy: number; age: number; life: number; w: number; h: number; color: number; alpha: number };
+/** A speck is a square of `w` x `h`; with `art` it is a drawn strip instead (siege-engine/brush.ts), its middle at the place, played once over its life. */
+export type Speck = { x: number; y: number; vx: number; vy: number; age: number; life: number; w: number; h: number; color: number; alpha: number; art?: ArtId; /** looks to the left */ flip?: boolean; /** quarter turns, clockwise */ turn?: 0 | 1 | 2 | 3 };
 /** Where a list is drawn: lit by the lamps, shining by itself, or in front of everything. */
 export type Air = { dust: Speck[]; glow: Speck[]; front: Speck[] };
 export type AirInput = {
@@ -53,8 +55,9 @@ export class Particles {
 			s.x += s.vx * i.dt;
 			s.y += s.vy * i.dt;
 			const k = s.age / s.life;
+			// it cools and winks out; a pixel is never half there
 			s.color = EMBERS[Math.min(3, Math.floor(k * 4))];
-			s.alpha = k < 0.7 ? 1 : (1 - k) / 0.3;
+			s.alpha = k < 0.75 || Math.floor(s.age * 14) % 2 ? 1 : 0;
 		}
 		this.sparks = this.sparks.filter((s) => s.age < s.life);
 
@@ -66,7 +69,7 @@ export class Particles {
 			if (list === this.gold) p.vy += 60 * i.dt;
 			p.x += p.vx * i.dt;
 			p.y += p.vy * i.dt;
-			p.alpha = Math.min(1, 2 * (1 - p.age / p.life));
+			p.alpha = p.age < 0 ? 0 : 1;
 		}
 		this.puffs = alive(this.puffs);
 		this.gold = alive(this.gold);
@@ -75,7 +78,8 @@ export class Particles {
 			d.vy += 26 * i.dt;
 			d.x += d.vx * i.dt;
 			d.y = Math.min(i.ground, d.y + d.vy * i.dt);
-			d.alpha = 0.8 * (1 - d.age / d.life);
+			d.alpha = d.age < 0 ? 0 : 1;
+			if (d.w > 1 && !d.art && d.age > d.life * 0.6) d.w = 1;
 		}
 		this.dust = alive(this.dust);
 
@@ -110,12 +114,12 @@ export class Particles {
 			f.y += Math.cos(f.age * 0.9 + s * 2) * 5 * i.dt;
 			f.y = Math.max(i.ground - (i.dark ? 40 : 90), Math.min(i.ground - 3, f.y));
 			f.color = i.dark ? 0xe6ff7a : 0xfff3cc;
-			f.alpha = i.dark ? (i.season === "winter" ? 0 : Math.max(0, Math.sin(f.age * 1.7 + s))) : 0.42 * Math.max(0, Math.sin(f.age * 0.6 + s)) * i.day;
+			f.alpha = i.dark ? (i.season === "winter" ? 0 : Math.sin(f.age * 1.7 + s) > 0.25 ? 1 : 0) : Math.sin(f.age * 0.6 + s) > 0.55 ? 0.5 * i.day : 0;
 		}
 
 		const colors = LEAVES[i.season];
 		const falling = i.cave || !colors.length ? 0 : i.season === "autumn" ? C.leaves : Math.round(C.leaves / 3);
-		while (this.leaves.length < falling) this.leaves.push({ x: i.left + r() * i.width, y: r() * i.ground, vx: 0, vy: 0, age: r() * 9, life: 0, w: 2, h: 1, color: 0, alpha: 0.95, seed: r() });
+		while (this.leaves.length < falling) this.leaves.push({ x: i.left + r() * i.width, y: r() * i.ground, vx: 0, vy: 0, age: r() * 9, life: 0, w: 2, h: 1, color: 0, alpha: 1, seed: r() });
 		if (this.leaves.length > falling) this.leaves.length = falling;
 		for (const l of this.leaves) {
 			l.age += i.dt;
@@ -137,12 +141,15 @@ export class Particles {
 		this.lastSpeed = h.speed;
 		this.braked = Math.max(0, this.braked - i.dt);
 		const color = i.season === "winter" || i.weather === "snow" ? 0xe8f0fa : i.cave ? 0x6d5a78 : 0xb59a72;
-		const speck = (x: number, vx: number, vy: number, life: number, w: number) => this.dust.push({ x, y: i.ground - 1, vx, vy, age: 0, life, w, h: 1, color, alpha: 0.8 });
+		const speck = (x: number, vx: number, vy: number, life: number, w: number) => this.dust.push({ x, y: i.ground - 1, vx, vy, age: 0, life, w, h: 1, color, alpha: 1 });
+		/** a clod turned up by a hoof, and the dust that rolls after it */
+		const roll = (x: number, vx: number, art: ArtId, life: number) => this.puffs.push({ x, y: i.ground, vx, vy: 0, age: 0, life, w: 1, h: 1, color, alpha: 1, art, flip: vx < 0 });
 		const stride = h.gait === "gallop" ? C.strideRun : C.strideWalk;
 		const fall = Math.floor(h.ridden / (stride / 2));
 		if (fall !== this.pace && (h.gait === "trot" || h.gait === "gallop")) {
 			const way = -Math.sign(h.speed);
 			for (let n = h.gait === "gallop" ? 3 : 1; n > 0; n--) speck(h.x + way * (4 + r() * 8), way * (4 + r() * 10), -5 - r() * 9, 0.4 + r() * 0.4, r() < 0.4 ? 2 : 1);
+			if (h.gait === "gallop") roll(h.x + way * (7 + r() * 5), way * (8 + r() * 8), r() < 0.5 ? "scuff7" : "scuff12", 0.42 + r() * 0.14);
 		}
 		this.pace = fall;
 		// he wheels round on the spot: a scrape of earth from under the hooves covers the turn
@@ -153,6 +160,8 @@ export class Particles {
 		if (h.speed * before > 0 && (Math.abs(before) - speed) / i.dt <= 20) return;
 		this.braked = 0.6;
 		const way = Math.sign(before);
+		roll(h.x + way * 9, way * 26, "scuff20", 0.6);
+		roll(h.x + way * 3, way * 14, "scuff12", 0.5);
 		for (let n = 8 + Math.floor(r() * 3); n > 0; n--) speck(h.x + way * (6 + r() * 8), way * (10 + r() * 30), -6 - r() * 16, 0.35 + r() * 0.35, r() < 0.5 ? 2 : 1);
 	}
 
@@ -162,10 +171,8 @@ export class Particles {
 		this.spent += i.dt;
 		if (this.spent < (b.moving ? 0.9 : 1.3)) return;
 		this.spent = 0;
-		for (let n = 0; n < 3; n++) {
-			const size = r() < 0.5 ? 2 : 1;
-			this.puffs.push({ x: b.x + b.way * (30 + n * 2), y: i.ground - 52 + (r() - 0.5) * 3, vx: b.way * (6 + r() * 2), vy: -3 - r() * 2, age: 0, life: 0.7, w: size, h: size, color: 0xdfe6ee, alpha: 1 });
-		}
+		// one curl out of the nostrils that opens and breaks into dots
+		this.puffs.push({ x: b.x + b.way * 21, y: i.ground - 23 + (r() - 0.5) * 2, vx: b.way * (7 + r() * 2), vy: -2, age: 0, life: 0.8, w: 1, h: 1, color: 0xdfe6ee, alpha: 1, art: "curl", flip: b.way < 0 });
 	}
 
 	/** Gold flashing off a coin, or chips off a hammer. */
@@ -179,7 +186,7 @@ export class Particles {
 	chips(x: number, y: number, count: number, kind: "build" | "chop") {
 		const r = this.random, colors = kind === "chop" ? [0xe2bd84, 0xc4935a, 0x8a5c36] : [0xd9b078, 0x9a6b40];
 		for (let n = 0; n < count && this.dust.length < 90; n++)
-			this.dust.push({ x, y, vx: (r() - 0.5) * 44, vy: -14 - r() * 16, age: 0, life: 0.7 + r() * 0.4, w: r() < 0.4 ? 2 : 1, h: 1, color: colors[Math.floor(r() * colors.length)], alpha: 1 });
+			this.dust.push({ x, y, vx: (r() - 0.5) * 44, vy: -14 - r() * 16, age: 0, life: 0.7 + r() * 0.4, w: r() < 0.4 ? 2 : 1, h: 1, color: colors[Math.floor(r() * colors.length)], alpha: 1, ...(r() < 0.4 ? { art: "chip" as const } : {}) });
 		if (kind === "build") this.burst(x, y, 1);
 	}
 	/** A short cloud of gold round somebody who takes up his tool. */
@@ -187,15 +194,15 @@ export class Particles {
 		const r = this.random;
 		for (let n = 0; n < 18; n++) {
 			const turn = (n / 18) * Math.PI * 2, far = 5 + r() * 5;
-			this.gold.push({ x: x + Math.cos(turn) * far, y: ground - 10 + Math.sin(turn) * far * 1.1, vx: Math.cos(turn) * 9, vy: Math.sin(turn) * 9 - 24, age: 0, life: 0.55 + r() * 0.35, w: n % 3 ? 1 : 2, h: n % 3 ? 1 : 2, color: n % 4 ? 0xffc83a : 0xfff6c0, alpha: 1 });
+			this.gold.push({ x: x + Math.cos(turn) * far, y: ground - 10 + Math.sin(turn) * far * 1.1, vx: Math.cos(turn) * 9, vy: Math.sin(turn) * 9 - 24, age: 0, life: 0.55 + r() * 0.35, w: 1, h: 1, color: n % 4 ? 0xffc83a : 0xfff6c0, alpha: 1, ...(n % 3 ? {} : { art: "glint2" as const }) });
 		}
 	}
 	/** Dust along the foot of what is being built. */
 	cloud(x: number, ground: number, width: number) {
 		const r = this.random;
 		for (let n = 0; n < 14; n++) {
-			const size = 2 + Math.floor(r() * 3), at = (r() - 0.5) * width;
-			this.puffs.push({ x: x + at, y: ground - 1 - r() * 5, vx: Math.sign(at) * (4 + r() * 9), vy: -3 - r() * 7, age: 0, life: 0.6 + r() * 0.5, w: size, h: size, color: r() < 0.5 ? 0xd9c7a2 : 0xb9a47e, alpha: 0.8 });
+			const at = (r() - 0.5) * width, art = (["scuff7", "scuff12", "scuff12", "scuff20"] as const)[Math.floor(r() * 4)];
+			this.puffs.push({ x: x + at, y: ground, vx: Math.sign(at) * (4 + r() * 9), vy: 0, age: -r() * 0.12, life: 0.6 + r() * 0.5, w: 1, h: 1, color: r() < 0.5 ? 0xd9c7a2 : 0xb9a47e, alpha: 0, art, flip: at < 0 });
 		}
 	}
 	/** A tree goes over: its leaves come off along the whole crown and drift down to the grass. */
@@ -204,12 +211,12 @@ export class Particles {
 		for (let n = 0; n < 46; n++) {
 			// from the ground up the crown lies further and further to the side it falls
 			const up = 0.35 + 0.65 * r();
-			this.dust.push({ x: x + way * up * high * (0.35 + 0.6 * r()) + (r() - 0.5) * 10, y: ground - up * high * (0.15 + 0.6 * r()), vx: way * (4 + r() * 18) + (r() - 0.5) * 16, vy: -16 + r() * 14, age: -r() * 0.35, life: 1.3 + r() * 1.1, w: r() < 0.5 ? 2 : 1, h: 1, color: colors[Math.floor(r() * colors.length)], alpha: 0 });
+			this.dust.push({ x: x + way * up * high * (0.35 + 0.6 * r()) + (r() - 0.5) * 10, y: ground - up * high * (0.15 + 0.6 * r()), vx: way * (4 + r() * 18) + (r() - 0.5) * 16, vy: -16 + r() * 14, age: -r() * 0.35, life: 1.3 + r() * 1.1, w: 1, h: 1, color: colors[Math.floor(r() * colors.length)], alpha: 0, ...(r() < 0.6 ? { art: "leaf" as const } : {}) });
 		}
 		this.cloud(x + way * high * 0.5, ground, high * 0.8);
 	}
 
 	get air(): Air {
-		return { dust: [...this.dust.filter((d) => d.age >= 0), ...this.leaves, ...this.puffs], glow: [...this.sparks, ...this.floats, ...this.gold], front: this.drops };
+		return { dust: [...this.dust.filter((d) => d.age >= 0), ...this.leaves, ...this.puffs.filter((p) => p.age >= 0)], glow: [...this.sparks, ...this.floats, ...this.gold], front: this.drops };
 	}
 }

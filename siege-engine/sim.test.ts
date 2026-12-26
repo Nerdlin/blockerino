@@ -109,15 +109,17 @@ describe("time of day", () => {
 });
 
 describe("whole-pixel zoom", () => {
-	it("never leaves the 480x270 canvas and never uses half a pixel", () => {
+	it("never leaves the canvas and never uses half a pixel", () => {
 		for (const [w, h, dpr] of [[1920, 1080, 1], [1536, 864, 1.25], [390, 527, 3], [320, 170, 3], [384, 204, 1], [820, 1180, 2], [2560, 1440, 1.5]]) {
 			const fit = fitView(w, h, dpr);
 			expect(Number.isInteger(fit.zoom)).toBe(true);
-			expect((fit.width * dpr) / fit.zoom).toBeLessThanOrEqual(480.001);
+			expect((fit.width * dpr) / fit.zoom).toBeLessThanOrEqual(SIEGE_CONFIG.view.width + 0.001);
 			expect((fit.height * dpr) / fit.zoom).toBeLessThanOrEqual(270.001);
 			expect(fit.scale * dpr).toBeCloseTo(6 * fit.zoom);
 		}
 		expect(fitView(1920, 1080, 1)).toMatchObject({ zoom: 4, width: 1920, height: 1080 });
+		// a long phone on its side: six screen pixels to one of ours, as wide a world as the canvas holds
+		expect(fitView(780, 360, 4)).toMatchObject({ zoom: 6, width: 780, height: 360 });
 	});
 });
 
@@ -203,7 +205,7 @@ describe("dust and breath", () => {
 		ride(p, 2, {});
 		expect(pale(p)).toBe(0);
 		ride(p, 1, { breath: { x: 100, way: 1, moving: true } });
-		expect(pale(p)).toBe(3);
+		expect(pale(p)).toBe(1);
 	});
 	it("throws dust in footfalls and a burst when pulling up", () => {
 		const p = new Particles(() => 0.5);

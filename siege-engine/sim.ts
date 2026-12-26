@@ -188,10 +188,10 @@ export function windAt(time: number, x: number, phase = 0): number {
 
 export type Fit = { /** device pixels to one virtual pixel, always whole */ zoom: number; width: number; height: number; /** CSS pixels to a world cell */ scale: number };
 /**
- * Chooses the whole-number zoom for a scene of `width` x `height` CSS pixels: the window never leaves the 480x270 canvas, and it
+ * Chooses the whole-number zoom for a scene of `width` x `height` CSS pixels: the window never leaves the canvas, and it
  * shows between `minCells` and `maxCells` of the world across. A tall window is cut in height rather than zoomed in too far.
  */
-export function fitView(width: number, height: number, dpr: number, minCells = 36, maxCells = 80): Fit {
+export function fitView(width: number, height: number, dpr: number, minCells = 36, maxCells = 88): Fit {
 	const { width: VW, height: VH, cell } = SIEGE_CONFIG.view;
 	const w = width * dpr, h = height * dpr;
 	let zoom = Math.max(1, Math.ceil(Math.max(w / VW, h / VH) - 0.001));

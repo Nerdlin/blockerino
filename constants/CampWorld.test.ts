@@ -78,7 +78,7 @@ describe("the wide camp", () => {
 	it("builds a bigger keep as the camp grows", () => {
 		const small = keepFor({ wall: 0, tower: 0, fire: 0, flag: 0 });
 		const big = keepFor({ wall: 6, tower: 6, fire: 6, flag: 6 });
-		expect(big.w).toBeGreaterThan(small.w);
+		expect(big.h).toBeGreaterThan(small.h);
 		expect(CORE_X).toBeGreaterThan(0);
 	});
 	it("sweeps the camera across the world and back", () => {
