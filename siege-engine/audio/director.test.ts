@@ -425,7 +425,7 @@ const EVERY: Record<SiegeFx["t"], SiegeFx> = {
 	spit: { t: "spit", x: 0 }, grab: { t: "grab", x: 0, row: 12 }, wingBeat: { t: "wingBeat", x: 0, dir: 1 }, horn: { t: "horn", x: 0 }, splash: { t: "splash", x: 0 }, spearBreak: { t: "spearBreak", x: 0 }, bolt: { t: "bolt", x: 0, toX: 5, flightMs: 400 }, caveBlast: { t: "caveBlast", x: 0, dir: 1 }, collapse: { t: "collapse", x: 0, w: 9 },
 	graze: { t: "graze", x: 0 }, aegis: { t: "aegis", x: 0 }, breath: { t: "breath", x: 0, toX: 9, ms: 500 }, pounce: { t: "pounce", x: 0, dir: 1 }, hoofFire: { t: "hoofFire", x: 0, dir: 1 }, bell: { t: "bell", x: 0 }, castOff: { t: "castOff", x: 0 }, catapult: { t: "catapult", x: 0, toX: 5, flightMs: 800 }, fireBurst: { t: "fireBurst", x: 0 },
 	snort: { t: "snort", x: 0 }, neigh: { t: "neigh", x: 0 }, growl: { t: "growl", x: 0 }, built: { t: "built", x: 0 }, crownFall: { t: "crownFall", x: 0 }, crownUp: { t: "crownUp", x: 0 }, seat: { t: "seat", x: 0 }, fuse: { t: "fuse", x: 0 }, wheels: { t: "wheels", x: 0 }, riftHit: { t: "riftHit", x: 0 }, denied: { t: "denied", x: 0 },
-	foeDown: { t: "foeDown", x: 0, big: true }, teleport: { t: "teleport", x: 0 }, bless: { t: "bless", x: 0 }, victory: { t: "victory" }, defeat: { t: "defeat" },
+	foeDown: { t: "foeDown", x: 0, big: true }, teleport: { t: "teleport", x: 0 }, bless: { t: "bless", x: 0 }, clash: { t: "clash", x: 0, by: "blade" }, snarl: { t: "snarl", x: 0 }, bolting: { t: "bolting", x: 0 }, toolFall: { t: "toolFall", x: 0 }, victory: { t: "victory" }, defeat: { t: "defeat" },
 };
 test.each(Object.keys(EVERY) as SiegeFx["t"][])("%s is not silent", (id) => {
 	const { audio, owner, ctx } = setup();

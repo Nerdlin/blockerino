@@ -15,13 +15,14 @@ import { CoastArt } from "../Coast";
 import React, { useEffect } from "react";
 import { StyleSheet, View } from "react-native";
 import { FrontArt, MarchArt } from "../FrontArt";
-import Svg, { Path, Rect } from "react-native-svg";
+import Svg, { Path } from "react-native-svg";
 import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useFrameCallback, useSharedValue, withDelay, withRepeat, withSequence, withTiming, type SharedValue } from "react-native-reanimated";
 import type { PeopleSheet } from "@/constants/CampPeople";
 import { FOLK } from "@/constants/CampFolk";
 import { KEEP_X, FARM_X, FOLK_RUN, TENT_X, hireRoute, HIRE_MS, HIRE_CHANGE_MS, COIN_LAND_MS, STANDS, type Stand } from "@/constants/CampWorld";
 import { emitFx } from "@/siege-engine/fx";
-import { GROUND, HAMMER_SWING, HARVEST, PIXELATED, RESTING, STRIDE_CELLS, SheetView, Perch, seeded, styles } from "./parts";
+import { DEER_STRIDE, strideAt, TURNS } from "@/constants/Stride";
+import { BOW_DOWN, BREATH, GROUND, HAMMER_SWING, HARVEST, PIXELATED, RESTING, STRIDE_CELLS, SheetView, Perch, seeded, styles } from "./parts";
 import { Arrow } from "./arrow";
 import { type GreedStage, BurnPatch } from "./raiders";
 import { type Drops, CoinArt, CoinDrop, Litter } from "./drops";
@@ -37,7 +38,8 @@ export function Recruit({ poor, worker, scale, id, rider, start: vagrant }: { po
 		elapsed.value = withTiming(HIRE_MS, { duration: HIRE_MS, easing: Easing.linear });
 		// the tool is in his hands: a puff of golden sparks, and he is somebody else
 		const change = setTimeout(() => emitFx({ t: "spark", x: exchange }), HIRE_CHANGE_MS);
-		return () => { clearTimeout(change); cancelAnimation(elapsed); };
+		const coin = setTimeout(() => emitFx({ t: "coinBounce", x: exchange, vel: .7 }), COIN_LAND_MS);
+		return () => { clearTimeout(change); clearTimeout(coin); cancelAnimation(elapsed); };
 	}, [elapsed, exchange]);
 	const body = useAnimatedStyle(() => {
 		const time = elapsed.value;
@@ -46,7 +48,8 @@ export function Recruit({ poor, worker, scale, id, rider, start: vagrant }: { po
 		const end = hired ? job : exchange;
 		const progress = hired ? (time - HIRE_CHANGE_MS) / (HIRE_MS - HIRE_CHANGE_MS) : Math.min(1, time / 1050);
 		const x = start + (end - start) * progress;
-		frame.value = progress === 1 ? 0 : Math.floor(Math.abs(x - start) / STRIDE_CELLS * 8) % 8;
+		const speed = Math.abs(end - start) / (hired ? HIRE_MS - HIRE_CHANGE_MS : 1050) * 1000;
+		frame.value = progress === 1 ? 0 : Math.floor(Math.abs(x - start) / strideAt(STRIDE_CELLS, speed, TURNS.foot) * 8) % 8;
 		return { transform: [{ translateX: x * scale }, { scaleX: end < start ? -1 : 1 }] };
 	});
 	const waiting = useAnimatedStyle(() => ({ opacity: elapsed.value < HIRE_CHANGE_MS ? 1 : 0 }));
@@ -98,6 +101,8 @@ export function useWalk(x: SharedValue<number>, { to, roam = 0, speed, roamSpeed
 	const [moving, setMoving] = React.useState(false);
 	const facing = useSharedValue(1);
 	const origin = useSharedValue(0);
+	/** cells to one turn of his legs at the pace of this leg */
+	const stride = useSharedValue<number>(STRIDE_CELLS);
 	// the same direction for the pictures that React swaps
 	const [dir, setDir] = React.useState(1);
 	const arrived = React.useRef(onArrive);
@@ -119,6 +124,7 @@ export function useWalk(x: SharedValue<number>, { to, roam = 0, speed, roamSpeed
 			facing.value = dest < start ? -1 : 1;
 			setDir(dest < start ? -1 : 1);
 			origin.value = start;
+			stride.value = strideAt(STRIDE_CELLS, v, TURNS.foot);
 			setMoving(true);
 			x.value = withTiming(dest, { duration: ms, easing: Easing.linear });
 			timer = setTimeout(() => { setMoving(false); then(); }, ms);
@@ -130,7 +136,7 @@ export function useWalk(x: SharedValue<number>, { to, roam = 0, speed, roamSpeed
 		leg(to, speed, () => { arrived.current?.(); stroll(); });
 		return () => { clearTimeout(timer); cancelAnimation(x); };
 	}, [to, roam, speed, roamSpeed, pause, quiet, x, facing, origin]);
-	return { moving, facing, origin, dir };
+	return { moving, facing, origin, stride, dir };
 }
 
 /** Who of the village is out in the open now, and where: a raider robs only somebody he has really reached. */
@@ -152,7 +158,7 @@ export function Walker({ who, sheet, scale, x: shared, from, feet = GROUND, face
 		roster.set(name, place);
 		return () => { if (roster.get(name) === place) roster.delete(name); };
 	}, [roster, name, tool, x]);
-	const { moving, facing, origin } = useWalk(x, walk);
+	const { moving, facing, origin, stride } = useWalk(x, walk);
 	const step = useSharedValue(0);
 	const clock = useSharedValue(0);
 	const zero = useSharedValue(0);
@@ -162,9 +168,9 @@ export function Walker({ who, sheet, scale, x: shared, from, feet = GROUND, face
 	const quiet = !!walk.quiet;
 	useEffect(() => {
 		clock.value = 0;
-		if (!quiet) clock.value = withRepeat(withTiming(pose.frames - .51, { duration: pose.frames * 150, easing: Easing.linear }), -1, false);
+		if (!quiet) clock.value = withRepeat(withTiming(pose.frames - .51, { duration: rest ? pose.frames * 150 : bend ? 1500 : 2600, easing: Easing.linear }), -1, false);
 		return () => cancelAnimation(clock);
-	}, [clock, pose.frames, quiet]);
+	}, [clock, pose.frames, quiet, !!rest, bend]);
 	useEffect(() => {
 		change.value = morph ? withTiming(1, { duration: 600 }) : 0;
 		return () => cancelAnimation(change);
@@ -173,13 +179,13 @@ export function Walker({ who, sheet, scale, x: shared, from, feet = GROUND, face
 	const w = sheet.w / ppc;
 	const h = sheet.h / ppc;
 	const body = useAnimatedStyle(() => {
-		step.value = Math.floor(Math.abs(x.value - origin.value) / STRIDE_CELLS * sheet.frames) % sheet.frames;
+		step.value = Math.floor(Math.abs(x.value - origin.value) / stride.value * sheet.frames) % sheet.frames;
 		const wave = Math.sin(clock.value / pose.frames * Math.PI * 2);
 		return { transform: [
 			{ translateX: (x.value - w / 2) * scale },
 			{ scaleX: moving || face === undefined ? facing.value : face },
-			{ rotate: (bend && !moving && !work ? Math.max(0, wave) * 24 : 0) + "deg" },
-			{ scaleY: moving || rest ? 1 : 1 + .018 * wave },
+			// whole rows go, nothing is tipped or squeezed: he breathes, or bends over his work
+			{ scaleY: moving || rest || wave < .1 ? 1 : bend ? BOW_DOWN : BREATH },
 		] };
 	});
 	const before = useAnimatedStyle(() => ({ opacity: 1 - change.value }));
@@ -277,19 +283,13 @@ export function Knocker({ sheet, scale, x, phase, kind = "build", silent = false
 	}, [at, kind, phase, silent]);
 	const baked = sheet === FOLK.classic.builder;
 	const body = useAnimatedStyle(() => {
-		frame.value = baked ? Math.round(t.value * 7) : 0;
-		return { transform: [{ scaleX: flip ? -1 : 1 }, { scaleY: 1 - t.value * 0.03 }] };
+		// the sixth picture is the hammer on the wood: it comes with the sound of it
+		frame.value = baked ? Math.round(t.value * 6) : 0;
+		return { transform: [{ scaleX: flip ? -1 : 1 }, { scaleY: !baked && t.value > .5 ? BOW_DOWN : 1 }] };
 	});
-	const hammer = useAnimatedStyle(() => ({ transform: [{ rotate: `${-70 + t.value * 100}deg` }] }));
 	return (
-		<Animated.View style={[styles.actor, { left: x * scale, top: (GROUND - h) * scale, width: w * scale, height: h * scale }, body]}>
+		<Animated.View style={[styles.actor, { transformOrigin: "50% 100%", left: x * scale, top: (GROUND - h) * scale, width: w * scale, height: h * scale }, body]}>
 			<SheetView sheet={baked ? HAMMER_SWING : sheet} scale={scale} frame={frame} />
-			{!baked && <Animated.View style={[{ position: "absolute", left: w * 0.62 * scale, top: h * 0.3 * scale, width: 1.6 * scale, height: 1.6 * scale, transformOrigin: "10% 90%" }, hammer]}>
-				<Svg width={1.6 * scale} height={1.6 * scale} viewBox="0 0 8 8">
-					<Rect x={0} y={5} width={5} height={1} fill="#8B5A2B" />
-					<Rect x={4} y={2} width={4} height={3} fill="#9AA3B2" />
-				</Svg>
-			</Animated.View>}
 		</Animated.View>
 	);
 }
@@ -360,6 +360,7 @@ export function ForestDeer({ start = 171, loose, onMarked, lure = false, prey, .
 	const tell = React.useRef(onMarked);
 	tell.current = onMarked;
 	const mark = React.useCallback(() => tell.current(), []);
+	const bound = useSharedValue(DEER_STRIDE), beat = React.useCallback((at: number) => { if (!quiet) emitFx({ t: "bolting", x: at }); }, [quiet]);
 	const [bitten, bite] = React.useState<number>();
 	const hunter = React.useMemo(() => prey && { ...prey, caught: (at: number, key: number) => { marked.value = true; cancelAnimation(x); bite(at); prey.caught(at, key); } }, [prey, marked, x]);
 	useProwl(bitten === undefined ? hunter : undefined, () => x.value, start, DEER_SNAP);
@@ -380,6 +381,9 @@ export function ForestDeer({ start = 171, loose, onMarked, lure = false, prey, .
 			direction.value = distance > 0 ? 1 : -1;
 			x.value = Math.max(105, Math.min(FARM_X - 3, x.value + ms * pace.value / 1000 * direction.value));
 			before.value = heroX.value;
+			// two beats to a bound, for as long as he runs for his life
+			bound.value += ms * pace.value / 1000;
+			if (pace.value > 10 && bound.value > DEER_STRIDE) { bound.value = 0; runOnJS(beat)(x.value); }
 		}
 		if (x.value >= FARM_X - 3) {
 			marked.value = true;
@@ -524,10 +528,12 @@ export function Refugee({x,tool,sheet,quiet,scale,returned}:{x:number;tool:Stand
   const duration=Math.abs(end-x)*FLEE_MS;
   pos.value=quiet?end:withTiming(end,{duration,easing:Easing.linear});
   drop.value=quiet?1:withTiming(1,{duration:450,easing:Easing.linear});
-  if(!quiet)frame.value=withRepeat(withTiming(sheet.frames-.51,{duration:460,easing:Easing.linear}),-1,false);
+  if(!quiet)frame.value=withRepeat(withTiming(sheet.frames-.51,{duration:1000/TURNS.foot,easing:Easing.linear}),-1,false);
   const spark=setTimeout(()=>emitFx({t:"spark",x:end}),duration+500);
+  // it strikes the road at the end of its arc
+  const clack=quiet?undefined:setTimeout(()=>emitFx({t:"toolFall",x}),430);
   const timer=setTimeout(()=>callback.current(),duration+1100);
-  return ()=>{clearTimeout(timer);clearTimeout(spark);cancelAnimation(pos);cancelAnimation(frame);cancelAnimation(drop);};
+  return ()=>{clearTimeout(timer);clearTimeout(spark);clearTimeout(clack);cancelAnimation(pos);cancelAnimation(frame);cancelAnimation(drop);};
  },[x,end,sheet.frames,pos,frame,drop,quiet]);
  const run=useAnimatedStyle(()=>({left:(pos.value-2.5)*scale,transform:[{scaleX:end<x?-1:1}]}));
  const fall=useAnimatedStyle(()=>({top:(21+2*drop.value-2.5*Math.sin(drop.value*Math.PI))*scale,transform:[{translateX:(end<x?-1.5:1.5)*drop.value*scale},{rotate:(drop.value*90)+"deg"}]}));

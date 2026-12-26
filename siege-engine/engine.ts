@@ -1,7 +1,7 @@
 import { campNow, campStopped, dropFrame, liveFrame } from "@/constants/CampTime";
 import "pixi.js/unsafe-eval"; // pages with a strict content policy
 import "pixi.js/mesh";
-import { BufferImageSource, Container, GlProgram, Matrix, Mesh, MeshGeometry, RenderTexture, Shader, Sprite, Texture, UniformGroup, WebGLRenderer } from "pixi.js";
+import { BufferImageSource, Container, GlProgram, Matrix, Mesh, MeshGeometry, Rectangle, RenderTexture, Shader, Sprite, Texture, UniformGroup, WebGLRenderer } from "pixi.js";
 import { Baker, textureOf } from "./baker";
 import { Brushes, stands } from "./brushes";
 import { CaveFall } from "./caveFall";
@@ -26,7 +26,7 @@ import { biomeIndex, biomeOf, blendLook, cameraTarget, clampCamera, fixedSteps, 
 import { CAMERA_WEST, SHORE_X } from "@/constants/CampLayout";
 import { onFx, emitFx, type HoofGait, type SiegeFx } from "./fx";
 import { Effects, type EffectStage, type EffectStep } from "./effects";
-import { TORCH, torchArt, type TorchArt } from "./torch";
+import { blownBy, TORCH, torchArt, type TorchArt } from "./torch";
 import { beats, siegeAudio, surfaceAt } from "./audio";
 import type { SiegeWorld } from "./state";
 
@@ -140,8 +140,10 @@ export class SiegeEngine {
 	private brushes = new Brushes();
 	private caveFall = new CaveFall();
 	private torchArt: TorchArt | null = null;
+	/** how dark the wood is where he rides, 0..1 */
+	private gloom = 0;
 	/** the torch in the rider's hand: where its flame burns on the screen, and how much of it there is */
-	private torch = { x: 0, y: 0, way: 1 as 1 | -1, lit: 0 };
+	private torch = { x: 0, y: 0, way: 1 as 1 | -1, lit: 0, /** how far its flame is blown back, in strips of torch.ts */ blown: 0 };
 	private flame = new Pool();
 	/** what the effects are told at every step, filled anew */
 	private weatherNow: EffectStep = { dt: 0, time: 0, left: 0, width: VW, height: VH, line: null, wind: 0, rain: false, night: false, chimneys: [], chimneyCount: 0 };
@@ -228,7 +230,7 @@ export class SiegeEngine {
 		this.passes = {
 			sky: new Pass("siege-sky", SKY, { uTop: v3(), uMid: v3(), uLow: v3(), uHaze: v3(), uSun: v3(), uAmbient: v3(), uDisc: v4(), uTime: f(), uStars: f(), uHorizon: f(180), uDay: f(1), uScroll: v4(), uShore: v4(), uWater: v3(), uCloud: v4(), uCloudTone: v4(), uAir: v4(), uLift: v4(), uGrove: v4(), uShade: f(1), uWall: v4() }, { uColumns: this.columns, uMountains: this.ridges.art.texture, uForest: Texture.EMPTY }),
 			light: new Pass("siege-light", LIGHT, { uAmbient: v3(), uLamps: v4(L.max), uColors: v4(L.max), uCount: f(), uRelief: f(L.relief), uGround: f(), uShadow: f(L.contactShadow), uDusk: v4(), uShaft: v3(), uTime: f(), uCamera: f() }, { uSky: this.targets.sky, uWorld: this.targets.world, uColumns: this.columns }),
-			water: new Pass("siege-water", WATER, { uDeep: v3(), uGlint: v3(), uTime: f(), uLine: f(), uBottom: f(VH), uCamera: f(), uShore: f(), uMirror: v4(), uDash: v4(), uMix: v4(), uTorch: v4() }, { uScene: this.targets.lit }),
+			water: new Pass("siege-water", WATER, { uDeep: v3(), uGlint: v3(), uTime: f(), uLine: f(), uBottom: f(VH), uCamera: f(), uShore: f(), uMirror: v4(), uDash: v4(), uMix: v4(), uTorch: v4() }, { uScene: this.targets.lit, uColumns: this.columns }),
 			air: new Pass("siege-atmosphere", ATMOSPHERE, { uHaze: v3(), uTint: v3(), uFog: v4(), uFogMove: v4(), uDusk: v4(), uTime: f(), uCamera: f(), uGround: f(), uLine: f(), uVignette: f(), uBottom: f(VH), uWidth: f(VW), uGlare: f() }, { uScene: this.targets.wet, uColumns: this.columns }),
 			// the hall and the water under the eastern portal
 			caveBack: new Pass("siege-cave-back", CAVE_BACK, { uTime: f(), uCamera: f(), uGround: f(), uLamps: v4(CAVE_LAMPS), uColors: v4(CAVE_LAMPS), uCount: f() }, { uFar: Texture.EMPTY, uMid: Texture.EMPTY, uNear: Texture.EMPTY }),
@@ -321,7 +323,7 @@ export class SiegeEngine {
 			const moved = Math.abs(this.hero.x - this.heroWas) > 0.02;
 			if (!moved && !this.dirty && !this.mirror.changed && this.baker.arrivals === this.arrivals) return;
 			const dx = Math.abs(this.hero.x - this.heroWas);
-			if (dx <= 3) this.footfalls(this.trod, (this.trod += dx), "trot");
+			if (dx <= 1) this.footfalls(this.trod, (this.trod += dx / (s.legs?.walk ?? 2.2)), "trot");
 			this.heroWas = this.hero.x;
 			this.shine(0);
 			this.age(0);
@@ -469,13 +471,13 @@ export class SiegeEngine {
 		}
 		this.heroWas = this.hero.x;
 		if (this.hero.gait === "idle" && this.mirror.facing) this.hero.way = this.mirror.facing;
-		const rode = this.hero.ridden;
-		this.hero = heroStep(this.hero, s.hero.value, dt, C.hero, this.mirror.layered ? C.hero.bobLayered : C.hero.bobGallop);
+		const rode = this.hero.turns;
+		this.hero = heroStep(this.hero, s.hero.value, dt, C.hero, this.mirror.layered ? C.hero.bobLayered : C.hero.bobGallop, s.legs);
 		// aboard, the ship carries him: he stands on her deck, facing the bow
-		if (s.castOff !== undefined && campNow() >= s.castOff - 500) this.hero = { ...heroAt(s.hero.value), ridden: this.hero.ridden, way: -1 };
+		if (s.castOff !== undefined && campNow() >= s.castOff - 500) this.hero = { ...heroAt(s.hero.value), ridden: this.hero.ridden, turns: this.hero.turns, way: -1 };
 		const snapped = Math.abs(this.hero.x - this.heroWas) > 3;
 		if (snapped) this.heroWas = this.hero.x;
-		this.footfalls(rode, this.hero.ridden, this.hero.gait);
+		this.footfalls(rode, this.hero.turns, this.hero.gait);
 		this.shine(dt);
 		const ride = s.ride?.value;
 		const spent = !!ride && !s.watch && isSpent(ride);
@@ -486,8 +488,6 @@ export class SiegeEngine {
 			this.leap += dt;
 			this.hero.bob += Math.round(9 * Math.sin(Math.min(1, this.leap / 0.42) * Math.PI));
 		}
-		// a spent horse standing still heaves
-		if (this.spent && this.hero.gait === "idle") this.hero.bob = Math.round(Math.abs(Math.sin((this.time * Math.PI) / 0.7)));
 		this.follow(dt, snapped);
 		this.phase = phaseFor({ ...s.day, age: this.stageAge });
 		this.look = blendLook(this.look, this.wanted(), phasePace(this.phase, s.day.threat !== undefined || this.abrupt.age < 3, dt));
@@ -498,7 +498,7 @@ export class SiegeEngine {
 			wind: windAt(this.time, left), cave: !!s.day.cave,
 			fires: this.mirror.lamps.filter((l) => l.kind === "fire" || l.kind === "torch" || l.kind === "forge" || l.kind === "blast" || l.kind === "cave")
 				.map((l) => ({ x: l.x + this.drawnLeft, y: l.y - 3, rate: l.kind === "blast" ? 6 : l.kind === "torch" ? 0.5 : 1 })),
-			hoof: s.watch ? undefined : { x: this.hero.x * CELL, speed: this.hero.v, ridden: this.hero.ridden, gait: this.hero.gait, way: this.hero.way },
+			hoof: s.watch ? undefined : { x: this.hero.x * CELL, speed: this.hero.v, turns: this.hero.turns, gait: this.hero.gait, way: this.hero.way },
 			breath: this.spent ? { x: this.hero.x * CELL, way: this.hero.way, moving: this.hero.gait !== "idle" } : undefined,
 			blood: this.phase === "blood" || this.phase === "wrath",
 		});
@@ -515,9 +515,11 @@ export class SiegeEngine {
 			this.shake = Math.max(this.shake, 0.7 + 2.4 * near * near);
 		} else if (this.caveFall.bits.length) this.caveFall.out();
 		else this.brushes.warm();
+		// the flame lags a moment behind the hand, both ways
+		this.torch.blown += (blownBy(this.hero.v) - this.torch.blown) * Math.min(1, dt * 7);
 		if (this.torch.lit > 0.3 && (this.sputter -= dt) <= 0) {
 			this.sputter = 0.08 + Math.random() * 0.3;
-			this.effects.ember(this.torch.x + this.drawnLeft, this.torch.y - 6);
+			this.effects.ember(this.torch.x + this.drawnLeft - this.torch.way * Math.round(this.torch.blown * 2), this.torch.y - 6);
 		}
 	}
 	private drawnLeft = 0;
@@ -599,7 +601,7 @@ export class SiegeEngine {
 		const shot: Shot = {
 			glow: on ? { at: (on.lit ?? [on.x]).map((x) => x * CELL - left), step: Math.round(amount * C.glow.steps), mark: !!on.mark } : null,
 			k: this.scale, camera: left, top: shake, time: this.time, still: s.still, gust,
-			hero: { ...this.hero, x: heroX }, ruleX: s.hero.value, heroScreen: VW / 2 + Math.round((heroX - middle) * CELL),
+			hero: { ...this.hero, x: heroX }, heaves: this.spent && this.hero.gait === "idle" && (this.time / 0.7) % 1 < 0.45, ruleX: s.hero.value, heroScreen: VW / 2 + Math.round((heroX - middle) * CELL),
 			snow: s.day.cave ? 0 : Math.round(this.snow * 3), night: s.day.cave ? 0 : nightFactor(look.ambient), blood: this.phase === "blood" || this.phase === "wrath", warm: s.day.cave ? 0 : look.warm,
 			forestShift: Math.round((middle - 320) * CELL * (1 - 0.74)), width: VW, height: VH,
 		};
@@ -652,7 +654,9 @@ export class SiegeEngine {
 				shown = tree.shown;
 			}
 			if (!shown) continue;
-			const sprite = this.layers[LAYERS[item.layer]].next(item.texture ?? Texture.WHITE);
+			// one who breathes out is drawn in two pieces, his legs where they were and the rest of him a row lower
+			const parts = item.dip && item.texture && !item.tilt && item.texture.height === item.h ? this.halves(item.texture, item.dip) : null;
+			const sprite = this.layers[LAYERS[item.layer]].next(parts ? parts[0] : item.texture ?? Texture.WHITE);
 			const w = sprite.texture.width, h = sprite.texture.height;
 			if (item.tilt) {
 				const m = item.tilt;
@@ -660,13 +664,21 @@ export class SiegeEngine {
 			} else {
 				sprite.rotation = 0;
 				sprite.skew.set(0, 0);
-				sprite.scale.set((item.flip ? -1 : 1) * (item.w / w), item.h / h);
-				sprite.position.set(item.x + (item.flip ? item.w : 0), item.y);
+				sprite.scale.set((item.flip ? -1 : 1) * (item.w / w), parts ? 1 : item.h / h);
+				sprite.position.set(item.x + (item.flip ? item.w : 0), item.y + (parts ? item.dip! : 0));
 			}
 			const id = LAYERS[item.layer];
 			const behind = id === "back" || id === "forest";
 			sprite.tint = s.day.cave ? item.tint : darker(behind ? times(item.tint, biome.leaf) : item.tint, C.depth[id] * (behind ? 1 - C.woods.trees * this.thick(item.x + item.w / 2) : 1));
 			sprite.alpha = item.alpha * shown;
+			if (!parts) continue;
+			const legs = this.layers[id].next(parts[1]);
+			legs.rotation = 0;
+			legs.skew.set(0, 0);
+			legs.scale.set(item.flip ? -1 : 1, 1);
+			legs.position.set(sprite.position.x, item.y + item.h - parts[1].height);
+			legs.tint = sprite.tint;
+			legs.alpha = sprite.alpha;
 		}
 		this.hold(look, left, ground, heroX);
 		if (!s.day.cave) this.meadow(left, ground + shake, gust, heroX);
@@ -716,7 +728,7 @@ export class SiegeEngine {
 		else this.passes.water.set({
 			uDeep: look.water, uGlint: [0, 1, 2].map((i) => look.low[i] * 0.4 + look.sun[i] * 0.3 + (0.12 + 0.2 * look.day)), uTime: this.time, uLine: line, uBottom: s.height, uCamera: left, uShore: toe,
 			uMirror: [W.slip, W.slipRate, W.squash, W.darker], uDash: [W.dashes, W.dashLight, W.dashRate, W.dashDrift], uMix: [W.mixNear, W.mixFar, W.dashNear, W.dashFar],
-			uTorch: [this.torch.x, this.torch.lit * (1 - 0.5 * look.day), look.mist, 0],
+			uTorch: [this.torch.x, this.torch.lit * (1 - 0.5 * look.day * (1 - this.gloom)), look.mist, 0],
 		});
 		this.renderer.render({ container: this.passes[s.day.cave ? "caveWater" : "water"].mesh, target: this.targets.wet, clear: true });
 		this.front.begin();
@@ -742,6 +754,15 @@ export class SiegeEngine {
 		const s = this.state;
 		return s.day.cave ? this.blind : this.effects.glare;
 	}
+	/** A picture in two pieces without `dip` rows between them, over the legs: the same pixels, only fewer of them. */
+	private halves(texture: Texture, dip: number): [Texture, Texture] {
+		let cuts = this.cutUp.get(texture);
+		if (!cuts) this.cutUp.set(texture, (cuts = []));
+		if (cuts[dip]) return cuts[dip];
+		const { x, y, width: w, height: h } = texture.frame, legs = Math.round(h * 0.36), top = Math.max(1, h - legs - dip);
+		return (cuts[dip] = [new Texture({ source: texture.source, frame: new Rectangle(x, y, w, top) }), new Texture({ source: texture.source, frame: new Rectangle(x, y + h - legs, w, legs) })]);
+	}
+	private cutUp = new WeakMap<Texture, [Texture, Texture][]>();
 	private empty = new Container();
 	private matrix = new Matrix();
 	/** CSS pixels to virtual pixels */
@@ -796,7 +817,10 @@ export class SiegeEngine {
 	private hold(look: Look, left: number, ground: number, heroX: number) {
 		const s = this.state, t = this.torch;
 		const sails = s.castOff !== undefined && campNow() >= s.castOff - 500;
-		t.lit = s.day.cave || s.watch || sails || !this.mirror.mounted ? 0 : Math.max(0, Math.min(1, (0.55 - look.day) / 0.25));
+		// the deep wood is as dark at noon as at night: he lights it there too, and puts it out at the edge
+		const here = [-1, -0.5, 0, 0.5, 1].reduce((sum, k) => sum + this.thick(VW / 2 + k * SIEGE_CONFIG.woods.gloom) / 5, 0);
+		this.gloom = Math.max(0, Math.min(1, (here - 0.55) / 0.3));
+		t.lit = s.day.cave || s.watch || sails || !this.mirror.mounted ? 0 : Math.max(this.gloom, Math.min(1, (0.55 - look.day) / 0.25));
 		if (!t.lit) return;
 		const h = this.hero, gait = s.still ? "idle" : h.gait;
 		// the arm gives a little with the gait, half a step behind the body
@@ -817,8 +841,10 @@ export class SiegeEngine {
 		if (!t.lit || !this.torchArt) return;
 		const still = this.state.still;
 		this.flame.begin();
-		const sprite = this.flame.next(this.torchArt.flames[still ? 0 : Math.floor(this.time * 9) % this.torchArt.flames.length]);
-		sprite.position.set(t.x - 4, t.y - 9);
+		const { frames, foot } = this.torchArt.flames[still ? 0 : Math.round(t.blown)];
+		const sprite = this.flame.next(frames[still ? 0 : Math.floor(this.time * 11) % frames.length]);
+		sprite.scale.set(t.way, 1);
+		sprite.position.set(t.x + t.way * -Math.floor(foot) + (t.way < 0 ? 1 : 0), t.y + 1 - sprite.texture.height);
 		sprite.alpha = t.lit;
 		this.flame.end();
 		this.renderer.render({ container: this.flame.box, target: this.targets.lit, clear: false });
@@ -941,7 +967,7 @@ export class SiegeEngine {
 		const list: { lamp: Lamp; far: number }[] = this.mirror.lamps.map((lamp) => ({ lamp, far: Math.abs(lamp.x - VW / 2) })).filter(({ far }) => far < VW / 2 + 160);
 		// the torch comes up as the day goes, not at a switch; its light comes from the flame itself
 		const t = this.torch;
-		if (t.lit > 0) list.push({ lamp: { x: t.x, y: t.y - 3, kind: "rider", color: [1, 0.72, 0.4], seed: 3, size: 1, power: t.lit }, far: 0 });
+		if (t.lit > 0) list.push({ lamp: { x: t.x, y: t.y - 3, kind: "rider", color: [1, 0.72, 0.4], seed: 3, size: 1, power: t.lit * Math.max(1, (C.dayPower + (1 - C.dayPower) * Math.max(1 - look.day, this.gloom)) / night) }, far: 0 });
 		const gold = this.gold;
 		if (gold.on && gold.amount > 0) for (const x of gold.on.lit ?? [gold.on.x]) list.push({ lamp: { x: x * CELL - left, y: s.ground * CELL - 12, kind: "glow", color: [1, 0.8, 0.36], seed: 1, size: 1, power: gold.amount * (0.55 + 0.45 * look.day) }, far: 1 });
 		list.sort((a, b) => a.far - b.far);
@@ -1017,7 +1043,7 @@ export class SiegeEngine {
 		for (const t of Object.values(this.targets)) t.destroy(true);
 		this.forestArt?.texture.destroy(true);
 		this.ridges.art.texture.destroy(true);
-		if (this.torchArt) for (const t of [this.torchArt.stick, ...this.torchArt.flames]) t.destroy(true);
+		if (this.torchArt) { this.torchArt.stick.destroy(true); for (const { frames } of this.torchArt.flames) frames.forEach((t, i) => t.destroy(i === frames.length - 1)); }
 		this.flame.box.destroy({ children: true });
 		this.brushes.destroy();
 		for (const t of this.plates.values()) t.destroy(true);

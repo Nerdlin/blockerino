@@ -16,6 +16,8 @@ export type Tag = {
 	siegeGlow?: "yes";
 	/** stands out in the open all winter: snow lies on it and its colours go quiet, whatever row it is in */
 	siegeCold?: "yes" | "no";
+	/** the camp of another player: his banners do not bear the arms of the one who looks */
+	siegeGuest?: "yes";
 	/** in its own row, but lit, coloured and snowed on like the things of this one: a piece of a building before the man who stands in it */
 	siegeLike?: LayerId;
 };

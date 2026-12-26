@@ -30,6 +30,12 @@ const EVENTS: SiegeFx[] = [
 	{ t: "breath", x: 40, toX: 20, ms: 500 },
 	{ t: "pounce", x: 40, dir: 1 },
 	{ t: "hoofFire", x: 40, dir: -1 },
+	{ t: "wallBlow", x: 40, breach: false, wood: true, out: -1 },
+	{ t: "wallBlow", x: 40, breach: true, out: 1 },
+	{ t: "clash", x: 40, by: "blade" },
+	{ t: "riftHit", x: 40 },
+	{ t: "fireBurst", x: 40 },
+	{ t: "bolting", x: 40 },
 ];
 
 test("every new event is shown without a throw, fills no more than the pools and dies out", () => {
@@ -42,6 +48,16 @@ test("every new event is shown without a throw, fills no more than the pools and
 	expect(fx.glow).toHaveLength(EFFECT_POOLS.glow);
 	run(fx, 8);
 	expect(shown(fx.dust) + shown(fx.glow) + shown(fx.leap)).toBe(0);
+});
+
+test("what a wall is made of flies off the side it was struck on", () => {
+	const fx = new Effects(seeded());
+	fx.handle({ t: "wallBlow", x: 40, breach: false, wood: true, out: -1 }, stage);
+	const chips = fx.dust.filter((b) => b.art === "chip" && b.life > 0);
+	expect(chips.length).toBeGreaterThan(3);
+	expect(chips.every((b) => b.vx < 0)).toBe(true);
+	fx.handle({ t: "wallBlow", x: 40, breach: true, out: 1 }, stage);
+	expect(fx.dust.filter((b) => /^(stone|clod)/.test(b.art ?? "") && b.vx > 0).length).toBeGreaterThan(8);
 });
 
 test("a fish and a gust need water and ground, not a throw, where there is none", () => {

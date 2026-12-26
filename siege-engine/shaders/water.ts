@@ -6,6 +6,7 @@ import { HEAD } from "./common";
  */
 export const WATER = HEAD + `
 uniform sampler2D uScene;
+uniform sampler2D uColumns; // for every column of the screen: how deep in the wood it is
 uniform vec3 uDeep, uGlint;
 uniform float uTime, uLine, uBottom, uCamera;
 uniform float uShore;  // the column where the land meets the water: open sea to the left of it
@@ -25,7 +26,9 @@ void main() {
 	float shift = step(1.0 - uMirror.x * (0.7 + 0.6 * depth), hash(vec2(k, beat))) * sign(hash(vec2(beat, k + 31.0)) - 0.5);
 	vec2 q = vec2(clamp(p.x + shift, 0.0, SIZE.x - 1.0), max(0.0, uLine - floor(k * uMirror.z) - 1.0));
 	vec3 mirror = at(uScene, q).rgb;
-	vec3 c = mix(mirror, uDeep, mix(uMix.x, uMix.y, depth));
+	// no sky gets down to the water under the roof of the wood
+	float roof = texture(uColumns, vec2((p.x + 0.5) / SIZE.x, 0.25)).r;
+	vec3 c = mix(mirror, uDeep * (1.0 - 0.82 * roof), mix(uMix.x, uMix.y, depth));
 	c *= 1.0 - uMirror.w * depth;
 
 	// the ripples: every row is cut into places, and a few of them hold a dash for a while
@@ -43,7 +46,7 @@ void main() {
 	float inside = step(abs(in_ - from - len * 0.5 + 0.5), half_ - 0.01);
 	float taken = step(1.0 - uDash.x * (k < 4.0 ? 1.5 : 0.85 + 0.4 * depth), luck);
 	float lit = max(max(mirror.r, mirror.g), mirror.b);
-	c = mix(c, max(uGlint, mirror * 1.15), inside * taken * uDash.y * (0.55 + 0.45 * lit) * (own > 0.6 ? 1.0 : 0.72));
+	c = mix(c, max(uGlint * (1.0 - 0.5 * roof), mirror * 1.15), inside * taken * uDash.y * (0.55 + 0.45 * lit) * (own > 0.6 ? 1.0 : 0.72));
 
 	// flat shreds of red mist creep over the water while the moon is red or a portal is avenged
 	if (uTorch.z > 0.01) {

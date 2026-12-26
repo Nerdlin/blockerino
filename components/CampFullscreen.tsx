@@ -5,6 +5,7 @@ import { StatusBar } from "expo-status-bar";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import CampScene from "./CampScene";
 import { PixelButton, PixelIcon } from "./camp/PixelHud";
+import { MyCrest } from "./camp/CrestEditor";
 import { PauseMenu } from "./camp/PauseMenu";
 import { phoneCampBusy, phoneCampIdle, settleCamp } from "@/siege-engine/phone/PhoneCamp";
 import { useLanguage } from "@/constants/Localization";
@@ -36,6 +37,8 @@ export default function CampFullscreen({ levels, earned, styles: looks, hero, sh
 	const { t } = useLanguage();
 	const [open, show] = useState(false);
 	const [paused, pause] = useState(false);
+	// from the hub the shield leads straight to the coat of arms: the camp opens paused behind it
+	const [arms, setArms] = useState(false);
 	const [upright, setUpright] = useState(false);
 	const cover = useSetAtom(screenCoveredAtom);
 	useEffect(() => {
@@ -44,11 +47,11 @@ export default function CampFullscreen({ levels, earned, styles: looks, hero, sh
 		return () => { clearTimeout(timer); cover(false); };
 	}, [open, cover]);
 	const insets = React.useContext(SafeAreaInsetsContext) ?? NO_INSETS;
-	const apply = (value: boolean) => { pause(false); show(value); browserFullscreen(value); onVisibility?.(value); };
+	const apply = (value: boolean, crest: boolean) => { setArms(crest); pause(crest); show(value); browserFullscreen(value); onVisibility?.(value); };
 	// The small window and this one are two scenes, on a phone even two pages. Whichever goes tells all it knows first, and the
 	// other opens the very same camp. A purchase that is still on its way is waited for as well.
 	const moving = useRef(false);
-	const setOpen = async (value: boolean) => {
+	const setOpen = async (value: boolean, crest = false) => {
 		if (moving.current) return;
 		moving.current = true;
 		try {
@@ -56,7 +59,7 @@ export default function CampFullscreen({ levels, earned, styles: looks, hero, sh
 			await settleCamp();
 		} finally {
 			moving.current = false;
-			apply(value);
+			apply(value, crest);
 		}
 	};
 	useEffect(() => {
@@ -74,12 +77,13 @@ export default function CampFullscreen({ levels, earned, styles: looks, hero, sh
 	return (
 		<>
 			<PixelButton testID="camp-fullscreen-open" icon="expand" label={t("camp.fullscreen")} size={28} onPress={() => void setOpen(true)} style={styles.open} />
-			<Modal visible={open} transparent={false} animationType="fade" onRequestClose={() => pause(value => !value)} statusBarTranslucent navigationBarTranslucent>
+			{!!shop && <Pressable testID="camp-crest-open" accessibilityRole="button" accessibilityLabel={t("camp.pause.crest")} hitSlop={6} onPress={() => void setOpen(true, true)} style={styles.crest}><MyCrest px={1.5} /></Pressable>}
+			<Modal visible={open} transparent={false} animationType="fade" onRequestClose={() => { setArms(false); pause(value => !value); }} statusBarTranslucent navigationBarTranslucent>
 				{open && Platform.OS !== "web" && <StatusBar hidden />}
 				<View style={styles.stage} testID="camp-fullscreen" onLayout={measure}>
 					<View style={[styles.middle, plan.turned ? { position: "absolute", width: plan.w, height: plan.h, left: (width - plan.w) / 2, top: (height - plan.h) / 2, transform: [{ rotate: "90deg" }] } : StyleSheet.absoluteFill]}>
 						<CampScene levels={levels} earned={earned} styles={looks} width={plan.width} worldScale={plan.scale} rows={plan.h / plan.scale} hero={hero ?? defaultHero()} wide shop={shop} pad={pad} held={paused} />
-						{paused ? <PauseMenu resume={() => pause(false)} leave={() => void setOpen(false)} turn={plan.tall ? () => setUpright(value => !value) : undefined} />
+						{paused ? <PauseMenu arms={arms} resume={() => { setArms(false); pause(false); }} leave={() => void setOpen(false)} turn={plan.tall ? () => setUpright(value => !value) : undefined} />
 							: <Pressable testID="camp-fullscreen-close" accessibilityRole="button" accessibilityLabel={t("camp.fullscreenClose")} hitSlop={10} onPress={() => pause(true)} style={[styles.close, edge]}>
 								{({ pressed }) => <View style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center", opacity: pressed ? 1 : .42 }}><PixelIcon name="close" size={27} /></View>}
 							</Pressable>}
@@ -92,6 +96,7 @@ export default function CampFullscreen({ levels, earned, styles: looks, hero, sh
 
 const styles = StyleSheet.create({
 	open: { position: "absolute", top: 6, left: 6, zIndex: 5 },
+	crest: { position: "absolute", top: 0, left: 42, width: 40, height: 40, alignItems: "center", justifyContent: "center", zIndex: 5 },
 	stage: { flex: 1, backgroundColor: "#000000" },
 	middle: { alignItems: "center", justifyContent: "center" },
 	close: { position: "absolute" },

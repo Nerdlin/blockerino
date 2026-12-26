@@ -6,11 +6,12 @@ import Animated, { Easing, cancelAnimation, makeMutable, runOnJS, useAnimatedSty
 import { useSetAtom } from "jotai";
 import { frontAtom } from "@/constants/CampFront";
 import {
-	FLIGHT_MS, SAFE_MS, canTake, grabAt, killThief, lootAt, pauseChase, replayChase, resumeChase, thiefAt, type Chase, type ThiefPose,
+	FLEE_SPEED, FLIGHT_MS, SAFE_MS, canTake, grabAt, killThief, lootAt, pauseChase, replayChase, resumeChase, thiefAt, type Chase, type ThiefPose,
 } from "@/constants/HeroHit";
 import { MONSTER_SIZE } from "@/constants/CampWorld";
 import { emitFx } from "@/siege-engine/fx";
 import { siegeTag } from "@/siege-engine/tag";
+import { GREED_STRIDE, strideAt, TURNS } from "@/constants/Stride";
 import { AbyssCreature } from "../IslandArt";
 import { Arrow } from "./arrow";
 import { CoinArt } from "./drops";
@@ -174,6 +175,8 @@ function Theft({ chase, scale, quiet, heroX, manual, take }: { chase: Chase; sca
 	const [urgent, setUrgent] = useState(chase.crown && !chase.slain && clock() < grabAt(chase));
 	const mark = useSharedValue(urgent);
 	const grab = grabAt(chase);
+	/** he bends down for it: the coin is heard as it leaves the ground */
+	const snatched = () => { if (!quiet) emitFx(chase.crown ? { t: "crownFall", x: lootAt(chase, grab).x } : { t: "coinPick", x: lootAt(chase, grab).x }); };
 	const tick = () => {
 		"worklet";
 		const t = (chase.paused ?? campNow()) - chase.start;
@@ -181,8 +184,9 @@ function Theft({ chase, scale, quiet, heroX, manual, take }: { chase: Chase; sca
 		const pose = thiefAt(chase, t);
 		const dead = pose.phase === "dead" ? t - chase.slain!.ms : 0;
 		frame.value = pose.phase === "dead" ? Math.min(GREED.die.frames - 1, Math.floor(dead / 110))
-			: quiet || pose.phase === "wait" ? 0 : pose.phase === "stagger" ? 6 : Math.floor(t / 95) % GREED.walk.frames;
+			: quiet || pose.phase === "wait" ? 0 : pose.phase === "stagger" ? 6 : Math.floor(Math.abs(pose.x - chase.x) / strideAt(GREED_STRIDE, FLEE_SPEED, TURNS.greed) % 1 * GREED.walk.frames);
 		if (pose.phase !== shown.value) {
+			if (pose.phase === "run") runOnJS(snatched)();
 			shown.value = pose.phase;
 			runOnJS(setPhase)(pose.phase);
 		}
@@ -228,7 +232,7 @@ function Leaving({ ghost, scale, done }: { ghost: Ghost; scale: number; done: ()
 	const dir = ghost.to < ghost.x ? -1 : 1;
 	useEffect(() => {
 		t.value = withTiming(1, { duration: 1500, easing: Easing.linear });
-		if (!ghost.dead) frame.value = withRepeat(withTiming(GREED.walk.frames - .51, { duration: GREED.walk.frames * 95, easing: Easing.linear }), -1, false);
+		if (!ghost.dead) frame.value = withRepeat(withTiming(GREED.walk.frames - .51, { duration: 1000 / TURNS.greed, easing: Easing.linear }), -1, false);
 		const end = setTimeout(done, 1500);
 		return () => { clearTimeout(end); cancelAnimation(t); cancelAnimation(frame); };
 	}, []);

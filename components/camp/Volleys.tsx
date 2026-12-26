@@ -8,6 +8,8 @@ import { KEEP_X } from "@/constants/CampWorld";
 import { Arrow } from "./arrow";
 import { GROUND, styles } from "./parts";
 import type { GreedStage } from "./raiders";
+import { emitFx } from "@/siege-engine/fx";
+import { useSiegeEngineOn } from "@/siege-engine/tag";
 
 /** One archer: where he stands and shoots from, and how far. */
 export type Bow = { id: string; x: number; row: number; /** cells of wall over his bow */ over?: number; side: "west" | "east"; reach: number };
@@ -74,6 +76,7 @@ export function Volleys({ bows, blades, stage, swift, scale, quiet, random = Mat
 				if (!mark) continue;
 				due.set(man.id, time + BLADE_MS);
 				mark.foe.hurt(man.power);
+				emitFx({ t: "clash", x: mark.x, by: "blade" });
 				if (quiet) continue;
 				const key = ++n;
 				setCuts(list => [...list, { key, x: mark.x }]);
@@ -89,6 +92,8 @@ export function Volleys({ bows, blades, stage, swift, scale, quiet, random = Mat
 	</>;
 }
 
+/** Where a blow lands. The renderer has a flash of its own for it (effects.ts, "clash"). */
 export function Impact({ scale }: { scale: number }) {
+	if (useSiegeEngineOn()) return null;
 	return <Svg width={3*scale} height={2*scale} viewBox="0 0 12 8"><Path fill="#FFF0AD" d="M1 1h2v2H1zM4 3h3v2H4zM8 1h2v1H8zM8 6h3v1H8zM2 6h1v1H2z"/></Svg>;
 }

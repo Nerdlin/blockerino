@@ -51,6 +51,8 @@ export function AbyssCreature({kind,scale,frame,attack,dying}:{
 }){
  const cells=abyss[kind==="brute"?0:kind==="flyer"?1:2];
  const unit=scale*(kind==="brute"?8.5/47:kind==="flyer"?6.3/53:2.45/23);
+ // one window for every pose: were it cut anew for each, a picture could stand in the window of another and lose its side
+ const wide=Math.max(...cells.map(c=>c[2])),high=Math.max(...cells.map(c=>c[3]));
  const pose=()=>{
    "worklet";
    const step=Math.floor(frame.value)%4;
@@ -60,17 +62,16 @@ export function AbyssCreature({kind,scale,frame,attack,dying}:{
    return cells[kind==="flyer" ? [0,1,2,3,2,1][Math.floor(frame.value)%6] : step];
  };
  const bounds=useAnimatedStyle(()=>{
-   const [,,w,h]=pose();
    const collapse=dying?Math.min(1,frame.value/9):0;
-   return {width:w*unit,height:h*unit,left:scale*32/21-w*unit/2,opacity:1-collapse*.85,
+   return {opacity:1-collapse*.85,
      transform:[{scaleY:1-.86*collapse},{scaleX:1+.12*collapse}]};
  });
  const offset=useAnimatedStyle(()=>{
-   const [x,y]=pose();
-   return {left:-x*unit,top:-y*unit};
+   const [x,y,w,h]=pose();
+   return {left:((wide-w)/2-x)*unit,top:(high-h-y)*unit};
  });
  return <View style={{width:64*scale/21,height:64*scale/21}}>
-   <Animated.View testID={"abyss-"+kind} style={[{position:"absolute",bottom:0,overflow:"hidden",transformOrigin:"50% 100%"},bounds]}>
+   <Animated.View testID={"abyss-"+kind} style={[{position:"absolute",bottom:0,width:wide*unit,height:high*unit,left:scale*32/21-wide*unit/2,overflow:"hidden",transformOrigin:"50% 100%"},bounds]}>
      <Animated.Image source={require("../scripts/art/siege/abyss.png")} resizeMode="stretch" style={[{position:"absolute",width:200*unit,height:200*unit},pixel,offset]}/>
    </Animated.View>
  </View>

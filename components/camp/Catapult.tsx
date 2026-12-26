@@ -73,7 +73,7 @@ export function Catapult({ front, line, shelter, battle, asleep, shot, incendiar
 		if (engine && !was) { at.value = quiet ? home : YARD; setStay(at.value); setWreck(undefined); }
 		if (!engine && was) {
 			setWreck({ x: at.value, day: front.days ?? 0 });
-			emitFx({ t: "wallBlow", x: at.value + WIDE / 2, breach: true });
+			emitFx({ t: "wallBlow", x: at.value + WIDE / 2, breach: true, wood: true });
 			emitFx({ t: "raise", x: at.value + WIDE / 2, w: WIDE });
 		}
 	}, [engine]);
@@ -104,7 +104,7 @@ export function Catapult({ front, line, shelter, battle, asleep, shot, incendiar
 			if (!near) return;
 			next = now + BLOW_MS;
 			setJolt(now);
-			emitFx({ t: "wallBlow", x: at.value + WIDE / 2, breach: false });
+			emitFx({ t: "wallBlow", x: at.value + WIDE / 2, breach: false, wood: true });
 			strike.current();
 		}, 200);
 		return () => clearInterval(watch);

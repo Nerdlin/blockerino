@@ -1,4 +1,5 @@
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming, type SharedValue } from "react-native-reanimated";
+import { DEER_STRIDE } from "@/constants/Stride";
 import React from "react";
 import { Image, View } from "react-native";
 
@@ -29,33 +30,39 @@ export function FrontArt({ name, height, flip = false }: { name: PropName; heigh
 
 const strips = {
 	squire: [require("../assets/camp/front-squire.png"), 56, 44, 710],
-	knight: [require("../assets/camp/front-knight.png"), 56, 47, 780],
+	// a march of ten cells a second: three turns of the legs, or he slides over the road
+	knight: [require("../assets/camp/front-knight.png"), 56, 47, 340],
 	spear: [require("../assets/camp/front-spear.png"), 56, 44, 710],
 	stag: [require("../assets/camp/front-stag.png"), 54, 46, 580],
 } as const;
 
-export function MarchArt({ name, height, distance, still = false }: {
+export function MarchArt({ name, height, distance, still = false, thrust = false }: {
+	/** the spear goes forward: the strips of the squire and the pikeman are this blow, they have none of a walk */ thrust?: boolean;
 	name: keyof typeof strips; height: number; /** the first frame: he stands */ still?: boolean; distance?: SharedValue<number>;
 }) {
 	const [source, pixels, visible, duration] = strips[name];
 	const size = pixels / visible * height;
 	const phase = useSharedValue(0);
+	// without a strip of their walk they march with the spear at the shoulder, a row up and a row down with every step
+	const march = !still && !thrust && (name === "squire" || name === "spear");
 	React.useEffect(() => {
 		if (still) phase.value = 0;
+		else if (march) phase.value = withRepeat(withTiming(7.999, {duration: 680, easing: Easing.linear}), -1, false);
 		else if (!distance) phase.value = withRepeat(withTiming(7.999, {duration, easing: Easing.linear}), -1, false);
 		return () => cancelAnimation(phase);
-	}, [phase, distance, duration, still]);
+	}, [phase, distance, duration, still, march]);
 	const track = useAnimatedStyle(() => {
-		const i = Math.floor(distance ? Math.abs(distance.value - 171) * 2 % 8 : phase.value);
+		const i = march ? 0 : Math.floor(distance ? Math.abs(distance.value - 171) / DEER_STRIDE * 8 % 8 : phase.value);
 		const offset = name === "knight" && i > 0 ? 1 : 0;
 		return {transform: [{translateX: -size * i}, {translateY: size * offset / pixels}]};
 	});
-	return <View style={{width: size, height: size, marginTop: height - size, overflow: "hidden"}}>
+	const step = useAnimatedStyle(() => ({transform: [{scaleY: march && phase.value % 4 > 2 ? .965 : 1}]}));
+	return <Animated.View style={[{width: size, height: size, marginTop: height - size, overflow: "hidden", transformOrigin: "50% 100%"}, step]}>
 		<Animated.Image source={source} resizeMode="stretch" style={[{width: size * 8, height: size, imageRendering: "pixelated"} as object, track]}/>
-	</View>;
+	</Animated.View>;
 }
 
-/** Somebody who keeps one place still breathes, and with `sway` shifts his weight: he leans, he never slides backwards. */
+/** Somebody who keeps one place still breathes: one row of pixels down and up again. */
 export function Alive({ children, sway = false, ms = 2000 }: { children: React.ReactNode; sway?: boolean; ms?: number }) {
 	const t = useSharedValue(0);
 	React.useEffect(() => {
@@ -63,9 +70,8 @@ export function Alive({ children, sway = false, ms = 2000 }: { children: React.R
 		return () => cancelAnimation(t);
 	}, [t, ms]);
 	const style = useAnimatedStyle(() => {
-		// three breaths, and one lean to either side with long stops between
-		const lean = sway ? Math.max(-1, Math.min(1, 2.2 * Math.sin(t.value * Math.PI * 2))) : 0;
-		return { transform: [{ rotate: lean * 2 + "deg" }, { scaleY: 1 + .02 * Math.sin(t.value * Math.PI * 6) }] };
+		// three breaths, and with `sway` a slower one: a drawn man is not tipped from side to side
+		return { transform: [{ scaleY: Math.sin(t.value * Math.PI * (sway ? 4 : 6)) > 0 ? .965 : 1 }] };
 	});
 	return <Animated.View style={[{ transformOrigin: "50% 100%" }, style]}>{children}</Animated.View>;
 }

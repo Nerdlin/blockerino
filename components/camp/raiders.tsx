@@ -1,5 +1,5 @@
 import { campNow, setTimeout, clearTimeout, setInterval, clearInterval } from "@/constants/CampTime";
-import { siegeTag } from "@/siege-engine/tag";
+import { siegeTag, useSiegeEngineOn } from "@/siege-engine/tag";
 import { BREATH_BITE_MS, BREATH_BURNS, burnsAt, GLOOM_LAG, GLOOM_PACE, GLOOM_REACH, pounce, POUNCE_DAMAGE, POUNCE_REACH, small } from "@/constants/MountPowers";
 import { BOLT_DAMAGE, STONE_REACH, boltReaches, FoesContext, SweepContext } from "@/constants/CampFoes";
 import { blessing, portalX, type Attacker, type Front } from "@/constants/CampFront";
@@ -15,6 +15,7 @@ import { StyleSheet, View } from "react-native";
 import { Impact } from "./Volleys";
 import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useFrameCallback, useSharedValue, withDelay, withRepeat, withSequence, withTiming, type SharedValue } from "react-native-reanimated";
 import { BREAK_MS, GUST_MS, gustLanding, MARCH_MS, RAID_RUN, leadTarget, MONSTER_SIZE } from "@/constants/CampWorld";
+import { GREED_STRIDE, strideAt, TURNS } from "@/constants/Stride";
 import { emitFx } from "@/siege-engine/fx";
 import { GROUND, seeded, PIXELATED, SheetView, styles } from "./parts";
 import { Arrow } from "./arrow";
@@ -140,6 +141,7 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 		if (!c || !contact || !heroX) return;
 		contact(at, c.side, { by: id, kind, land: landingFor(heroX.value, at, portalX(c.front, c.side), c.gate, !!c.down) });
 	};
+	const snarl = (at: number) => { if (!quiet) emitFx({ t: "snarl", x: at }); };
 	const after = useSharedValue(startAt);
 	const moved = useSharedValue(0);
 	const ticked = useSharedValue(0);
@@ -155,6 +157,9 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 	const nearPortal = portal + inward;
 	const farWall = leaper ? gate + inward * 260 : down ? gate + inward * 30 : gate - inward;
 	const deck = down || !leaper ? 0 : combat?.deck ?? 0;
+	/** turns of his legs, and whether it is they that carry him: then the picture goes by the ground he covers */
+	const legs = useSharedValue(delay / 700 % 1), treading = useSharedValue(false);
+	const stride = kind === "brute" ? 6 : leaper ? 5 : GREED_STRIDE;
 	useFrameCallback((now) => {
 		// by the clock, not by the frame count
 		const time = campNow();
@@ -179,12 +184,14 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 				});
 				h = step.hunt;
 				hunt.value = h;
+				const gone = Math.abs(h.x - half - after.value);
+				if (gone < 2) legs.value += gone / strideAt(stride, gone * 1000 / dt, TURNS.greed);
 				x.value = after.value = h.x - half;
 				lift.value = h.lift;
 				face.value = h.face;
 				// the sheet follows what he does: a rear back to be read, then the lunge
 				frame.value = h.mode === "wind" ? 1 + Math.min(2, Math.floor(h.t / WINDUP_MS * 3)) : h.mode === "lunge" ? 4 : h.mode === "back" ? 6
-					: quiet ? 0 : Math.floor(now.timestamp / (held ? 190 : 100)) % GREED.walk.frames;
+					: quiet ? 0 : Math.floor(legs.value % 1 * GREED.walk.frames);
 				if (step.hit) {
 					heroSafe.value = campNow() + SAFE_MS;
 					runOnJS(strikeRider)(h.x);
@@ -199,6 +206,7 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 				if (raised !== shownWarn.value) {
 					shownWarn.value = raised;
 					runOnJS(setWarn)(raised);
+					if (raised) runOnJS(snarl)(h.x);
 				}
 				return;
 			}
@@ -217,6 +225,10 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 		// he looks where he goes; standing, he looks at the wall
 		const dx = x.value - after.value;
 		after.value = x.value;
+		if (treading.value && !quiet) {
+			if (Math.abs(dx) < 2) legs.value += Math.abs(dx) / strideAt(stride, Math.abs(dx) * 1000 / dt, TURNS.greed);
+			frame.value = Math.floor(legs.value % 1 * GREED.walk.frames);
+		}
 		if (Math.abs(dx) > .002 && Math.abs(dx) < 2) {
 			face.value = dx > 0 ? 1 : -1;
 			moved.value = now.timestamp;
@@ -310,7 +322,6 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 			const weapon=bite?"bite":fire?"fire":duel?.weapon ?? "spear";
 			// an arrow is loosed ahead of a walker, where it will be when the arrow gets there
 			const walk=current.current.stage==="walk" ? (endAt-startAt)/(Math.max(1,strideTime-delay)/1000) : 0;
-			if(weapon==="spear") emitFx({t:"arrowHit",x:centre});
 			const at=weapon==="arrow" ? leadTarget(centre,walk,650,Math.min(startAt,endAt),Math.max(startAt,endAt)+MONSTER_SIZE/2) : centre;
 			if(weapon==="blade") c.hit?.(c.side);
 			teamClock.current=now+(weapon==="arrow"?1350:660);
@@ -321,6 +332,7 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 	useEffect(()=>{
 		if(!exchange) return;
 		const impact=setTimeout(()=>{
+			if(exchange.weapon!=="arrow") emitFx({t:"clash",x:exchange.at,by:exchange.weapon==="bite"?"bite":exchange.weapon==="spear"?"spear":"blade"});
 			const damage=exchange.weapon==="blade" && battle.current?.front.assault?.squad?.knight ? (blessing(battle.current.front,"charge")?5:3) : exchange.weapon==="spear"?2:exchange.weapon==="bite"?POUNCE_DAMAGE:1;
 			hurt.current(damage);
 		},exchange.weapon==="arrow"?650:125);
@@ -368,11 +380,13 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 		if (pose) { hunted.current = true; return; }
 		if (!hunted.current || quiet || (eff !== "walk" && eff !== "attack")) return;
 		hunted.current = false;
+		if (treading.value) return;
 		frame.value = 0;
 		frame.value = withRepeat(withTiming(sheet.frames - 0.51, { duration: sheet.frames * 105, easing: Easing.linear }), -1, false);
 	}, [pose]);
 	useEffect(() => {
 		cancelAnimation(frame);
+		treading.value = !quiet && eff !== "away" && sheet === GREED.walk;
 		// on a hunt his place is the hunt's to set, whatever the raid's clock says
 		if (hunt.value.mode !== "idle" && (eff === "walk" || eff === "attack")) {
 			fade.value = 1;
@@ -390,7 +404,6 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 			const ms = Math.abs(x.value - startAt) / RAID_RUN * 1000;
 			hunt.value = freshHunt(x.value + half, -dirX);
 			fade.value = 1;
-			frame.value = withRepeat(withTiming(sheet.frames - 0.51, { duration: sheet.frames * 70, easing: Easing.linear }), -1, false);
 			x.value = withTiming(startAt, { duration: ms, easing: Easing.linear });
 			const back = setTimeout(() => { fade.value = 0; setHome(true); }, ms);
 			return () => clearTimeout(back);
@@ -410,7 +423,6 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 		} else if (stage === "walk") {
 			x.value = startAt;
 			fade.value = withDelay(delay, withTiming(1, { duration: 400 }));
-			frame.value = withDelay(delay, withRepeat(withTiming(sheet.frames - 0.51, { duration: sheet.frames * 110, easing: Easing.linear }), -1, false));
 			x.value = withDelay(delay, withTiming(endAt, { duration: Math.max(1, strideTime - delay), easing: Easing.linear }));
 		} else if (stage === "attack") {
 			fade.value = 1;
@@ -420,7 +432,6 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 				if (!running) { setRunning(true); return; }
 				stood.current = endAt;
 				const ms = way / RAID_RUN * 1000;
-				frame.value = withRepeat(withTiming(sheet.frames - 0.51, { duration: sheet.frames * 70, easing: Easing.linear }), -1, false);
 				x.value = withDelay(BREAK_MS, withTiming(endAt, { duration: ms, easing: Easing.linear }));
 				const there = setTimeout(() => setRunning(false), BREAK_MS + ms + 30);
 				return () => clearTimeout(there);
@@ -431,7 +442,6 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 			frame.value = withRepeat(withTiming(sheet.frames - 0.51, { duration: sheet.frames * 100, easing: Easing.linear }), -1, false);
 		} else if (flees) {
 			fade.value = 1;
-			frame.value = withRepeat(withTiming(sheet.frames - 0.51, { duration: sheet.frames * 65, easing: Easing.linear }), -1, false);
 			x.value = withTiming(x.value - (endAt > startAt ? 1 : -1) * DAWN_RUN, { duration: DAWN_MS, easing: Easing.in(Easing.quad) });
 			fade.value = withDelay(DAWN_MS * .55, withTiming(0, { duration: DAWN_MS * .45 }));
 		} else {
@@ -550,7 +560,7 @@ function Ablaze({ scale, x }: { scale: number; x: number }) {
 	}, []);
 	if (out) return null;
 	return <View testID="raider-ablaze" style={[styles.actor, { left: x * scale, top: (GROUND - 3) * scale, width: 2 * scale, height: 3 * scale }]}>
-		<BurnPatch scale={scale} quiet={false} index={0} />
+		<BurnPatch scale={scale} quiet={false} index={1} />
 	</View>;
 }
 
@@ -558,6 +568,7 @@ function Ablaze({ scale, x }: { scale: number; x: number }) {
 export function Blast({ x, scale }: { x: number; scale: number }) {
 	const t = useSharedValue(0);
 	const [done, setDone] = React.useState(false);
+	const light = useAnimatedStyle(() => ({ opacity: t.value < .4 ? .012 : 0 }));
 	useEffect(() => {
 		emitFx({ t: "shake", px: 3 });
 		t.value = withTiming(1, { duration: 800, easing: Easing.linear });
@@ -565,7 +576,12 @@ export function Blast({ x, scale }: { x: number; scale: number }) {
 		return () => { clearTimeout(end); cancelAnimation(t); };
 	}, [t]);
 	const flash = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - t.value * 2.6), transform: [{ scale: .5 + Math.min(1, t.value * 4) * .9 }] }));
+	const engine = useSiegeEngineOn();
 	if (done) return null;
+	// the renderer draws the burst itself (effects.ts) and takes from here only the light of it
+	if (engine) return <View testID="barrel-blast" style={[styles.actor, { left: x * scale, top: GROUND * scale }]}>
+		<Animated.Image {...siegeTag({ siegeLight: "blast" })} source={require("../../scripts/art/siege/blast.png")} style={[{ position: "absolute", left: -5 * scale, top: -8 * scale, width: 10 * scale, height: 10 * scale }, light]} />
+	</View>;
 	return <View testID="barrel-blast" style={[styles.actor, { left: x * scale, top: GROUND * scale }]}>
 		<Animated.Image {...siegeTag({ siegeLight: "blast" })} source={require("../../scripts/art/siege/blast.png")} style={[PIXELATED, { position: "absolute", left: -5 * scale, top: -8 * scale, width: 10 * scale, height: 10 * scale }, flash]} />
 		{Array.from({ length: 14 }, (_, i) => <Ember key={i} t={t} i={i} scale={scale} />)}
@@ -624,6 +640,7 @@ export function Monster({ index, scale, threat, surge, startAt, endAt, travel = 
 	);
 }
 
+const BURNS = { low: { src: require("../../assets/camp/burn-low.png"), w: 20, h: 13 }, high: { src: require("../../assets/camp/burn-high.png"), w: 32, h: 20 } };
 export function BurnPatch({ scale, quiet, index }: { scale: number; quiet: boolean; index: number }) {
 	const frame = useSharedValue(index % 8);
 	useEffect(() => {
@@ -631,12 +648,11 @@ export function BurnPatch({ scale, quiet, index }: { scale: number; quiet: boole
 		frame.value = withRepeat(withTiming(index % 8 + 8, { duration: 640 + index * 17, easing: Easing.linear }), -1, false);
 		return () => cancelAnimation(frame);
 	}, [frame, index, quiet]);
-	// Crop the transparent padding in the eight-frame campfire strip.
-	const unit = scale * (.12 + (index * 7 % 5) * .009);
-	const shift = useAnimatedStyle(() => ({ transform: [{translateX: -(30 + 84 * (Math.floor(frame.value) % 8)) * unit}]}));
-	return <View {...siegeTag({ siege: "fire", ...(index % 3 ? {} : { siegeLight: "fire" as const }) })} style={[styles.actor, {left: (index * 1.38) * scale, bottom: 0, width: 25 * unit, height: 35 * unit, overflow: "hidden"}]}>
-		<Animated.Image source={require("../../assets/camp/flame-classic-1.png")} resizeMode="stretch"
-			style={[{width: 672 * unit, height: 108 * unit, top: -62 * unit}, PIXELATED, shift]}/>
+	// painted for the grid by scripts/bake-fire.mjs: a pixel of it is a pixel of the scene
+	const art = index % 3 ? BURNS.low : BURNS.high, unit = scale / 6;
+	const shift = useAnimatedStyle(() => ({ transform: [{translateX: -art.w * (Math.floor(frame.value) % 8) * unit}]}));
+	return <View {...siegeTag({ siege: "fire", ...(index % 3 ? {} : { siegeLight: "fire" as const }) })} style={[styles.actor, {left: (index * 1.38) * scale + (2 * scale - art.w * unit) / 2, bottom: 0, width: art.w * unit, height: art.h * unit, overflow: "hidden"}]}>
+		<Animated.Image source={art.src} resizeMode="stretch" style={[{width: art.w * 8 * unit, height: art.h * unit}, PIXELATED, shift]}/>
 	</View>;
 }
 

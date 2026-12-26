@@ -70,7 +70,14 @@ describe("the rider", () => {
 		expect(heroPlaced(h, 300, 1).way).toBe(1);
 	});
 	it("jumps on a teleport", () => expect(heroStep(heroAt(0), 300, DT)).toMatchObject({ x: 300, v: 0 }));
-	it("matches the frame to the ground covered", () => expect([0, 1, 2, 4].map((c) => strideFrame(c, 4, 8))).toEqual([0, 2, 4, 0]));
+	it("matches the frame to the turn of the legs", () => expect([0, 0.25, 0.5, 1].map((c) => strideFrame(c, 8))).toEqual([0, 2, 4, 0]));
+	it("turns the legs as fast as the ground goes by: a hoof that is down does not slide", () => {
+		// at a trot the chestnut covers the 2.2 cells his sheet draws with every turn
+		let h = ride(heroAt(0), 2, (t) => t * 5);
+		const from = h;
+		for (let i = 1; i <= 120; i++) h = heroStep(h, 10 + i * DT * 5, DT);
+		expect((h.ridden - from.ridden) / (h.turns - from.turns)).toBeCloseTo(2.2, 1);
+	});
 });
 
 describe("camera", () => {
@@ -209,20 +216,20 @@ describe("dust and breath", () => {
 	});
 	it("throws dust in footfalls and a burst when pulling up", () => {
 		const p = new Particles(() => 0.5);
-		const horse = (speed: number, ridden: number, way: 1 | -1 = 1) => p.step({ ...air, dt: DT, hoof: { x: 100, speed, ridden, gait: "gallop", way } });
-		for (let i = 1; i <= 60; i++) horse(12, i * 0.2);
+		const horse = (speed: number, turns: number, way: 1 | -1 = 1) => p.step({ ...air, dt: DT, hoof: { x: 100, speed, turns, gait: "gallop", way } });
+		for (let i = 1; i <= 60; i++) horse(12, i * 0.03);
 		const riding = p.air.dust.length;
 		expect(riding).toBeGreaterThan(0);
-		horse(11, 12.2);
+		horse(11, 1.83);
 		expect(p.air.dust.length - riding).toBeGreaterThanOrEqual(8);
 		// one stop, one burst
 		const after = p.air.dust.length;
-		horse(9, 12.3);
+		horse(9, 1.86);
 		expect(p.air.dust.length - after).toBeLessThan(8);
 	});
 	it("scrapes up earth as he wheels round, once a turn and never on the first look", () => {
 		const p = new Particles(() => 0.5);
-		const stand = (way: 1 | -1) => { p.step({ ...air, dt: DT, hoof: { x: 100, speed: 0, ridden: 0, gait: "idle", way } }); return earth(p).length; };
+		const stand = (way: 1 | -1) => { p.step({ ...air, dt: DT, hoof: { x: 100, speed: 0, turns: 0, gait: "idle", way } }); return earth(p).length; };
 		expect(stand(1)).toBe(0);
 		const turned = stand(-1);
 		expect(turned).toBeGreaterThanOrEqual(5);

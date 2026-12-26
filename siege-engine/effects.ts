@@ -133,6 +133,42 @@ export class Effects {
 				for (let i = 0; i < 12; i++) this.rock(x + this.span(-4, 4), y - this.span(2, 8), this.span(-75, 75), -this.span(30, 110), this.span(0.8, 1.6), 2 + Math.floor(this.random() * this.random() * 4), ground, 0.3);
 				return 2.5;
 			}
+			case "wallBlow": {
+				// what the wall is made of flies off the side it was struck on
+				const x = e.x * 6, out = e.out ?? 0, side = () => (out ? out * this.span(8, 62) : this.span(-50, 50));
+				for (let i = e.breach ? 14 : 5; i > 0; i--) {
+					if (e.wood) this.draw("dust", "chip", x + this.span(-3, 3), ground - this.span(6, 18), side(), -this.span(25, 90), this.span(0.6, 1.2), { color: this.pick(WOOD), g: 200, floor: ground - 1, bounce: 0.25, flip: i % 2 > 0 });
+					else this.rock(x + this.span(-3, 3), ground - this.span(6, 18), side(), -this.span(20, 80), this.span(0.7, 1.4), 2 + Math.floor(this.random() * (e.breach ? 5 : 2)), ground, 0.25);
+				}
+				this.scuff(x + out * 3, ground, out * 20, 0.5, e.breach ? 12 : 6, earth);
+				if (e.breach) this.cloud(x - out * 8, ground, 34, 9, earth, 0.1);
+				return 0;
+			}
+			case "clash": {
+				const x = e.x * 6, y = ground - this.span(10, 15);
+				if (e.by !== "bite") this.draw("glow", "flash12", x, y, 0, 0, 0.14);
+				if (e.by === "blade") for (let i = 0; i < 4; i++) this.spark(x, y, this.span(-45, 45), -this.span(5, 45), this.span(0.15, 0.3), 1, 0xfff0c0, 120);
+				return 0;
+			}
+			case "riftHit": {
+				const x = e.x * 6;
+				for (let i = 0; i < 7; i++) this.rock(x + this.span(-4, 4), ground - this.span(8, 26), this.span(-55, 55), -this.span(15, 70), this.span(0.7, 1.3), 2 + Math.floor(this.random() * 2), ground, 0.25);
+				return 0;
+			}
+			case "fireBurst": {
+				const x = e.x * 6;
+				// the oil takes fire: tongues stand up out of the broken barrel and the fire runs along the ground to both sides
+				for (const [out, art, life] of [[0, "lick32", 0.7], [-7, "lick20", 0.55], [9, "lick20", 0.6], [-16, "lick12", 0.4], [19, "lick12", 0.45], [27, "lick12", 0.3]] as const)
+					this.draw("glow", art, x + out + this.span(-2, 2), ground, out * 0.8, 0, life * this.span(0.85, 1.15), { delay: Math.abs(out) * 0.009, flip: out < 0 });
+				for (const way of [-1, 1]) this.draw("glow", way > 0 ? "gout30" : "gout30b", x + way * 14, ground - 5, way * 95, 0, 0.42, { drag: 2, flip: way < 0 });
+				for (let i = 0; i < 26; i++) this.spark(x + this.span(-6, 6), ground - this.span(4, 14), this.span(-80, 80), -this.span(30, 130), this.span(0.5, 1.2), 1, this.pick(FLAME), 150, ground - 1, 0.2, 0.4);
+				for (let i = 0; i < 3; i++) this.draw("dust", i % 2 ? "soot30" : "soot16", x + this.span(-14, 14), ground - this.span(14, 26), this.span(-6, 6), -this.span(12, 24), this.span(1, 1.7), { drag: 0.5, delay: 0.25 + i * 0.08, flip: i % 2 > 0 });
+				return 0;
+			}
+			case "bolting": {
+				this.scuff(e.x * 6, ground, this.span(-14, 14), 0.4, 5, earth);
+				return 0;
+			}
 			case "spit": {
 				const x = e.x * 6;
 				for (let i = 0; i < 26; i++) {

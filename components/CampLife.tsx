@@ -18,6 +18,7 @@ import { folkLookFor, useFolkLook } from "@/constants/CampFolkStore";
 import { DROP_MS, borders, FARM_X, FOLK_RUN, keepFor, type RiftHealth, TENT_X, CORE_X, WALL_DECK, STANDS, hireRoute, type Stand } from "@/constants/CampWorld";
 import { WALL_ROWS } from "@/constants/BuildingArt";
 import { SITE } from "@/constants/CampLayout";
+import { strideOf } from "@/constants/Stride";
 import { campSprite } from "@/constants/CampSprites";
 import { GROUND, HARVEST, RESTING, seeded, SheetView, Mover, Perch, styles } from "./camp/parts";
 import { Arrow } from "./camp/arrow";
@@ -174,7 +175,7 @@ export default function CampLife({ wide = false, towerReady = true, towerLook = 
 			{Array.from({ length: Math.min(4, crew?.builders ?? 0) }, (_, i) => (
 				<Knocker key={`cb${i}`} sheet={folk("builder")} scale={scale} x={30 + i * 4.5} phase={i * 0.3} silent />
 			))}
-			{hero && <Mover sprite={heroSheets(hero)} scale={scale} from={3} to={52} speed={4.5} delay={600} stride={4.2} />}
+			{hero && <Mover sprite={heroSheets(hero)} scale={scale} from={3} to={52} speed={4.5} delay={600} stride={strideOf(heroSheets(hero)[0]).walk} />}
 			{Array.from({ length: monsters }, (_, i) => (
 				<Monster key={`m${i}`} index={i} scale={scale} threat={Math.max(threat, 0.6)} surge={surge} />
 			))}

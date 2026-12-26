@@ -1689,7 +1689,7 @@ function SurfaceScene({
 		</SweepContext.Provider></FoesContext.Provider>
 	);
 	return (
-		<CleanContext.Provider value={clean}><View testID="camp-scene" style={{ width, height: Math.round(rows * scale), overflow: "hidden" }}>
+		<CleanContext.Provider value={clean}><View testID="camp-scene" {...(own ? null : siegeTag({ siegeGuest: "yes" }))} style={{ width, height: Math.round(rows * scale), overflow: "hidden" }}>
 			{engine ? <>
 				<SiegeStage width={width} height={rows * scale} zoom={zoom} scale={scale} world={{
 					ground: skyRows + GROUND_Y, water: skyRows + WATER_TOP, width: width / scale * 6, height: rows * 6,

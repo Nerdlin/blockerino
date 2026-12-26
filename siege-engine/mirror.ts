@@ -17,7 +17,7 @@ type Node = {
 	url?: string; tag?: string; light?: LightKind; wind?: string; glow?: boolean; cold?: boolean; like?: number; smoke?: boolean;
 	/** its own for as long as it lives, so its flame wavers the same wherever the camera is */ seed: number;
 };
-export type Item = { layer: number; texture: Texture | null; x: number; y: number; w: number; h: number; flip: boolean; tilt: M | null; tint: number; alpha: number };
+export type Item = { layer: number; texture: Texture | null; x: number; y: number; w: number; h: number; flip: boolean; tilt: M | null; tint: number; alpha: number; /** rows he has sunk into himself as he breathes: they are left out over his legs, nothing is squeezed */ dip?: number };
 export type Lamp = { x: number; y: number; kind: LightKind; color: [number, number, number]; seed: number; size: number; /** 1 when not given */ power?: number };
 export type Shot = {
 	/** CSS pixels to virtual pixels */ k: number;
@@ -26,7 +26,7 @@ export type Shot = {
 	/** how deep the snow lies on the roofs, 0..3 */ snow: number;
 	/** how much people are lifted out of the dark, 0..1 */ night: number; /** the moon is red */ blood: boolean; /** warmth of the light, 0..1 */ warm: number;
 	/** where the rider and what he carries stand on the screen, whole pixels */ heroScreen: number;
-	hero: HeroMotion | null; /** where the rules have the rider, cells */ ruleX: number; forestShift: number;
+	hero: HeroMotion | null; /** his spent horse is at the bottom of a breath */ heaves?: boolean; /** where the rules have the rider, cells */ ruleX: number; forestShift: number;
 	/** the whole canvas in virtual pixels */ width: number; height: number;
 	/** the golden light: where on the screen, how strong (0 and up in whole steps), only on what is tagged for it */
 	glow?: { at: number[]; step: number; mark: boolean } | null;
@@ -73,6 +73,7 @@ export class Mirror {
 	private dy: number[] = [];
 
 	constructor(private host: HTMLElement, private baker: Baker) {
+		if (host.closest("[data-siege-guest]")) baker.foreign();
 		this.root = this.make(host);
 		this.observer = new MutationObserver((list) => {
 			this.changed = true;
@@ -289,8 +290,8 @@ export class Mirror {
 
 	/** Which frame of the hero's sheet goes with the distance ridden. */
 	private heroFrame(kind: Ctx["hero"], frames: number, shot: Shot, layered: boolean) {
-		const h = shot.hero!, C = SIEGE_CONFIG.hero;
-		if (kind === "hero-run") return strideFrame(h.ridden, C.strideRun, frames);
+		const h = shot.hero!;
+		if (kind === "hero-run") return strideFrame(h.turns, frames);
 		if (kind === "hero-idle") return Math.floor(shot.time * 6) % frames;
 		// once through, and the last frame stays until the element is gone
 		if (kind === "hero-flap") return Math.min(frames - 1, Math.floor((shot.time - (this.flappedFrom ?? shot.time)) / (0.62 / frames)));
@@ -301,8 +302,7 @@ export class Mirror {
 			return Math.min(frames - 1, frame);
 		}
 		if (h.gait === "idle") return 0;
-		// without a gallop sheet the walk has to cover the gallop's stride
-		return strideFrame(h.ridden, h.gait !== "gallop" ? C.strideWalk : layered ? C.strideRun : C.strideRun * 0.62, frames);
+		return strideFrame(h.turns, frames);
 	}
 
 	/** A rider dressed from layers is one picture: see Baker.stack. Each layer is a box, a window and a strip inside it. */
@@ -415,7 +415,9 @@ export class Mirror {
 			this.lamp(ctx, node, url, middle[0], middle[1], Math.max(w, h));
 			return;
 		}
-		const r = boxOf(m, part);
+		// a body that is drawn a little lower than it is wide breathes: it keeps its size here and loses whole rows instead
+		const full = Math.abs(m[0]), squash = !ctx.light && !ctx.forest && full ? m[3] / full : 1, breathes = squash > 0.8 && squash < 0.99;
+		const r = boxOf(breathes ? [m[0], m[1], m[2], full, m[4], m[5] + (m[3] - full) * (part.y + part.h)] : m, part);
 		if (r.x > shot.width + reach || r.x + r.w < -reach || r.y > shot.height) return;
 		const w = Math.max(1, Math.round(r.w)), h = Math.max(1, Math.round(r.h));
 		const x = Math.round(r.x + (r.w - w) / 2), y = Math.round(r.y + r.h) - h;
@@ -434,7 +436,7 @@ export class Mirror {
 			const snow = (ctx.cold ?? kin === BUILD) && w >= 9 && h >= 9 && !field ? shot.snow : 0;
 			const texture = this.baker.get(url, crop, w, h, wind, field, lift, rim, rich, lit ? G.rim : shot.night < 0.3 ? N.sun.rim : shot.blood ? dark.bloodRim : dark.rim, snow);
 			const pad = texture ? (texture.width - w) / 2 : 0;
-			if (texture) this.items.push({ layer: ctx.layer, texture, x: x - pad, y, w: texture.width, h, flip: m[0] < 0, tilt: null, tint, alpha });
+			if (texture) this.items.push({ layer: ctx.layer, texture, x: x - pad, y, w: texture.width, h, flip: m[0] < 0, tilt: null, tint, alpha, ...(breathes || (ctx.hero && shot.heaves) ? { dip: Math.max(1, Math.round(h * (1 - squash))) } : {}) });
 		}
 		if (ctx.light?.kind === "window") {
 			if (ctx.light.done) return;
