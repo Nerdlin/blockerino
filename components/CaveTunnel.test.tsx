@@ -111,7 +111,7 @@ it("holds the line at the Overmind, then drops stones behind the runaway", async
 	try {
 		await run.step(200);
 		expect(count(run.tree, "cave-stone")).toBeGreaterThan(0);
-		expect(count(run.tree, "cave-fire")).toBe(1);
+		expect(count(run.tree, "cave-flash")).toBe(1);
 		expect(count(run.tree, "cave-enemy")).toBe(0);
 	} finally {
 		await run.end();

@@ -4,7 +4,8 @@ import {FOLK, FOLK_LOOKS, FOLK_ROLES} from "./CampFolk";
 import type {PeopleSheet} from "./CampPeople";
 
 // Dimensions in world cells, measured on opaque pixels from the contact line.
-export const H = 66 / 11 * .90;
+// The rider's art is 62 rows high: at 31 every two of its pixels are one of the grid.
+export const H = 31 / 6;
 export const SIZE = {
  rider:H, mount:.88*H, foot:.59*H, dog:.3*H, stand:.74*H, target:.8*H,
  banner:(level:number)=>H*(1.2+.032*level),

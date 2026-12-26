@@ -25,7 +25,7 @@ void main() {
 	float shift = step(1.0 - uMirror.x * (0.7 + 0.6 * depth), hash(vec2(k, beat))) * sign(hash(vec2(beat, k + 31.0)) - 0.5);
 	vec2 q = vec2(clamp(p.x + shift, 0.0, SIZE.x - 1.0), max(0.0, uLine - floor(k * uMirror.z) - 1.0));
 	vec3 mirror = at(uScene, q).rgb;
-	vec3 c = mix(mirror, uDeep, stepped(mix(uMix.x, uMix.y, depth), 12.0, p));
+	vec3 c = mix(mirror, uDeep, mix(uMix.x, uMix.y, depth));
 	c *= 1.0 - uMirror.w * depth;
 
 	// the ripples: every row is cut into places, and a few of them hold a dash for a while

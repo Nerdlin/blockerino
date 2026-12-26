@@ -10,7 +10,7 @@ uniform sampler2D uWorld;
 uniform vec3 uAmbient;
 uniform vec4 uLamps[${N}];   // x, y, radius, power
 uniform vec4 uColors[${N}];  // rgb, glow in the air
-uniform float uCount, uRelief, uSteps, uGround, uShadow, uTime, uCamera;
+uniform float uCount, uRelief, uGround, uShadow, uTime, uCamera;
 uniform vec4 uDusk;   // darkness of the sky and of the road there, mist
 uniform vec3 uShaft;  // light that falls through the roof
 uniform sampler2D uColumns; // for every column of the screen: how deep in the wood it is
@@ -40,7 +40,7 @@ void main() {
 	// many flames close together make the air bright, never of another colour: clipped channel by channel, orange would turn green
 	air /= 1.0 + 1.5 * max(0.0, max(max(air.r, air.g), air.b) - 0.12);
 	float strength = max(max(lamps.r, lamps.g), lamps.b);
-	if (strength > 0.0) lamps *= stepped(min(strength, 2.0), uSteps, p) / strength;
+	if (strength > 2.0) lamps *= 2.0 / strength;
 	// feet and walls darken the ground right under them
 	float shade = 0.0;
 	if (p.y >= uGround && p.y < uGround + 4.0) shade = step(0.9, at(uWorld, vec2(p.x, uGround - 5.0)).a) * uShadow * (1.0 - (p.y - uGround) * 0.25);

@@ -7,6 +7,7 @@ uniform vec3 uHaze, uTint;
 uniform vec4 uFog;       // at the ground, over the water, height at the ground, height over the water
 uniform vec4 uFogMove;   // speed, size, steps, amount for this time of day
 uniform float uTime, uCamera, uGround, uLine, uVignette, uBottom, uWidth;
+uniform vec4 uGlare;     // the flash: its front (column), how far before it the light goes, how strong it is, and how strong everywhere
 uniform vec4 uDusk;      // darkness of the sky and of the road there, mist
 uniform sampler2D uColumns; // for every column of the screen: how deep in the wood it is
 float thicket(float x) { return texture(uColumns, vec2((x + 0.5) / SIZE.x, 0.25)).r; }
@@ -31,7 +32,16 @@ void main() {
 	float grey = dot(c, vec3(0.3, 0.55, 0.15));
 	c = mix(vec3(grey), c, 1.08);
 	c = mix(c, c * c * (3.0 - 2.0 * min(c, 1.0)), 0.22);
-	vec2 e = vec2((p.x - 240.0) / (uWidth * 0.5), (p.y - uBottom * 0.5) / (uBottom * 0.5));
+	vec2 e = vec2((p.x - SIZE.x * 0.5) / (uWidth * 0.5), (p.y - uBottom * 0.5) / (uBottom * 0.5));
 	c *= 1.0 - uVignette * smoothstep(0.55, 1.5, dot(e, e));
+	// a flash burns the picture out as a lens would: colours first, then nothing but white with a breath of gold in it
+	float burn = uGlare.w;
+	if (uGlare.z > 0.0) {
+		// its front is ragged with dust; before it only light, so the rider is seen to the last, behind it nothing but white
+		float behind = p.x - uGlare.x + 26.0 * (noise(vec2(p.y * 0.045, uTime * 1.7)) - 0.5) + 9.0 * (noise(vec2(p.y * 0.17, uTime * 4.0)) - 0.5);
+		burn += uGlare.z * (behind < 0.0 ? 0.40 * exp(behind / uGlare.y) : 0.40 + 0.60 * smoothstep(0.0, 54.0, behind));
+	}
+	burn = min(burn, 1.0);
+	if (burn > 0.0) c = c * (1.0 + 7.0 * burn * burn) + vec3(1.0, 0.985, 0.93) * pow(burn, 3.0) * 1.05 + vec3(0.62, 0.72, 0.80) * 0.34 * burn * burn;
 	finalColor = vec4(c, 1.0);
 }`;

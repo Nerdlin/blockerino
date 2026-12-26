@@ -4,9 +4,10 @@ import { SIEGE_CONFIG, selOutFor } from "./config";
 import { findEyes, lightEyes, type Eye } from "./eyes";
 import { stackBox, stackKey, type Box } from "./matrix";
 import { selOut } from "./selout";
+import { shrink } from "./shrink";
 
 // Brings every picture to the one pixel grid of the canvas. The art was drawn at several densities; here each frame is
-// resampled once to the exact size it has on the grid, its edge is made hard again, and the result is kept as a texture.
+// redrawn once at the exact size it has on the grid (siege-engine/shrink.ts), and the result is kept as a texture.
 
 export type Crop = { x: number; y: number; w: number; h: number };
 export type Spot = { /** 0..1 across the picture */ u: number; v: number };
@@ -195,30 +196,23 @@ export class Baker {
 		const canvas = canvasOf(w, h);
 		const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
 		const ratio = Math.max(c.w / w, c.h / h);
-		// art already on the grid is copied as it is; denser art is averaged, not decimated
+		const x = Math.max(0, c.x), y = Math.max(0, c.y);
+		const cw = Math.min(c.w, s.image.naturalWidth - x), ch = Math.min(c.h, s.image.naturalHeight - y);
+		// art already on the grid is copied as it is; denser art is redrawn on it, soft art (smoke, glows) is averaged
+		if (ratio > 1.12 && !s.soft && cw >= 1 && ch >= 1) {
+			const fw = Math.max(1, Math.round(cw)), fh = Math.max(1, Math.round(ch));
+			const whole = canvasOf(fw, fh), from = whole.getContext("2d", { willReadFrequently: true })!;
+			from.imageSmoothingEnabled = false;
+			from.drawImage(s.art, x, y, cw, ch, 0, 0, fw, fh);
+			const picture = ctx.createImageData(w, h);
+			picture.data.set(shrink(from.getImageData(0, 0, fw, fh).data, fw, fh, w, h));
+			if (s.eyes) lightEyes(picture.data, w, h, s.eyes, c, SIEGE_CONFIG.selOut.enemies.eyesLit);
+			ctx.putImageData(picture, 0, 0);
+			return canvas;
+		}
 		ctx.imageSmoothingEnabled = ratio > 1.12;
 		ctx.imageSmoothingQuality = "high";
-		const x = Math.max(0, c.x), y = Math.max(0, c.y);
-		ctx.drawImage(s.art, x, y, Math.min(c.w, s.image.naturalWidth - x), Math.min(c.h, s.image.naturalHeight - y), 0, 0, w, h);
-		if (ratio > 1.12) {
-			const picture = ctx.getImageData(0, 0, w, h);
-			const d = picture.data;
-			const flat = Uint8ClampedArray.from(d);
-			for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
-				const i = (py * w + px) * 4;
-				if (!s.soft) d[i + 3] = flat[i + 3] > 104 ? 255 : 0;
-				if (!d[i + 3]) continue;
-				// give back the contrast the averaging took
-				const around = [i - 4, i + 4, i - w * 4, i + w * 4].filter((n) => n >= 0 && n < flat.length && flat[n + 3] > 104);
-				if (!around.length) continue;
-				for (let ch = 0; ch < 3; ch++) {
-					const mean = around.reduce((sum, n) => sum + flat[n + ch], 0) / around.length;
-					d[i + ch] = flat[i + ch] + (flat[i + ch] - mean) * 0.42;
-				}
-			}
-			if (s.eyes) lightEyes(d, w, h, s.eyes, c, SIEGE_CONFIG.selOut.enemies.eyesLit);
-			ctx.putImageData(picture, 0, 0);
-		}
+		ctx.drawImage(s.art, x, y, cw, ch, 0, 0, w, h);
 		return canvas;
 	}
 

@@ -63,6 +63,7 @@ import { DISTRICT_X } from "@/constants/DistrictArt";
 import { WAITS, BOARD_MS, CAMERA_WEST, OPEN_SEA, RIDER_WEST, SHORE_X, SITE, VOYAGE_MS, voyageX } from "@/constants/CampLayout";
 import { District, districtWidth } from "./camp/Districts";
 import { emitFx, fxSeen } from "@/siege-engine/fx";
+import { GUSH_AT, GUSH_SECONDS } from "@/siege-engine/effects";
 import { Rampart, rampartWidth } from "./camp/Rampart";
 import { Fence } from "./camp/Fence";
 import { SECOND_SHOT_MS } from "./camp/Invaders";
@@ -106,6 +107,8 @@ export function useBoardWave(active: boolean, surge: number, threat: number): Gr
 	return wave ?? (threat >= 0.8 ? "attack" : threat >= 0.2 ? "walk" : "away");
 }
 
+/** Share of the picture above the waterline. */
+const WATER_LINE = 0.66;
 /** the level of the walls from which the camp is of stone and its bank a quay */
 const STONE = 3;
 const DRAW_ORDER: readonly BuildingId[] = ["wall", "fire", "tower", "flag"];
@@ -330,7 +333,8 @@ function SurfaceScene({
 	const reduced = useReducedFx();
 	const scale = worldScale ?? width / CAMP_GRID_W;
 	// a low strip on whole pixels shows fewer rows: the sky gives way, never the ground and the water's edge
-	const skyRows = zoom && rows < WATER_TOP + 1 ? Math.floor(rows - WATER_TOP - 1) : Math.max(0, Math.round((rows - CAMP_GRID_H) * 0.56));
+	// where the renderer draws it, the open water is a good third of the picture: half of the beauty of the place is upside down in it
+	const skyRows = zoom ? (rows < WATER_TOP + 1 ? Math.floor(rows - WATER_TOP - 1) : Math.round(rows * WATER_LINE) - WATER_TOP) : Math.max(0, Math.round((rows - CAMP_GRID_H) * 0.56));
 	const depth = Math.max(CAMP_GRID_H, rows - skyRows);
 	const active = lively !== false;
 	const engine = zoom > 0;
@@ -523,7 +527,8 @@ function SurfaceScene({
 	const paid = mission === "ship" || mission === "mine" || mission === "bell" || mission === "pier";
 	const [mapOpen, openMap] = React.useState(false);
 	const [wonHere, setWonHere] = React.useState(!!front.detonated && campNow()-(front.escapedAt??0)<1500);
- // He is out: a moment later the fire he lit comes after him through the mouth of the cave, and the rock falls in behind it.
+ // He is out, blinded: the day comes back out of the white, then what lived behind the portal pours out of the mouth and dries
+ // up, and the rock falls in behind it.
  const [collapse,setCollapse]=React.useState<false|"fuse"|"blast"|"fall">(wonHere && animate ? "fuse" : false);
  useEffect(()=>{
   if(!collapse)return;
@@ -532,9 +537,10 @@ function SurfaceScene({
    setCollapse("blast");
    emitFx({t:"caveBlast",x,dir:-1});
    emitFx({t:"shake",px:5});
-   marks.push(setTimeout(()=>{setCollapse("fall");emitFx({t:"collapse",x,w:16});emitFx({t:"shake",px:3});},850),setTimeout(()=>setCollapse(false),2300),
+   marks.push(setTimeout(()=>emitFx({t:"shake",px:4}),GUSH_AT*1000),
+    setTimeout(()=>{setCollapse("fall");emitFx({t:"collapse",x,w:16});emitFx({t:"shake",px:3});},(GUSH_AT+GUSH_SECONDS-.6)*1000),setTimeout(()=>setCollapse(false),(GUSH_AT+GUSH_SECONDS+1.4)*1000),
     // the cave is no more: a fanfare over the dust
-    setTimeout(()=>emitFx({t:"victory"}),1500));
+    setTimeout(()=>emitFx({t:"victory"}),(GUSH_AT+GUSH_SECONDS)*1000));
   };
   // the renderer of the surface has only just woken up
   const from=campNow(),wait=setInterval(()=>{if(campNow()-from<350||(engine&&!fxSeen()&&campNow()-from<4000))return;clearInterval(wait);blow();},60);
@@ -1659,6 +1665,7 @@ function SurfaceScene({
 				</SiegeStage>
 				{interactive && <><SteerButton side="left" steer={steer} pad={pad} /><SteerButton side="right" steer={steer} pad={pad} /></>}
 			</> : <Camera west={CAMERA_WEST + inset - (own && (front.sailing || landing) ? OPEN_SEA : 0)} waterMotion={animate} depth={depth} skyRows={skyRows} scale={scale} pad={pad} view={width} animate={animate || interactive || focus} follow={focus ? battleView : heroX} lead={lead} steer={steer} controls={interactive}>{world}</Camera>}
+			{collapse === "fuse" && <View testID="camp-blinded" pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: "#FFFCEF" }]} />}
 			{!engine && dawn && !underground && <DawnCounter moment={dawn} width={width} top={rows * scale * SIEGE_CONFIG.dawn.top} pixel={scale / 6} still={!animate} />}
 			{wide && raids && active && lost && <View testID="camp-defeated" style={[StyleSheet.absoluteFill, { backgroundColor: "#130F20EE", alignItems: "center", justifyContent: "center", padding: 14, zIndex: 9 }]}>
 				{/* the first sentence says what happened, the rest what is left */}

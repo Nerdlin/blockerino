@@ -17,7 +17,7 @@ it("keeps the silhouettes proportional to the mounted rider",()=>{
  for(let tier=1;tier<=6;tier++){
   inside(SIZE.banner(tier),1.2,1.4);
   inside(SIZE.tower(tier),1.2,2.5);
-  inside(SIZE.wall(tier),1.15,2.1);
+  inside(SIZE.wall(tier),1.15,2.2);
   if(tier>1){expect(SIZE.tower(tier)).toBeGreaterThan(SIZE.tower(tier-1));expect(SIZE.wall(tier)).toBeGreaterThan(SIZE.wall(tier-1));}
   if(tier<=3){
    inside(SIZE.house(tier),1.6,1.9);

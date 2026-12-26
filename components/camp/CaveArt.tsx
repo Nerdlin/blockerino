@@ -23,8 +23,6 @@ const ART = {
 	dome: { src: require("../../assets/camp/cave-dome.png"), w: 180, h: 74, frames: 7 },
 	node: { src: require("../../assets/camp/cave-node.png"), w: 46, h: 24, frames: 4 },
 	sea: { src: require("../../assets/camp/cave-sea.png"), w: 108, h: 46, frames: 6 },
-	fire: { src: require("../../assets/camp/cave-fire-wall.png"), w: 120, h: 200, frames: 4 },
-	fireBody: { src: require("../../assets/camp/cave-fire-body.png"), w: 96, h: 200, frames: 4 },
 	ledge: { src: require("../../assets/camp/cave-ledge.png"), w: 384, h: 28, frames: 1 },
 	stone0: { src: require("../../assets/camp/cave-stone-0.png"), w: 9, h: 8, frames: 2 },
 	stone1: { src: require("../../assets/camp/cave-stone-1.png"), w: 14, h: 13, frames: 2 },
@@ -167,21 +165,3 @@ export function FallingStones({ r, camera, cells, vault, scale }: { r: Raid; cam
 	return <View pointerEvents="none" {...siegeTag({ siege: "front" })} style={{ ...abs, left: 0, top: 0 }}>{out}</View>;
 }
 
-/** The wall of fire for a screen without the shader (siege-engine/shaders/blast.ts): one ragged front with smoke behind. */
-export function PlainFire({ front, scale, width, ground, frame }: { front: number; scale: number; width: number; ground: number; frame: number }) {
-	const a = ART.fire, b = ART.fireBody, u = scale / 6, tall = Math.max(a.h * u, (ground + 2) * scale);
-	// column 62 of the picture is where the front stands
-	const left = front * scale - 62 * u;
-	return <View pointerEvents="none" {...siegeTag({ siege: "front", siegeLight: "blast" })} style={{ ...abs, left, top: 24 * scale - tall }}>
-		{/* the rolls behind overlap, every other one turned round, so no column of them repeats in step */}
-		<View style={{ ...abs, left: (a.w - 48) * u, top: 0, width: width + 48 * u, height: tall }}>
-			<View style={{ ...abs, left: 24 * u, right: 0, top: 0, height: tall, backgroundColor: "#4a161b" }} />
-			{Array.from({ length: Math.ceil(width / (56 * u)) + 1 }, (_, i) => <View key={i} style={{ ...abs, left: i * 56 * u, top: 0, width: b.w * u, height: tall, overflow: "hidden", transform: i % 2 ? [{ scaleX: -1 }] : undefined }}>
-				<Image source={b.src} resizeMode="stretch" style={[abs, pixel, { left: -((frame + i * 3) % b.frames) * b.w * u, width: b.w * b.frames * u, height: tall }]} />
-			</View>)}
-		</View>
-		<View testID="cave-fire" style={{ ...abs, left: 0, top: 0, width: a.w * u, height: tall, overflow: "hidden" }}>
-			<Image source={a.src} resizeMode="stretch" style={[abs, pixel, { left: -(frame % a.frames) * a.w * u, width: a.w * a.frames * u, height: tall }]} />
-		</View>
-	</View>;
-}

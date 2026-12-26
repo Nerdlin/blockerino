@@ -8,7 +8,7 @@ import {useAtom} from "jotai";
 import {onFlush} from "@/constants/CampStay";
 import {frontAtom,ISLANDS,islandNumber,lostFront} from "@/constants/CampFront";
 import {FUSE,HALL,FUSE_SPOT,SHOT_FLIGHT,volleyReady,raidStep,settleRaid,lineOf,nestsOf,heartOf,incubatorOpen,SEA,type Brood} from "@/constants/CaveRaid";
-import {CaveHall,PlainHall,PlainWater,PlainFire,FallingStones,cavePlates} from "./camp/CaveArt";
+import {CaveHall,PlainHall,PlainWater,FallingStones,cavePlates} from "./camp/CaveArt";
 import {emitFx} from "@/siege-engine/fx";
 import {onGlass} from "@/siege-engine/phone/shell";
 import {heroSheets,type HeroWear} from "@/constants/CampHero";
@@ -173,6 +173,8 @@ export default function CaveTunnel(props:Props){
   };
  },[archers,knights,hero.mount,quiet,setFront,x,gallop,step,mounted,wave]);
  const escape=r.phase==="escape";
+ // the flash that follows him; the renderer burns its own picture out (siege-engine/shaders/atmosphere.ts)
+ const chased=escape&&!zoom?Math.max(0,Math.min(1,1-(r.blast-r.x)/42)):0;
  const combat=r.phase==="fight";
  const fuse=r.phase==="fuse";
  const holding=r.phase==="hold"||fuse;
@@ -189,9 +191,9 @@ export default function CaveTunnel(props:Props){
  const living=r.enemies.find(e=>e.hp);
  const target=living?.x??(combat&&r.hp?nests[r.nest]:undefined);
  const touch=onGlass();
- // the way out goes dark, not white: the picture of the camp comes up out of it
+ // out of the cave or caught in it, the last thing he sees is white; the camp comes up out of it
  const veil=useSharedValue(0);
- useEffect(()=>{veil.value=ended?withTiming(1,{duration:quiet?0:560}):0;},[ended,quiet,veil]);
+ useEffect(()=>{veil.value=ended?withTiming(1,{duration:quiet?0:r.phase==="caught"?420:260}):0;},[ended,quiet,veil]);
  const dusk=useAnimatedStyle(()=>({opacity:veil.value}));
  const marching=r.phase==="advance", leading=marching||r.phase==="hold", ordering=combat||holding, armed=volleyReady(r);
  const label=escape?t(touch?"camp.raid.escape.touch":"camp.raid.escape"):fuse?t(touch?"camp.raid.fuse.touch":"camp.raid.fuse")
@@ -214,8 +216,6 @@ export default function CaveTunnel(props:Props){
    </View>}
    <Rider sprite={heroSheets(hero)} scale={s} quiet={quiet} x={x} gallop={gallop} fighting={false}/>
    <Torch x={r.x+(escape?-1:1)} s={s} time={r.time} quiet={quiet}/>
-   {/* the renderer has its own wall of fire (siege-engine/shaders/blast.ts); this is the plain picture without WebGL */}
-   {(escape||r.phase==="caught")&&!zoom&&<PlainFire front={r.blast} scale={s} width={width} ground={ground} frame={quiet?0:Math.floor(r.time*9)}/>}
    {escape&&!quiet&&<FallingStones r={r} camera={camera} cells={cells} vault={24-ground} scale={s}/>}
   </View>
  </>;
@@ -223,9 +223,10 @@ export default function CaveTunnel(props:Props){
   {!zoom&&<><PlainHall camera={camera} ground={rows*.71} scale={s} width={width}/><PlainWater top={rows*.71+2.5} rows={rows} scale={s} width={width} time={quiet?0:r.time}/></>}
   {zoom?<SiegeStage width={width} height={rows*s} zoom={zoom} scale={s} world={{
    ground,water:ground+2.5,cave:{plates},width:cells*6,height:rows*6,day:{stage:"walk",blood:false,dark:true,cave:true},season:"winter",weather:"clear",
-   bounds:[-200,WORLD_W+200],village:[0,WORLD_W],pier:-999,hero:x,offset:cells/2-back,still:quiet,running:true,sound:true,ride:mounted,wave:escape||r.phase==="caught"?wave:undefined,
+   bounds:[-200,WORLD_W+200],village:[0,WORLD_W],pier:-999,hero:x,offset:cells/2-back,still:quiet,running:true,sound:true,ride:mounted,wave:escape||ended?wave:undefined,
   }}>{world}</SiegeStage>:world}
-  {ended?<Animated.View testID="cave-veil" style={[{...abs,inset:0,backgroundColor:r.phase==="caught"?"#3a0a14":"#0a0614"},dusk]}/>:<>
+  {chased>0&&<View testID="cave-flash" pointerEvents="none" style={{...abs,inset:0,backgroundColor:"#FFFCEF",opacity:.12+.7*chased**3}}/>}
+  {ended?<Animated.View testID="cave-veil" style={[{...abs,inset:0,backgroundColor:"#FFFCEF"},dusk]}/>:<>
   {escape&&<HudStamina ride={mounted}/>}
   {(escape||fuse)&&<ActionButton key={r.phase} testID="cave-action" icon={escape?"horse":"flame"} tone="fight" big={width>600} label={label}
     onPressIn={()=>{input.current[escape?"left":"hold"]=true;}} onPressOut={()=>{input.current={left:false,hold:false};}}
