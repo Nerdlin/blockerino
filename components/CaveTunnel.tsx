@@ -1,3 +1,4 @@
+import { campNow, setInterval, clearInterval } from "@/constants/CampTime";
 import React, {useEffect,useRef,useState} from "react";
 import {ActionButton} from "./camp/ActionButton";
 import {HudStamina,HudStrip,PixelFrame} from "./camp/PixelHud";
@@ -88,13 +89,13 @@ export default function CaveTunnel(props:Props){
    window.addEventListener("keyup",key);
    window.addEventListener("blur",release);
   }
-  let last=Date.now(),saved=last,ending=0,shook=0,oozed=0;
+  let last=campNow(),saved=last,ending=0,shook=0,oozed=0;
   const save=()=>{
    const tunnel=current.current;
    setFront(f=>f.tunnel?{...f,tunnel}:f);
   };
   const timer=setInterval(()=>{
-   const now=Date.now();
+   const now=campNow();
    let dt=Math.min(.25,(now-last)/1000);
    last=now;
    if(Platform.OS==="web"&&document.hidden)return;

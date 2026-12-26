@@ -1,3 +1,4 @@
+import { campNow, setTimeout, clearTimeout, setInterval, clearInterval } from "@/constants/CampTime";
 import { siegeTag } from "@/siege-engine/tag";
 import { BREATH_BITE_MS, BREATH_BURNS, burnsAt, GLOOM_LAG, GLOOM_PACE, GLOOM_REACH, pounce, POUNCE_DAMAGE, POUNCE_REACH, small } from "@/constants/MountPowers";
 import { BOLT_DAMAGE, STONE_REACH, boltReaches, FoesContext, SweepContext } from "@/constants/CampFoes";
@@ -61,7 +62,7 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 	const robbed = combat?.front.chase?.by === id;
 	const [gone, setGone] = React.useState(false);
 	const scorched = useRef(false);
-	const fallBack = useRef<ReturnType<typeof setTimeout>[]>([]);
+	const fallBack = useRef<number[]>([]);
 	// the flash of a blow that had no arrow behind it
 	const [impact, setImpact] = React.useState<{ key: number; at: number }>();
 	// a wall is lost and the next one is far: he runs there on his legs
@@ -155,7 +156,7 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 	const deck = down || !leaper ? 0 : combat?.deck ?? 0;
 	useFrameCallback((now) => {
 		// by the clock, not by the frame count
-		const time = Date.now();
+		const time = campNow();
 		const dt = ticked.value ? Math.min(60, time - ticked.value) : 16;
 		ticked.value = time;
 		let h = hunt.value;
@@ -184,7 +185,7 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 				frame.value = h.mode === "wind" ? 1 + Math.min(2, Math.floor(h.t / WINDUP_MS * 3)) : h.mode === "lunge" ? 4 : h.mode === "back" ? 6
 					: quiet ? 0 : Math.floor(now.timestamp / (held ? 190 : 100)) % GREED.walk.frames;
 				if (step.hit) {
-					heroSafe.value = Date.now() + SAFE_MS;
+					heroSafe.value = campNow() + SAFE_MS;
 					runOnJS(strikeRider)(h.x);
 				}
 				const next = h.mode === "idle" ? null : h.mode === "wind" || h.mode === "lunge" || h.mode === "back" ? "attack" : "walk";
@@ -233,17 +234,17 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 	// the bolt of the ballista goes through him and on; the wings of the griffin only throw him back
 	const sweep = React.useContext(SweepContext);
 	const swept = useRef(sweep?.id);
-	const scorch = useRef<ReturnType<typeof setInterval>[]>([]);
+	const scorch = useRef<number[]>([]);
 	useEffect(() => () => { fallBack.current.forEach(clearTimeout); scorch.current.forEach(clearInterval); }, []);
 	useEffect(() => {
 		if (!sweep || swept.current === sweep.id) return;
 		swept.current = sweep.id;
 		if (sweep.kind === "fire") {
 			// whoever stands in the strip burns, and whoever walks into it while the ground is alight
-			const lit = Date.now();
+			const lit = campNow();
 			let bitten = 0;
 			const burn = setInterval(() => {
-				const now = Date.now(), man = current.current;
+				const now = campNow(), man = current.current;
 				if (now - lit > sweep.ms + BREATH_BURNS) { clearInterval(burn); return; }
 				if (man.fallen || (man.stage !== "walk" && man.stage !== "attack") || fade.value < .5 || now - bitten < BREATH_BITE_MS) return;
 				const at = x.value + half + blown.value + dragged.value;
@@ -292,7 +293,7 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 		if (!combat || fallen || (stage!=="walk" && stage!=="attack")) return;
 		const tick = setInterval(()=>{
 			const c=battle.current;
-			const now=Date.now();
+			const now=campNow();
 			if (!c || now<teamClock.current || fade.value<.6) return;
 			const centre=x.value+MONSTER_SIZE/2;
 			const duel=clash(c.front,c.side,centre,kind,now);
@@ -454,7 +455,7 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 	useEffect(() => {
 		if (kind !== "brute") return;
 		if (stage !== "attack") { if (stage === "away") setBrood([]); setStone(undefined); return; }
-		const timers: ReturnType<typeof setTimeout>[] = [];
+		const timers: number[] = [];
 		const later = (ms: number, run: () => void) => timers.push(setTimeout(run, ms));
 		BRUTE_THROWS.forEach((ms, n) => later(ms, () => {
 			const c = battle.current;

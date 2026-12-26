@@ -3,6 +3,7 @@ import { BUILDING_COSTS, STARTER_COINS } from "./Camp";
 import { freshFront, lostFront } from "./CampFront";
 import { STARTER_CHEST } from "./CampWorld";
 import { STREWN } from "./CampLayout";
+import { followCost, TOOL_COST } from "./Works";
 import { ghostSpot, lesson, LESSONS } from "./Mentor";
 
 const none = { wall: 0, tower: 0, fire: 0, flag: 0 };
@@ -14,8 +15,10 @@ it("leads through the first purchases in order and says goodbye", () => {
 	expect(lesson({ ...freshFront, chests: 4 }, lit, 17)).toBe("recruit");
 	const front = { ...freshFront, chests: 4, recruits: [1] };
 	expect(lesson(front, lit, 17)).toBe("bow");
-	expect(lesson(front, { ...lit, tower: 1 }, 17)).toBe("wall");
-	expect(lesson(front, { ...lit, tower: 1, wall: 1 }, 17)).toBe("bye");
+	expect(lesson({ ...front, tools: { bow: 1, hammer: 0 } }, lit, 17)).toBe("hammer");
+	const armed = { ...front, tools: { bow: 1, hammer: 1 } };
+	expect(lesson(armed, lit, 17)).toBe("wall");
+	expect(lesson(armed, { ...lit, wall: 1 }, 17)).toBe("bye");
 	expect(lesson({ ...front, taught: true }, none, 17)).toBeNull();
 	// what was bought out of order is not asked for again
 	expect(lesson(freshFront, { ...none, wall: 1 }, 10)).toBe("fire");
@@ -29,8 +32,9 @@ it("stays away from a rider who knows the way", () => {
 });
 
 it("gives enough coins for every lesson", () => {
-	expect(LESSONS).toHaveLength(5);
-	const price = BUILDING_COSTS.fire[0] + 1 + BUILDING_COSTS.tower[0] + BUILDING_COSTS.wall[0];
+	expect(LESSONS).toHaveLength(6);
+	// the second palisade too: a camp open on one side is no camp
+	const price = BUILDING_COSTS.fire[0] + 1 + TOOL_COST.bow + TOOL_COST.hammer + BUILDING_COSTS.wall[0] + followCost("wall", 1);
 	expect(STARTER_COINS).toBeGreaterThanOrEqual(8);
 	expect(STARTER_COINS).toBeLessThanOrEqual(10);
 	expect(STARTER_COINS + STREWN.length + STARTER_CHEST).toBeGreaterThan(price);

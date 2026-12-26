@@ -1,13 +1,15 @@
+import { campNow, setTimeout, clearTimeout } from "@/constants/CampTime";
 import { SIZE } from "@/constants/SceneScale";
 import {CoastArt,CoastalSites,guideIds} from "./Coast";
-import {passenger,trained,blessing,type Guide} from "@/constants/CampFront";
+import {sageHome,trained,blessing,type Guide} from "@/constants/CampFront";
 import { IslandArt, Detail } from "./IslandArt";
 import Animated, { withRepeat, Easing, useAnimatedStyle, cancelAnimation, useSharedValue, withTiming } from "react-native-reanimated";
 import { Alive } from "./FrontArt";
 import { emitFx } from "@/siege-engine/fx";
 import { siegeTag } from "@/siege-engine/tag";
 import React from "react";
-import { View } from "react-native";
+import { Image, View } from "react-native";
+import { PIXELATED } from "./camp/parts";
 import Svg, { Path } from "react-native-svg";
 import { chestCoins, gemsInChest, islandOf, HERMIT_X, SHRINE_X, PIER_X, type Front } from "@/constants/CampFront";
 import { CORE_X } from "@/constants/CampWorld";
@@ -23,12 +25,12 @@ export function Sage({ scale, guide="watch" }: { scale: number; riding?: boolean
 	return <CoastArt id={guideIds.indexOf(guide)} x={scale*1.5} y={scale*5} h={scale*5}/>;
 }
 
-export default function CampExpedition({ walls, season, front, scale, quiet = false, heroX, landing = false, hands = [], folk }: { /** the outermost whole walls: the war horns hang behind them */ walls?: { west: number; east: number }; season?: Season; /** the ship is coming in, or has just put the rider ashore */ landing?: boolean; /** who is on deck */ hands?: Hand[]; folk: { archer: PeopleSheet; builder: PeopleSheet }; quiet?: boolean; front: Front; scale: number; /** where the rider is, so the coins of a chest can fly to him */ heroX?: { value: number } }) {
+export default function CampExpedition({ walls, season = "summer", dark = false, front, scale, quiet = false, heroX, landing = false, hands = [], folk }: { /** the outermost whole walls: the war horns hang behind them */ walls?: { west: number; east: number }; season?: Season; /** it is night: a light burns where somebody is at home */ dark?: boolean; /** the ship is coming in, or has just put the rider ashore */ landing?: boolean; /** who is on deck */ hands?: Hand[]; folk: { archer: PeopleSheet; builder: PeopleSheet }; quiet?: boolean; front: Front; scale: number; /** where the rider is, so the coins of a chest can fly to him */ heroX?: { value: number } }) {
 	const sailing = useSharedValue(0);
 	React.useEffect(() => {
 		if (!front.sailing) sailing.value = 0;
 		else {
-			const age = Math.max(0, Date.now() - front.sailing);
+			const age = Math.max(0, campNow() - front.sailing);
 			sailing.value = quiet ? .4 : Math.min(1, age / VOYAGE_MS);
 			if (!quiet) sailing.value = withTiming(1, { duration: Math.max(0, VOYAGE_MS - age), easing: Easing.linear });
 		}
@@ -39,7 +41,7 @@ export default function CampExpedition({ walls, season, front, scale, quiet = fa
 	const [docked, setDocked] = React.useState(!landing);
 	React.useEffect(() => {
 		if (!landing || !front.landed) { arrival.value = 1; sinking.value = 0; setDocked(true); return; }
-		const age = Math.max(0, Date.now() - front.landed);
+		const age = Math.max(0, campNow() - front.landed);
 		arrival.value = quiet ? 1 : Math.min(1, age / DOCK_MS);
 		if (!quiet) arrival.value = withTiming(1, { duration: Math.max(0, DOCK_MS - age), easing: Easing.linear });
 		setDocked(quiet || age >= DOCK_MS);
@@ -66,7 +68,8 @@ export default function CampExpedition({ walls, season, front, scale, quiet = fa
   const canvas=useAnimatedStyle(()=>({transform:[{scaleX:quiet?1:1+(under?.07:.02)*(1+Math.sin(tide.value*18.85))/2+(under&&sailing.value>.4?.05:0)}]}));
   const wake=useAnimatedStyle(()=>({opacity:Math.max(Math.min(1,Math.max(0,(sailing.value-.4)*5)),Math.min(1,(1-arrival.value)*3))*(.55+.3*Math.sin(tide.value*37.7))}));
 const guide=islandOf(front).sage;
- const sage = trained(front,guide) ? GUIDE_HOME[guide] : HERMIT_X;
+ const settled = trained(front,guide), home = sageHome(front);
+ // he comes to the door of his hut to meet whoever rides by; later he stands at his work in the village
 	return <>
 		<CoastalSites front={front} scale={scale} season={season} quiet={quiet} walls={walls}/>
   {[SITE.forestChest, SITE.gemChest, SITE.firstChest].map((x, i) => (i < 2 || (front.island??1) === 1) && <Treasure key={(front.island??1)+":"+x} x={x} index={i} open={!!((front.chests??0)&(1<<i))} hoard={hoard(front.island, i)} scale={scale} quiet={quiet} heroX={heroX}/>)}
@@ -77,9 +80,12 @@ const guide=islandOf(front).sage;
 				{GEM_ROWS.map(([from, wide, fill], row) => <View key={row} style={{ position: "absolute", left: from * scale / 6, top: row * scale / 6, width: wide * scale / 6, height: scale / 6 + .5, backgroundColor: fill }}/>)}
 			</View>}
 		</View>
-		{!front.sailing && front.hermit !== "riding" && <View testID="forest-sage" {...siegeTag({ siegeGlow: "yes" })} style={{ position: "absolute", left: sage * scale, top: (24-SIZE.foot) * scale }}>
+		<HermitHut guide={guide} home={home} dark={dark} season={season} scale={scale} />
+		{!front.sailing && (home || settled) && <View testID="forest-sage" {...siegeTag({ siegeGlow: "yes" })} style={{ position: "absolute", left: (settled ? GUIDE_HOME[guide] : HERMIT_X + 1.6) * scale, top: (24-SIZE.foot) * scale }}>
 			<Alive sway={!quiet} ms={3000}><Sage guide={guide} scale={scale * SIZE.foot/5} /></Alive>
 		</View>}
+		{/* set down on the way: he waits there for a coin */}
+		{!front.sailing && front.resting && <RestingSage key={front.resting.x} {...front.resting} from={heroX?.value} scale={scale} quiet={quiet} />}
 		<View testID="forest-statue" {...siegeTag({ siegeGlow: "yes" })} style={{position:"absolute",opacity:blessing(front,islandOf(front).shrine)?1:.89}}>
       <Detail id={0} x={SHRINE_X} h={8.6} scale={scale}/>
     </View>
@@ -104,6 +110,33 @@ const guide=islandOf(front).sage;
       </View>}
 		</Animated.View>}
 	</>;
+}
+
+/** He climbs down where the rider stopped and walks the few steps to where he will wait. */
+function RestingSage({ guide, x, from, scale, quiet }: { guide: Guide; x: number; from?: number; scale: number; quiet: boolean }) {
+	const way = from === undefined || quiet || Math.abs(from - x) > 40 ? 0 : from - x;
+	const left = useSharedValue(way);
+	React.useEffect(() => {
+		left.value = withTiming(0, { duration: Math.abs(way) * 125, easing: Easing.linear });
+		return () => cancelAnimation(left);
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, []);
+	const walk = useAnimatedStyle(() => ({ transform: [{ translateX: left.value * scale }, { translateY: left.value ? -Math.abs(Math.sin(left.value * 2.6)) * scale / 6 : 0 }] }));
+	return <Animated.View testID="resting-sage" {...siegeTag({ siegeGlow: "yes" })} style={[{ position: "absolute", left: (x - 1.5) * scale, top: (24 - SIZE.foot) * scale }, walk]}>
+		<Alive sway={!quiet} ms={3000}><Sage guide={guide} scale={scale * SIZE.foot / 5} /></Alive>
+	</Animated.View>;
+}
+
+// one hut for each of them on assets/camp/huts.png (scripts/hut-art.py): dark, then with a light in the windows; a row for each season
+const HUTS = require("../assets/camp/huts.png"), HUT = { w: 90, h: 56, gap: 2, sheet: [736, 232] };
+const HUT_AT: Record<Guide, number> = { watch: 0, baker: 1, guard: 2, groom: 3 };
+/** The hut of the hermit of this island. It stands empty once he has gone with the rider: no light in its windows. */
+export function HermitHut({ guide, home, dark, season, scale }: { guide: Guide; home: boolean; dark: boolean; season: Season; scale: number }) {
+	const k = scale / 6, lit = home && dark, column = HUT_AT[guide] * 2 + Number(lit);
+	return <View testID={"hermit-hut-" + guide} {...siegeTag({ siege: "build", siegeGlow: "yes", ...(lit ? { siegeLight: "window" as const } : {}) })}
+		style={{ position: "absolute", left: HERMIT_X * scale - HUT.w * k / 2, top: 24 * scale - HUT.h * k, width: HUT.w * k, height: HUT.h * k, overflow: "hidden" }}>
+		<Image source={HUTS} resizeMode="stretch" style={[PIXELATED, { position: "absolute", left: -column * (HUT.w + HUT.gap) * k, top: -["spring", "summer", "autumn", "winter"].indexOf(season) * (HUT.h + HUT.gap) * k, width: HUT.sheet[0] * k, height: HUT.sheet[1] * k }]} />
+	</View>;
 }
 
 const CHEST_MS = 2600;

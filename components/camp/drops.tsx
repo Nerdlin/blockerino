@@ -1,3 +1,4 @@
+import { campNow, setTimeout, clearTimeout, setInterval, clearInterval } from "@/constants/CampTime";
 import React, { useEffect, useRef } from "react";
 import { Image, View } from "react-native";
 import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useFrameCallback, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
@@ -92,7 +93,7 @@ export function Wages({ x, coins, onPaid, ...drops }: Drops & { x: number; coins
 		const look = setInterval(() => {
 			if (manual.value !== 1 || Math.abs(heroX.value - x) > WAGES_REACH) return;
 			clearInterval(look);
-			setThrown({ id: Date.now(), at: heroX.value, n: coins });
+			setThrown({ id: campNow(), at: heroX.value, n: coins });
 			paid.current();
 		}, 200);
 		return () => clearInterval(look);

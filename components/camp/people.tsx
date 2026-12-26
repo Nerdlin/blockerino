@@ -1,3 +1,4 @@
+import { campNow, setTimeout, clearTimeout, setInterval, clearInterval } from "@/constants/CampTime";
 import { SIZE } from "@/constants/SceneScale";
 import { pounce } from "@/constants/MountPowers";
 import { useSetAtom } from "jotai";
@@ -18,7 +19,7 @@ import Svg, { Path, Rect } from "react-native-svg";
 import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useFrameCallback, useSharedValue, withDelay, withRepeat, withSequence, withTiming, type SharedValue } from "react-native-reanimated";
 import type { PeopleSheet } from "@/constants/CampPeople";
 import { FOLK } from "@/constants/CampFolk";
-import { FARM_X, FOLK_RUN, TENT_X, hireRoute, HIRE_MS, HIRE_CHANGE_MS, COIN_LAND_MS, STANDS, type Stand } from "@/constants/CampWorld";
+import { KEEP_X, FARM_X, FOLK_RUN, TENT_X, hireRoute, HIRE_MS, HIRE_CHANGE_MS, COIN_LAND_MS, STANDS, type Stand } from "@/constants/CampWorld";
 import { emitFx } from "@/siege-engine/fx";
 import { GROUND, HAMMER_SWING, HARVEST, PIXELATED, RESTING, STRIDE_CELLS, SheetView, Perch, seeded, styles } from "./parts";
 import { Arrow } from "./arrow";
@@ -102,7 +103,7 @@ export function useWalk(x: SharedValue<number>, { to, roam = 0, speed, roamSpeed
 	const arrived = React.useRef(onArrive);
 	arrived.current = onArrive;
 	useEffect(() => {
-		let timer: ReturnType<typeof setTimeout> | undefined;
+		let timer: number | undefined;
 		let end = 1;
 		const leg = (dest: number, v: number, then: () => void) => {
 			const start = x.value;
@@ -230,7 +231,7 @@ export function Harvester({ sheet, scale, night, home, harvest, winter, from, on
 	}, [night, harvest]);
 	const berries = winter && harvest && !night;
 	const to = night ? home : berries ? FARM_X + 18 : winter ? FARM_X + 22 : FARM_X + 20.5;
-	const picking = React.useRef<ReturnType<typeof setTimeout>>(undefined);
+	const picking = React.useRef<number>(undefined);
 	useEffect(() => () => clearTimeout(picking.current), [berries]);
 	return <Walker testID="camp-harvester" who={FIELDHAND} sheet={sheet} scale={scale} from={from} to={to} work={night ? undefined : tool} bend={!night && (harvest || tending)}
 		roam={night ? 0 : winter ? (harvest ? 0 : 2) : 7.5} speed={night ? FOLK_RUN : 6} roamSpeed={1.5} pause={harvest || tending ? 1700 : 300}
@@ -268,7 +269,7 @@ export function Knocker({ sheet, scale, x, phase, kind = "build", silent = false
 	const at = x + w * (flip ? .2 : .8);
 	useEffect(() => {
 		if (silent) return;
-		let beat: ReturnType<typeof setInterval> | undefined;
+		let beat: number | undefined;
 		const strike = () => emitFx({ t: "hammer", x: at, kind });
 		// the blow lands at the low point of the swing
 		const first = setTimeout(() => { strike(); beat = setInterval(strike, 900); }, phase * 1000 + 360);
@@ -294,6 +295,8 @@ export function Knocker({ sheet, scale, x, phase, kind = "build", silent = false
 }
 
 const TRAINING = [STANDS.bow.x, STANDS.hammer.x, STANDS.scythe.x];
+/** Where he takes up his tool; without a field the third one only comes in to the fire. */
+const learnsAt = (i: number, farm: boolean) => (i === 2 && !farm ? KEEP_X + 7 : TRAINING[i]);
 /** Where the vagrants by the tent wait; the pace of a man who has just been hired. */
 const RECRUIT_FROM = TENT_X - 8;
 const RECRUIT_SPEED = 8;
@@ -301,34 +304,34 @@ const CHANGE_MS = 600;
 
 const walkMs = (a: number, b: number) => Math.round(Math.abs(a - b) / RECRUIT_SPEED * 1000);
 /** From the coin to his post: to the stand, a change of clothes, and on to where he serves. */
-export const trainingMs = (i: number, post: number = TRAINING[i]) => walkMs(RECRUIT_FROM, TRAINING[i]) + CHANGE_MS + walkMs(TRAINING[i], post);
+export const trainingMs = (i: number, post: number = TRAINING[i], farm = true) => walkMs(RECRUIT_FROM, learnsAt(i, farm)) + CHANGE_MS + walkMs(learnsAt(i, farm), post);
 
 /** A hired vagrant, followed all the way. The place in his journey comes from the clock, so it survives a remount. */
-export function Recruitee({ time, index, post, home, start, night, poor, role, scale, quiet }: {
-	time: number; index: number; post: number; home: number; start: () => number; night: boolean; poor: PeopleSheet; role: PeopleSheet; scale: number; quiet: boolean;
+export function Recruitee({ farm = true, time, index, post, home, start, night, poor, role, scale, quiet }: {
+	/** there is a field for the third one */ farm?: boolean; time: number; index: number; post: number; home: number; start: () => number; night: boolean; poor: PeopleSheet; role: PeopleSheet; scale: number; quiet: boolean;
 }) {
-	const stand = TRAINING[index];
+	const stand = learnsAt(index, farm);
 	const go = walkMs(RECRUIT_FROM, stand);
-	const total = trainingMs(index, post);
+	const total = trainingMs(index, post, farm);
 	const phaseAt = (age: number) => age < go ? "go" : age < go + CHANGE_MS ? "change" : age < total ? "post" : "done";
 	const [plan] = React.useState(() => {
-		const age = Date.now() - time;
+		const age = campNow() - time;
 		const tent = start();
 		const along = (a: number, b: number, k: number) => a + (b - a) * Math.max(0, Math.min(1, k));
 		const at = age < go ? along(tent, stand, age / go) : age < total ? along(stand, post, (age - go - CHANGE_MS) / Math.max(1, total - go - CHANGE_MS)) : post;
 		// the first leg is timed for the usual place by the tent: a man who stood farther off walks a little faster
 		return { at, pace: Math.max(1, Math.abs(tent - stand) / go * 1000) };
 	});
-	const [phase, setPhase] = React.useState(() => phaseAt(Date.now() - time));
+	const [phase, setPhase] = React.useState(() => phaseAt(campNow() - time));
 	useEffect(() => {
-		const timers = [go, go + CHANGE_MS, total].map(ms => ms - (Date.now() - time)).filter(ms => ms > 0)
-			.map(ms => setTimeout(() => setPhase(phaseAt(Date.now() - time)), ms + 5));
+		const timers = [go, go + CHANGE_MS, total].map(ms => ms - (campNow() - time)).filter(ms => ms > 0)
+			.map(ms => setTimeout(() => setPhase(phaseAt(campNow() - time)), ms + 5));
 		return () => timers.forEach(clearTimeout);
 	}, [time, go, total]);
 	useEffect(() => { if (phase === "change" && !quiet) emitFx({ t: "spark", x: stand }); }, [phase, quiet, stand]);
 	const settled = phase === "done";
 	const to = phase === "go" || phase === "change" ? stand : settled && night ? home : post;
-	const farmer = index === 2;
+	const farmer = index === 2 && farm;
 	return <Walker testID={"camp-recruit-" + index} sheet={phase === "go" || phase === "change" ? poor : role} morph={phase === "change" ? role : undefined}
 		scale={scale} quiet={quiet} from={plan.at} to={to} speed={phase === "go" ? plan.pace : settled && night ? FOLK_RUN : RECRUIT_SPEED}
 		roam={settled && !night && farmer ? 1.5 : 0} roamSpeed={1.5} />;
@@ -385,7 +388,7 @@ export function ForestDeer({ start = 171, loose, onMarked, lure = false, prey, .
 	});
 	useEffect(() => {
 		if (quiet) return;
-		let timer: ReturnType<typeof setTimeout>;
+		let timer: number;
 		let n = 0;
 		const graze = () => {
 			timer = setTimeout(() => {
@@ -639,7 +642,7 @@ function Nibbler({x:home,scale,prey}:{x:number;scale:number;prey?:Prowl}){
 }
 /** The tall grass of a clearing, and the hare that lives in it. */
 export function Meadow({x,since,scale,season,hare=false,prey,dens=[-5.6,5.6]}:{x:number;since:number;scale:number;season:Season;/** he is out */hare?:boolean;prey?:Prowl;/** where the tufts are, cells from `x` */dens?:readonly number[]}){
- const [growth,grow]=React.useState(()=>Math.min(4,Math.floor((Date.now()-since)/1800)));
+ const [growth,grow]=React.useState(()=>Math.min(4,Math.floor((campNow()-since)/1800)));
  useEffect(()=>{
   if(growth>=4)return;
   const timer=setTimeout(()=>grow(growth+1),1800);
@@ -792,7 +795,7 @@ export function Hunt({ patch, ready, onDone, ...drops }: Omit<React.ComponentPro
 	const { w, h } = spotSize("hare");
 	const done = React.useRef(onDone);
 	done.current = onDone;
-	const [born] = React.useState(() => Date.now());
+	const [born] = React.useState(() => campNow());
 	useEffect(() => {
 		if (!quiet) hop.value = withTiming(1, { duration: 4100, easing: Easing.linear });
 		return () => cancelAnimation(hop);
@@ -800,7 +803,7 @@ export function Hunt({ patch, ready, onDone, ...drops }: Omit<React.ComponentPro
 	// the draw, the hit and the time his coin lies there, counted from the moment both are in place
 	useEffect(() => {
 		if (!ready) return;
-		const wait = Math.max(0, born + 4200 - Date.now());
+		const wait = Math.max(0, born + 4200 - campNow());
 		const timers = [setTimeout(() => setPhase("aim"), wait), setTimeout(() => setPhase("hit"), wait + 1700), setTimeout(() => done.current(), wait + 2600)];
 		return () => timers.forEach(clearTimeout);
 	}, [ready, born]);

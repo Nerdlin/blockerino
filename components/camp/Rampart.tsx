@@ -1,3 +1,4 @@
+import { setTimeout, clearTimeout } from "@/constants/CampTime";
 import React, { useEffect, useRef, useState } from "react";
 import { Image, View } from "react-native";
 import Svg, { Path } from "react-native-svg";

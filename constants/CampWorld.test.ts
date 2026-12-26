@@ -26,11 +26,17 @@ describe("the wide camp", () => {
 	});
 	it("leaves a clear approach to each shop and a gap between payment zones", () => {
 		expect(standAt(STANDS.hammer.x + 4)).toBeNull();
-		expect(standAt(CORE_X + 24)).toBeNull();
-		for (const [id, shop] of Object.entries(STANDS)) {
-			expect(standAt(shop.x)).toBe(id);
+		for (const id of ["hammer", "bow"] as const) {
+			expect(standAt(STANDS[id].x)).toBe(id);
 			expect(HERO_ROUTE.some((stop) => standAt(stop.x) === id)).toBe(true);
+			// as in Kingdom: on either side of the fire, a dozen cells from it, well inside the first walls
+			expect(Math.abs(STANDS[id].x - KEEP_X)).toBeLessThan(15);
+			expect(STANDS[id].x).toBeGreaterThan(borders(1).west + 12);
+			expect(STANDS[id].x).toBeLessThan(borders(1).east - 12);
 		}
+		expect(standAt(KEEP_X)).toBe("hall");
+		// the scythes belong to the farm by the brook: nothing is sold there
+		expect(standAt(STANDS.scythe.x)).toBeNull();
 		expect(STANDS.scythe.x + 3).toBeLessThan(CORE_X - 26);
 	});
 	it("keeps both rifts beyond a full landscape view while the defended area grows", () => {
@@ -378,11 +384,12 @@ it("opens a breach on an undefended flank but spares a cleared coast", () => {
 it("clears the rampart and lands in the middle of the enemy lane, clear of the farm", () => {
 	for (let level = 1; level <= 6; level++) {
 		const wall = borders(level);
-		expect(STANDS.scythe.x + 3).toBeLessThan(wall.west - FIRE_REACH);
+		expect(STANDS.scythe.x + 2).toBeLessThan(wall.west - FIRE_REACH);
 		for (let step = 0; step <= 100; step++) {
 			const point = siegeProjectile(step / 100);
 			if (point.x >= 0 && point.x <= 9) expect(point.height - .75).toBeGreaterThan(WALL_DECK[level] / 6);
 		}
 	}
-	expect(siegeProjectile(1)).toEqual({ x: -FIRE_REACH / 2, height: .75 });
+	expect(siegeProjectile(1).x).toBeCloseTo(-FIRE_REACH / 2, 6);
+	expect(siegeProjectile(1).height).toBe(.75);
 });

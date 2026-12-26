@@ -24,21 +24,20 @@ export const SITE = {
 	stable: FARM_X + 6,
 	mill: FARM_X + 23,
 	// inside the walls: the engine stands behind the west gate, the workshops between the keep and the east gate
-	treasury: CORE_X - .2,
+	treasury: CORE_X - 5.2,
 	keep: KEEP_X,
-	westShield: CORE_X + 8,
-	eastShield: CORE_X + 17,
-	forge: CORE_X + 29.9,
-	anvil: CORE_X + 38.8,
+	// on either side of the door: before the door itself the hall is paid for
+	westShield: CORE_X + 6,
+	eastShield: CORE_X + 19,
+	forge: CORE_X + 33.6,
+	anvil: CORE_X + 41.8,
 	bomb: CORE_X + 46.2,
 	tower: CORE_X + 52.5,
 	banner: CORE_X + 59,
 	bakery: CORE_X + 67,
-	// past the east gate: the stands, the range, the caravan and the second ring
+	// past the east gate: the range, the caravan and the second ring
 	range: VILLAGE_OFFSET + 182.4,
 	caravan: VILLAGE_OFFSET + 194.8,
-	// on the glade between the caravan and the outer field: by the wall the archers stood in front of him
-	hermit: 424,
 	eastFarm: 432,
 	eastTower: 443.5,
 	outerEastWall: 462,
@@ -46,16 +45,23 @@ export const SITE = {
 	firstChest: 476,
 	hearth: TENT_X - 5.2,
 	tent: TENT_X + 4.9,
+	// deep in the eastern wood, on a glade of his own: the hut of the hermit of this island
+	hermit: 516.5,
 	gemChest: 526,
 	mine: 548,
 } as const;
 /** Where the first coins of a campaign lie on the glade around the tent. */
 export const STREWN = [304.5, 318, 321.4, 324.8, 328.2, 331.6] as const;
+/**
+ * Where a hermit waits who has got down in the camp: on the free ground west of the treasury, or past the banner when they
+ * stopped at the tower. Nothing is sold there, so the coin he asks for is the only one the rider can mean.
+ */
+export const WAITS = { hall: CORE_X - 11.5, tower: CORE_X + 63.4 } as const;
 /** Where a hermit who has moved into the village stands. */
 /** the log the dog is caught under */
 export const DOG_X = 506;
 /** Where the merchant stops with his cart: on the road by the fire of the village, between the west gate and the treasury. */
-export const TRADE_X = CORE_X - 9;
+export const TRADE_X = CORE_X - 13.5;
 export const GUIDE_HOME = { watch: SITE.tower + 3, guard: SITE.tower + 3, baker: SITE.bakery - 2.6, groom: SITE.stable - 2.8 } as const;
 
 /** The west end of the island: the cell where the sloping shore meets the water. Open sea beyond; add the island's inset. */

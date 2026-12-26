@@ -1,3 +1,4 @@
+import { campNow, setTimeout, clearTimeout } from "@/constants/CampTime";
 import React, { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useFrameCallback, useSharedValue, withRepeat, withTiming, type SharedValue } from "react-native-reanimated";
@@ -44,7 +45,7 @@ export function Floater({ stage, flank, portal, hover, delay, march = MARCH_MS, 
 	now.current = { talons, prey, holding, end, stage };
 	const plan = useRef<Flight>({ from: hover, portal });
 	/** where it is on its way in, and over the camp */
-	const place = () => start.value ? floatAt(plan.current, Date.now() - start.value) : { x: portal + (hover - portal) * inbound.value, h: 3 + (FLOAT_H - 3) * Math.min(1, inbound.value * 3) };
+	const place = () => start.value ? floatAt(plan.current, campNow() - start.value) : { x: portal + (hover - portal) * inbound.value, h: 3 + (FLOAT_H - 3) * Math.min(1, inbound.value * 3) };
 	const wounds = useRef(0);
 
 	const settle = useRef<(how: "shot" | "gone" | "flees") => void>(() => {});
@@ -88,8 +89,8 @@ export function Floater({ stage, flank, portal, hover, delay, march = MARCH_MS, 
 		inbound.value = 1;
 		plan.current = { from: hover, portal };
 		flight.value = plan.current;
-		start.value = Date.now();
-		const timers: ReturnType<typeof setTimeout>[] = [];
+		start.value = campNow();
+		const timers: number[] = [];
 		const later = (ms: number, run: () => void) => timers.push(setTimeout(() => { if (!now.current.end) run(); }, Math.max(0, ms)));
 		later(HOVER_MS - 50, () => {
 			const man = now.current.talons?.pick(flank);
@@ -128,7 +129,7 @@ export function Floater({ stage, flank, portal, hover, delay, march = MARCH_MS, 
 		return () => { foes.delete(foeKey); };
 	}, [foes, foeKey, stage, end]);
 
-	useFrameCallback(() => { if (start.value) clock.value = Date.now() - start.value; }, !quiet);
+	useFrameCallback(() => { if (start.value) clock.value = campNow() - start.value; }, !quiet);
 	useEffect(() => {
 		if (!end || end === "gone" || quiet) return;
 		fall.value = 0;

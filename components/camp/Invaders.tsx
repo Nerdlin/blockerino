@@ -1,3 +1,4 @@
+import { campNow, setTimeout, clearTimeout } from "@/constants/CampTime";
 import React, { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
@@ -31,7 +32,7 @@ type Props = {
 	season: Season;
 	front: Front; tier: number; /** the height of the hall, in cells */ keep?: number; stations?: Record<Station, number>; assault?: Assault;
 	/** the walls that stand between the raid and the village; `Down`: the last of that side is broken */
-	leftWall: number; rightWall: number; westDown?: boolean; eastDown?: boolean; /** how deep they are: the level of all of them */ wallLevel?: number;
+	leftWall: number; rightWall: number; westDown?: boolean; eastDown?: boolean; /** how deep they are: the level of all of them, or of either side */ wallLevel?: number | { west: number; east: number };
 	/** who comes tonight, from either side */ party: Party; /** they come to avenge a portal */ wrath?: boolean;
 	night: number; burning: boolean; daylight: boolean;
 	stage: GreedStage;
@@ -59,7 +60,7 @@ export function ShieldCoins({ order, scale, quiet }: { order: Assault; scale: nu
 	const dir = order.side === "east" ? 1 : -1;
 	const still = (order.target ?? (dir === 1 ? RIFT_EAST : RIFT_WEST)) - dir * 7;
 	useEffect(() => {
-		const elapsed = Math.max(0, Date.now() - order.start);
+		const elapsed = Math.max(0, campNow() - order.start);
 		const end = 2 * ASSAULT_MS + 6000;
 		age.value = elapsed;
 		if (!quiet) age.value = withTiming(end, { duration: Math.max(0, end - elapsed), easing: Easing.linear });
@@ -68,7 +69,7 @@ export function ShieldCoins({ order, scale, quiet }: { order: Assault; scale: nu
 	useEffect(() => {
 		const was = before.current;
 		before.current = armour;
-		if (armour < was && !quiet) setLost({ key: armour, x: squadPosition(order, Date.now()) });
+		if (armour < was && !quiet) setLost({ key: armour, x: squadPosition(order, campNow()) });
 	}, [armour]);
 	const follow = useAnimatedStyle(() => ({ transform: [{ translateX: (quiet ? still : squadPosition(order, order.start + age.value)) * scale }] }));
 	return <View style={{ position: "absolute", left: 0, top: 0 }} {...siegeTag({ siege: "units" })}>
@@ -136,8 +137,8 @@ export function Invaders({ cover, season, front, tier, keep, stations, assault, 
 		{front.bomb && <BombTrain key={"train" + front.bomb} escorts={Math.min(2, front.squads?.filter(team => team.knight).length ?? 0)} at={front.convoy ?? BOMB_FROM} target={bombTarget(front)} heroX={manual ? heroX : undefined} scale={scale} quiet={quiet} sheet={folk("builder")} {...convoy} near={() => setClosing(front.bomb)} />}
 		{stations && <MilitaryPosts {...{ front, stations, scale, tier, keep, quiet, alert, season }} sheet={folk("archer")} villager={folk("villager")} />}
 		{pikemen && <>
-			<Pikeman side="west" {...drops} gate={leftWall} post={westDown ? cover?.west ?? leftWall + 10 : leftWall + pikemanAt(wallLevel)} daylight={daylight} alert={alert} />
-			<Pikeman side="east" {...drops} gate={rightWall} post={eastDown ? cover?.east ?? rightWall - 10 : rightWall - pikemanAt(wallLevel)} daylight={daylight} alert={alert} />
+			<Pikeman side="west" {...drops} gate={leftWall} post={westDown ? cover?.west ?? leftWall + 10 : leftWall + pikemanAt(typeof wallLevel === "number" ? wallLevel : wallLevel.west)} daylight={daylight} alert={alert} />
+			<Pikeman side="east" {...drops} gate={rightWall} post={eastDown ? cover?.east ?? rightWall - 10 : rightWall - pikemanAt(typeof wallLevel === "number" ? wallLevel : wallLevel.east)} daylight={daylight} alert={alert} />
 		</>}
 		{assault && <Sortie scale={scale} order={assault} quiet={quiet} />}
 		{assault?.squad && <ShieldCoins key={assault.start} order={assault} scale={scale} quiet={quiet} />}

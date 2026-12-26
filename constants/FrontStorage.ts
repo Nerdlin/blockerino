@@ -5,6 +5,7 @@ import { readStay, stayAtom, type CampStay } from "./CampStay";
 import type { createStore } from "jotai";
 import { BARRELS_MOST, LOAVES_MOST, PIER_COINS, BOMB_FROM, eatLoaves, frontAtom, freshFront, lostFront, finishSword, resolveAssault, advanceExpedition, settleLaunch, SHIP_COINS, type Front } from "./CampFront";
 import { RIFT_HP, WORLD_W } from "./CampWorld";
+import { SITES } from "./Works";
 
 type Storage = {
 	getItem(key: string): Promise<string | null>;
@@ -19,7 +20,8 @@ const validList = (items: string[] | undefined, allowed: string[]) => items === 
  (Array.isArray(items) && new Set(items).size === items.length && items.every(item => allowed.includes(item)));
 /** only an outer wall can lie in rubble, on its own mound, and not while a new one stands there */
 const ringsValid = ({fallen = 0, manor = 0, built, cleared}: NonNullable<Front["land"]>) => integer(manor,63) && !(manor & ~9) && !(manor & ~built) && integer(fallen,63) && !(fallen & ~36) && !(fallen & built) && !(fallen & ~cleared);
-const validCoast = (c: Pick<Front,"land"|"beacon"|"chests"|"gates"|"regrowth"|"mine"|"barrels">) =>
+const heightsValid = (h: Front["heights"]) => !h || (typeof h === "object" && Object.entries(h).every(([site, n]) => (SITES as readonly string[]).includes(site) && integer(n as number, 6)));
+const validCoast = (c: Pick<Front,"land"|"heights"|"beacon"|"chests"|"gates"|"regrowth"|"mine"|"barrels">) => heightsValid(c.heights) &&
  integer(c.beacon ?? 0,3) && integer(c.gates ?? 0,3) && integer(c.chests ?? 0,7) && integer(c.mine ?? 0,10) && integer(c.barrels ?? 0,BARRELS_MOST) &&
  (!c.land || (integer(c.land.cleared,63) && integer(c.land.built,63) && !(c.land.built & ~c.land.cleared) && ringsValid(c.land))) &&
  (!c.regrowth || (Array.isArray(c.regrowth) && c.regrowth.length === 6 && c.regrowth.every(t => integer(t))));
@@ -55,6 +57,8 @@ function sound(front: Front, marching: number | undefined): boolean {
 	if (!lairsValid(front) || (front.wrath !== undefined && front.wrath !== "west" && front.wrath !== "east")) return false;
 	if (!validCoast(front) || !integer(front.credited ?? 0,5) || !validList(front.guides,KEEPERS) ||
 		(front.passenger !== undefined && !KEEPERS.includes(front.passenger)) ||
+		(front.resting !== undefined && (!KEEPERS.includes(front.resting?.guide) || !location(front.resting.x))) ||
+		(front.tools !== undefined && (!integer(front.tools?.bow, 4) || !integer(front.tools.hammer, 2))) ||
 		!validList(front.blessings,["speed","harvest","shield","charge"]) ||
 		!validList(front.mounts,MOUNTS) || (front.steed !== undefined && !MOUNTS.includes(front.steed)) ||
 		!Object.entries(front.coasts ?? {}).every(coastValid)) return false;

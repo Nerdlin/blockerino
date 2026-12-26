@@ -1,3 +1,4 @@
+import { setTimeout, clearTimeout } from "@/constants/CampTime";
 import { CATAPULT, SiegeMachine } from "../SiegeMachine";
 import { SIZE } from "@/constants/SceneScale";
 import { IslandArt } from "../IslandArt";

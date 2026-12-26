@@ -1,10 +1,11 @@
+import { campNow, setInterval, clearInterval } from "@/constants/CampTime";
 import { riderPpc, SIZE } from "@/constants/SceneScale";
 import React,{useEffect,useState} from "react";
 import {View,Image,Pressable,Text} from "react-native";
 import {useAtom} from "jotai";
 import {WORLD_W} from "@/constants/CampWorld";
 import {DOG_X as DOG,SITE,TRADE_X} from "@/constants/CampLayout";
-import {bakeNeeds,bake,canBake,payTrade,wantsTrade,frontAtom,gateDestination,advanceExpedition,passenger,trained,portalX,islandOf,type Guide,type Front} from "@/constants/CampFront";
+import {bakeNeeds,bake,canBake,payTrade,wantsTrade,setDown,withRider,brought,frontAtom,gateDestination,advanceExpedition,passenger,trained,portalX,islandOf,type Guide,type Front} from "@/constants/CampFront";
 import {useLanguage} from "@/constants/Localization";
 import {IslandArt} from "./IslandArt";
 import {useSharedValue} from "react-native-reanimated";
@@ -69,8 +70,11 @@ export function CoastActions({trader,horn,offer,heroX,busy,hire,jump,west,east,o
  const [map,show]=useState(false);
  const {language,t}=useLanguage();
  const ru=language==="ru";
+ /** the horse stands still */
+ const [rests,rest]=useState(false);
  useEffect(()=>{
-  const id=setInterval(()=>move(Math.round(heroX.value)),100);
+  let was=heroX.value,still=0;
+  const id=setInterval(()=>{const at=heroX.value;still=Math.abs(at-was)<.05?still+1:0;was=at;move(Math.round(at));rest(still>=4);},100);
   return ()=>clearInterval(id);
  },[heroX]);
  const inset=islandOf(f).inset;
@@ -113,9 +117,11 @@ export function CoastActions({trader,horn,offer,heroX,busy,hire,jump,west,east,o
    :sale(portalX(f,side),ru?"Построить телепорт":"Build portal",a=>({...a,gates:(a.gates??0)|bit})))}
   {near(SITE.beacon+inset)&&(f.beacon??0)<3&&sale(SITE.beacon+inset,(ru?"Маяк · ":"Beacon · ")+(ru?["дерево","камень","железо"]:["wood","stone","iron"])[f.beacon??0],a=>({...a,beacon:(a.beacon??0)+1}))}
   {near(DOG)&&!f.dog&&sale(DOG,ru?"Освободить собаку":"Rescue dog",a=>({...a,dog:true}))}
-  {near(SITE.bakery)&&canBake(f)&&sale(SITE.bakery,ru?"Испечь хлеб":"Bake bread",a=>bake(a,Date.now()))}
+  {near(SITE.bakery)&&canBake(f)&&sale(SITE.bakery,ru?"Испечь хлеб":"Bake bread",a=>bake(a,campNow()))}
   {trader&&near(TRADE_X)&&wantsTrade(f)&&sale(TRADE_X,t("camp.trade"),payTrade)}
-  {near(SITE.stable)&&farm&&passenger(f)==="groom"&&button(ru?"Открыть конюшню":"Open stable",a=>advanceExpedition(a,"tower"))}
+  {/* he may be put down anywhere; at the stable the groom has his work */}
+  {rests&&!!passenger(f)&&button(t("camp.setDown"),a=>setDown(a,heroX.value+1.6))}
+  {near(SITE.stable)&&farm&&brought(f)==="groom"&&withRider(f,SITE.stable)&&button(ru?"Открыть конюшню":"Open stable",a=>advanceExpedition(a,"tower"))}
   {near(SITE.stable)&&trained(f,"groom")&&mounts.length>1&&sale(SITE.stable,t("camp.hero.item.mount."+next),a=>({...a,steed:next,mounted:true}))}
   {near(hornAt({west,east},side))&&trained(f,"guard")&&f.squads?.some(s=>(f.horn??s.side)!==side)&&sale(hornAt({west,east},side),ru?"Рог сбора":"Rally horn",a=>{horn?.(side);return {...a,horn:side};})}
  </View>;

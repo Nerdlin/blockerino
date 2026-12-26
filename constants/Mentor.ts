@@ -1,16 +1,17 @@
 import type { BuildingId } from "./Camp";
 import type { Front } from "./CampFront";
 import { SITE } from "./CampLayout";
-import { HEARTH_X, STANDS, TENT_X } from "./CampWorld";
+import { borders, HEARTH_X, STANDS, TENT_X } from "./CampWorld";
+import { toolsOf } from "./Works";
 
 // The spirit of the old king meets the rider on the first island and leads him through the first purchases of a campaign:
-// the fire, the coins on the road, the first vagrant, the bow and the hammer. He leaves when the wall stands, and never
+// the fire, the coins on the road, the first vagrant, the bow, the hammer and the wall. He leaves when it stands, and never
 // comes to a rider who knows all this already.
 
-export type Lesson = "fire" | "purse" | "recruit" | "bow" | "wall";
-export const LESSONS: readonly Lesson[] = ["fire", "purse", "recruit", "bow", "wall"];
+export type Lesson = "fire" | "purse" | "recruit" | "bow" | "hammer" | "wall";
+export const LESSONS: readonly Lesson[] = ["fire", "purse", "recruit", "bow", "hammer", "wall"];
 /** Where each lesson is taken, in cells of the world. */
-export const LESSON_X: Record<Lesson, number> = { fire: HEARTH_X, purse: SITE.firstChest, recruit: TENT_X - 8, bow: STANDS.bow.x, wall: STANDS.hammer.x };
+export const LESSON_X: Record<Lesson, number> = { fire: HEARTH_X, purse: SITE.firstChest, recruit: TENT_X - 8, bow: STANDS.bow.x, hammer: STANDS.hammer.x, wall: borders(1).west + 3.7 };
 
 /** Days after which a rider has seen enough, and coins earned that only an old camp has. */
 const DAYS = 8, EARNED = 80;
@@ -19,7 +20,7 @@ const DAYS = 8, EARNED = 80;
 export function lesson(front: Front, levels: Record<BuildingId, number>, earned: number): Lesson | "bye" | null {
 	if (front.taught || (front.island ?? 1) > 1 || front.defeated || (front.days ?? 0) >= DAYS || earned >= EARNED) return null;
 	const left: Record<Lesson, boolean> = {
-		fire: !levels.fire, purse: !((front.chests ?? 0) & 4), recruit: !front.recruits?.length, bow: !levels.tower, wall: !levels.wall,
+		fire: !levels.fire, purse: !((front.chests ?? 0) & 4), recruit: !front.recruits?.length, bow: !toolsOf(front, levels, "bow"), hammer: !toolsOf(front, levels, "hammer"), wall: !levels.wall,
 	};
 	return LESSONS.find((id) => left[id]) ?? "bye";
 }

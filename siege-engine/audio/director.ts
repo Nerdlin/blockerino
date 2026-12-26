@@ -75,6 +75,8 @@ export function createDirector(host?: AudioHost) {
 	const claims = new Set<(on: boolean) => void>();
 	/** the stand has the sound for itself */
 	let solo: object | null = null;
+	/** it was silenced from outside: when it wakes, it swells and does not burst in */
+	let slept = false;
 	let paused = false, hidden = false, gestured = false, broken = false;
 	let graph: Graph | null = null;
 	let unlisten: (() => void) | null = null;
@@ -148,8 +150,9 @@ export function createDirector(host?: AudioHost) {
 			sleep = undefined;
 			const { ctx, master } = graph;
 			if (ctx.state !== "running") ctx.resume()?.catch(() => undefined);
-			ramp(master.gain, effects() ? volume : 0, ctx.currentTime, 0.03);
-			ramp(graph.music.gain, songs() ? musicVolume * MUSIC_BUS : 0, ctx.currentTime, 0.08);
+			ramp(master.gain, effects() ? volume : 0, ctx.currentTime, slept ? 0.25 : 0.03);
+			ramp(graph.music.gain, songs() ? musicVolume * MUSIC_BUS : 0, ctx.currentTime, slept ? 0.4 : 0.08);
+			slept = false;
 			// one of the two may go on without the other
 			clearTimeout(hush);
 			hush = effects() && songs() ? undefined : setTimeout(() => {
@@ -170,6 +173,15 @@ export function createDirector(host?: AudioHost) {
 			claim();
 			clearTimeout(hush);
 			clearTimeout(sleep);
+			if (hidden || paused) {
+				// behind another app the page may get no more time at all: it is silenced here and now, without a fade
+				slept = true;
+				for (const { gain } of [master, music]) {
+					gain.cancelScheduledValues(ctx.currentTime);
+					gain.setValueAtTime(0, ctx.currentTime);
+				}
+				ctx.suspend()?.catch(() => undefined);
+			}
 			// let the fade finish before the clock stops
 			sleep = setTimeout(() => {
 				sleep = undefined;

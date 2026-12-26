@@ -1,3 +1,4 @@
+import { campNow, setInterval, clearInterval } from "@/constants/CampTime";
 import React, { useEffect, useState } from "react";
 import { View } from "react-native";
 import Svg, { G, Path } from "react-native-svg";
@@ -5,12 +6,12 @@ import { dawnFrame, dawnLength, type DawnMoment } from "@/constants/DawnCounter"
 
 /** The morning number for the scene without WebGL (phones): the same frames, drawn about twenty times a second. */
 export function DawnCounter({ moment, width, top, pixel, still }: { moment: DawnMoment; width: number; top: number; pixel: number; still: boolean }) {
-	const [now, setNow] = useState(() => Date.now());
+	const [now, setNow] = useState(() => campNow());
 	useEffect(() => {
 		if (still) return;
 		const timer = setInterval(() => {
-			setNow(Date.now());
-			if (Date.now() - moment.start > dawnLength(moment, still)) clearInterval(timer);
+			setNow(campNow());
+			if (campNow() - moment.start > dawnLength(moment, still)) clearInterval(timer);
 		}, 50);
 		return () => clearInterval(timer);
 	}, [moment, still]);

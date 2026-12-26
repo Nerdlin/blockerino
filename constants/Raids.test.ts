@@ -174,7 +174,9 @@ describe("the year and the purse", () => {
 		expect(STATION_COST.engine).toBeGreaterThan(STATION_COST.barrel);
 		const land = { cleared: 63, built: 0 };
 		expect(plotCost({ cleared: 0, built: 0 }, 2, 3)).toBe(1);
-		expect(plotCost(land, 2, 4)).toBeGreaterThan(plotCost(land, 2, 1));
+		// a wall on a bare mound starts low and costs the same everywhere; one out of its ruins comes back as high as it was
+		expect(plotCost(land, 2, 4)).toBe(plotCost(land, 2, 1));
+		expect(plotCost({ ...land, fallen: 4 }, 2, 4)).toBeGreaterThan(plotCost(land, 2, 1));
 	});
 });
 

@@ -8,6 +8,7 @@ import { atom, useAtom, useAtomValue } from 'jotai';
 import { shopLoadedAtom, shopStateAtom } from './Shop';
 import { useEffect, useRef } from 'react';
 import { AppState, Platform } from 'react-native';
+import { appInFront } from './Foreground';
 
 // Ключи для сохранения настроек
 const MUSIC_VOLUME_KEY = 'MUSIC_VOLUME';
@@ -1161,9 +1162,12 @@ export class SoundManager {
 
   // Воспроизведение звукового эффекта
   async playSfx(type: SfxAssetKey, volume?: number, sfxPackId?: string) {
+    // Nothing sounds while the player is in another app: a bell of the Siege or a move of an opponent would be heard there.
+    if (!appInFront()) return;
     try {
       if (!this.initialized) {
         await this.initialize();
+        if (!appInFront()) return;
       }
       
       const soundResource = getSoundResource(type);
@@ -1183,7 +1187,8 @@ export class SoundManager {
       return;
     }
     this.heldMusic = { volume, musicPackId };
-    if (this.yielded) return;
+    // asked for behind another app: the return to the screen asks again
+    if (this.yielded || !appInFront()) return;
 
     const requestId = ++this.musicRequestId;
 

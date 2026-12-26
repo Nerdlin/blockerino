@@ -24,7 +24,7 @@ export type Stray = { key: string; tool: Stand; x: number };
 export type Assault = { charge?: boolean; lastHit?: number; origin?: number; target?: number; squad?: Squad; side: Flank; start: number; hits: number };
 export type Guide="watch"|"guard"|"baker"|"groom";
 export type Blessing="harvest"|"speed"|"shield"|"charge";
-type Coast={regrowth?:number[];land?:Front["land"];beacon?:number;chests?:number;gates?:number;engine?:boolean;barrels?:number;day:number;
+type Coast={regrowth?:number[];land?:Front["land"];heights?:Front["heights"];beacon?:number;chests?:number;gates?:number;engine?:boolean;barrels?:number;day:number;
  /** what is left of the portals; a save of before this field left only a cleared island */ hp?:RiftHealth; deep?:Front["deep"]; here?:number; tally?:Tally; /** its cave is blown up */ cave?:boolean; /** coins already paid into its mine */ mine?:number};
 /** What a reign has cost and brought on one island, for the board that is shown when its cave is gone. */
 export type Tally = { slain?: number; spent?: number; hired?: number; lost?: number; /** 1 once the board has been shown */ told?: number };
@@ -51,6 +51,8 @@ export type Front = {
 	/** the pier of this shore lies broken: coins its repair still asks for */ pier?: number;
 
 	land?: import("./Frontier").Clearing;
+	/** how high each wall and tower of this island stands (Works.ts) */ heights?: import("./Works").Heights;
+	/** bows and hammers bought at the stalls by the fire */ tools?: { bow: number; hammer: number };
 	island?: number;
 	days?: number;
 	pikes?: boolean;
@@ -79,6 +81,7 @@ export type Front = {
 	bankedGems?: number;
 	/** wild mounts won over for a gem each */ tamed?: number;
 	hermit?: "riding" | "tower";
+	/** a hermit who was set down on the way: he waits right there for a coin */ resting?: { guide: Guide; x: number };
 	blessed?: boolean;
 	boat?: boolean;
 	assault?: Assault;
@@ -147,7 +150,7 @@ export const islandNumber = (island = 1) => (island - 1) % 5 + 1;
 // Reset the expedition together with the crown. Cosmetic inventory belongs to CampStore.
 export function gems(front: Front) {
 	return earnedHere(front) - (front.credited??0) - (front.vault ?? 0) + (front.bankedGems ?? 0) + Number(!!front.recruits?.length)
-		- (front.blessings?.length??Number(!!front.blessed)) - (front.guides?.length??Number(!!front.hermit)) - Number(!!front.passenger && !!front.guides) - (front.tamed ?? 0);
+		- (front.blessings?.length??Number(!!front.blessed)) - (front.guides?.length??Number(!!front.hermit)) - Number((!!front.passenger || !!front.resting) && !!front.guides) - (front.tamed ?? 0);
 }
 export const HERMIT_X = SITE.hermit;
 export const SHRINE_X = SITE.shrine;
@@ -179,7 +182,7 @@ export const beastOf = (front: Pick<Front, "island">) => ([undefined, "stag", "g
 export const beastHere = (front: Front) => { const beast = beastOf(front); return !!beast && !front.mounts?.includes(beast); };
 /** Does a place here ask for a gem the rider has not got? */
 export const wantsGem = (front: Front, spot: Landmark | null) => gems(front) < 1 && (spot === "mount" ? wildHere(front) : spot === "purse" ? beastHere(front)
-	: spot === "sage" ? !passenger(front) && !trained(front, islandOf(front).sage) && front.hermit !== "riding" : spot === "shrine" && !blessing(front, islandOf(front).shrine));
+	: spot === "sage" ? sageHome(front) : spot === "shrine" && !blessing(front, islandOf(front).shrine));
 export function expeditionAction(front: Front, spot: Landmark | null, tower: number, ready: boolean) {
 	if (front.sailing || front.forging) return null;
 	switch (spot) {
@@ -188,8 +191,8 @@ export function expeditionAction(front: Front, spot: Landmark | null, tower: num
 		case "mount": return wildHere(front) && gems(front) > 0 ? "mount" : null;
 		case "purse": return (front.island ?? 1) > 1 ? (beastHere(front) && gems(front) > 0 ? "beast" : null) : (front.chests ?? 0) & 4 ? null : "purse";
 		case "vault": return front.vault || gems(front) > 0 ? "vault" : null;
-		case "sage": return !passenger(front) && !trained(front,islandOf(front).sage) && gems(front) > 0 ? "sage" : null;
-		case "tower": return tower && front.hermit === "riding" && passenger(front)!=="groom" ? "tower" : null;
+		case "sage": return sageHome(front) && gems(front) > 0 ? "sage" : null;
+		case "tower": return tower && withRider(front, SITE.tower) && brought(front)!=="groom" ? "tower" : null;
 		case "shrine": return !blessing(front,islandOf(front).shrine) && gems(front) > 0 ? "shrine" : null;
 		// the reward of the account waits in the last cave: taking it anywhere else would end the campaign half way
 		case "heart": return !front.hp.east && ready && islandNumber(front.island) === ISLANDS.length ? "heart" : null;
@@ -206,7 +209,7 @@ export function advanceExpedition(front: Front, action: ReturnType<typeof expedi
 		case "mount": return !expeditionAction(front,"mount",0,false) ? front : { ...front, mounted: true, tamed: (front.tamed ?? 0) + 1, steed: islandOf(front).mount, mounts: Array.from(new Set([...(front.mounts ?? ["chestnut"]), islandOf(front).mount])) };
 		case "vault": return { ...front, vault: front.vault ? 0 : gems(front) };
 		case "sage": return !expeditionAction(front,"sage",0,false) ? front : { ...front,guides:guides(front),passenger:islandOf(front).sage, hermit: "riding" };
-		case "tower": return front.hermit === "riding" ? { ...front, guides:[...guides(front),passenger(front)!],passenger:undefined, hermit: "tower" } : front;
+		case "tower": return brought(front) ? { ...front, guides:[...guides(front),brought(front)!],passenger:undefined, resting: undefined, hermit: "tower" } : front;
 		case "shrine": return !expeditionAction(front,"shrine",0,false) ? front : { ...front, blessings:[...blessings(front),islandOf(front).shrine], blessed: true };
 		case "beast": return !expeditionAction(front, "purse", 0, false) ? front : { ...front, tamed: (front.tamed ?? 0) + 1, steed: beastOf(front), mounts: Array.from(new Set([...(front.mounts ?? ["chestnut"]), beastOf(front)!])) };
 		case "pier": return front.pier ? { ...front, pier: front.pier - 1 || undefined } : front;
@@ -407,6 +410,20 @@ export function campaignStats(front: Front) {
 export const guides=(f:Front):Guide[]=>f.guides??(f.hermit==="tower"?[islandOf(f).sage]:[]);
 export const passenger=(f:Front)=>f.passenger??(f.hermit==="riding"?islandOf(f).sage:undefined);
 export const trained=(f:Front,id:Guide)=>guides(f).includes(id);
+/** The hermit who has left his hut and has no house in the village yet: in the saddle, or set down on the way. */
+export const brought=(f:Front)=>passenger(f)??f.resting?.guide;
+/** The hermit of this island sits in his hut, and there is nobody else to look after. */
+export const sageHome=(f:Front)=>!brought(f)&&!trained(f,islandOf(f).sage);
+/** Is he at hand for whoever stops at `x`: behind the rider, or waiting beside the place? */
+export const withRider=(f:Front,x:number)=>!!passenger(f)||(!!f.resting&&Math.abs(f.resting.x-x)<12);
+/** He gets off the horse where the rider stands, and waits there. */
+export function setDown(f:Front,x:number):Front{
+ const guide=passenger(f);
+ return guide?{...f,guides:guides(f),passenger:undefined,hermit:undefined,resting:{guide,x:Math.round(x*10)/10}}:f;
+}
+/** What he asks for to get up behind the rider again. */
+export const SEAT_COINS=1;
+export const seat=(f:Front):Front=>f.resting?{...f,guides:guides(f),passenger:f.resting.guide,resting:undefined,hermit:"riding"}:f;
 const blessings=(f:Front):Blessing[]=>f.blessings??(f.blessed?[islandOf(f).shrine]:[]);
 export const blessing=(f:Front,id:Blessing)=>blessings(f).includes(id);
 function crossSea(f:Front):Front{
@@ -414,7 +431,7 @@ function crossSea(f:Front):Front{
  const goal=chart(f).find(c=>c.id===f.course&&c.open);
  const island=goal?.id??current%ISLANDS.length+1;
  const day=f.days??0;
- const coasts:Record<number,Coast>={...f.coasts,[current]:{regrowth:f.regrowth,land:f.land,beacon:f.beacon,chests:f.chests,gates:f.gates,engine:f.engine,barrels:f.barrels,day,hp:f.hp,cave:f.detonated,mine:f.mine,
+ const coasts:Record<number,Coast>={...f.coasts,[current]:{regrowth:f.regrowth,land:f.land,heights:f.heights,beacon:f.beacon,chests:f.chests,gates:f.gates,engine:f.engine,barrels:f.barrels,day,hp:f.hp,cave:f.detonated,mine:f.mine,
   ...(f.deep?{deep:f.deep}:{}),...(f.here!==undefined?{here:f.here}:{}),...(f.tally?{tally:f.tally}:{})}};
  const prior=coasts[island] as Coast|undefined;
  const protection=prior?.beacon??0;
@@ -423,7 +440,10 @@ function crossSea(f:Front):Front{
  // a portal that was hit but not broken has healed since
  const left=prior?prior.hp??{east:0,west:0}:freshFront.hp;
  const hp={west:left.west&&RIFT_HP,east:left.east&&RIFT_HP}, deep=prior?.deep;
- return {...freshFront,coasts,island,regrowth:prior?.regrowth,days:f.days,land,beacon:protection,decay,
+ // the castle comes along as it is: a wall that lagged behind there lags behind here
+ const own=Object.entries(f.heights??{}).filter(([site])=>site[0]!=="p"), heights=prior?prior.heights:own.length?Object.fromEntries(own):undefined;
+ const aboard=brought(f);
+ return {...freshFront,coasts,island,...(heights?{heights}:{}),...(f.tools?{tools:f.tools}:{}),regrowth:prior?.regrowth,days:f.days,land,beacon:protection,decay,
   here:prior?prior.here??3:0,...(deep?{deep}:{}),...(prior?.tally?{tally:prior.tally}:{}),
   // the walls have stood without a hand on them: the builders have to mend them first
   ...(decay?{wounds:{west:decay*4,east:decay*4}}:{}),
@@ -434,10 +454,10 @@ function crossSea(f:Front):Front{
   gates:prior?.gates,chests:prior?.chests,engine:prior?.engine&&!decay,barrels:decay?undefined:prior?.barrels,detonated:prior?.cave,mine:prior?.mine,
   // nobody has looked after the pier of a new shore, nor of one left alone for long
   ...(!prior||decay?{pier:PIER_COINS}:{}),
-  dog:f.dog,tamed:f.tamed,mounts:f.mounts,steed:f.steed,blessings:blessings(f),guides:guides(f),passenger:passenger(f),
+  dog:f.dog,tamed:f.tamed,mounts:f.mounts,steed:f.steed,blessings:blessings(f),guides:guides(f),passenger:aboard,
   pikes:f.pikes,deposit:f.deposit,caravan:f.caravan,proceeds:f.proceeds,lent:f.lent,vault:f.vault,squads:f.squads,
   bankedGems:(f.bankedGems??0)+earnedHere(f)-(f.credited??0),
-  recruits:f.recruits,hermit:f.hermit,blessed:f.blessed,tech:f.tech,taught:f.taught,hailed:f.hailed};
+  recruits:f.recruits,hermit:aboard?"riding":f.hermit,blessed:f.blessed,tech:f.tech,taught:f.taught,hailed:f.hailed};
 }
 /** What time takes from an island nobody looks after: first one outer wall, then the other, and at last the houses of the farmers. Clearings, farms and towers stay. */
 function neglect(land:NonNullable<Front["land"]>,decay:number):NonNullable<Front["land"]>{

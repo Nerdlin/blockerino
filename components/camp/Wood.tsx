@@ -1,3 +1,4 @@
+import { setTimeout, clearTimeout } from "@/constants/CampTime";
 import React, { useEffect, useState } from "react";
 import { Image, View, type ImageSourcePropType } from "react-native";
 import { FOREST_SHEET, PLANTS, type Plant } from "@/constants/ForestArt";

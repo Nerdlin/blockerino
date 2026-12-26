@@ -16,8 +16,8 @@ test("the shop crosses as plain data, prices and labels worked out", () => {
 	const data = serializeShop(shopOf());
 	expect(JSON.parse(JSON.stringify(data))).toMatchObject({
 		coins: 4, owned: ["mount:wolf"], expedition: { pier: "p", ready: true },
-		prices: { scythe: 3, hammer: 3, bow: null }, labels: { hammer: "Hire hammer", bow: null },
-		has: { defeat: true, hire: true, pickup: true, sound: true },
+		prices: { hall: 3, hammer: 3, bow: null }, labels: { hammer: "Hire hammer", bow: null },
+		has: { grow: false, defeat: true, hire: true, pickup: true, sound: true },
 	});
 	const flat = JSON.stringify(data, (_key, value) => (typeof value === "function" ? "FUNCTION" : value));
 	expect(flat).not.toContain("FUNCTION");
