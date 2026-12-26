@@ -237,6 +237,7 @@ import { DAWN, dawnLength, roman, type DawnMoment } from "@/constants/DawnCounte
 import { DawnCounter } from "./DawnCounter";
 import {brought,seat,SEAT_COINS,setDown,teamFor,trained,blessing,passenger} from "@/constants/CampFront";
 import CaveTunnel from "./CaveTunnel";
+import { useCalm } from "./camp/calm";
 import { SiegeStage, useSiegeEngine } from "@/siege-engine/SiegeStage";
 import { PhoneCamp, usePhoneCamp } from "@/siege-engine/phone/PhoneCamp";
 import { SiegeEngineContext, siegeTag, useSiegeEngineOn } from "@/siege-engine/tag";
@@ -326,14 +327,17 @@ function SurfaceScene({
 	shop?: { /** why the builders cannot raise this building further yet */ locked?: Partial<Record<Booth, string>>; owned?:string[]; defeat?: () => Promise<void>; defeatText?: string; retryText?: string; expedition?: { pier: string; cave: string; victory?: string; ready: boolean; finish: () => Promise<boolean>; labels: Record<Landmark | "sail" | "ship" | "withdraw", string> }; hire?: (coins?: number) => Promise<boolean>; recruitLabel?: string; stationLabels?: Record<Station, string>; districts?: Districts; cavern?: boolean; coins: number; pickup?: (own?: boolean) => void; price: (stand: Booth) => number | null; /** the next level of the mill, the workshop or the range */ grow?: (yard: DistrictId, /** the price the player saw */ price: number) => Promise<boolean>; sound?: (cue: "bowLoose" | "woodHit" | "coinOut" | "caveBlast" | "dawnBell" | "dogBark") => void; buy: (stand: Booth, /** the price the player saw */ price?: number) => Promise<boolean>; label: (stand: Booth) => string | null };
 }) {
 	// the light profile and the system's reduced-motion setting both keep the residents still
-	const light = useReducedFx();
+	const reduced = useReducedFx();
 	const scale = worldScale ?? width / CAMP_GRID_W;
 	// a low strip on whole pixels shows fewer rows: the sky gives way, never the ground and the water's edge
 	const skyRows = zoom && rows < WATER_TOP + 1 ? Math.floor(rows - WATER_TOP - 1) : Math.max(0, Math.round((rows - CAMP_GRID_H) * 0.56));
 	const depth = Math.max(CAMP_GRID_H, rows - skyRows);
 	const active = lively !== false;
-	const animate = active && !light;
 	const engine = zoom > 0;
+	// only the scene that has to move everything by itself can be too much for a phone
+	const calm = useCalm(wide && active && !engine && !reduced);
+	const light = reduced || calm;
+	const animate = active && !light;
 	// An explicitly suspended scene sits behind a fullscreen instance. Only the
 	// foreground hub accepts input, including when ambient motion is reduced.
 	const expedition = useAtom(frontAtom);
@@ -381,10 +385,11 @@ function SurfaceScene({
 	/** what was left here the last time: the hour of this day and the place of the rider */
 	const leftHere = () => (shop && raids ? stayHere(jotai.get(stayAtom), islandNumber(front.island), front.days ?? 0) : null);
 	const placed = !!front.sailing || !!front.landed && campNow() < front.landed + LANDING_MS || !!front.detonated && campNow() - (front.escapedAt ?? 0) < 1500;
-	const heroX = useSharedValue(shop && front.detonated && campNow()-(front.escapedAt??0)<1500 ? portalX(front,"east")-8 : placed ? CORE_X + 24 : leftHere()?.x ?? CORE_X + 24);
-	const manual = useSharedValue(1);
 	// the first fire is lit at the hearth itself
 	const cold = !levels.fire;
+	// a new reign begins beside the stall of the bows and not at it: the first coins belong to the fire
+	const heroX = useSharedValue(shop && front.detonated && campNow()-(front.escapedAt??0)<1500 ? portalX(front,"east")-8 : placed ? CORE_X + 24 : leftHere()?.x ?? CORE_X + (cold && shop ? 34 : 24));
+	const manual = useSharedValue(1);
 	const [near, setNear] = React.useState<Booth | null>(null);
 	const lastStand = useSharedValue<Booth | null>(null);
 	const [payment, setPayment] = React.useState<{ id: Stand; from: number; time: number }>();
@@ -1535,7 +1540,8 @@ function SurfaceScene({
 	const crowded = purchasable || !!needy || plotAvailable || hiring || striking || selling || arming || growing || seating || paid;
 	const roomy = pad || width >= 900;
 	// on a phone the words go under the link to the ship, which stands where they would begin
-	const wordsTop = Math.max(width < 1100 ? 44 : 0, Math.round((skyRows + 1.5) * scale));
+	// and in the narrow window of the hub under the plate with the gems, which reaches to the middle of it
+	const wordsTop = Math.max(width < 620 ? Math.round(8 + purse * 1.15) + 32 : width < 1100 ? 44 : 0, Math.round((skyRows + 1.5) * scale));
 	const besides = pad ? { right: 24, bottom: crowded ? 108 : 31 } : crowded ? { left: 54, bottom: 56 } : { bottom: 5, alignSelf: "center" as const };
 	const teach = own && interactive && !!shop && !front.sailing && !front.assault ? lesson(front, levels, earned) : null;
 	// the first coins of a campaign lie on the glade, for as long as he is new here
@@ -1658,7 +1664,7 @@ function SurfaceScene({
 				<PixelButton disabled={settling} testID="camp-restart" tone="danger" size={48} label={shop?.retryText ?? ""} text={shop?.retryText} style={{ marginTop: 18 }} onPress={() => { cancelAnimation(heroX);
 					ride.value = freshRide();
 					manual.value = 1;
-					heroX.value = CORE_X + 23;
+					heroX.value = CORE_X + 34;
 					setStage("away");
 					setFront(prev => prev.taught ? { ...freshFront, taught: true } : freshFront); }} />
 			</View>}
@@ -1704,7 +1710,7 @@ function SurfaceScene({
 					sound={shop.sound} width={width} destination={(skyRows + 17) * scale} animate={animate} pay={() => void actHere()} />}
 			{growing && lot && raising && shop && <CampPayment {...stall(lots.find(it => it.id === lot)?.x ?? heroX.value, raising.price)} key={"lot" + lot + ":" + raising.to} label={raising.label} price={raising.price} big={roomy} affordable={shop.coins >= raising.price}
 				sound={shop.sound} width={width} destination={(skyRows + 17) * scale} animate={animate} pay={() => void raiseLot(lot, raising)} />}
-			{arming && tool && shop && <CampPayment {...stall(STANDS[tool].x, TOOL_COST[tool])} key={"tool" + tool + toolsOf(front, levels, tool)} label={t("camp.tool." + tool)} price={TOOL_COST[tool]} big={roomy} affordable={shop.coins >= TOOL_COST[tool]}
+			{arming && tool && shop && <CampPayment {...stall(STANDS[tool].x, TOOL_COST[tool])} key={"tool" + tool + toolsOf(front, levels, tool)} label={t("camp.tool." + tool + (toolsOf(front, levels, tool) ? "" : ".first"))} price={TOOL_COST[tool]} big={roomy} affordable={shop.coins >= TOOL_COST[tool]}
 				sound={shop.sound} width={width} destination={(skyRows + 17) * scale} animate={animate} pay={() => void arm(tool)} />}
 			{seating && shop && <CampPayment {...stall(front.resting!.x, SEAT_COINS)} key="seat" label={t("camp.seat")} price={SEAT_COINS} big={roomy} affordable={shop.coins >= SEAT_COINS}
 				sound={shop.sound} width={width} destination={(skyRows + 17) * scale} animate={animate} pay={() => void takeUp()} />}
