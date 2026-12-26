@@ -5,6 +5,7 @@ import { recordGameOutcome } from "./GameStats";
 import { GameModeType } from "@/hooks/useAppState";
 import { getHighScores, HighScore } from "@/constants/Storage";
 import { LEADERBOARD_GAME_MODES } from "@/constants/GameModes";
+import { SIEGE_ENABLED } from "@/constants/SiegeFlag";
 
 export interface AchievementStats {
 	soloGamesFinished: number;
@@ -32,16 +33,24 @@ export interface AchievementStats {
 	challengeStars: number;
 	/** Highest Versus rating ever seen (a high-water mark). */
 	eloPeak: number;
+	/** Siege (constants/SiegeDeeds.ts): nights lived through under snow and under a red moon, portals broken. */
+	siegeSnowNights: number;
+	siegeBloodMoons: number;
+	siegeRifts: number;
+	/** Caves blown up in one reign (a high-water mark). */
+	siegeCaves: number;
 }
 
-export type AchievementGroup = "solo" | "versus" | "games" | "economy";
+export type AchievementGroup = "solo" | "versus" | "games" | "economy" | "siege";
 
 export interface AchievementDefinition {
 	id: string;
 	/** Achievements of one chain are tiers of the same goal (10 games, 50 games, ...), easiest first. */
 	chain: string;
-	/** Coins paid by the server when the tier is claimed. */
+	/** Coins paid by the server when the tier is claimed. 0: the prize is the Legend itself, and the server has nothing to pay. */
 	reward: number;
+	/** The Legend of the hero it opens (constants/Legends.ts). */
+	legend?: string;
 	title: string;
 	target: number;
 	howToUnlock: string;
@@ -91,7 +100,62 @@ export function getGameHopperProgress(stats: AchievementStats): number {
 	return [stats.versusWins, stats.chessWins, stats.seaWins, stats.durakWins, stats.tictactoeWins, stats.checkersWins, stats.sudokuSolved, stats.mahjongCleared].filter((value) => value > 0).length;
 }
 
+/** The deeds of the Siege. Each of them opens a Legend, the whole of its prize. */
+export const SIEGE_ACHIEVEMENTS: AchievementDefinition[] = [
+	{
+		id: "siege_winter",
+		chain: "siege_winter",
+		reward: 0,
+		legend: "frost",
+		title: "Child of Winter",
+		target: 3,
+		howToUnlock: "Live through a winter in the Siege: 3 nights under snow.",
+		getCurrent: (_scores, stats) => stats.siegeSnowNights,
+	},
+	{
+		id: "siege_inferno",
+		chain: "siege_inferno",
+		reward: 0,
+		legend: "fire",
+		title: "Out of the Fire",
+		target: 1,
+		howToUnlock: "Blow up a cave of the Siege and outrun the fire.",
+		getCurrent: (_scores, stats) => stats.siegeCaves,
+	},
+	{
+		id: "siege_rifts",
+		chain: "siege_rifts",
+		reward: 0,
+		legend: "toxic",
+		title: "Bane of Portals",
+		target: 5,
+		howToUnlock: "Break 5 portals in the Siege.",
+		getCurrent: (_scores, stats) => stats.siegeRifts,
+	},
+	{
+		id: "siege_blood_moon",
+		chain: "siege_blood_moon",
+		reward: 0,
+		legend: "void",
+		title: "Under a Red Moon",
+		target: 2,
+		howToUnlock: "Keep the crown through 2 blood moons in the Siege.",
+		getCurrent: (_scores, stats) => stats.siegeBloodMoons,
+	},
+	{
+		id: "siege_five_isles",
+		chain: "siege_five_isles",
+		reward: 0,
+		legend: "sun",
+		title: "Sun over Five Isles",
+		target: 5,
+		howToUnlock: "Free all 5 islands of the Siege in one reign.",
+		getCurrent: (_scores, stats) => stats.siegeCaves,
+	},
+];
+
 export const ACHIEVEMENT_DEFINITIONS: AchievementDefinition[] = [
+	...(SIEGE_ENABLED ? SIEGE_ACHIEVEMENTS : []),
 	{
 		id: "first_steps",
 		chain: "solo_games",
@@ -998,6 +1062,11 @@ export const ACHIEVEMENT_CHAIN_GROUPS: Record<string, AchievementGroup> = {
 	game_hopper: "games",
 	coins_held: "economy",
 	streak: "economy",
+	siege_winter: "siege",
+	siege_inferno: "siege",
+	siege_rifts: "siege",
+	siege_blood_moon: "siege",
+	siege_five_isles: "siege",
 };
 
 const ACHIEVEMENT_UNLOCKED_KEY = "ACHIEVEMENTS_UNLOCKED";
@@ -1135,6 +1204,10 @@ export function getDefaultAchievementStats(): AchievementStats {
 		dailyStreakBest: 0,
 		challengeStars: 0,
 		eloPeak: 0,
+		siegeSnowNights: 0,
+		siegeBloodMoons: 0,
+		siegeRifts: 0,
+		siegeCaves: 0,
 	};
 }
 
@@ -1161,6 +1234,10 @@ function mergeAchievementProgress(base: AchievementStats, progress: Partial<Achi
 		dailyStreakBest: Math.max(base.dailyStreakBest, progress.dailyStreakBest || 0),
 		challengeStars: Math.max(base.challengeStars, progress.challengeStars || 0),
 		eloPeak: Math.max(base.eloPeak, progress.eloPeak || 0),
+		siegeSnowNights: base.siegeSnowNights + (progress.siegeSnowNights || 0),
+		siegeBloodMoons: base.siegeBloodMoons + (progress.siegeBloodMoons || 0),
+		siegeRifts: base.siegeRifts + (progress.siegeRifts || 0),
+		siegeCaves: Math.max(base.siegeCaves, progress.siegeCaves || 0),
 	};
 }
 

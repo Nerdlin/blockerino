@@ -20,9 +20,9 @@ const BOLT_SPEED = 95, REACH = 96;
  * The heavy ballista of the hermit on the great tower. A builder serves it: he winds, it turns to the side where the raiders
  * stand thickest and looses a bolt that goes through several of them. The bolt itself is a `Sweep`: each raider feels it when it comes.
  */
-export function Ballista({ x, row, rail = null, battle, sheet, season, scale, quiet, loose, delay = 0 }: {
+export function Ballista({ x, row, roofed = false, battle, sheet, season, scale, quiet, loose, delay = 0 }: {
 	/** so that two of them never shoot in the same moment */ delay?: number;
-	x: number; /** the platform */ row: number; /** under a roof: what is below the rail is hidden, and there is no room for the man */ rail?: number | null; battle: boolean; sheet: PeopleSheet; season: React.ComponentProps<typeof SpotArt>["season"]; scale: number; quiet: boolean; loose: (sweep: Sweep) => void;
+	x: number; /** the platform */ row: number; /** under a roof there is no room for the man */ roofed?: boolean; battle: boolean; sheet: PeopleSheet; season: React.ComponentProps<typeof SpotArt>["season"]; scale: number; quiet: boolean; loose: (sweep: Sweep) => void;
 }) {
 	const foes = useContext(FoesContext);
 	const [way, setWay] = React.useState<1 | -1>(-1);
@@ -63,9 +63,9 @@ export function Ballista({ x, row, rail = null, battle, sheet, season, scale, qu
 	const ppc = swing.ppc ?? 6;
 	return <>
 		<View testID="camp-ballista" pointerEvents="none" {...siegeTag({ siege: "units", siegeGlow: "yes" })} style={[styles.actor, { left: x * scale, top: 0, width: 0, height: 0 }]}>
-			<View style={{ position: "absolute", left: -4 * scale, top: 0, width: 8 * scale, height: (rail ?? row) * scale, overflow: "hidden", transform: [{ scaleX: way }] }}>
+			<View style={{ position: "absolute", left: -4 * scale, top: 0, width: 8 * scale, height: row * scale, overflow: "hidden", transform: [{ scaleX: way }] }}>
 				{/* the builder who serves it stands on the same platform, behind the string */}
-				{rail === null && <View testID="ballista-builder" style={{ position: "absolute", left: (4 - HALF + .7 - swing.w / ppc / 2) * scale, top: (row - swing.h / ppc) * scale }}><SheetView sheet={swing} scale={scale} frame={t} /></View>}
+				{!roofed && <View testID="ballista-builder" style={{ position: "absolute", left: (4 - HALF + .7 - swing.w / ppc / 2) * scale, top: (row - swing.h / ppc) * scale }}><SheetView sheet={swing} scale={scale} frame={t} /></View>}
 				<View style={{ position: "absolute", left: (4 + HALF + .2 - w * SMALL) * scale, top: (row - h * SMALL) * scale }}><SpotArt name="ballista" season={season} frame={state === "ready" ? 0 : state === "loosed" ? 1 : 2} k={scale / 6 * SMALL} /></View>
 			</View>
 		</View>

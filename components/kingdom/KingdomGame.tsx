@@ -8,6 +8,9 @@ import {
 import { buildDraws, darkness, hash, mix, plotHeight, skyColors, type Draw } from "@/constants/KingdomDraw";
 import { loadBestDay, recordDay } from "@/constants/KingdomRecord";
 import { kingdomBoost } from "@/constants/Camp";
+import { bonusCamp } from "@/constants/Works";
+import { frontAtom } from "@/constants/CampFront";
+import { useStore } from "jotai";
 import { earnRunStones, loadCamp } from "@/constants/CampStore";
 import { useLanguage } from "@/constants/Localization";
 import { useSoundSettings } from "@/constants/Sound";
@@ -42,6 +45,7 @@ export default function KingdomGame() {
 	const fx = useRef<Fx[]>([]);
 	const fxId = useRef(1);
 	const lastSfx = useRef<Record<string, number>>({});
+	const jotai = useStore();
 	const [, setFrame] = useState(0);
 	const [paused, setPaused] = useState(true);
 	const [intro, setIntro] = useState(true);
@@ -100,7 +104,7 @@ export default function KingdomGame() {
 	/** A new realm, with the head start the camp's buildings give. */
 	const begin = useCallback(async () => {
 		const camp = await loadCamp();
-		state.current = createKingdom(Math.random, kingdomBoost(camp));
+		state.current = createKingdom(Math.random, kingdomBoost(bonusCamp(camp, jotai.get(frontAtom))));
 		fx.current = [];
 		recorded.current = false;
 		winShown.current = false;

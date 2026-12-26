@@ -13,14 +13,16 @@ export const SIZE = {
  tower:(level:number)=>TOWER_ROWS[level]/6,
  beacon:(level:number)=>H*(2.3+.1*level),
 };
-// Where the archers stand on a tower, in rows of its picture: the deck, the roof of the hut (its ledge under a gable), the
-// battlements, the gallery under the roof behind its rail.
-const FLOOR=[0,28,44,46,53,43,43];
-// Below this row a man of the gallery is hidden by its rail; an open platform hides nobody.
-const RAIL=[0,0,0,0,0,48,48];
-export function towerFloor(level:number,look:string){return 24-(look==="bone"&&level===2?22:FLOOR[level])/6}
-/** The top of the rail of a roofed gallery, or null where the platform is open. */
-export const towerRail=(level:number)=>RAIL[level]?24-RAIL[level]/6:null;
+// Where the archer stands on a tower, in rows of its picture: always inside, behind the rail, the boards or the battlements, whose
+// picture is drawn once more before him (camp/TowerMan.tsx). The hermit's engine stands so high that its bow clears them.
+const FLOOR=[0,28,24,42,48,43,41], ENGINE=[0,28,24,46,53,43,43];
+const FLOORS:Record<string,readonly [man:number,engine:number]>={bone2:[18,17],jade3:[21,20],jade4:[28,27],jade6:[44,44]};
+export function towerFloor(level:number,look:string){return 24-(FLOORS[look+level]?.[0]??FLOOR[level])/6}
+export function engineFloor(level:number,look:string){return 24-(FLOORS[look+level]?.[1]??ENGINE[level])/6}
+/** Is there a roof over the platform? Then the engine leaves no room for its man. */
+export const towerRoofed=(level:number,look:string)=>level===2||level>=5||(look==="jade"&&level>=3);
+/** How far from the middle of the tower the opening is that he looks out of, cells. */
+export const towerMiddle=(level:number,look:string)=>level===2||(look==="jade"&&(level===3||level===4))?-.6:0;
 /** How far in from its outer foot a wall of this level reaches, in cells. */
 export const wallDepth=(level:number)=>level?(WALL_FOOT+WALL_WIDE[level])/6:0;
 /** Archer `i` of a wall stands on the ground behind it and shoots over the top: cells in from the outer foot. The pikeman is before him. */

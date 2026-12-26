@@ -1,0 +1,78 @@
+import { setTimeout, clearTimeout } from "@/constants/CampTime";
+import React, { useEffect, useRef, useState } from "react";
+import { Image, View } from "react-native";
+import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
+import type { StyleId } from "@/constants/Camp";
+import type { PeopleSheet } from "@/constants/CampPeople";
+import { campSprite } from "@/constants/CampSprites";
+import { SIZE, buildingRows, towerFloor, towerMiddle } from "@/constants/SceneScale";
+import { siegeTag } from "@/siege-engine/tag";
+import { GROUND, PIXELATED, Perch, SheetView, STRIDE_CELLS, styles } from "./parts";
+
+/** Down the ladder and up again, ms a cell; at a run from its foot to his place, cells a second. */
+const LADDER_MS = 115, PACE = 9;
+
+/**
+ * The top of a tower once more, before the man or the engine on it: its rail, its battlements, the posts and the roof. He stands
+ * inside, not in front. `from` is the row of the scene the platform is on; what is below stays as it was drawn with the tower.
+ */
+export function TowerTop({ x, level, look, from, scale }: { x: number; level: number; look: StyleId; from: number; scale: number }) {
+	const art = campSprite("tower", look, level), k = scale * 6 * SIZE.tower(level) / buildingRows("tower", look, level);
+	const width = art.w * k, height = art.h * k, foot = (GROUND - from) * scale, shown = SIZE.tower(level) * scale - foot;
+	return <View testID="tower-top" pointerEvents="none" {...siegeTag({ siegeLike: "build" })} style={{ position: "absolute", left: x * scale - width / 2, top: from * scale - shown, width, height: shown, overflow: "hidden" }}>
+		<Image source={art.src} resizeMode="stretch" style={[PIXELATED, { position: "absolute", bottom: -foot, width, height }]} />
+	</View>;
+}
+
+/**
+ * The archer of a tower. While the builders are at it he climbs down and serves from the ground beside it, `spot`; when the
+ * scaffold is gone he goes up again, to the new platform. `fresh`: his tower has just been built, so he starts on the ground.
+ */
+export function TowerMan({ x, spot, level, was, look, busy, fresh = false, sheet, scale, delay = 0, alert, faceLeft = false }: {
+	x: number; spot: number; level: number; /** how high it stood before the builders came */ was: number; look: StyleId; busy: boolean; fresh?: boolean;
+	sheet: PeopleSheet; scale: number; delay?: number; alert: boolean; faceLeft?: boolean;
+}) {
+	const [at, setAt] = useState<"up" | "ground" | "down" | "rise">(busy || fresh ? "ground" : "up");
+	const middle = x + towerMiddle(level, look), high = GROUND - towerFloor(level, look), low = was ? GROUND - towerFloor(was, look) : 0;
+	const place = useSharedValue(busy || fresh ? spot : middle), up = useSharedValue(busy || fresh ? 0 : high), step = useSharedValue(0), still = useSharedValue(0);
+	const first = useRef(true);
+	useEffect(() => {
+		const opening = first.current;
+		first.current = false;
+		// whoever looks in while the work is on finds him on the ground already
+		if (opening && (busy ? true : !fresh)) return;
+		const run = Math.max(1, Math.abs(middle - spot) / PACE * 1000), climb = (busy ? low : high) * LADDER_MS, line = Easing.linear;
+		if (busy) {
+			// the first scaffold of all: he has nothing to climb down from
+			if (!low) { setAt("ground"); up.value = 0; place.value = spot; return; }
+			setAt("down");
+			place.value = middle;
+			up.value = low;
+			up.value = withTiming(0, { duration: climb, easing: line });
+			place.value = withSequence(withTiming(middle, { duration: climb, easing: line }), withTiming(spot, { duration: run, easing: line }));
+		} else {
+			setAt("rise");
+			up.value = 0;
+			place.value = withTiming(middle, { duration: run, easing: line });
+			up.value = withSequence(withTiming(0, { duration: run, easing: line }), withTiming(high, { duration: climb, easing: line }));
+		}
+		const there = setTimeout(() => setAt(busy ? "ground" : "up"), run + climb);
+		return () => { clearTimeout(there); cancelAnimation(place); cancelAnimation(up); };
+	}, [busy]);
+	const ppc = sheet.ppc ?? 6, w = sheet.w / ppc, h = sheet.h / ppc;
+	const inward = spot < x ? -1 : 1, away = at === "down" ? inward : -inward;
+	const body = useAnimatedStyle(() => {
+		step.value = Math.floor((Math.abs(place.value - middle) + up.value) / STRIDE_CELLS * sheet.frames) % sheet.frames;
+		return { transform: [{ translateX: (place.value - w / 2) * scale }, { translateY: -up.value * scale }, { scaleX: away }] };
+	});
+	if (at === "up" && !busy) return <View testID="tower-archer" pointerEvents="none">
+		<Perch sheet={sheet} scale={scale} left={middle - 1.5} row={towerFloor(level, look)} delay={delay} alert={alert} faceLeft={faceLeft} />
+		<TowerTop x={x} level={level} look={look} from={towerFloor(level, look)} scale={scale} />
+	</View>;
+	if (at === "ground") return <View testID="tower-archer-down" pointerEvents="none">
+		<Perch sheet={sheet} scale={scale} left={spot - 1.5} row={GROUND} delay={delay} alert={alert} faceLeft={faceLeft} />
+	</View>;
+	return <Animated.View testID="tower-archer-climbs" pointerEvents="none" style={[styles.actor, { top: (GROUND - h) * scale, width: w * scale, height: h * scale }, body]}>
+		<SheetView sheet={sheet} scale={scale} frame={alert ? still : step} />
+	</Animated.View>;
+}

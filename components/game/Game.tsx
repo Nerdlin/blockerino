@@ -28,6 +28,7 @@ import { frontAtom } from '@/constants/CampFront';
 import { bankRun, closeRun, loadCamp, nightPay } from '@/constants/CampStore';
 import { NIGHT_MS, type Strike } from '../camp/BoardBattle';
 import { syncSiegeNights } from '@/constants/SiegeSync';
+import { bonusCamp, toolsOf } from '@/constants/Works';
 import { START_PERK_EXCLUDE, siegeBonuses, sortieAid, type SortieAid } from '@/constants/Camp';
 import { siegeEventAt } from '@/constants/SiegeEvent';
 import { siegeParts } from '@/constants/SiegeLoader';
@@ -358,7 +359,8 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 		let alive = true;
 		void loadCamp().then((camp) => {
 			if (!alive || !isMountedRef.current) return;
-			const bonus = siegeBonuses(camp), aid = sortieAid(camp, jotai.get(frontAtom).squads);
+			const front = jotai.get(frontAtom), active = bonusCamp(camp, front);
+			const bonus = siegeBonuses(active), aid = { ...sortieAid(camp, front.squads, toolsOf(front, camp.levels, "bow")), sturdyShield: active.levels.wall >= 3 };
 			// a run that goes on, or a move made already on a slow device: the bonuses are for the start only, the purse is the camp's
 			if (savedSiege || movedRef.current) {
 				setSiege({ ...siegeNow.current, coins: camp.stones });

@@ -156,3 +156,19 @@ describe("the engine", () => {
 		await act(async () => tree.unmount());
 	});
 });
+
+it("puts the archer of the castle on the floor of his own tower, however high the best one is", async () => {
+	jest.useRealTimers();
+	const CampScene = require("../CampScene").default, { freshFront: fresh, frontAtom } = require("@/constants/CampFront"), { createStore, Provider } = require("jotai");
+	const row = async (tower: number, own: number) => {
+		const store = createStore();
+		store.set(frontAtom, { ...fresh, heights: { west: 1, east: 1, tower: own } });
+		let tree!: TestRenderer.ReactTestRenderer;
+		await act(async () => { tree = TestRenderer.create(<Provider store={store}><CampScene wide lively={false} width={384} earned={30} levels={{ wall: 1, tower, fire: 1, flag: 0 }} shop={{ coins: 1, price: () => 1, buy: async () => true, label: () => "" }} /></Provider>); });
+		const life = tree.root.findAll(n => n.props?.wide === true && n.props?.towerReady !== undefined && n.props?.camp)[0].props.camp.levels.tower;
+		await act(async () => tree.unmount());
+		return life;
+	};
+	expect(await row(3, 1)).toBe(1);
+	expect(await row(3, 3)).toBe(3);
+});

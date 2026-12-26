@@ -87,7 +87,7 @@ export default function SiegeHub() {
 				</View>
 				{SoundStand && <ShopButton tone="slate" testID="siege-sound-open" text="♪ Проверка звука (dev)" onPress={() => setListening(true)} style={styles.stand} />}
 				{/* the camp of a phone has a synthesizer of its own: two pages must not sound at once */}
-				{!(listening && Platform.OS !== "web") && <CampMenu sortie={sortie} footer={<SiegeBoard />} />}
+				{!(listening && Platform.OS !== "web") && <CampMenu sortie={sortie} board={<SiegeBoard best={bestNights} />} />}
 			</Animated.View>
 			{SoundStand && listening && <Modal transparent={false} onRequestClose={() => setListening(false)}>
 				<View style={{ flex: 1, backgroundColor: "#141727", paddingTop: Platform.OS === "web" ? 0 : 36 }}>

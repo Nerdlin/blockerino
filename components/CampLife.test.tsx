@@ -288,8 +288,8 @@ describe("the people of the wide camp", () => {
 	it("adds no second set of villagers to the wide camp", async () => {
 		let tree!: TestRenderer.ReactTestRenderer;
 		await act(async () => { tree = TestRenderer.create(<CampLife wide camp={camp} scale={4} />); });
-		// only the sky scenery and the archers of the tower are left
-		expect(actors(tree)).toBe(1 + archerCount(camp));
+		// only the sky scenery is left: the archer of the tower belongs to CampWorldLife too
+		expect(actors(tree)).toBe(1);
 		await act(async () => tree.unmount());
 	});
 

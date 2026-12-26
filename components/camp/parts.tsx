@@ -133,7 +133,7 @@ export function Mover({ sprite, scale, from, to, speed, delay, stride = STRIDE_C
 /** An archer on the tower, breathing; the bow is drawn a little when monsters are about. */
 const PERCH_SIZE = 1;
 
-export function Perch({ left, row, scale, delay, alert, faceLeft = false, sheet = PEOPLE.archer, rail = null }: { faceLeft?: boolean; left: number; row: number; scale: number; delay: number; alert: boolean; sheet?: PeopleSheet; /** he stands behind it: nothing of him shows below this row */ rail?: number | null }) {
+export function Perch({ left, row, scale, delay, alert, faceLeft = false, sheet = PEOPLE.archer }: { faceLeft?: boolean; left: number; row: number; scale: number; delay: number; alert: boolean; sheet?: PeopleSheet }) {
 	if (sheet === FOLK.classic.archer || sheet === SQUAD_ARCHER) sheet = alert ? (sheet === SQUAD_ARCHER ? SQUAD_SHOT : BOW_SHOT) : RESTING.get(sheet)!;
 	const breathe = useSharedValue(0);
 	const frame = useSharedValue(0);
@@ -146,11 +146,9 @@ export function Perch({ left, row, scale, delay, alert, faceLeft = false, sheet 
 	const ppc = sheet.ppc ?? 6;
 	const w = (sheet.w / ppc) * PERCH_SIZE;
 	const h = (sheet.h / ppc) * PERCH_SIZE;
-	const at = { left: (left + 1.5 - w / 2) * scale, top: (row - h) * scale, width: w * scale };
-	const man = <Animated.View style={[styles.actor, { transformOrigin: "50% 100%", ...at, height: h * scale }, rail !== null && { left: 0, top: 0 }, style]}>
+	return <Animated.View style={[styles.actor, { transformOrigin: "50% 100%", left: (left + 1.5 - w / 2) * scale, top: (row - h) * scale, width: w * scale, height: h * scale }, style]}>
 		<SheetView sheet={sheet} scale={scale * PERCH_SIZE} frame={frame} />
 	</Animated.View>;
-	return rail === null ? man : <View style={[styles.actor, at, { height: (rail - row + h) * scale, overflow: "hidden" }]}>{man}</View>;
 }
 
 /** A man at his post. A `squire` has a light shield and a short spear, a `knight` full armour; without either he is a pikeman. */

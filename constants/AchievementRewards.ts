@@ -99,7 +99,8 @@ export function buildChainViews(rows: AchievementRow[], claimed: string[]): Achi
 	return [...byChain.entries()].map(([chain, list]) => {
 		const tiers = [...list].sort((a, b) => a.target - b.target);
 		const next = tiers.find((tier) => !tier.progress.complete);
-		const claimable = tiers.filter((tier) => tier.progress.complete && !done.has(tier.id));
+		// a tier whose prize is a Legend has no coins to collect: it is worn in the Siege
+		const claimable = tiers.filter((tier) => tier.progress.complete && tier.reward > 0 && !done.has(tier.id));
 		return {
 			chain,
 			tiers,

@@ -2,13 +2,16 @@ jest.mock("@react-native-async-storage/async-storage", () =>
 	require("@react-native-async-storage/async-storage/jest/async-storage-mock")
 );
 
-import { ACHIEVEMENT_DEFINITIONS } from "./Achievements";
+import { ACHIEVEMENT_DEFINITIONS as BASE, SIEGE_ACHIEVEMENTS } from "./Achievements";
 import {
 	ACHIEVEMENT_GLYPHS,
 	ACHIEVEMENT_ICON_BY_ID,
 	ACHIEVEMENT_ICON_SIZE,
 	getAchievementGlyph,
 } from "./AchievementIcons";
+
+// the deeds of the Siege are behind its switch, their icons are here all the same
+const ACHIEVEMENT_DEFINITIONS = [...BASE.filter((it) => !it.legend), ...SIEGE_ACHIEVEMENTS];
 
 describe("achievement pixel icons", () => {
 	it("has an icon for every achievement", () => {

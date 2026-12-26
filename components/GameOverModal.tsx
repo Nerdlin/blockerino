@@ -18,6 +18,9 @@ import { recordChallengeResult } from "@/constants/ChallengeProgress";
 import { useShopState } from "@/constants/Shop";
 import { GameOverReason, hasGlobalBoard } from "@/constants/GameModes";
 import { campPayout } from "@/constants/Camp";
+import { bonusCamp } from "@/constants/Works";
+import { frontAtom } from "@/constants/CampFront";
+import { useStore } from "jotai";
 import { SIEGE_ENABLED } from "@/constants/SiegeFlag";
 import { siegeParts } from "@/constants/SiegeLoader";
 import { claimFirstGameOfDay, loadCamp } from "@/constants/CampStore";
@@ -54,6 +57,7 @@ function coinsAwardedKey(n: number): string {
 
 export default function GameOverModal({ score, gameMode, reason, nights, newRecord, crew, haul }: { /** coins a sortie of the Siege has brought into the camp */ haul?: number; crew?: { farms: number; builders: number }; score: number, gameMode: GameModeType, reason?: GameOverReason | null, nights?: number, newRecord?: boolean }) {
     const [setAppState, appendAppState] = useSetAppState();
+    const jotai = useStore();
     const { playSfx } = useSoundSettings();
     const { currentTheme } = useTheme();
     const { t } = useLanguage();
@@ -134,7 +138,8 @@ export default function GameOverModal({ score, gameMode, reason, nights, newReco
         void (async () => {
             if (!SIEGE_ENABLED) return awardCoins(score, medalCoins);
             const camp = await loadCamp();
-            const payout = campPayout(camp, calculateCoinsForScore(score), medalCoins, score > 0 && (await claimFirstGameOfDay()));
+            // a wall or a tower that lags behind the others holds its bonus down (constants/Works.ts)
+            const payout = campPayout(bonusCamp(camp, jotai.get(frontAtom)), calculateCoinsForScore(score), medalCoins, score > 0 && (await claimFirstGameOfDay()));
             return awardCoins(score, medalCoins + payout.extra);
         })().then(setCoinsAwarded);
     }, [awardCoins, score]);

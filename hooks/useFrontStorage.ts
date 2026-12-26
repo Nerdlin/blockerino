@@ -12,6 +12,8 @@ import { packFront } from "@/siege-engine/phone/bridge";
 import { campLoadingAtom, flushScene } from "@/constants/CampStay";
 import { SIEGE_ENABLED } from "@/constants/SiegeFlag";
 import { connectFront } from "@/constants/FrontStorage";
+import { recordAchievementProgress } from "@/constants/Achievements";
+import { deedsBetween } from "@/constants/SiegeDeeds";
 
 /** The second copy of the camp is written so long after the last change. */
 const COPY_MS = 2500;
@@ -66,6 +68,14 @@ export function useFrontStorage() {
 			await keepSnapshot(AsyncStorage, whose, { v: CAMP_SNAPSHOT_VERSION, at: Date.now(), camp, expedition: packFront(front), monarch: restingMonarch(whose ?? "guest", camp.hero, front.steed), peerMonarch: null });
 		};
 		const soon = () => { later ??= setTimeout(() => void copy(), COPY_MS); };
+		// what is done on the island counts for the achievements and opens the Legends; a save being read is not a deed
+		let seen = store.get(frontAtom);
+		const stopDeeds = store.sub(frontAtom, () => {
+			const was = seen;
+			seen = store.get(frontAtom);
+			const deeds = loading || store.get(campLoadingAtom) ? null : deedsBetween(was, seen);
+			if (deeds) void recordAchievementProgress(deeds);
+		});
 		const stopFront = store.sub(frontAtom, soon), stopCamp = onCampChange(soon), stopView = store.sub(viewAtom, soon);
 		// the app goes away, perhaps for good: whatever a scene still has to itself is written now
 		const leave = () => {
@@ -85,6 +95,7 @@ export function useFrontStorage() {
 			live = false;
 			stop();
 			stopFront();
+			stopDeeds();
 			stopCamp();
 			stopView();
 			clearTimeout(later);
