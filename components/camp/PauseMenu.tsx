@@ -7,7 +7,7 @@ import { PixelButton, PixelFrame } from "./PixelHud";
 /** The realm holds its breath: the scene goes on living behind it, dimmed, and the hour stands still. */
 export function PauseMenu({ resume, leave, turn, children }: { resume: () => void; leave: () => void; /** a phone held upright can turn the picture */ turn?: () => void; children?: React.ReactNode }) {
 	const { t } = useLanguage();
-	const buttons = buttonsSetting.use();
+	const buttons = buttonsSetting.useValue();
 	const item = (id: string, text: string, press: () => void, gold = false) => <PixelButton key={id} testID={"pause-" + id} tone={gold ? "gold" : "slate"} size={44} label={text} text={text} onPress={press} style={{ alignSelf: "stretch" }} />;
 	return (
 		<View testID="camp-pause" style={styles.veil}>

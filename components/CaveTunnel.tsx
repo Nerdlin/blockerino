@@ -23,6 +23,7 @@ import {FrontArt} from "./FrontArt";
 import {SiegeStage} from "@/siege-engine/SiegeStage";
 import {siegeTag,useSiegeEngineOn} from "@/siege-engine/tag";
 import {WORLD_W} from "@/constants/CampWorld";
+import {strideOf} from "@/constants/Stride";
 
 const abs={position:"absolute"} as const;
 /** No keys to name: a phone, the page inside the app, or a browser worked with a finger. */
@@ -191,7 +192,7 @@ export default function CaveTunnel(props:Props){
  const living=r.enemies.find(e=>e.hp);
  const target=living?.x??(combat&&r.hp?nests[r.nest]:undefined);
  const touch=onGlass();
- const buttons=buttonsSetting.use(), clean=!!zoom&&!buttons;
+ const buttons=buttonsSetting.useValue(), clean=!!zoom&&!buttons;
  // out of the cave or caught in it, the last thing he sees is white; the camp comes up out of it
  const veil=useSharedValue(0);
  useEffect(()=>{veil.value=ended?withDelay(zoom&&!quiet?300:0,withTiming(1,{duration:quiet?0:zoom?120:340})):0;},[ended,quiet,veil,zoom]);
@@ -224,7 +225,7 @@ export default function CaveTunnel(props:Props){
   {!zoom&&<><PlainHall camera={camera} ground={rows*.71} scale={s} width={width}/><PlainWater top={rows*.71+2.5} rows={rows} scale={s} width={width} time={quiet?0:r.time}/></>}
   {zoom?<SiegeStage width={width} height={rows*s} zoom={zoom} scale={s} world={{
    ground,water:ground+2.5,cave:{plates},width:cells*6,height:rows*6,day:{stage:"walk",blood:false,dark:true,cave:true},season:"winter",weather:"clear",
-   bounds:[-200,WORLD_W+200],village:[0,WORLD_W],pier:-999,hero:x,offset:cells/2-back,still:quiet,running:true,sound:true,ride:mounted,wave:escape||ended?wave:undefined,blinded:ended,
+   bounds:[-200,WORLD_W+200],village:[0,WORLD_W],pier:-999,hero:x,offset:cells/2-back,still:quiet,running:true,sound:true,ride:mounted,legs:strideOf(heroSheets(hero)[0]),wave:escape||ended?wave:undefined,blinded:ended,
   }}>{world}</SiegeStage>:world}
   {ended?<Animated.View testID="cave-veil" style={[{...abs,inset:0,backgroundColor:"#FFFFFF"},dusk]}/>:<>
   {clean&&<><Reins width={width}/><ReinMark width={width} height={rows*s} pixel={s/6}/></>}

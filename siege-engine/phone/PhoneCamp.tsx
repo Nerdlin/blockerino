@@ -82,7 +82,7 @@ function Window({ scene: { shop, ...scene }, width, height, cover }: { scene: Sc
 	const { language } = useLanguage();
 	const quiet = useReducedFx();
 	const [folk] = useFolkLook();
-	const buttons = buttonsSetting.use();
+	const buttons = buttonsSetting.useValue();
 	const volume = useAtomValue(effects!.sfxVolumeAtom), sounds = useAtomValue(effects!.sfxEnabledAtom);
 	const musicVolume = useAtomValue(effects!.musicVolumeAtom), music = useAtomValue(effects!.musicEnabledAtom);
 	const [ready, setReady] = useState(false);
