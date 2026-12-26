@@ -1,4 +1,4 @@
-import { campNow, setTimeout, clearTimeout } from "@/constants/CampTime";
+import { campNow, setTimeout, clearTimeout, setInterval, clearInterval } from "@/constants/CampTime";
 import React, { useEffect } from "react";
 import { View } from "react-native";
 import Animated, { useAnimatedStyle, useDerivedValue, useSharedValue } from "react-native-reanimated";
@@ -63,6 +63,11 @@ export function Merchant({ front, day, season, pour, present, ...drops }: Omit<R
 		pour?.();
 		setWaits(true);
 	} });
+	useEffect(() => {
+		if (!moving || quiet) return;
+		const on = setInterval(() => emitFx({ t: "wheels", x: x.value }), 700);
+		return () => clearInterval(on);
+	}, [moving, quiet, x]);
 	const place = useAnimatedStyle(() => ({ transform: [{ translateX: x.value * scale }] }));
 	const step = useDerivedValue(() => moving ? Math.abs(x.value / .55) % 7.49 : 0);
 	if (!here) return null;

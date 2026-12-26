@@ -57,6 +57,12 @@ export function Shipyard({ front, stage, busy, scale, quiet, builder }: { front:
 		const wet = Math.max(0, Math.min(1, (SITE.pier + inset + 22 - x) / 16));
 		return { transform: [{ translateX: (x - 12.5) * scale }, { translateY: wet * 1.6 * scale }, { rotate: (Math.sin(wet * Math.PI) * -5 + (quiet ? 0 : Math.sin(roll.value * 90) * .5 * (1 - wet))) + "deg" }] };
 	});
+	// a stage is finished; the last of them sets her free
+	const worked = React.useRef(busy);
+	useEffect(() => {
+		if (worked.current && !busy && !quiet) emitFx({ t: "built", x: SITE.stocks });
+		worked.current = busy;
+	}, [busy, quiet]);
 	if (front.boat) return null;
 	// from the first coin until she rolls three men belong to her: one astern, one at the bow, one up on the staging. While a stage is
 	// being raised their hammers ring; between two coins they look her over

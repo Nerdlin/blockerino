@@ -47,6 +47,17 @@ export type SiegeFx =
 	/** the barrel bursts and the ground goes on burning */ | { t: "fireBurst"; x: number }
 	/** the horse blows after a hard ride */ | { t: "snort"; x: number }
 	/** another horse is under him */ | { t: "neigh"; x: number }
+	/** the same for a beast that has no whinny */ | { t: "growl"; x: number }
+	/** the scaffold is off: a building stands, or stands higher */ | { t: "built"; x: number }
+	/** the crown rolls over the stones; it is on his head again */ | { t: "crownFall" | "crownUp"; x: number }
+	/** a hermit gets up behind the rider, or climbs down */ | { t: "seat"; x: number }
+	/** the fuse of the bomb burns, said again for as long as it does */ | { t: "fuse"; x: number }
+	/** a heavy cart on the road, said again for as long as it rolls */ | { t: "wheels"; x: number }
+	/** a price that cannot be paid: the purse is shaken, and there is little in it */ | { t: "denied"; x: number }
+	/** a blow on a portal */ | { t: "riftHit"; x: number }
+	/** a raider is down; `big` a brute */ | { t: "foeDown"; x: number; big: boolean }
+	/** through the blue portal */ | { t: "teleport"; x: number }
+	/** the statue in the wood wakes */ | { t: "bless"; x: number }
 	/** the cave is gone, or the war is won; the crown is lost */ | { t: "victory" | "defeat" };
 
 type Handler = (e: SiegeFx) => void;

@@ -40,11 +40,19 @@ function page(): AudioHost {
 const MAX_VOICES = 24;
 const PER_ID = 4;
 /** fewer of these at once */
-const CAPS: Partial<Record<SiegeFx["t"], number>> = { hammer: 3, treeFall: 2, raise: 2, chest: 2, nightFalls: 1, caveOpen: 1, caveBreak: 2, ooze: 2, stoneThrow: 2, stoneHit: 3, spit: 2, grab: 2, wingBeat: 2, horn: 1, splash: 2, spearBreak: 2, bolt: 2, caveBlast: 1, collapse: 1, graze: 2, aegis: 1, breath: 2, pounce: 2, bell: 1, castOff: 1, catapult: 2, fireBurst: 2, hoofFire: 3, snort: 1, neigh: 1, duskBell: 1, wrath: 1 };
+const CAPS: Partial<Record<SiegeFx["t"], number>> = { hammer: 3, treeFall: 2, raise: 2, chest: 2, nightFalls: 1, caveOpen: 1, caveBreak: 2, ooze: 2, stoneThrow: 2, stoneHit: 3, spit: 2, grab: 2, wingBeat: 2, horn: 1, splash: 2, spearBreak: 2, bolt: 2, caveBlast: 1, collapse: 1, graze: 2, aegis: 1, breath: 2, pounce: 2, bell: 1, castOff: 1, catapult: 2, fireBurst: 2, hoofFire: 3, snort: 1, neigh: 1, duskBell: 1, wrath: 1, growl: 1, built: 2, crownFall: 1, crownUp: 1, seat: 1, fuse: 2, wheels: 2, denied: 1, riftHit: 2, foeDown: 3, teleport: 1, bless: 1 };
 /** seconds that must pass before the same kind sounds again */
-const GAPS: Partial<Record<SiegeFx["t"], number>> = { coinBounce: 0.04, coinSlot: 0.04, coinPick: 0.04, purse: 0.05, arrowLoose: 0.09, arrowHit: 0.09, hammer: 0.06, spark: 0.1, raise: 0.2, treeFall: 0.3, wallBlow: 0.08, shake: 0.12, chest: 0.3, caveOpen: 0.5, caveBreak: 0.3, ooze: 0.5, stoneThrow: 0.15, stoneHit: 0.1, spit: 0.3, grab: 0.2, wingBeat: 0.25, horn: 2.5, splash: 0.4, spearBreak: 0.12, bolt: 0.15, caveBlast: 0.8, collapse: 0.8, graze: 0.35, aegis: 0.5, breath: 0.5, pounce: 0.3, bell: 1, castOff: 2, catapult: 0.2, fireBurst: 0.2, hoofFire: 0.12, snort: 2.5, neigh: 1.5, duskBell: 6, wrath: 6 };
+const GAPS: Partial<Record<SiegeFx["t"], number>> = { coinBounce: 0.04, coinSlot: 0.04, coinPick: 0.04, purse: 0.05, arrowLoose: 0.09, arrowHit: 0.09, hammer: 0.06, spark: 0.1, raise: 0.2, treeFall: 0.3, wallBlow: 0.08, shake: 0.12, chest: 0.3, caveOpen: 0.5, caveBreak: 0.3, ooze: 0.5, stoneThrow: 0.15, stoneHit: 0.1, spit: 0.3, grab: 0.2, wingBeat: 0.25, horn: 2.5, splash: 0.4, spearBreak: 0.12, bolt: 0.15, caveBlast: 0.8, collapse: 0.8, graze: 0.35, aegis: 0.5, breath: 0.5, pounce: 0.3, bell: 1, castOff: 2, catapult: 0.2, fireBurst: 0.2, hoofFire: 0.12, snort: 2.5, neigh: 1.5, duskBell: 6, wrath: 6, growl: 1, built: 0.4, crownFall: 0.6, crownUp: 0.6, seat: 0.4, fuse: 0.24, wheels: 0.5, denied: 0.35, riftHit: 0.15, foeDown: 0.12, teleport: 0.6, bless: 1 };
 const UNLOCK = ["pointerdown", "keydown", "touchend"];
-const AMBIENCE_BUS = 0.5;
+const AMBIENCE_BUS = 0.95;
+/** The recipes are written soft: this brings them up to the recorded cues of the app and over the music. */
+const SFX_BUS = 2.5;
+/**
+ * What is left between them, decibels: a thing the player does or needs to hear stands level with a coin, what goes on all the
+ * time (hooves, wheels) lies under it, and only a cave or a wall coming down is louder. Measured on the rendered sound.
+ */
+const TRIM: Partial<Record<SiegeFx["t"], number>> = { purse: 4, coinSlot: 2, arrowLoose: 2, catapult: -4, fireBurst: -2, treeFall: -3, built: 2, growl: -4, graze: 7, fuse: 4, wheels: -2, foeDown: 5, bless: -3, aegis: -3, hoofFire: 3, castOff: 4, spearBreak: 3, caveOpen: -3, caveBreak: -6, caveBlast: -5, collapse: -3, hoof: -3 };
+const trim = (id: SiegeFx["t"]) => 10 ** ((TRIM[id] ?? 0) / 20);
 /** the band is mixed low, with room for its drums: this brings it to the loudness of the songs of the app */
 const MUSIC_BUS = 1.5;
 /** the band looks this often whether there is something to lay out (ms), and how long the scene may be gone before it stops */
@@ -87,6 +95,8 @@ export function createDirector(host?: AudioHost) {
 	const beds = new Map<synth.BedId, synth.Bed>();
 	let rumble = 0, rain = 0, night: number | null = null;
 	let ambienceOwner: object | null = null, ambienceAt = 0;
+	/** how often each kind was heard, for tests and the console */
+	const heard: Partial<Record<SiegeFx["t"], number>> = {};
 	/** when the next spark, drop, drip, cricket of each side and owl are due */
 	const due: Record<string, number> = {};
 
@@ -127,7 +137,7 @@ export function createDirector(host?: AudioHost) {
 				node.connect(master);
 				return node;
 			};
-			const sfx = bus(1), ambience = bus(AMBIENCE_BUS), music = ctx.createGain();
+			const sfx = bus(SFX_BUS), ambience = bus(AMBIENCE_BUS), music = ctx.createGain();
 			music.gain.value = 0;
 			music.gain.setValueAtTime(0, ctx.currentTime);
 			music.connect(exit);
@@ -286,13 +296,14 @@ export function createDirector(host?: AudioHost) {
 	const place = (x: number): Place => ({ level: distanceGain(x - camera), pan: panOf(x - camera) });
 
 	/** One voice of a kind, if it may sound now. */
-	function play(id: SiegeFx["t"], at: Place, recipe: (k: synth.Kit, t: number) => void): boolean {
-		const g = graph!;
+	function play(id: SiegeFx["t"], spot: Place, recipe: (k: synth.Kit, t: number) => void): boolean {
+		const g = graph!, share = trim(id), at: Place = { ...spot, level: spot.level * share, ...(spot.toLevel === undefined ? {} : { toLevel: spot.toLevel * share }) };
 		if (Math.max(at.level, at.toLevel ?? 0) < 0.002) return false;
 		const now = g.ctx.currentTime, t = now + 0.005;
 		const before = lastAt.get(id);
 		if (before !== undefined && now - before < (GAPS[id] ?? 0)) return false;
 		lastAt.set(id, now);
+		heard[id] = (heard[id] ?? 0) + 1;
 		voices = voices.filter((v) => v.end > now);
 		const same = voices.filter((v) => v.id === id);
 		if (same.length >= (CAPS[id] ?? PER_ID)) cut(same[0], now);
@@ -468,6 +479,18 @@ export function createDirector(host?: AudioHost) {
 			case "hoofFire": play(e.t, place(e.x), synth.hoofFire); break;
 			case "snort": play(e.t, place(e.x), synth.snort); break;
 			case "neigh": play(e.t, place(e.x), synth.neigh); break;
+			case "growl": play(e.t, place(e.x), synth.growl); break;
+			case "built": play(e.t, place(e.x), synth.built); break;
+			case "crownFall": play(e.t, place(e.x), synth.crownFall); break;
+			case "crownUp": play(e.t, place(e.x), synth.crownUp); break;
+			case "seat": play(e.t, place(e.x), synth.seat); break;
+			case "fuse": play(e.t, place(e.x), synth.fuse); break;
+			case "wheels": play(e.t, place(e.x), synth.wheels); break;
+			case "denied": play(e.t, { level: 1, pan: 0.3 }, synth.denied); break;
+			case "riftHit": play(e.t, place(e.x), synth.riftHit); break;
+			case "foeDown": play(e.t, place(e.x), (k, t) => synth.foeDown(k, t, e.big)); break;
+			case "teleport": play(e.t, { level: 1, pan: 0 }, synth.teleport); break;
+			case "bless": play(e.t, place(e.x), synth.bless); break;
 			case "aegis": play(e.t, place(e.x), synth.aegis); break;
 			case "breath": play(e.t, place(e.x), synth.breath); break;
 			case "pounce": play(e.t, place(e.x), synth.pounce); break;
@@ -665,7 +688,7 @@ export function createDirector(host?: AudioHost) {
 		/** for tests and the console */
 		get stats() {
 			const now = graph?.ctx.currentTime ?? 0;
-			return { voices: voices.filter((v) => v.end > now).length, owners: owners.size, beds: beds.size, state: graph?.ctx.state ?? "none", theme: (singing() ? band?.playing : null) ?? (null as ThemeId | null) };
+			return { voices: voices.filter((v) => v.end > now).length, owners: owners.size, beds: beds.size, state: graph?.ctx.state ?? "none", heard, theme: (singing() ? band?.playing : null) ?? (null as ThemeId | null) };
 		},
 	};
 }

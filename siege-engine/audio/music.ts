@@ -89,6 +89,8 @@ export const VOICES: Record<VoiceId, Voice> = {
 
 /** how far ahead the notes are laid out; the director looks in ten times in this */
 export const MUSIC_AHEAD = 0.9;
+/** the last breath of a theme played once lies over the first of the next, seconds */
+const OVERLAP = 1;
 /** a pause longer than this (a stalled page) moves the music on instead of playing everything at once */
 const LATE = 0.12;
 
@@ -204,7 +206,7 @@ export function createBand(ctx: BaseAudioContext, noise: Noise, out: AudioNode, 
 			// an ending is heard out, unless something worse has begun
 			if (once() && id !== "escape" && id !== "blood" && id !== "night" && !(id === null && deck?.id === "dawn")) return;
 			// the night is over: the morning has its own few bars before the day
-			if ((was === "night" || was === "blood") && (id === "day" || id === "winter")) change("dawn", 1.4);
+			if ((was === "night" || was === "blood") && (id === "day" || id === "winter")) change("dawn", 0.45);
 			else change(id, deck && id !== "escape" && id !== "blood" ? 0.8 : 0);
 		},
 		/** A theme played once to its end, over whatever there was. */
@@ -232,9 +234,9 @@ export function createBand(ctx: BaseAudioContext, noise: Noise, out: AudioNode, 
 				if (next >= score.notes.length) {
 					const end = deck.start + score.beats * beat;
 					if (score.theme.once) {
-						if (now < end) return;
-						// it has faded by itself
-						deck.fading = now + 4;
+						// the next one comes in under its last chord
+						if (now < end - OVERLAP) return;
+						deck.fading = now + OVERLAP + 4;
 						leaving.push(deck);
 						deck = wanted && seat(wanted, now + 0.05);
 						continue;

@@ -94,6 +94,8 @@ export function HeroLoot({ chase, heroX, manual, pickup, bows = [], scale, quiet
 		heroKnock.value = withSequence(withTiming(away * .9, { duration: 70 }), withTiming(-away * .25, { duration: 130 }), withTiming(0, { duration: 160 }));
 		heroBlink.value = withSequence(withRepeat(withSequence(withTiming(.5, { duration: 140 }), withTiming(1, { duration: 140 })), 10), withTiming(1, { duration: 1 }));
 		emitFx({ t: "shake", px: 3 });
+		// what was knocked off him rings on the ground
+		emitFx(chase.crown ? { t: "crownFall", x: chase.x } : { t: "coinBounce", x: chase.x, vel: 1 });
 	}, [chase, live]);
 
 	// a hidden tab or an app in the background stops the chase
@@ -132,7 +134,7 @@ export function HeroLoot({ chase, heroX, manual, pickup, bows = [], scale, quiet
 		const thief = thiefAt(of, ms);
 		setGhost({ key: of.start, x: thief.x, to: of.portal, dead: !!of.slain, kind: of.kind });
 		set(front => front.chase === of ? { ...front, chase: undefined } : front);
-		emitFx({ t: "coinPick", x: heroX.value });
+		emitFx({ t: of.crown ? "crownUp" : "coinPick", x: heroX.value });
 		// his own coin back: it does not come out of the island's pot
 		if (!of.crown) for (let i = of.coins ?? 1; i > 0; i--) pickup(true);
 	};

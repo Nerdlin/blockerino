@@ -145,7 +145,7 @@ export function hoof(k: Kit, t: number, o: { surface: Surface; gait: HoofGait; g
 				hiss(k, { t: at, peak: g * 0.6, attack: 0.008, dur: 0.08, filters: [["highpass", 1200 * r], ["lowpass", 4000 * r]] });
 				break;
 			case "wood":
-				tone(k, { t: at, peak: g * 0.9, dur: 0.09, freq: 210 * r, to: 150 * r });
+				tone(k, { t: at, peak: g * 0.5, dur: 0.09, freq: 210 * r, to: 150 * r });
 				hiss(k, { t: at, peak: g * 0.4, dur: 0.03, filters: [["bandpass", 900 * r, 3]] });
 				break;
 			default: // stone, and the cave's floor
@@ -566,6 +566,106 @@ export function neigh(k: Kit, t: number) {
 	tone(k, { t: t + 0.15, peak: 0.1, attack: 0.03, hold: 0.32, release: 0.32, freq: 1020, to: 520, glide: 0.66, type: "sawtooth", sway: { hz: 13, cents: 130 }, into: throat });
 	hiss(k, { t: t + 0.05, peak: 0.03, attack: 0.05, hold: 0.4, release: 0.3, filters: [["bandpass", 2200, 1]] });
 	snort(k, t + 0.95);
+}
+
+/** A wolf or a crocodile takes a new rider: a growl from deep in the chest. */
+export function growl(k: Kit, t: number) {
+	const chest = k.ctx.createBiquadFilter();
+	chest.type = "lowpass";
+	chest.frequency.setValueAtTime(260, t);
+	chest.frequency.linearRampToValueAtTime(620, t + 0.25);
+	chest.frequency.linearRampToValueAtTime(240, t + 0.8);
+	chest.connect(k.out);
+	for (const freq of [74, 78.5]) tone(k, { t, peak: 0.1, attack: 0.09, hold: 0.32, release: 0.4, freq, to: freq * 0.82, glide: 0.8, type: "sawtooth", sway: { hz: 21, cents: 160 }, into: chest });
+	hiss(k, { t: t + 0.04, peak: 0.035, attack: 0.1, hold: 0.25, release: 0.35, filters: [["bandpass", 520, 1.4]] });
+}
+
+/** The work is done: the last peg goes in, and three warm notes of the day's own chord. */
+export function built(k: Kit, t: number) {
+	hiss(k, { t, peak: 0.12, dur: 0.025, filters: [["bandpass", 1300, 1.6]] });
+	tone(k, { t, peak: 0.14, dur: 0.1, freq: 250, to: 165, type: "triangle" });
+	for (const [i, freq] of [392, 493.9, 587.3, 784].entries()) {
+		tone(k, { t: t + 0.09 + i * 0.075, peak: 0.055, attack: 0.006, dur: 0.42, freq, type: "triangle" });
+		tone(k, { t: t + 0.09 + i * 0.075, peak: 0.014, attack: 0.003, dur: 0.16, freq: freq * 3 });
+	}
+}
+
+/** Gold on stone: it falls, rings, hops twice and rolls to rest, over a low note of dread. */
+export function crownFall(k: Kit, t: number) {
+	for (const [at, level] of [[0.02, 1], [0.34, 0.55], [0.54, 0.32], [0.66, 0.2]])
+		for (const [freq, share, dur] of [[1174, 1, 0.4], [1789, 0.6, 0.3], [2690, 0.4, 0.18], [3970, 0.18, 0.1]])
+			tone(k, { t: t + at, peak: 0.075 * share * level, attack: 0.001, dur: dur * (0.5 + level / 2), freq: freq * (1 + at * 0.03) });
+	for (const [at, freq] of [[0, 196], [0.22, 155.6]]) tone(k, { t: t + at, peak: 0.09, attack: 0.02, dur: 0.5, freq, type: "triangle" });
+}
+
+/** It is his again: up the chord and a glint on top. */
+export function crownUp(k: Kit, t: number) {
+	for (const [i, freq] of [523.3, 659.3, 784, 1046.5].entries()) tone(k, { t: t + i * 0.07, peak: 0.06, attack: 0.005, dur: 0.5, freq, type: "triangle" });
+	for (const [i, freq] of [2093, 3136].entries()) tone(k, { t: t + 0.3 + i * 0.06, peak: 0.022, attack: 0.002, dur: 0.35, freq });
+}
+
+/** Leather takes a weight, a buckle clinks. */
+export function seat(k: Kit, t: number) {
+	creak(k, t, 0.09, 0.2, 640, 820);
+	hiss(k, { t: t + 0.12, peak: 0.1, attack: 0.008, dur: 0.09, filters: [["lowpass", 700]] });
+	tone(k, { t: t + 0.13, peak: 0.1, dur: 0.09, freq: 150, to: 95 });
+	for (const [at, freq] of [[0.2, 2794], [0.27, 3520]]) tone(k, { t: t + at, peak: 0.016, attack: 0.001, dur: 0.09, freq });
+}
+
+/** The purse shaken twice, and hardly anything in it. */
+export function denied(k: Kit, t: number) {
+	for (const at of [0, 0.13]) {
+		hiss(k, { t: t + at, peak: 0.07, attack: 0.006, dur: 0.05, filters: [["lowpass", 900]] });
+		tone(k, { t: t + at, peak: 0.07, attack: 0.004, dur: 0.07, freq: 185, to: 140, type: "triangle" });
+	}
+	tone(k, { t: t + 0.05, peak: 0.02, attack: 0.001, dur: 0.05, freq: 1661 });
+}
+
+/** A third of a second of the burning cord. */
+export function fuse(k: Kit, t: number) {
+	hiss(k, { t, peak: 0.05, attack: 0.04, hold: 0.2, release: 0.12, filters: [["bandpass", 4600, 0.9]] });
+	for (let i = 0; i < 4; i++) crackle(k, t + 0.02 + i * 0.075 + k.random() * 0.04, false);
+}
+
+/** Something heavy on wooden wheels: the axle complains, the rims knock on the stones. */
+export function wheels(k: Kit, t: number) {
+	hiss(k, { t, peak: 0.13, attack: 0.12, hold: 0.3, release: 0.3, brown: true, filters: [["lowpass", 240]] });
+	creak(k, t + 0.05 + k.random() * 0.1, 0.05, 0.3, 380 + k.random() * 90, 300);
+	for (const at of [0.08, 0.4]) tone(k, { t: t + at + k.random() * 0.05, peak: 0.055, dur: 0.05, freq: 135 * vary(k, 0.12), to: 90, type: "triangle" });
+}
+
+/** A blow on the stone that is no stone: it cracks, and something behind it hums. */
+export function riftHit(k: Kit, t: number) {
+	tone(k, { t, peak: 0.16, dur: 0.22, freq: 150, to: 62, type: "triangle" });
+	hiss(k, { t, peak: 0.13, dur: 0.05, filters: [["bandpass", 1500, 1.2]] });
+	for (const [freq, share] of [[622, 1], [932, 0.6], [1319, 0.45], [1976, 0.25]]) tone(k, { t: t + 0.01, peak: 0.042 * share, attack: 0.003, dur: 0.55, freq, to: freq * 0.94, glide: 0.5 });
+	for (let i = 0; i < 3; i++) hiss(k, { t: t + 0.09 + i * 0.07 + k.random() * 0.03, peak: 0.05, dur: 0.03, filters: [["bandpass", 1700 + k.random() * 1200, 2]] });
+}
+
+/** One of them is gone: a small whimper that falls; a brute goes down like a wall. */
+export function foeDown(k: Kit, t: number, big: boolean) {
+	if (big) {
+		tone(k, { t, peak: 0.055, attack: 0.03, dur: 0.6, freq: 150, to: 48, type: "triangle" });
+		tone(k, { t: t + 0.42, peak: 0.09, dur: 0.3, freq: 84, to: 38 });
+		hiss(k, { t: t + 0.42, peak: 0.07, attack: 0.01, dur: 0.4, brown: true, filters: [["lowpass", 700]] });
+		return;
+	}
+	const r = vary(k, 0.12);
+	tone(k, { t, peak: 0.05, attack: 0.012, dur: 0.17, freq: 640 * r, to: 230 * r, type: "triangle", sway: { hz: 27, cents: 90 } });
+	hiss(k, { t: t + 0.05, peak: 0.05, attack: 0.01, dur: 0.12, filters: [["lowpass", 850]] });
+}
+
+/** Air folds in and opens somewhere else. */
+export function teleport(k: Kit, t: number) {
+	whoosh(k, t, 0.1, 420, 2600, 0.55);
+	tone(k, { t, peak: 0.045, attack: 0.2, hold: 0.1, release: 0.25, freq: 294, to: 880, glide: 0.5 });
+	for (const [i, freq] of [1174.7, 1568, 2349].entries()) tone(k, { t: t + 0.42 + i * 0.06, peak: 0.032, attack: 0.004, dur: 0.5, freq });
+}
+
+/** The old stone listens: a slow open chord with a small bell over it. */
+export function bless(k: Kit, t: number) {
+	for (const [i, freq] of [196, 293.7, 392, 493.9, 587.3].entries()) tone(k, { t: t + i * 0.09, peak: 0.05, attack: 0.03, hold: 0.2, release: 1.1, freq, type: i < 2 ? "triangle" : "sine" });
+	for (const [i, freq] of [1174.7, 1568].entries()) tone(k, { t: t + 0.5 + i * 0.16, peak: 0.028, attack: 0.002, dur: 0.8, freq });
 }
 
 /** A small bird: one of three little phrases. */

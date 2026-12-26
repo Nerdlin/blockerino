@@ -46,6 +46,9 @@ export function Raise({ x, w, h, start, ms, scale, quiet, least = 0, children }:
 	useEffect(() => {
 		const timers = [.25, .62].map((part, i) => [start + ms * part - campNow(), i + 1] as const).filter(([left]) => left > 0)
 			.map(([left, next]) => setTimeout(() => { setStep(next); if (!quiet) emitFx({ t: "raise", x, w: w * .7 }); }, left));
+		// a hair before the scaffold is taken away together with this
+		const over = start + ms - campNow() - 40;
+		if (over > 0 && !quiet) timers.push(setTimeout(() => emitFx({ t: "built", x }), over));
 		return () => timers.forEach(clearTimeout);
 	}, [start, ms, x, w, quiet]);
 	const part = Math.max(least, RAISED[step]);

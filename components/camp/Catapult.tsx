@@ -81,6 +81,13 @@ export function Catapult({ front, line, shelter, battle, asleep, shot, incendiar
 	const target = rolls ? home : stay;
 	const { moving } = useWalk(at, { to: target, speed: ENGINE_ROLL, quiet });
 	useEffect(() => { if (ready) ready.current = rolls && !moving; }, [ready, rolls, moving]);
+	useEffect(() => {
+		if (!moving || !engine || quiet) return;
+		const roll = () => emitFx({ t: "wheels", x: at.value + WIDE / 2 });
+		roll();
+		const on = setInterval(roll, 640);
+		return () => clearInterval(on);
+	}, [moving, engine, quiet, at]);
 	useEffect(() => () => { if (ready) ready.current = false; }, [ready]);
 	// a raider who has got to it strikes it
 	const foes = useContext(FoesContext);

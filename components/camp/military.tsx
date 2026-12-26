@@ -180,6 +180,13 @@ export function BombTrain({ escorts, at, target, heroX, scale, quiet, sheet, sta
 		if (told.value < 1 && next > target - 40) { told.value = 1; runOnJS(close)(); }
 		if (told.value < 2 && next >= target && !convoyWaits(next, heroX.value)) { told.value = 2; runOnJS(done)(); }
 	});
+	useEffect(() => {
+		if (waits || quiet) return;
+		const roll = () => emitFx({ t: "wheels", x: x.value });
+		roll();
+		const on = setInterval(roll, 640);
+		return () => clearInterval(on);
+	}, [waits, quiet, x]);
 	// where a scene without frames of its own stands still
 	useEffect(() => { if (at > x.value) x.value = at; }, [at, x]);
 	const legs = useAnimatedStyle(() => ({ transform: [{ translateX: x.value * scale }] }));
