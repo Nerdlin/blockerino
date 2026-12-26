@@ -20,7 +20,7 @@ import { createRandomHand, createRandomHandWorklet, createSeededHand, getDailyPu
 import { movedBeyondDropTarget, useWebDragRelease } from '@/hooks/useWebDragRelease';
 import { useReportDragging } from '@/hooks/useReportDragging';
 import HandPieces from '@/components/game/HandPieces';
-import { GameModeType, activeComboAtom, nightDepthAtom } from '@/hooks/useAppState';
+import { GameModeType, activeComboAtom, nightDepthAtom, useAppStateValue } from '@/hooks/useAppState';
 import { nightDepth } from '@/constants/NightSky';
 import { applyPerk, buyPerk, initialSiegeState, perkPrice, pickPerkOffer, siegeLines, siegeAfterMove, siegeDifficulty, type SiegePerk, type SiegeState } from '@/constants/Siege';
 import { recordNights } from '@/constants/SiegeRecord';
@@ -104,6 +104,8 @@ function placedHaptic(lines: number, combo: number) {
 
 export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initialState?: SavedGameState}) => {
 	const modeConfig = getGameModeConfig(gameMode);
+	// no menu is open over the game
+	const inFront = useAppStateValue().current === gameMode;
 	// Siege (constants/Siege.ts): night falls every few moves and raises rubble from below
 	const isSiege = gameMode === GameModeType.Siege;
 	// loaded before a Siege run opens (app/index.tsx)
@@ -916,12 +918,15 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 		/>
 	);
 
+	// A window over the game leaves the edge of the hand in sight: a piece could be taken from there and put down unseen.
+	const covered = !inFront || isGameOver || !!secondChanceReason || !!momentOpen || siegeIntro || siegeOffer !== null;
+
 	return (
 		<SafeAreaView style={[styles.root, { backgroundColor: 'transparent' }]}>
 			<GestureHandlerRootView style={styles.root}>
 				<View style={styles.root}>
 					<StickyGameHud gameMode={gameMode} score={score}></StickyGameHud>
-					<DndProvider dragGain={dragGain} shouldDropWorklet={pieceOverlapsRectangle} springConfig={SPRING_CONFIG_MISSED_DRAG} onBegin={handleBegin} onFinalize={handleFinalize} onDragEnd={handleDragEnd} onUpdate={handleUpdate}>
+					<DndProvider disabled={covered} dragGain={dragGain} shouldDropWorklet={pieceOverlapsRectangle} springConfig={SPRING_CONFIG_MISSED_DRAG} onBegin={handleBegin} onFinalize={handleFinalize} onDragEnd={handleDragEnd} onUpdate={handleUpdate}>
 						<StatsGameHud score={score} combo={combo} lastBrokenLine={lastBrokenLine} handSize={handSize} gameMode={gameMode} timeRemaining={timeRemaining} movesRemaining={movesRemaining} />
 						{level && <LevelHud level={level} score={score} lines={levelLines} bestCombo={levelBestCombo} gemsLeft={levelGems} movesRemaining={movesRemaining} timeRemaining={timeRemaining} width={GRID_BLOCK_SIZE * boardLength + 6} />}
 						{siegeUi && !isGameOver && <siegeUi.SiegeCampStrip strike={siegeStrike} nightShift={siegeView.nightShift} activity={{ charge: siegeView.charge, route: siegeView.route, deposit: siegeView.deposit, shot: siegeOffer?.shot, proceeds: siegeOffer?.proceeds }} coins={siegeView.coins} stolen={siegeOffer?.stolen} nights={siegeView.nights} movesToNight={siegeView.movesToNight} surge={siegeSurge} farms={siegeView.farms} builders={siegeView.builders} width={GRID_BLOCK_SIZE * boardLength + 6} />}

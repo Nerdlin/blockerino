@@ -239,7 +239,7 @@ export default function MultiplayerGame({ roomId, myRole, opponentName, gameMode
     restartStatusRef.current = restartRequestStatus;
     // Rematches keep a running score against the same opponent.
     const [series, setSeries] = useState({ wins: 0, losses: 0 });
-    const [, setAppState] = useAppState();
+    const [appState, setAppState] = useAppState();
     const { currentTheme } = useTheme();
     const channelRef = useRef<any>(null);
     const lastSentHover = useRef<{ index: number | null, x: number | null, y: number | null }>({ index: null, x: null, y: null });
@@ -1312,7 +1312,7 @@ export default function MultiplayerGame({ roomId, myRole, opponentName, gameMode
 									<Text style={[styles.myMiniName, { color: currentTheme.textPrimary }]} numberOfLines={1}>{playerNameRef.current}</Text>
 								</View>
 							)}
-							<DndProvider dragGain={dragGain} shouldDropWorklet={pieceOverlapsRectangle} springConfig={SPRING_CONFIG_MISSED_DRAG} onBegin={handleBegin} onFinalize={handleFinalize} onDragEnd={handleDragEnd} onUpdate={handleUpdate}>
+							<DndProvider disabled={appState.current !== MenuStateType.MULTIPLAYER_GAME} dragGain={dragGain} shouldDropWorklet={pieceOverlapsRectangle} springConfig={SPRING_CONFIG_MISSED_DRAG} onBegin={handleBegin} onFinalize={handleFinalize} onDragEnd={handleDragEnd} onUpdate={handleUpdate}>
 								<StatsGameHud score={score} combo={combo} lastBrokenLine={lastBrokenLine} handSize={handSize} />
 								<View style={{ position: 'relative', alignSelf: 'center' }}>
                                     <BlockGrid board={board} placementPreview={placementPreview} lineClear={lineClear} possibleBoardDropSpots={possibleBoardDropSpots} hand={hand} draggingPiece={draggingPiece} combo={combo}></BlockGrid>
