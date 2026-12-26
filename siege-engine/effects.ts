@@ -16,10 +16,8 @@ const RING_LIFE = 0.36;
 const RINGS_PER_SECOND = 75;
 /** seconds between two puffs of one chimney, and how long a puff lasts */
 const PUFF_EVERY = 0.75, PUFF_LIFE = 3.4;
-/** So long the open air is burnt out by the flash; then, this many seconds after it, what lived behind the portal pours out. */
-export const GLARE_SECONDS = 1.9, GUSH_AT = 2.5, GUSH_SECONDS = 3.1;
-/** how far and how high it goes, pixels */
-const GUSH_LONG = 236, GUSH_HIGH = 50;
+/** So long the open air is burnt out by the flash. */
+export const GLARE_SECONDS = 1.9;
 
 /** A speck with a fall of its own: gravity, the air's drag, the floor it lands on. */
 export type Bit = Speck & {
@@ -36,7 +34,6 @@ export type EffectStep = {
 	/** rain on open water */ rain: boolean; night: boolean;
 	/** tops of the chimneys in view, screen pixels */ chimneys: readonly { x: number; y: number }[]; chimneyCount: number;
 };
-export type Flood = { x: number; dir: 1 | -1; /** below 0: it is still to come */ age: number; long: number; on: boolean };
 
 const bit = (): Bit => ({ x: 0, y: 0, vx: 0, vy: 0, age: 0, life: 0, w: 1, h: 1, color: 0xffffff, alpha: 0, g: 0, drag: 0, floor: 1e9, bounce: 0 });
 const bits = (n: number) => Array.from({ length: n }, bit);
@@ -62,8 +59,6 @@ export class Effects {
 	readonly smoke = bits(EFFECT_POOLS.chimneys * EFFECT_POOLS.puffs);
 	/** seconds since the flash broke out of the cave */
 	private flashed = 99;
-	readonly flood: Flood = { x: 0, dir: 1, age: 0, long: 0, on: false };
-	private slab: Bit[] = [];
 	private rings = Array.from({ length: EFFECT_POOLS.rings }, () => ({ x: 0, y: 0, age: RING_LIFE, wide: false }));
 	private puffs = Array.from({ length: EFFECT_POOLS.chimneys * EFFECT_POOLS.puffs }, () => ({ x: 0, y: 0, age: PUFF_LIFE, seed: 0 }));
 	/** every chimney that smokes: its place in the world and the wait for its next puff */
@@ -105,12 +100,10 @@ export class Effects {
 		const art: ArtId = size < 5 ? "scuff7" : size < 8 ? "scuff12" : size < 12 ? "scuff20" : "scuff34";
 		this.draw("dust", art, x, ground, vx, 0, life, { color, drag: 2.2, delay, flip: vx < 0 });
 	}
-	/** A stone with the light on its upper left and shade under it, all of it falling as one. */
+	/** A stone of about `size` pixels turning over as it flies (siege-engine/brush.ts). */
 	private rock(x: number, y: number, vx: number, vy: number, life: number, size: number, floor: number, bounce: number, delay = 0) {
-		const [body, lit, shade] = this.pick(ROCK), top = Math.ceil(size / 2), high = size - (size > 3 ? 1 : 0), stop = floor - size;
-		if (size > 1) this.launch(this.dust, "dust", x + 1, y + 1, vx, vy, life, size, high, shade, 190, stop + 1, bounce, 0, delay);
-		this.launch(this.dust, "dust", x, y, vx, vy, life, size, high, body, 190, stop, bounce, 0, delay);
-		if (size > 1) this.launch(this.dust, "dust", x, y, vx, vy, life, top, Math.max(1, top - 1), lit, 190, stop, bounce, 0, delay);
+		const art: ArtId = size < 3 ? "clod" : size < 5 ? "stone4" : size < 7 ? "stone6" : "stone9", half = size < 3 ? 1 : Math.ceil(size / 2);
+		this.draw("dust", art, x, y, vx, vy, life, { color: this.pick(ROCK)[1], g: 190, floor: floor - half, bounce, delay, flip: this.random() < 0.5 });
 	}
 	private cloud(x: number, ground: number, wide: number, n: number, color: number, delay = 0) {
 		for (let i = 0; i < n; i++) {
@@ -196,7 +189,6 @@ export class Effects {
 			case "caveBlast": {
 				const x = e.x * 6;
 				this.flashed = 0;
-				Object.assign(this.flood, { x, dir: e.dir, age: -GUSH_AT, long: 0, on: true });
 				this.gust.x = x; this.gust.dir = e.dir; this.gust.age = 0; this.gust.power = 2;
 				// the shock drives dust and leaves along the ground, stones after them
 				for (let i = 0; i < 18; i++) this.scuff(x + e.dir * this.span(4, 40), ground, e.dir * this.span(90, 330), this.span(0.6, 1.3), i % 2 ? 14 : 8, earth, 0.15 + (i / 18) * 0.5);
@@ -279,34 +271,6 @@ export class Effects {
 	/** How far the picture is burnt out, 1 is white: it stays white for a moment and comes back like a photograph in its bath. */
 	get glare() { return this.flashed < 0.4 ? 1 : Math.max(0, 1 - (this.flashed - 0.4) / (GLARE_SECONDS - 0.4)) ** 1.5; }
 
-	/** The violet flood out of a dying portal, as columns of the screen's own pixels: out in a blink, it stands, then it runs back. */
-	gush(ground: number): readonly Bit[] {
-		const f = this.flood, t = f.age, list = this.slab;
-		for (const b of list) b.alpha = 0;
-		if (t < 0) { f.long = 0; return list; }
-		const out = Math.min(1, t / 0.28), back = Math.max(0, Math.min(1, (t - 1.25) / 0.95));
-		f.long = GUSH_LONG * (1 - (1 - out) ** 3) * (1 - 0.94 * back ** 1.4);
-		let n = 0;
-		const put = (x: number, y: number, w: number, h: number, color: number) => {
-			const b = (list[n++] ??= bit());
-			b.x = f.dir > 0 ? f.x + x : f.x - x - w; b.y = y; b.w = w; b.h = h; b.color = color; b.alpha = 1;
-		};
-		for (let x = 0; x < f.long; x += 2) {
-			const k = x / Math.max(1, f.long), nose = Math.sqrt(Math.max(0, 1 - Math.max(0, (k - 0.93) / 0.07) ** 2)) * Math.min(1, 0.3 + x / 26) ** 0.6;
-			// while it stands the top of it heaves; as it goes the far end sinks first
-			const high = Math.round((GUSH_HIGH + 2.4 * Math.sin(x * 0.045 - t * 5) + 1.4 * Math.sin(x * 0.11 + t * 8)) * nose * Math.max(0.05, 1 - back * (0.55 + 0.9 * k)));
-			if (high < 1) continue;
-			put(x, ground - high, 2, high, 0x57288f);
-			put(x, ground - high, 2, Math.min(high, 2), 0x8a34b4);
-		}
-		// bright veins that run through it with the stream
-		for (let i = 0; i < 16; i++) {
-			const at = ((i * 61 + t * (70 + (i % 5) * 26)) % GUSH_LONG), wide = 8 + ((i * 13) % 26);
-			if (at + wide < f.long * 0.94 && back < 0.75) put(at, ground - 4 - ((i * 17) % Math.max(6, Math.round((GUSH_HIGH - 9) * (1 - back)))), wide, 1, i % 3 ? 0xb02ab4 : 0xf060dc);
-		}
-		return list;
-	}
-
 	/** How hard a gust of wings or a blast bends what grows at a place of the world, -2..2 pixels. */
 	gustAt(x: number): number {
 		const g = this.gust;
@@ -324,7 +288,6 @@ export class Effects {
 		for (const r of this.rings) r.age = RING_LIFE;
 		for (const p of this.puffs) p.age = PUFF_LIFE;
 		for (const c of this.stacks) c.used = false;
-		this.flood.on = false;
 		this.flashed = 99;
 		this.gust.power = 0;
 		for (let c = 0; c < Math.min(count, EFFECT_POOLS.chimneys); c++)
@@ -355,17 +318,6 @@ export class Effects {
 		this.gust.age += i.dt;
 		if (this.gust.age > 1.6) this.gust.power = 0;
 		this.flashed += i.dt;
-		const f = this.flood;
-		if (f.on) {
-			const before = f.age;
-			f.age += i.dt;
-			if (f.age > GUSH_SECONDS) f.on = false;
-			// as it draws back the last of it is flung out of the mouth in a few arms that break into drops
-			if (before < 2.05 && f.age >= 2.05 && i.line !== null) for (let arm = 0; arm < 5; arm++) for (let n = 0; n < 9; n++) {
-				const far = 1 - n / 9, up = 40 + arm * 34;
-				this.dirt(f.x, i.line - 18 - 20, f.dir * (150 - arm * 24) * far, -up * far * 1.5, this.span(0.7, 1.1), n < 3 ? 3 : 2, n % 3 ? 0x8a2a9a : 0xe04ad0, 150, i.line - 19, 0, 0.3, n * 0.012);
-			}
-		}
 		this.rain(i);
 		this.smoulder(i);
 	}

@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useSetAtom } from "jotai";
-import { Modal, Platform, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent } from "react-native";
+import { Modal, Platform, Pressable, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import CampScene from "./CampScene";
-import { PixelButton } from "./camp/PixelHud";
+import { PixelButton, PixelIcon } from "./camp/PixelHud";
+import { PauseMenu } from "./camp/PauseMenu";
 import { phoneCampBusy, phoneCampIdle, settleCamp } from "@/siege-engine/phone/PhoneCamp";
 import { useLanguage } from "@/constants/Localization";
 import type { BuildingId, CampStyles } from "@/constants/Camp";
@@ -34,6 +35,7 @@ function browserFullscreen(on: boolean) {
 export default function CampFullscreen({ levels, earned, styles: looks, hero, shop, onVisibility, opener }: Props) {
 	const { t } = useLanguage();
 	const [open, show] = useState(false);
+	const [paused, pause] = useState(false);
 	const [upright, setUpright] = useState(false);
 	const cover = useSetAtom(screenCoveredAtom);
 	useEffect(() => {
@@ -42,7 +44,7 @@ export default function CampFullscreen({ levels, earned, styles: looks, hero, sh
 		return () => { clearTimeout(timer); cover(false); };
 	}, [open, cover]);
 	const insets = React.useContext(SafeAreaInsetsContext) ?? NO_INSETS;
-	const apply = (value: boolean) => { show(value); browserFullscreen(value); onVisibility?.(value); };
+	const apply = (value: boolean) => { pause(false); show(value); browserFullscreen(value); onVisibility?.(value); };
 	// The small window and this one are two scenes, on a phone even two pages. Whichever goes tells all it knows first, and the
 	// other opens the very same camp. A purchase that is still on its way is waited for as well.
 	const moving = useRef(false);
@@ -72,13 +74,15 @@ export default function CampFullscreen({ levels, earned, styles: looks, hero, sh
 	return (
 		<>
 			<PixelButton testID="camp-fullscreen-open" icon="expand" label={t("camp.fullscreen")} size={28} onPress={() => void setOpen(true)} style={styles.open} />
-			<Modal visible={open} transparent={false} animationType="fade" onRequestClose={() => void setOpen(false)} statusBarTranslucent navigationBarTranslucent>
+			<Modal visible={open} transparent={false} animationType="fade" onRequestClose={() => pause(value => !value)} statusBarTranslucent navigationBarTranslucent>
 				{open && Platform.OS !== "web" && <StatusBar hidden />}
 				<View style={styles.stage} testID="camp-fullscreen" onLayout={measure}>
 					<View style={[styles.middle, plan.turned ? { position: "absolute", width: plan.w, height: plan.h, left: (width - plan.w) / 2, top: (height - plan.h) / 2, transform: [{ rotate: "90deg" }] } : StyleSheet.absoluteFill]}>
-						<CampScene levels={levels} earned={earned} styles={looks} width={plan.width} worldScale={plan.scale} rows={plan.h / plan.scale} hero={hero ?? defaultHero()} wide shop={shop} pad={pad} />
-						<PixelButton testID="camp-fullscreen-close" icon="close" label={t("camp.fullscreenClose")} onPress={() => void setOpen(false)} style={[styles.close, edge]} />
-						{plan.tall && <PixelButton testID="camp-fullscreen-turn" icon="rotate" label={t("camp.turn")} onPress={() => setUpright(value => !value)} style={[styles.close, edge, { left: edge.left + 50 }]} />}
+						<CampScene levels={levels} earned={earned} styles={looks} width={plan.width} worldScale={plan.scale} rows={plan.h / plan.scale} hero={hero ?? defaultHero()} wide shop={shop} pad={pad} held={paused} />
+						{paused ? <PauseMenu resume={() => pause(false)} leave={() => void setOpen(false)} turn={plan.tall ? () => setUpright(value => !value) : undefined} />
+							: <Pressable testID="camp-fullscreen-close" accessibilityRole="button" accessibilityLabel={t("camp.fullscreenClose")} hitSlop={10} onPress={() => pause(true)} style={[styles.close, edge]}>
+								{({ pressed }) => <View style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center", opacity: pressed ? 1 : .42 }}><PixelIcon name="close" size={27} /></View>}
+							</Pressable>}
 					</View>
 				</View>
 			</Modal>

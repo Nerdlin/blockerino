@@ -15,10 +15,19 @@ const coin = { position: "absolute", left: 0, top: 0 } as const;
 const COIN = 5 / 6, RING = 7 / 6;
 
 /** how many of the slots the coins paid so far fill */
-export const slotsFilled = (count: number, price: number) => Math.floor(count * Math.min(price, 10) / Math.max(1, price) + 1e-9);
-const slotX = (target: number, slots: number, i: number) => target + (i - (slots - 1) / 2) * 1.5;
-/** the rings hang in a shallow arc: the middle ones higher */
-const slotRow = (slots: number, i: number) => ROW + .11 * (i - (slots - 1) / 2) ** 2;
+export const slotsFilled = (count: number, price: number) => Math.floor(count * Math.min(price, SLOTS) / Math.max(1, price) + 1e-9);
+/** a ring for every coin, up to three rows of seven; a dearer thing fills each of them with several */
+export const SLOTS = 21, ACROSS = 7;
+/** the place of ring `i`: rows one over another, the fuller ones above, each a shallow arc with its middle higher */
+export function slotAt(slots: number, i: number): { across: number; up: number } {
+	const rows = Math.ceil(slots / ACROSS), least = Math.floor(slots / rows), more = slots % rows;
+	let row = 0, at = i;
+	while (at >= least + (row < more ? 1 : 0)) at -= least + (row++ < more ? 1 : 0);
+	const wide = least + (row < more ? 1 : 0), off = at - (wide - 1) / 2;
+	return { across: off * 1.5, up: (rows - 1 - row) * 1.45 - .06 * off * off };
+}
+const slotX = (target: number, slots: number, i: number) => target + slotAt(slots, i).across;
+const slotRow = (slots: number, i: number) => ROW - slotAt(slots, i).up;
 
 type Common = { scale: number; heroX: SharedValue<number>; quiet: boolean };
 
@@ -74,7 +83,7 @@ function Spilled({ x, from, order, scale, heroX }: Omit<Common, "quiet"> & { x: 
  * The coins of a held payment, in the world above what is being paid for: `count` of `price` have left the purse. The scene keeps
  * this mounted, not the pay button, so that coins already out can fall back when he rides off. `paid` marks the drop to 0 as a sale.
  */
-export function StallCoins({ target, price, count, paid = false, scale, heroX, quiet }: Common & { target: number; price: number; count: number; paid?: boolean }) {
+export function StallCoins({ offer, target, price, count, paid = false, scale, heroX, quiet }: Common & { /** what can be bought here: its rings hang empty until the coins come */ offer?: { target: number; price: number } | null; target: number; price: number; count: number; paid?: boolean }) {
 	// remembered: the button that knew the target is often gone by the time the coins fall
 	const job = useRef({ target, price, count: 0 });
 	const [, redraw] = useState(0);
@@ -89,20 +98,21 @@ export function StallCoins({ target, price, count, paid = false, scale, heroX, q
 		const filled = slotsFilled(last.count, last.price);
 		const sold = paid;
 		if (quiet && !sold) { redraw(n => n + 1); return; }
-		setAfter({ kind: sold ? "sold" : "spilled", n: sold ? Math.min(10, last.price) : Math.min(6, filled), from: filled, key: ++turn.current });
+		setAfter({ kind: sold ? "sold" : "spilled", n: sold ? Math.min(SLOTS, last.price) : Math.min(6, filled), from: filled, key: ++turn.current });
 	}, [count, paid, quiet]);
 	useEffect(() => {
 		if (!after) return;
 		const timer = setTimeout(() => setAfter(undefined), after.kind === "sold" ? 320 : FALL + BACK + after.n * APART);
 		return () => clearTimeout(timer);
 	}, [after]);
-	const { target: at, price: cost } = job.current;
-	const slots = Math.min(10, cost);
+	const waiting = !!offer && count === 0 && !after && !job.current.count;
+	const { target: at, price: cost } = waiting ? offer : job.current;
+	const slots = Math.min(SLOTS, cost);
 	// between the drop to 0 and the effect that sorts it out the slots must stay mounted
 	const pending = !after && count === 0 && job.current.count > 0;
 	const sold = after?.kind === "sold" || (pending && paid);
-	const showing = count > 0 || sold || pending;
-	const filled = sold ? slots : after ? 0 : slotsFilled(count || job.current.count, cost);
+	const showing = count > 0 || sold || pending || waiting;
+	const filled = waiting ? 0 : sold ? slots : after ? 0 : slotsFilled(count || job.current.count, cost);
 	if (!showing && after?.kind !== "spilled") return null;
 	return (
 		<View testID="stall-coins" pointerEvents="none" style={{ position: "absolute", left: 0, top: 0 }} {...siegeTag({ siege: "units" })}>

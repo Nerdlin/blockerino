@@ -2,6 +2,7 @@
 import React from "react";
 import { Image, Platform, View, type ImageSourcePropType } from "react-native";
 import { SEA, SLUMP_S, incubatorOpen, nestsOf, heartOf, hpOf, type Raid } from "@/constants/CaveRaid";
+import { Cliff, CLIFF_CELLS } from "./Cliff";
 import { siegeTag } from "@/siege-engine/tag";
 import type { LightKind } from "@/siege-engine/config";
 
@@ -9,7 +10,6 @@ const abs = { position: "absolute" } as const;
 const pixel = Platform.OS === "web" ? { imageRendering: "pixelated" } as any : {};
 
 const ART = {
-	portal: { src: require("../../assets/camp/cave-portal.png"), w: 34, h: 66, frames: 8 },
 	incubator: { src: require("../../assets/camp/cave-incubator.png"), w: 128, h: 104, frames: 11 },
 	core: { src: require("../../assets/camp/cave-core.png"), w: 30, h: 30, frames: 4 },
 	// the second and the third nest of an island are of another kind (scripts/cave_nests.py)
@@ -91,7 +91,8 @@ export function CaveHall({ r, camera, cells, scale, quiet }: { r: Raid; camera: 
 			{Array.from({ length: Math.ceil(cells / TILE) + 2 }, (_, i) => Math.floor(camera / TILE) - 1 + i).map(i =>
 				<Sprite key={i} art="ledge" x={(i + .5) * TILE} foot={24 + 16 / 6} scale={scale} flip={!!(i % 2)} />)}
 		</View>
-		{near(1, 4) && <Sprite testID="cave-exit" art="portal" x={1} foot={24.3} scale={scale} frame={tick(9, 8)} light="rift" />}
+		{/* the way out is an opening in the rock the cave ends in */}
+		{near(-CLIFF_CELLS / 2, CLIFF_CELLS / 2 + 6) && <Cliff x={-.6} flip state="portal" scale={scale} quiet={quiet} />}
 		{nestsOf(r).map((x, i) => {
 			if (!near(x, 12)) return null;
 			const current = i === r.nest, kind = (["", "1", "2"] as const)[i % 3];

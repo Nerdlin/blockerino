@@ -1,8 +1,8 @@
-import { DAWN, dawnFrame, dawnLength, numeralCells, numeralWidth, roman } from "./DawnCounter";
+import { DAWN, dawnFrame, dawnLength, numeralCells, numeralWidth, roman, FADED, INK } from "./DawnCounter";
 
 const at = (ms: number, still = false, from: string | null = "III") => dawnFrame({ from, to: "IV" }, ms, 400, still);
 const has = (frame: ReturnType<typeof at>, color: number) => frame.dots.some((d) => d.color === color);
-const NIGHT = 0x969dce, GOLD = 0xffcf5e;
+const NIGHT = FADED, GOLD = INK;
 
 it("writes days as Roman numbers", () => {
 	expect([1, 4, 9, 14, 40, 99, 444, 3999].map(roman)).toEqual(["I", "IV", "IX", "XIV", "XL", "XCIX", "CDXLIV", "MMMCMXCIX"]);
@@ -35,8 +35,8 @@ it("greets a player who has just come in with today's number only", () => {
 	expect(dawnLength({ from: null }, false)).toBeLessThan(DAWN.length);
 });
 it("keeps to whole pixels and draws a long number small when there is little room", () => {
-	const wide = (room: number) => { const d = dawnFrame({ from: "XXXVII", to: "XXXVIII" }, 3000, room, false).dots.filter((r) => r.color === GOLD && r.h !== 1 || r.h === 1); return Math.max(...d.map((r) => r.h)); };
+	const wide = (room: number) => { const d = dawnFrame({ from: "XXXVII", to: "XXXVIII" }, 3000, room, false).dots; return Math.max(...d.map((r) => r.h)); };
 	expect(wide(400)).toBe(2);
-	expect(dawnFrame({ from: null, to: "XXXVIII" }, 2000, 90, false).dots.filter((d) => d.color === 0xe8973c).every((d) => d.h === 1)).toBe(true);
+	expect(dawnFrame({ from: null, to: "XXXVIII" }, 2000, 90, false).dots.filter((d) => d.color === INK).every((d) => d.h === 1)).toBe(true);
 	for (const ms of [120, 1300, 1500, 2100, 5300]) for (const d of at(ms).dots) expect([d.x, d.y, d.w, d.h].every(Number.isInteger)).toBe(true);
 });

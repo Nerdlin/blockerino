@@ -107,6 +107,7 @@ export const HUD_GLYPHS = {
 	shield: glyph(["aaaaaaaaa", "acccbbbba", "accbbbdba", "acbbdbbba", "acbdddbba", ".abbdbba.", ".abbdbba.", "..abbba..", "...aaa..."], "#8A4B16", "#F4B73B", "#FFE58A", "#FFF6C8"),
 	bow: glyph(["..dd.....", "..c.dd...", "..c...d..", "..c....d.", "bbbbbbbdb", "..c....d.", "..c...d..", "..c.dd...", "..dd....."], "#2A1C28", "#F2F6FA", "#C9B083", "#A9662F"),
 	arrow: glyph(["....ccccc", ".....bbcc", "......dbc", ".....d.bc", "....d...c", "...d.....", "b.d......", ".d.......", ".bb......"], "#2A1C28", "#A9B8C8", "#F2F6FA", "#A9662F"),
+	crown: glyph([".........", "a...a...a", "ba.aca.ab", "bcacccacb", "bccccccca", "bcdccdcca", "bbbbbbbbb", ".ddddddd.", "........."], "#8A4B16", "#C97F22", "#F4B73B", "#A2362F"),
 	dog: glyph([".........", ".a.......", "aba.....a", "cbb.....a", "ccbbbbbb.", "..bbbbbb.", "..bddddb.", "..b.b.b.b", "..a.a.a.a"], "#3A2230", "#B5773F", "#2A1C28", "#E3B978"),
 } as const;
 export type HudIconName = keyof typeof HUD_GLYPHS;

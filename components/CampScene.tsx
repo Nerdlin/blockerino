@@ -1,4 +1,4 @@
-import { campNow, openCampClock, setTimeout, clearTimeout, setInterval, clearInterval } from "@/constants/CampTime";
+import { campNow, campStopped, holdCamp, openCampClock, setTimeout, clearTimeout, setInterval, clearInterval } from "@/constants/CampTime";
 import {SIZE,mirrorScene,buildingRows} from "@/constants/SceneScale";
 import { inPhoneShell, onGlass } from "@/siege-engine/phone/shell";
 import { AEGIS_MS, AEGIS_REACH, BREATH_MS, BREATH_REACH, POWERS, powerReady, rideStats, type Aegis, type Power } from "@/constants/MountPowers";
@@ -63,12 +63,16 @@ import { DISTRICT_X } from "@/constants/DistrictArt";
 import { WAITS, BOARD_MS, CAMERA_WEST, OPEN_SEA, RIDER_WEST, SHORE_X, SITE, VOYAGE_MS, voyageX } from "@/constants/CampLayout";
 import { District, districtWidth } from "./camp/Districts";
 import { emitFx, fxSeen } from "@/siege-engine/fx";
-import { GUSH_AT, GUSH_SECONDS } from "@/siege-engine/effects";
 import { Rampart, rampartWidth } from "./camp/Rampart";
 import { Fence } from "./camp/Fence";
 import { SECOND_SHOT_MS } from "./camp/Invaders";
 import { Flame } from "./camp/Flame";
 import { RiftRuins } from "./camp/RiftRuins";
+import { Cliff } from "./camp/Cliff";
+import { Caption, CleanContext, ReinMark, Reins, useClean } from "./camp/Reins";
+import { PurseSlide, SavingCrown } from "./camp/CleanHud";
+import { onRein } from "@/constants/Reins";
+import { buttonsSetting } from "@/constants/SiegeButtons";
 import { StallCoins } from "./camp/StallCoins";
 import { CoinDrop, StrewnCoins } from "./camp/drops";
 import { squadPostX } from "./camp/military";
@@ -109,6 +113,8 @@ export function useBoardWave(active: boolean, surge: number, threat: number): Gr
 
 /** Share of the picture above the waterline. */
 const WATER_LINE = 0.66;
+/** how far into the rock from the place of the portal its opening is, cells */
+const CLIFF_IN = 3;
 /** the level of the walls from which the camp is of stone and its bank a quay */
 const STONE = 3;
 const DRAW_ORDER: readonly BuildingId[] = ["wall", "fire", "tower", "flag"];
@@ -250,6 +256,8 @@ import { PixelRatio, useWindowDimensions } from "react-native";
 import {enterTunnel} from "@/constants/CaveRaid";
 
 type SceneProps=Omit<React.ComponentProps<typeof SurfaceScene>,"zoom">;
+/** ms the camp of the hub goes on after the reins were let go */
+const HUB_REST=8000;
 /**
  * The wide camp and the cave are drawn by the WebGL renderer (siege-engine) where there is one, on whole screen pixels.
  * A phone has it in a WebView (siege-engine/phone); inside that page this is the web again.
@@ -261,6 +269,22 @@ export default function CampScene(props:SceneProps){
  // the island stands still while nobody is looking at the app; on a phone the page inside keeps its own clock
  const awake=!!props.wide&&props.raids!==false&&props.lively!==false&&!!props.shop&&!phone;
  useEffect(()=>awake?openCampClock(inPhoneShell()):undefined,[awake]);
+ const {held,hub}=props;
+ useEffect(()=>{if(phone)return;holdCamp("menu",!!held);return ()=>holdCamp("menu",false);},[held,phone]);
+ // In the hub nobody plays until he takes the reins: the hour stands still while he reads the menu, and again soon after he lets go.
+ useEffect(()=>{
+  if(!hub||phone||!awake)return;
+  let rest:ReturnType<typeof globalThis.setTimeout>|undefined;
+  const sleep=()=>{rest=globalThis.setTimeout(()=>holdCamp("hub",true),HUB_REST);};
+  const wake=(busy:boolean)=>{globalThis.clearTimeout(rest);holdCamp("hub",false);if(!busy)sleep();};
+  holdCamp("hub",true);
+  const off=onRein(rein=>wake(rein.t==="ride"?rein.dir!==0:rein.t==="pull"&&rein.on));
+  const down=(e:KeyboardEvent)=>{if(/^(Key[ADSQF]|Arrow(Left|Right)|Space)$/.test(e.code)&&!(e.target as HTMLElement)?.closest?.("input, textarea, [contenteditable=true]"))wake(true);};
+  const up=()=>{if(!campStopped())wake(false);};
+  const web=Platform.OS==="web"&&typeof window!=="undefined";
+  if(web){window.addEventListener("keydown",down,true);window.addEventListener("keyup",up,true);}
+  return ()=>{off();globalThis.clearTimeout(rest);if(web){window.removeEventListener("keydown",down,true);window.removeEventListener("keyup",up,true);}holdCamp("hub",false);};
+ },[hub,phone,awake]);
  if(phone)return <PhoneCamp {...props} Plain={PlainScene as never}/>;
  if(!engine)return <PlainScene {...props}/>;
  const {width,rows=CAMP_GRID_H,worldScale}=props;
@@ -299,6 +323,10 @@ function SurfaceScene({
 	raids = true,
 	shop, zoom = 0, pad = false,
 }: {
+	/** a menu lies over the scene: the hour stands still */
+	held?: boolean;
+	/** the small window of the hub */
+	hub?: boolean;
 	/** big buttons under the thumbs of a phone held on its side */
 	pad?: boolean;
 	/** screen pixels to a pixel of the WebGL picture; 0 when the scene draws itself */
@@ -392,7 +420,7 @@ function SurfaceScene({
 	// the first fire is lit at the hearth itself
 	const cold = !levels.fire;
 	// a new reign begins beside the stall of the bows and not at it: the first coins belong to the fire
-	const heroX = useSharedValue(shop && front.detonated && campNow()-(front.escapedAt??0)<1500 ? portalX(front,"east")-8 : placed ? CORE_X + 24 : leftHere()?.x ?? CORE_X + (cold && shop ? 34 : 24));
+	const heroX = useSharedValue(shop && front.detonated && campNow()-(front.escapedAt??0)<1500 ? portalX(front,"east")+1 : placed ? CORE_X + 24 : leftHere()?.x ?? CORE_X + (cold && shop ? 34 : 24));
 	const manual = useSharedValue(1);
 	const [near, setNear] = React.useState<Booth | null>(null);
 	const [linked, setLinked] = React.useState(false);
@@ -527,20 +555,15 @@ function SurfaceScene({
 	const paid = mission === "ship" || mission === "mine" || mission === "bell" || mission === "pier";
 	const [mapOpen, openMap] = React.useState(false);
 	const [wonHere, setWonHere] = React.useState(!!front.detonated && campNow()-(front.escapedAt??0)<1500);
- // He is out, blinded: the day comes back out of the white, then what lived behind the portal pours out of the mouth and dries
- // up, and the rock falls in behind it.
- const [collapse,setCollapse]=React.useState<false|"fuse"|"blast"|"fall">(wonHere && animate ? "fuse" : false);
+ // He is out, blinded: the day comes back out of the white, and the portal in the rock behind him is dead stone.
+ const [collapse,setCollapse]=React.useState<false|"fuse"|"blast">(wonHere && animate ? "fuse" : false);
  useEffect(()=>{
   if(!collapse)return;
   const x=portalX(front,"east"),marks:number[]=[];
   const blow=()=>{
    setCollapse("blast");
    emitFx({t:"caveBlast",x,dir:-1});
-   emitFx({t:"shake",px:5});
-   marks.push(setTimeout(()=>emitFx({t:"shake",px:4}),GUSH_AT*1000),
-    setTimeout(()=>{setCollapse("fall");emitFx({t:"collapse",x,w:16});emitFx({t:"shake",px:3});},(GUSH_AT+GUSH_SECONDS-.6)*1000),setTimeout(()=>setCollapse(false),(GUSH_AT+GUSH_SECONDS+1.4)*1000),
-    // the cave is no more: a fanfare over the dust
-    setTimeout(()=>emitFx({t:"victory"}),(GUSH_AT+GUSH_SECONDS)*1000));
+   marks.push(setTimeout(()=>setCollapse(false),2600),setTimeout(()=>emitFx({t:"victory"}),1700));
   };
   // the renderer of the surface has only just woken up
   const from=campNow(),wait=setInterval(()=>{if(campNow()-from<350||(engine&&!fxSeen()&&campNow()-from<4000))return;clearInterval(wait);blow();},60);
@@ -1432,6 +1455,18 @@ function SurfaceScene({
 		},
 		[interactive, animate, heroX, dir, ride, gallop, manual, stats, doubleTap, front.sailing, front.landed, front.pier, mapOpen],
 	);
+	// nothing over the picture but the world: one finger leads the horse, pays and strikes (constants/Reins.ts)
+	const buttons = buttonsSetting.use();
+	const clean = !!engine && !!interactive && !!shop && !buttons;
+	useEffect(() => {
+		if (!clean) return;
+		const off = onRein((rein) => {
+			if (rein.t !== "ride") return;
+			steer(rein.dir);
+			doubleTap.value = rein.dir !== 0 && rein.fast;
+		});
+		return () => { off(); steer(0); };
+	}, [clean, steer, doubleTap]);
 	// one thing at a time: a stall or the tent under the horse's feet comes before the sword
 	const needy = purchasable || plotAvailable || hiring || !shop?.hire ? undefined : strays.find(s => s.key === beggar);
 	// but not before an enemy within reach: the shops are open all night, and the raiders are there as well
@@ -1517,6 +1552,7 @@ function SurfaceScene({
 	const [held, setHeld] = React.useState({ count: 0, paid: false, price: 1, target: 0 });
 	const [owed, setOwed] = React.useState<{ n: number; seen: number } | null>(null);
 	const [denied, setDenied] = React.useState(0);
+	const [offer, setOffer] = React.useState<{ target: number; price: number } | null>(null);
 	const coins = shop?.coins ?? 0;
 	const inPurse = Math.max(0, coins - held.count - (owed && owed.seen === coins ? owed.n : 0));
 	useEffect(() => {
@@ -1530,6 +1566,7 @@ function SurfaceScene({
 			if (paid) setOwed({ n: cost, seen: coins });
 			setHeld({ count, paid, price: cost, target });
 		},
+		onOffer: (on: boolean) => setOffer(was => on ? { target, price: cost } : was?.target === target && was.price === cost ? null : was),
 		onDenied: () => { setDenied(n => n + 1); emitFx({ t: "denied", x: heroX.value }); },
 	});
 	// in a small window the purse must leave the sky alone
@@ -1617,13 +1654,13 @@ function SurfaceScene({
 		);
 	}
 	// behind every eastern portal lies a cave until it is blown up; the last one keeps its heart for the account's reward
-	const cave = own && shop ? !front.detonated || collapse === "fuse" || collapse === "blast" || (islandId === ISLANDS.length && !!shop.expedition?.ready) : !!cavern;
+	const cave = own && shop ? !front.detonated || (islandId === ISLANDS.length && !!shop.expedition?.ready) : !!cavern;
 	const underground = underRock && cave && !rifts.east && !collapse;
 	const pierX = PIER_X + inset;
 	const glows = !interactive || !own || !shop || landing ? undefined : glowTargets({ front, stands: [...(["hall", "banner"] as const).filter(id => shop.price(id) !== null && !shop.locked?.[id]), ...(["bow", "hammer"] as const).filter(id => toolsOf(front, levels, id) < toolRoom(id, tier))], lots: lots.filter(it => { const offer = offerOf(it.id); return !!offer && typeof offer === "object"; }), stations, tier, flag: levels.flag, tower: heights.tower, hammer: hammers, cold, ready: !!shop.expedition?.ready });
 	const world = (
 		<FoesContext.Provider value={foes}><SweepContext.Provider value={sweep}>
-				<WorldSides broken={own && !!front.pier} crumbling={collapse === "fall"} farmed={own && merchantHere(front) && ((plotAvailable && lastShelter(land, plot)) || (!!land.job && lastShelter(land, land.job.index)))} warned={(plotAvailable && lastTrees(land, plot)) || (!!land.job && lastTrees(land, land.job.index))} rise={rise} land={land} westWear={westWear} eastWear={eastWear} inset={inset} crop={crop} rifts={rifts} portals={portals} hasEngine={hasEngine} season={season} depth={depth} skyRows={skyRows} districts={yards} kept={own ? front.heights : undefined} heights={heights} tier={tier} cavern={cave} own={own && !!shop} island={islandId} blood={moon==="blood" || wrath} spawning={stage === "walk"} dark={dark} snow={weather === "snow"} follow={focus ? battleView : heroX} view={width} levels={levels} styles={styles} earned={earned} scale={scale} animate={animate} />
+				<WorldSides broken={own && !!front.pier} farmed={own && merchantHere(front) && ((plotAvailable && lastShelter(land, plot)) || (!!land.job && lastShelter(land, land.job.index)))} warned={(plotAvailable && lastTrees(land, plot)) || (!!land.job && lastTrees(land, land.job.index))} rise={rise} land={land} westWear={westWear} eastWear={eastWear} inset={inset} crop={crop} rifts={rifts} portals={portals} hasEngine={hasEngine} season={season} depth={depth} skyRows={skyRows} districts={yards} kept={own ? front.heights : undefined} heights={heights} tier={tier} cavern={cave} own={own && !!shop} island={islandId} blood={moon==="blood" || wrath} spawning={stage === "walk"} dark={dark} snow={weather === "snow"} follow={focus ? battleView : heroX} view={width} levels={levels} styles={styles} earned={earned} scale={scale} animate={animate} />
 				{coreView}
 				{rise && <Scaffold testID="camp-scaffold" {...raisedBox(rise, levels, heights)} season={season} scale={scale} />}
 				<View style={StyleSheet.absoluteFill} pointerEvents="none" {...siegeTag({ siege: "units" })}>
@@ -1645,27 +1682,27 @@ function SurfaceScene({
 				</View>
 				{teach && !landing && <Ghost step={teach} heroX={heroX} scale={scale} quiet={!animate} gone={leave} />}
 				{own && active && !lost && !!shop && strewn && <StrewnCoins gathered={front.gathered ?? 0} scale={scale} quiet={!animate} heroX={heroX} manual={manual} take={interactive ? gather : undefined} />}
-				{interactive && <StallCoins target={held.target} price={held.price} count={held.count} paid={held.paid} scale={scale} heroX={heroX} quiet={!animate} />}
+				{interactive && <StallCoins offer={clean ? offer : null} target={held.target} price={held.price} count={held.count} paid={held.paid} scale={scale} heroX={heroX} quiet={!animate} />}
 				{own && !!front.pier && <Spot name={front.pier >= PIER_COINS ? "brokenpier" : "pierwork"} testID="broken-pier" x={pierX} floor={24 + 21 / 6} season={season} scale={scale} tag={siegeTag({ siege: "front" })} />}
-				{collapse === "blast" && !engine && <Image source={require("../scripts/art/siege/blast.png")} style={[PIXELATED,{position:"absolute",left:(portalX(front,"east")-17)*scale,top:-4*scale,width:34*scale,height:34*scale}]}/>}
     {active && !lost && <CampWorldLife aegis={aegis} breath={breath} eating={eating} flap={flap} trader={setTrader} pour={own && interactive ? pour : undefined} convoy={convoy} loose={own ? setSweep : undefined} dusk={dusk} raising={rise} towerReady={towerReady} heights={heights} bowsHeld={bows} hammersHeld={hammers} mill={mill} party={party} wrath={wrath} batter={batter} slain={slain} plunder={own && interactive ? plunder : undefined} shot={stage === "attack" ? { time: Math.max(burning, stoneShot), fire: burning > stoneShot } : undefined} engineHit={own && interactive ? engineHit : undefined} engineReady={engineReady} towerLook={styles?.tower} clashHit={own ? clashHit : undefined} rob={own && interactive ? rob : undefined} repair={repair} westWear={westWear} eastWear={eastWear} westDown={westWear === 1} eastDown={eastWear === 1} contact={interactive ? contact : undefined} season={season} blood={moon === "blood" && dark} night={night} burning={ignited && !!burning} stations={stations} tier={tier} front={own ? front : visit} passenger={own && !!passenger(front)} blessed={own && front.blessed} trained={own && trained(front,"watch")} assault={assault} recruits={recruits} daylight={!dark} harvest={harvest && grow} rifts={rifts} hasEngine={hasEngine} crew={crew} skyRows={skyRows} quiet={!animate} manual={manual} pickup={interactive ? shop?.pickup : undefined} camp={{ earned, levels }} scale={scale} threat={threat} surge={surge} hero={localMount ? { ...(hero ?? defaultHero()), legend: "none", mount: steed } : hero ?? defaultHero()} heroX={heroX} gallop={gallop} stage={raids ? stage : "away"} side={side} sites={sites} payment={payment} swinging={swinging} />}
 		</SweepContext.Provider></FoesContext.Provider>
 	);
 	return (
-		<View testID="camp-scene" style={{ width, height: Math.round(rows * scale), overflow: "hidden" }}>
+		<CleanContext.Provider value={clean}><View testID="camp-scene" style={{ width, height: Math.round(rows * scale), overflow: "hidden" }}>
 			{engine ? <>
 				<SiegeStage width={width} height={rows * scale} zoom={zoom} scale={scale} world={{
 					ground: skyRows + GROUND_Y, water: skyRows + WATER_TOP, width: width / scale * 6, height: rows * 6,
 					day: { stage: stage === "away" && phase !== "away" && !dark ? "away" : phase, blood: moon === "blood", wrath, dark, threat: raids ? undefined : threat, n: cycle, gone },
 					island: islandId, season, weather: underground || (weather === "rain" && !day && !dark && !nightfall) ? "clear" : weather,
-					bounds: [CAMERA_WEST + inset - (own && (front.sailing || landing) ? OPEN_SEA : 0), WORLD_W - CAMERA_MARGIN], shore: SHORE_X + inset, glades, stands: closed, castOff: own && front.sailing ? front.sailing + BOARD_MS : undefined, glow: glows, village: [Math.max(west, CORE_X - 27), Math.min(boundary.east, CORE_X + 91)], paved: levels.wall >= STONE, pier: pierX,
-					hero: heroX, peerMonarch: null, saddle: saddleOffset(steed) / riderPpc(steed) * 6, ride, sound: interactive || mourned, lost: mourned, watch: focus ? battleView : undefined, still: !animate, running: active, dawn: underground ? null : dawn,
+					bounds: [CAMERA_WEST + inset - (own && (front.sailing || landing) ? OPEN_SEA : 0), WORLD_W - CAMERA_MARGIN], shore: SHORE_X + inset, rock: RIFT_EAST - inset + CLIFF_IN - 1, glades, stands: closed, castOff: own && front.sailing ? front.sailing + BOARD_MS : undefined, glow: glows, village: [Math.max(west, CORE_X - 27), Math.min(boundary.east, CORE_X + 91)], paved: levels.wall >= STONE, pier: pierX,
+					hero: heroX, peerMonarch: null, saddle: saddleOffset(steed) / riderPpc(steed) * 6, ride, sound: interactive || mourned, lost: mourned, watch: focus ? battleView : undefined, still: !animate, running: active, dawn: underground || collapse ? null : dawn,
 				}}>
 					<View style={{ position: "absolute", left: 0, top: skyRows * scale, width: WORLD_W * scale, height: Math.round(depth * scale) }}>{world}</View>
 				</SiegeStage>
-				{interactive && <><SteerButton side="left" steer={steer} pad={pad} /><SteerButton side="right" steer={steer} pad={pad} /></>}
+				{clean ? <><Reins width={width} /><ReinMark width={width} height={rows * scale} pixel={scale / 6} /></>
+					: interactive && <><SteerButton side="left" steer={steer} pad={pad} /><SteerButton side="right" steer={steer} pad={pad} /></>}
 			</> : <Camera west={CAMERA_WEST + inset - (own && (front.sailing || landing) ? OPEN_SEA : 0)} waterMotion={animate} depth={depth} skyRows={skyRows} scale={scale} pad={pad} view={width} animate={animate || interactive || focus} follow={focus ? battleView : heroX} lead={lead} steer={steer} controls={interactive}>{world}</Camera>}
-			{collapse === "fuse" && <View testID="camp-blinded" pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: "#FFFCEF" }]} />}
+			{collapse === "fuse" && <View testID="camp-blinded" pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: "#FFFFFF" }]} />}
 			{!engine && dawn && !underground && <DawnCounter moment={dawn} width={width} top={rows * scale * SIEGE_CONFIG.dawn.top} pixel={scale / 6} still={!animate} />}
 			{wide && raids && active && lost && <View testID="camp-defeated" style={[StyleSheet.absoluteFill, { backgroundColor: "#130F20EE", alignItems: "center", justifyContent: "center", padding: 14, zIndex: 9 }]}>
 				{/* the first sentence says what happened, the rest what is left */}
@@ -1686,23 +1723,27 @@ function SurfaceScene({
           <Precipitation skyRows={skyRows} snow={weather === "snow"} scale={scale} width={width}/>
         </>
 			)}
-			{shop && <View pointerEvents="none" testID="camp-stones" style={{ position: "absolute", right: 6, top: 5 }}><SiegePurse coins={inPurse} gems={own ? gems(front) + (front.vault ?? 0) : 0} size={purse} denied={denied} /></View>}
-			{interactive && <HudStamina ride={ride} />}
+			{shop && <View pointerEvents="none" testID="camp-stones" style={{ position: "absolute", right: clean ? 18 : 6, top: 5 }}>
+				{clean ? <PurseSlide wanted={!!offer || held.count > 0} stamp={coins + ":" + denied}><SiegePurse coins={inPurse} gems={own ? gems(front) + (front.vault ?? 0) : 0} size={purse} denied={denied} /></PurseSlide>
+					: <SiegePurse coins={inPurse} gems={own ? gems(front) + (front.vault ?? 0) : 0} size={purse} denied={denied} />}
+			</View>}
+			{clean && own && <SavingCrown mark={(front.days ?? 0) + ":" + islandId} text={t("camp.saving")} />}
+			{interactive && !clean && <HudStamina ride={ride} />}
 			{interactive && shop?.hire && <CoastActions trader={trader} horn={horn} linked={setLinked} offer={(label, x, pay) => crowded || mission ? null : <View pointerEvents="box-none" style={dock}><CampPayment {...stall(x, 1)} key={label} label={label} price={1} big={roomy} affordable={shop.coins >= 1}
 				sound={shop.sound} width={width} destination={(skyRows + 17) * scale} animate={animate} pay={pay} /></View>} farm={!!districts?.mill||!!shop.districts?.mill||!!levels.fire} owned={shop.owned??[]} heroX={heroX} busy={spending} hire={() => spend(1)} west={boundary.west} east={boundary.east}
     jump={x=>{cancelAnimation(heroX);dir.value=velocity.value=lead.value=0;manual.value=1;heroX.value=x;emitFx({t:"teleport",x});}}/>}
-   {interactive && shop?.expedition && <HudStats gems={gems(front)} vault={front.vault} island={front.island ?? 1} done={deeds} small={!roomy} style={{ position: "absolute", right: 6, top: 8 + purse * 1.15 }} />}
+   {interactive && !clean && shop?.expedition && <HudStats gems={gems(front)} vault={front.vault} island={front.island ?? 1} done={deeds} small={!roomy} style={{ position: "absolute", right: 6, top: 8 + purse * 1.15 }} />}
 			{own && shop && wide && active && !lost && <Crossing sailing={front.sailing} landed={front.landed} big={roomy} quiet={!animate} title={t("camp.island." + islandId)} detail={t(front.wreck ? "camp.landed.wreck" : "camp.island." + islandId + ".about")} />}
 			{teach && !landing && !mapOpen && !dawn && !aside && <GhostWords big={roomy} step={teach} heroX={heroX} width={width} scale={scale} top={wordsTop} quiet={!animate} text={t("camp.ghost." + (teach !== "bye" && stage !== "away" ? "night" : teach))} />}
 			{omen && heeded !== day && !dawn && !reign && !aside && <GhostWords key={"omen" + day} big={roomy} step="bye" heroX={heroX} width={width} scale={scale} top={wordsTop} quiet={!animate} text={t("camp.ghost." + omen)} />}
 			{interactive && own && wrath && stage === "walk" && !aside && <GhostWords key="wrath" big={roomy} step="bye" heroX={heroX} width={width} scale={scale} top={wordsTop} quiet={!animate} text={t("camp.ghost.wrath")} />}
 			{reign && <Reign front={front} name={t("camp.island." + islandId)} quiet={!animate} big={roomy && rows * scale >= 420} done={() => setFront(prev => ({ ...prev, tally: { ...prev.tally, told: 1 } }))} />}
-			{!!hint && <HudHint text={hint} big={roomy} pad={pad} />}
-			{interactive && fresh(60000) && !landing && !front.chase && <ToCamp heroX={heroX} text={t("camp.toCamp")} pad={pad} go={() => navigate(CORE_X + 21)} />}
+			{!!hint && (clean ? <Caption key={hint} text={hint} big={roomy} /> : <HudHint text={hint} big={roomy} pad={pad} />)}
+			{interactive && !clean && fresh(60000) && !landing && !front.chase && <ToCamp heroX={heroX} text={t("camp.toCamp")} pad={pad} go={() => navigate(CORE_X + 21)} />}
 			{interactive && shop?.expedition && !front.sailing && !landing && !front.chase && !front.bomb && !front.assault && <>
-				{(front.boat || (!!hammers && !!recruits.length && !front.launch && (front.ship ?? 0) < SHIP_COINS)) && spot !== "boat" && spot !== "bell" && spot !== "stocks" && !fresh(60000) && !dawn && <HudLink testID="ride-to-ship" text={shop.expedition.pier}
+				{!clean && (front.boat || (!!hammers && !!recruits.length && !front.launch && (front.ship ?? 0) < SHIP_COINS)) && spot !== "boat" && spot !== "bell" && spot !== "stocks" && !fresh(60000) && !dawn && <HudLink testID="ride-to-ship" text={shop.expedition.pier}
 					onPress={() => navigate(front.boat ? SITE.bell + inset : SITE.stocks)} style={{position:"absolute", top: 6, left: pad ? 190 : 100}} />}
-				{front.detonated && shop.expedition.ready && spot !== "heart" && <HudLink testID="ride-to-heart" text={shop.expedition.cave}
+				{!clean && front.detonated && shop.expedition.ready && spot !== "heart" && <HudLink testID="ride-to-heart" text={shop.expedition.cave}
 					onPress={() => navigate(RIFT_EAST - inset - 8)} style={{position:"absolute", top: 44, left: pad ? 190 : 100}} />}
 				{wonHere && !!shop.expedition.victory && <Pressable testID="cave-victory" accessibilityRole="button" onPress={() => setWonHere(false)} style={{position:"absolute", alignSelf:"center", bottom: 62, maxWidth:"76%"}}>
 					<PixelFrame tone="gold" style={{ paddingHorizontal: 14, paddingVertical: 10 }}><Text style={{fontFamily:"Silkscreen", fontSize:12, lineHeight:17, textAlign:"center", color:"#FFE08A"}}>{shop.expedition.victory}</Text></PixelFrame>
@@ -1750,7 +1791,7 @@ function SurfaceScene({
 			</View>
 			{mapOpen && interactive && !!front.boat && <CampMap front={front} width={width} height={rows * scale} quiet={!animate} sail={setSail} close={() => openMap(false)} />}
 			{!!feast && <CampFinale key={feast} front={front} kind={feast as 1 | 2} width={width} height={rows * scale} quiet={!animate} reward={shop?.expedition?.victory} done={() => setFront(prev => ({ ...prev, hailed: feast }))} />}
-		</View>
+		</View></CleanContext.Provider>
 	);
 }
 
@@ -1781,8 +1822,9 @@ function Camera({ west, pad, waterMotion, depth, skyRows, scale, view, animate, 
 /** After a landing the camp is a long way off. */
 /** The power of the mount: a small square by the thumb, with its key. It never stands in the way of what is bought or struck. */
 function PowerButton({ icon, label, onPress, testID, style }: { icon: ActionIcon; label: string; onPress: () => void; testID: string; style: object }) {
+	const clean = useClean();
 	return <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} {...AT_ONCE} onPress={onPress} style={{ position: "absolute", ...style }}>
-		{({ pressed }) => <PixelFrame tone="find" pressed={pressed} style={{ height: 46, minWidth: 46, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingHorizontal: 9 }}>
+		{({ pressed }) => clean ? <View style={{ width: 54, height: 54, alignItems: "center", justifyContent: "center", opacity: pressed ? 1 : .62 }}><PixelIcon name={icon} size={36} /></View> : <PixelFrame tone="find" pressed={pressed} style={{ height: 46, minWidth: 46, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingHorizontal: 9 }}>
 			<PixelIcon name={icon} size={27} />
 			{!onGlass() && <KeyCap text="Q" />}
 		</PixelFrame>}
@@ -2000,17 +2042,8 @@ const GET_DOWN_MS = 1200;
 const SWING_MS = 560;
 const noWounds: Partial<Record<Flank, number>> = {};
 
-/** The rock over the cave: it sinks and is gone behind the dust of its own fall. */
-function Crumble({ on, style, children }: { on: boolean; style: ViewStyle; children: React.ReactNode }) {
-	const left = useSharedValue(1);
-	useEffect(() => {
-		if (on) left.value = withTiming(0, { duration: 1100, easing: Easing.in(Easing.quad) });
-	}, [on, left]);
-	const sink = useAnimatedStyle(() => ({ opacity: Math.min(1, left.value * 1.6), transform: [{ scaleY: .45 + .55 * left.value }] }));
-	return <Animated.View style={[style, { transformOrigin: "50% 100%" }, sink]}>{children}</Animated.View>;
-}
 
-const WorldSides = React.memo(function WorldSides({ kept, heights, tier, portals, farmed = false, warned = false, own = false, broken = false, crumbling = false, island = 1, rise, blood, land, westWear, eastWear, inset, crop, rifts, hasEngine, season, depth, skyRows, districts, cavern, spawning, dark, snow, follow, view, levels, styles, earned, scale, animate }: { /** how high every wall and tower stands */ heights: Record<Site, number>; /** the same as written in the save: a ruin remembers its height there */ kept?: Partial<Record<Site, number>>; tier: number; /** where every portal stands or stood */ portals: ReturnType<typeof riftSites>; /** the pier lies broken */ broken?: boolean; /** the cave is coming down */ crumbling?: boolean; /** the last trees that hide the merchant's camp are marked */ farmed?: boolean; /** the last trees that hide the vagrants are marked */ warned?: boolean; rise: Rise | null; /** the ship of this rider lies on the stocks here */ own?: boolean; /** 1..5: its wood */ island?: number; blood:boolean; land: Clearing; westWear: number; eastWear: number; depth: number; skyRows: number; inset: number; crop: SharedValue<number>; rifts: RiftHealth; hasEngine: boolean; season: ReturnType<typeof siegeSeason>; districts?: Districts; cavern?: boolean; spawning: boolean; dark: boolean; snow: boolean; follow: SharedValue<number>; view: number; levels: Record<BuildingId, number>; styles?: CampStyles; earned: number; scale: number; animate: boolean }) {
+const WorldSides = React.memo(function WorldSides({ kept, heights, tier, portals, farmed = false, warned = false, own = false, broken = false, island = 1, rise, blood, land, westWear, eastWear, inset, crop, rifts, hasEngine, season, depth, skyRows, districts, cavern, spawning, dark, snow, follow, view, levels, styles, earned, scale, animate }: { /** how high every wall and tower stands */ heights: Record<Site, number>; /** the same as written in the save: a ruin remembers its height there */ kept?: Partial<Record<Site, number>>; tier: number; /** where every portal stands or stood */ portals: ReturnType<typeof riftSites>; /** the pier lies broken */ broken?: boolean; /** the last trees that hide the merchant's camp are marked */ farmed?: boolean; /** the last trees that hide the vagrants are marked */ warned?: boolean; rise: Rise | null; /** the ship of this rider lies on the stocks here */ own?: boolean; /** 1..5: its wood */ island?: number; blood:boolean; land: Clearing; westWear: number; eastWear: number; depth: number; skyRows: number; inset: number; crop: SharedValue<number>; rifts: RiftHealth; hasEngine: boolean; season: ReturnType<typeof siegeSeason>; districts?: Districts; cavern?: boolean; spawning: boolean; dark: boolean; snow: boolean; follow: SharedValue<number>; view: number; levels: Record<BuildingId, number>; styles?: CampStyles; earned: number; scale: number; animate: boolean }) {
 	const h = Math.round(depth * scale);
 	const engine = useSiegeEngineOn();
 	const wallLook = styles?.wall ?? "classic";
@@ -2122,18 +2155,12 @@ const WorldSides = React.memo(function WorldSides({ kept, heights, tier, portals
 			}).sort((a, b) => Number(a.motion === "portal") - Number(b.motion === "portal")).flatMap((p): ((typeof WORLD_PROPS)[number] & { rift?: ReturnType<typeof riftSites>[number] })[] => p.motion !== "portal" ? [p]
 				// one drawing for every portal of that side; behind the last of the east lies the cave
 				: portals.filter(r => (r.side === "east") === !!p.flip).map(r => ({ ...p, x: r.x - RIFT_WIDTH / 2, rift: r }))).map((p, i) => {
-				if (p.rift && p.flip && (cavern || crumbling) && !rifts.east && Math.abs(p.rift.x - RIFT_EAST + inset) < 1) return (
-					<Crumble key={"cave"} on={!cavern} style={{ position: "absolute", left: (p.x + p.w / 2 - 9) * scale, top: 6 * scale, width: 18 * scale, height: 18 * scale }}>
-						<Image testID="cave-vault" resizeMode="stretch" source={require("../scripts/art/siege/ridge.png")}
-							style={{position:"absolute",left:-35*scale,bottom:-3.36*scale,width:68*scale,height:34*scale}}/>
-						<Animated.View {...siegeTag({ siegeLight: "gem" })} style={[StyleSheet.absoluteFill,pulse]}>
-              <Detail id={6} x={9} floor={16} h={4.2} scale={scale}/>
-            </Animated.View>
-          </Crumble>
-				);
+				// the last portal of the east is in the foot of the rock the island ends in, and the rock stays for ever
+				const cliff = p.rift && p.flip && Math.abs(p.rift.x - RIFT_EAST + inset) < 1 ? <Cliff key="cliff" x={p.rift.x + CLIFF_IN} state={cavern && !rifts.east ? "portal" : rifts.east ? "open" : "sealed"} scale={scale} quiet={!animate || !live} /> : null;
+				if (cliff && !rifts.east) return cliff;
 				if (p.rift) {
 					const hp = !p.rift.open ? 0 : p.rift.next ? rifts[p.rift.side] : RIFT_HP;
-					return hp ? <ForestRift key={i} hp={hp} animate={animate} p={p} live={live} scale={scale} follow={follow} clock={portal} />
+					return hp ? <React.Fragment key={i}>{cliff}<ForestRift hp={hp} animate={animate} p={p} live={live} scale={scale} follow={follow} clock={portal} /></React.Fragment>
 						: <RiftRuins key={i} x={p.x} w={p.w} flip={p.flip} source={p.src as number} scale={scale} animate={animate && live} testID={live ? "camp-rift-ruins" : undefined} />;
 				}
 				if (p.plant) {

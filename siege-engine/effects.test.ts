@@ -1,4 +1,4 @@
-import { EFFECT_POOLS, Effects, GLARE_SECONDS, GUSH_AT, GUSH_SECONDS, type EffectStage, type EffectStep } from "./effects";
+import { EFFECT_POOLS, Effects, GLARE_SECONDS, type EffectStage, type EffectStep } from "./effects";
 import type { SiegeFx } from "./fx";
 
 const stage: EffectStage = { ground: 144, line: 170, season: "summer", snow: false };
@@ -42,7 +42,6 @@ test("every new event is shown without a throw, fills no more than the pools and
 	expect(fx.glow).toHaveLength(EFFECT_POOLS.glow);
 	run(fx, 8);
 	expect(shown(fx.dust) + shown(fx.glow) + shown(fx.leap)).toBe(0);
-	expect(fx.flood.on).toBe(false);
 });
 
 test("a fish and a gust need water and ground, not a throw, where there is none", () => {
@@ -60,16 +59,6 @@ test("the blast shakes hardest and lasts its own time", () => {
 	expect(fx.glare).toBeLessThan(0.7);
 	run(fx, GLARE_SECONDS / 2 + 0.1);
 	expect(fx.glare).toBe(0);
-	expect(fx.gush(144).filter((b) => b.alpha > 0)).toHaveLength(0);
-	// then the flood out of the mouth, and it dries up
-	run(fx, GUSH_AT - GLARE_SECONDS + 0.7);
-	expect(fx.flood.long).toBe(0);
-	const full = fx.gush(144).filter((b) => b.alpha > 0);
-	expect(full.length).toBeGreaterThan(100);
-	expect(fx.flood.long).toBeGreaterThan(200);
-	for (const b of full) expect(b.y + b.h).toBeLessThanOrEqual(144);
-	run(fx, GUSH_SECONDS);
-	expect(fx.flood.on).toBe(false);
 });
 
 test("rain rings the water, never more than the pool, and stays below the bank", () => {

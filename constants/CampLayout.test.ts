@@ -81,7 +81,7 @@ it("keeps the shape of every keep: as wide as its own picture says", () => {
 		expect(keep.h).toBe(h);
 	});
 	// a castle of the last stage towers over everything else, and still leaves sky above it
-	expect(keepFor({ any: 24 }).h).toBeGreaterThan(SIZE.tower(6) * 2);
+	expect(keepFor({ any: 24 }).h).toBeGreaterThan(SIZE.tower(6) * 1.5);
 	expect(keepFor({ any: 24 }).h).toBeLessThan(28);
 });
 

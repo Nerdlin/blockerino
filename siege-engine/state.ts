@@ -23,6 +23,8 @@ export type SiegeWorld = {
 	village: readonly [number, number]; paved?: boolean; pier: number;
 	/** the cell where the island ends in the west and the open sea begins; no sea without it */
 	shore?: number;
+	/** the cell where the road runs out at the foot of the rock: no grass grows on that */
+	rock?: number;
 	/** the closed wood: a roof of boughs, a dark wall behind the trunks, dusk under it and light falling through */
 	stands?: readonly Stand[];
 	/** where the wood behind the road opens on the far land. Both lists keep their order: a change of one entry is shown slowly */
@@ -48,7 +50,9 @@ export type SiegeWorld = {
 	offset?: number;
 	/** the cave: the pictures of its three back planes, far, middle and near */
 	cave?: { plates: readonly [string, string, string] };
-	/** the fire rolling through the cave: where its front stands, cells; it burns everything east of that */
+	/** he has come out into the light, or it has caught up with him: the picture burns out to white */
+	blinded?: boolean;
+	/** what comes after him through the cave: where its front stands, cells */
 	wave?: SharedValue<number>;
 	/** reduced motion: a still picture, drawn again only when something changes */
 	still: boolean;

@@ -31,11 +31,4 @@ float noise(vec2 p) {
 	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
 }
 float fbm(vec2 p) { return noise(p) * 0.55 + noise(p * 2.03 + 7.1) * 0.29 + noise(p * 4.1 + 3.7) * 0.16; }
-float bayer(vec2 p) {
-	ivec2 i = ivec2(mod(p, 4.0));
-	int m[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
-	return (float(m[i.y * 4 + i.x]) + 0.5) / 16.0;
-}
-// flat steps with a clean edge: a chequer of two tones is the mark of a machine, not of a hand
-float stepped(float v, float n, vec2 p) { return floor(v * n + 0.5) / n; }
 `;

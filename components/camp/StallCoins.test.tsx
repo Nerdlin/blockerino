@@ -1,7 +1,7 @@
 import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
 import { onFx, type SiegeFx } from "@/siege-engine/fx";
-import { StallCoins, slotsFilled } from "./StallCoins";
+import { StallCoins, slotAt, slotsFilled } from "./StallCoins";
 
 beforeAll(() => new Promise(done => setTimeout(done, 100)));
 beforeEach(() => jest.useFakeTimers());
@@ -12,9 +12,30 @@ const stall = (count: number, price = 20, paid = false) => <StallCoins target={1
 const count = (tree: TestRenderer.ReactTestRenderer, testID: string) => tree.root.findAll(n => n.props?.testID === testID && typeof n.type === "string").length;
 const step = async (ms: number) => { await act(async () => { jest.advanceTimersByTime(ms); }); };
 
-it("fills at most ten slots, one for each share of the price", () => {
-	expect([0, 1, 2, 20].map(n => slotsFilled(n, 20))).toEqual([0, 0, 1, 10]);
+it("has a ring for every coin up to three rows of seven, then one for each share of the price", () => {
+	expect([0, 1, 2, 20].map(n => slotsFilled(n, 20))).toEqual([0, 1, 2, 20]);
+	expect([0, 1, 2, 42].map(n => slotsFilled(n, 42))).toEqual([0, 0, 1, 21]);
 	expect(slotsFilled(3, 4)).toBe(3);
+});
+
+it("hangs the rings in even rows, one over another, none of them in the place of another", () => {
+	for (const slots of [1, 3, 7, 9, 12, 20, 21]) {
+		const at = Array.from({ length: slots }, (_, i) => slotAt(slots, i));
+		expect(new Set(at.map(p => p.across + ":" + Math.round(p.up / 1.45))).size).toBe(slots);
+		expect(at.reduce((sum, p) => sum + p.across, 0)).toBeCloseTo(0);
+		expect(Math.max(...at.map(p => p.across))).toBeLessThanOrEqual(4.5);
+	}
+});
+
+it("shows what can be bought here as empty rings, before a coin is out", async () => {
+	let tree!: TestRenderer.ReactTestRenderer;
+	await act(async () => { tree = TestRenderer.create(<StallCoins offer={{ target: 100, price: 3 }} target={0} price={1} count={0} scale={6} heroX={heroX} quiet={false} />); });
+	try {
+		expect(count(tree, "stall-slot")).toBe(3);
+		expect(count(tree, "stall-coin")).toBe(0);
+	} finally {
+		await act(async () => tree.unmount());
+	}
 });
 
 it("lands coins in the slots, then spills at most six when the hold is dropped", async () => {
@@ -25,10 +46,10 @@ it("lands coins in the slots, then spills at most six when the hold is dropped",
 	try {
 		expect(count(tree, "stall-slot")).toBe(0);
 		await act(async () => tree.update(stall(16)));
-		expect(count(tree, "stall-slot")).toBe(10);
-		expect(count(tree, "stall-coin")).toBe(8);
+		expect(count(tree, "stall-slot")).toBe(20);
+		expect(count(tree, "stall-coin")).toBe(16);
 		await step(200);
-		expect(heard.filter(e => e.t === "coinSlot")).toHaveLength(8);
+		expect(heard.filter(e => e.t === "coinSlot")).toHaveLength(16);
 		await act(async () => tree.update(stall(0)));
 		expect(count(tree, "stall-slot")).toBe(0);
 		expect(count(tree, "stall-spill")).toBe(6);

@@ -39,7 +39,7 @@ void main() {
 	vec3 column = max(max(bright(cx, uLine - 26.0), bright(cx, uLine - 54.0)), max(bright(cx, uLine - 88.0), bright(cx, uLine - 128.0)));
 	float torn = 0.22 + 0.78 * step(0.46, noise(vec2(x * 0.05, row * 0.9 - uTime * 1.5)));
 	float tall = max(column.r, max(column.g, column.b));
-	if (tall > 0.0) c += column * (stepped(tall * torn * (0.62 - 0.34 * depth), 14.0, p) / tall);
+	if (tall > 0.0) c += column * ((tall * torn * (0.62 - 0.34 * depth)) / tall);
 
 	// the light of the lamps lies on the water too
 	vec3 glow = vec3(0.0);
@@ -53,7 +53,7 @@ void main() {
 		glow += mix(uColors[i].rgb, vec3(0.78, 0.07, 0.36), 0.22) * l.w * exp(-dx * dx) * broken * (1.0 - 0.7 * depth);
 	}
 	float most = max(max(glow.r, glow.g), glow.b);
-	if (most > 0.0) c += glow * (stepped(min(most, 1.2) * 0.27, 16.0, p) / most);
+	if (most > 0.0) c += glow * ((min(most, 1.2) * 0.27) / most);
 
 	// dashes: one row in three, each drifting its own way
 	float r = floor(k / 3.0);

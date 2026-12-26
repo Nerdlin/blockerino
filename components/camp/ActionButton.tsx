@@ -1,4 +1,6 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
+import { onRein } from "@/constants/Reins";
+import { Caption, useClean } from "./Reins";
 import { Pressable, Text, View } from "react-native";
 import { AT_ONCE, HUD_GLYPHS, HUD_TONES, PixelFrame, PixelIcon, type HudTone } from "./PixelHud";
 
@@ -17,6 +19,8 @@ type Props = {
 	icon: ActionIcon; title: string; /** on what, in small letters */ detail?: string; tone: ActionTone; label: string;
 	/** the key that does the same, drawn as a key; `held` when it is to be held */ keys?: string;
 	/** pressed in: held, or the blow is on its way */ active?: boolean; big?: boolean; /** beside another button instead of the middle */ place?: object;
+	/** on a clean screen: what the finger does for it. A blow is a touch, the rest is paid or taken by a pull down */ by?: "tap" | "pull" | -1 | 1;
+	/** on a clean screen: something else says what to do */ mute?: boolean;
 	testID?: string; onPress?: () => void; onPressIn?: () => void; onPressOut?: () => void; children?: React.ReactNode;
 };
 
@@ -28,8 +32,32 @@ export function KeyCap({ text, big }: { text: string; big?: boolean }) {
 	</View>;
 }
 
-export function ActionButton({ icon, title, detail, tone, label, keys, active, big, place, testID, onPress, onPressIn, onPressOut, children }: Props) {
+export function ActionButton(props: Props) {
+	const { icon, title, detail, tone, label, keys, active, big, place, testID, mute, onPress, onPressIn, onPressOut, children } = props;
+	const clean = useClean(), by = props.by ?? (tone === "fight" && onPress ? "tap" : "pull");
+	const act = useRef(props);
+	act.current = props;
+	useEffect(() => {
+		if (!clean) return;
+		let down = false;
+		const press = (on: boolean) => {
+			const { onPress: click, onPressIn: hold, onPressOut: letGo } = act.current;
+			if (on && !down) { down = true; hold?.(); if (!hold) click?.(); }
+			else if (!on && down) { down = false; letGo?.(); }
+		};
+		const off = onRein((rein) => {
+			if (by === "tap") { if (rein.t === "tap") { press(true); press(false); } }
+			else if (by === "pull") { if (rein.t === "pull") press(rein.on); }
+			else if (rein.t === "ride") press(rein.dir === by);
+		});
+		return () => { off(); press(false); };
+	}, [clean, by]);
 	const c = HUD_TONES[TONES[tone]];
+	// the action keeps its name for whoever reads the screen aloud, and a few words for the eyes
+	if (clean) return <>
+		<Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} pointerEvents="none" {...{ onPress, onPressIn, onPressOut }} style={{ position: "absolute", width: 1, height: 1, opacity: 0 }} />
+		{!mute && <Caption text={detail && tone === "pay" ? detail : title} detail={tone === "short" ? detail : undefined} keys={keys} big={big} stay={tone === "fight"} />}
+	</>;
 	return (
 		<Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} {...AT_ONCE} {...{ onPress, onPressIn, onPressOut }}
 			style={{ position: "absolute", ...(place ?? { bottom: 5, alignSelf: "center" as const }), maxWidth: "72%" }}>

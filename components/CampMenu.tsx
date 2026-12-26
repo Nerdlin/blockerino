@@ -202,7 +202,7 @@ export default function CampMenu({ sortie, board }: { /** the way to the board, 
 		<View style={styles.page}>
 		<ScrollView style={styles.wrapper} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
 			<View style={styles.scene}>
-				<CampScene levels={camp.levels} earned={camp.earned} styles={camp.styles} width={sceneWidth} rows={sceneRows} hero={hero} wide lively={expanded ? false : undefined} shop={shop} />
+				<CampScene levels={camp.levels} earned={camp.earned} styles={camp.styles} width={sceneWidth} rows={sceneRows} hero={hero} wide hub lively={expanded ? false : undefined} shop={shop} />
 				<CampFullscreen opener={enter} shop={shop} onVisibility={setExpanded} levels={camp.levels} earned={camp.earned} styles={camp.styles} hero={hero} />
 			</View>
 			<View style={styles.ways}>
