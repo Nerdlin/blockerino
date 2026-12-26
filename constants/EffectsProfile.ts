@@ -8,5 +8,5 @@ export type EffectsProfile = "full" | "light";
 export const effectsProfileSetting = createPersistedSetting<EffectsProfile>("EFFECTS_PROFILE", "full", (raw) => (raw === "full" || raw === "light" ? raw : null));
 
 export function useEffectsProfile(): EffectsProfile {
-	return effectsProfileSetting.use();
+	return effectsProfileSetting.useValue();
 }

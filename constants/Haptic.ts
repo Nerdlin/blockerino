@@ -40,7 +40,7 @@ export function buzz(kind: Buzz): void {
 }
 
 export function useHapticSettings() {
-	const enabled = hapticEnabledSetting.use();
-	const level = hapticLevelSetting.use();
+	const enabled = hapticEnabledSetting.useValue();
+	const level = hapticLevelSetting.useValue();
 	return { enabled, level, setEnabled: hapticEnabledSetting.set, setLevel: hapticLevelSetting.set };
 }

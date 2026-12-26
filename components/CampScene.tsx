@@ -36,7 +36,8 @@ import { chestCoins, crownSafe, ISLANDS, islandNumber, SHIP_COINS, mineOf, trium
 import { ASHORE, CREW_MS, DOCK_MS, LANDING_MS, landingX } from "@/constants/CampLayout";
 import { HEARTH_X } from "@/constants/CampWorld";
 import { riderPpc } from "@/constants/SceneScale";
-import { saddleOffset } from "@/constants/CampHero";
+import { heroSheets, saddleOffset } from "@/constants/CampHero";
+import { strideOf } from "@/constants/Stride";
 import { lesson } from "@/constants/Mentor";
 import { FOLK } from "@/constants/CampFolk";
 import { folkLookFor, useFolkLook } from "@/constants/CampFolkStore";
@@ -1456,7 +1457,7 @@ function SurfaceScene({
 		[interactive, animate, heroX, dir, ride, gallop, manual, stats, doubleTap, front.sailing, front.landed, front.pier, mapOpen],
 	);
 	// nothing over the picture but the world: one finger leads the horse, pays and strikes (constants/Reins.ts)
-	const buttons = buttonsSetting.use();
+	const buttons = buttonsSetting.useValue();
 	const clean = !!engine && !!interactive && !!shop && !buttons;
 	useEffect(() => {
 		if (!clean) return;
@@ -1695,7 +1696,7 @@ function SurfaceScene({
 					day: { stage: stage === "away" && phase !== "away" && !dark ? "away" : phase, blood: moon === "blood", wrath, dark, threat: raids ? undefined : threat, n: cycle, gone },
 					island: islandId, season, weather: underground || (weather === "rain" && !day && !dark && !nightfall) ? "clear" : weather,
 					bounds: [CAMERA_WEST + inset - (own && (front.sailing || landing) ? OPEN_SEA : 0), WORLD_W - CAMERA_MARGIN], shore: SHORE_X + inset, rock: RIFT_EAST - inset + CLIFF_IN - 1, glades, stands: closed, castOff: own && front.sailing ? front.sailing + BOARD_MS : undefined, glow: glows, village: [Math.max(west, CORE_X - 27), Math.min(boundary.east, CORE_X + 91)], paved: levels.wall >= STONE, pier: pierX,
-					hero: heroX, peerMonarch: null, saddle: saddleOffset(steed) / riderPpc(steed) * 6, ride, sound: interactive || mourned, lost: mourned, watch: focus ? battleView : undefined, still: !animate, running: active, dawn: underground || collapse ? null : dawn,
+					hero: heroX, peerMonarch: null, saddle: saddleOffset(steed) / riderPpc(steed) * 6, legs: strideOf(localMount ? `hero_mount_${steed}` : heroSheets(hero ?? defaultHero())[0]), ride, sound: interactive || mourned, lost: mourned, watch: focus ? battleView : undefined, still: !animate, running: active, dawn: underground || collapse ? null : dawn,
 				}}>
 					<View style={{ position: "absolute", left: 0, top: skyRows * scale, width: WORLD_W * scale, height: Math.round(depth * scale) }}>{world}</View>
 				</SiegeStage>

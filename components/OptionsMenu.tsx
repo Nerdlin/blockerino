@@ -28,7 +28,7 @@ const SWITCH_TRACK = { false: "#4B5563", true: "#10B981" };
 
 export default function OptionsMenu() {
 	const haptics = useHapticSettings();
-	const dragSensitivity = dragSensitivitySetting.use();
+	const dragSensitivity = dragSensitivitySetting.useValue();
 	const effectsProfile = useEffectsProfile();
 	const [ appState, setAppState, appendAppState, popAppState ] = useAppState();
 	const isAdmin = useIsAdmin();
