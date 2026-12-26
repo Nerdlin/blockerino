@@ -1,7 +1,7 @@
 import { campNow, setTimeout, clearTimeout } from "@/constants/CampTime";
 import React, { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
-import Animated, { Easing, cancelAnimation, useAnimatedStyle, useFrameCallback, useSharedValue, withRepeat, withTiming, type SharedValue } from "react-native-reanimated";
+import Animated, { Easing, cancelAnimation, useAnimatedStyle, useFrameCallback, useSharedValue, withDelay, withRepeat, withTiming, type SharedValue } from "react-native-reanimated";
 import { FoesContext, SweepContext } from "@/constants/CampFoes";
 import type { PeopleSheet } from "@/constants/CampPeople";
 import { FLOAT_H, HANG, HOVER_MS, awayAt, fallMs, floatAt, gripAt, type Flight, type Prey } from "@/constants/Floater";
@@ -26,6 +26,8 @@ export type Talons = {
 const LOW = 9;
 /** beyond this no archer reaches it, and the dawn does not either */
 const SAFE_CELLS = 30;
+/** how long it lies where it fell, and how long it takes to be gone, ms */
+const LIES_MS = 1900, SINKS_MS = 700;
 
 /** A flyer of the raid: over the wall, down on somebody of the camp and away with him, unless an archer brings it down (constants/Floater.ts). */
 export function Floater({ stage, flank, portal, hover, delay, march = MARCH_MS, level, slain, talons, heroX, manual, pickup, scale, quiet }: {
@@ -61,7 +63,7 @@ export function Floater({ stage, flank, portal, hover, delay, march = MARCH_MS, 
 		now.current = { ...now.current, end: next, holding: false };
 		setHolding(false);
 		setEnd(next);
-		if (how === "shot") slain?.("flyer");
+		if (how === "shot") { slain?.("flyer"); emitFx({ t: "foeDown", x: at.x, big: false }); }
 	};
 
 	// in out of the dark
@@ -136,9 +138,18 @@ export function Floater({ stage, flank, portal, hover, delay, march = MARCH_MS, 
 		fall.value = withTiming(1, { duration: end.flees ? 1700 : fallMs(end.h), easing: Easing.in(Easing.quad) });
 		return () => cancelAnimation(fall);
 	}, [end, fall, quiet]);
+	// it lies there for a moment, and the ground takes it: a night of dead flyers under the wall hides the living
+	const [sunk, setSunk] = useState(false), sinking = useSharedValue(1);
+	const shotDown = !!end && end !== "gone" && !end.flees;
+	useEffect(() => {
+		if (!shotDown) return;
+		sinking.value = withDelay(LIES_MS, withTiming(0, { duration: SINKS_MS, easing: Easing.in(Easing.quad) }));
+		const over = setTimeout(() => setSunk(true), LIES_MS + SINKS_MS);
+		return () => { clearTimeout(over); cancelAnimation(sinking); };
+	}, [shotDown, sinking]);
 	const down = end && end !== "gone" && !end.flees ? end : undefined, off = end && end !== "gone" && end.flees ? end : undefined;
 	const style = useAnimatedStyle(() => {
-		if (down) return { opacity: 1, transform: [{ translateX: (down.x - MONSTER_SIZE / 2) * scale }, { translateY: -(down.h - 1) * (1 - (quiet ? 1 : fall.value)) * scale }, { scaleX: 1 }] };
+		if (down) return { opacity: sinking.value, transform: [{ translateX: (down.x - MONSTER_SIZE / 2) * scale }, { translateY: -(down.h - 1) * (1 - (quiet ? 1 : fall.value)) * scale }, { scaleX: 1 }] };
 		if (off) {
 			const u = quiet ? 1 : fall.value, way = portal < off.x ? -1 : 1;
 			return { opacity: Math.min(1, (1 - u) * 2.5), transform: [{ translateX: (off.x + way * 26 * u - MONSTER_SIZE / 2) * scale }, { translateY: -(off.h + 7 * u) * scale }, { scaleX: way }] };
@@ -154,12 +165,12 @@ export function Floater({ stage, flank, portal, hover, delay, march = MARCH_MS, 
 	if (stage === "away" || end === "gone") return null;
 	const sheet = holding && prey ? talons?.sheet(prey) : undefined;
 	return <>
-		<Animated.View testID={down ? "camp-flyer-down" : "camp-flyer"} style={[styles.actor, { transformOrigin: "50% 100%", top: (GROUND - MONSTER_SIZE) * scale, width: MONSTER_SIZE * scale, height: MONSTER_SIZE * scale }, style]}>
+		{!sunk && <Animated.View testID={down ? "camp-flyer-down" : "camp-flyer"} style={[styles.actor, { transformOrigin: "50% 100%", top: (GROUND - MONSTER_SIZE) * scale, width: MONSTER_SIZE * scale, height: MONSTER_SIZE * scale }, style]}>
 			<AbyssCreature kind="flyer" scale={scale} frame={frame} attack={holding} dying={!!down} />
 			{sheet && <View testID="carried-villager" style={{ position: "absolute", left: (MONSTER_SIZE / 2 - sheet.w / (sheet.ppc ?? 6) / 2) * scale, top: (MONSTER_SIZE + HANG - sheet.h / (sheet.ppc ?? 6)) * scale }}>
 				<SheetView sheet={sheet} scale={scale} frame={frame} />
 			</View>}
-		</Animated.View>
+		</Animated.View>}
 
 		{down && <Litter quiet={quiet} manual={manual} heroX={heroX} pickup={pickup} scale={scale} x={down.x} />}
 	</>;

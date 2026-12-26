@@ -6,6 +6,7 @@ import { Alive, FrontArt } from "../FrontArt";
 import { HAMMER_SWING, RESTING, SheetView, STRIDE_CELLS } from "../camp/parts";
 import { FOLK } from "@/constants/CampFolk";
 import type { PeopleSheet } from "@/constants/CampPeople";
+import { Spot } from "../camp/Spot";
 import React, { useEffect } from "react";
 import { View } from "react-native";
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from "react-native-reanimated";
@@ -17,7 +18,6 @@ import { siegeTag } from "@/siege-engine/tag";
 
 export type VillageActivity = VillageOrders & { incendiary?: boolean; shot?: number; proceeds?: number };
 
-const ink = "#251728";
 const ground = 24;
 
 /** A villager or a builder of the village, his feet `floor` cells down: walking, resting or at his hammer. */
@@ -76,10 +76,13 @@ export function EngineBody({ incendiary, scale, offset, charge, hit, quiet }: {
 			transform: [{ translateX: (arc.x - offset - .75) * scale }, { translateY: (6.25 - arc.height) * scale }],
 		};
 	});
+	// it tumbles over itself, a quarter turn at a time
+	const spin = useAnimatedStyle(() => ({ transform: [{ rotate: -90 * Math.floor(Math.max(0, phase.value - .19) * 9) + "deg" }] }));
 	return <>
 		<View style={{ position: "absolute", left: 0, top: (7 - CATAPULT.h / CATAPULT.ppc!) * scale }}><SiegeMachine scale={scale} frame={arm} /></View>
 			{!!hit && !quiet && <>
-				<Animated.View testID={incendiary ? "siege-fire-barrel" : "siege-boulder"} style={[{ position: "absolute", top: 0, left: 0, width: 6 * k, height: 6 * k, borderRadius: 2 * k, backgroundColor: incendiary ? "#EF6524" : "#B1B4CD", borderWidth: k, borderColor: incendiary ? "#FFC554" : ink }, stone]}>
+				<Animated.View testID={incendiary ? "siege-fire-barrel" : "siege-boulder"} style={[{ position: "absolute", top: 0, left: 0, width: 6 * k, height: 6 * k }, stone]}>
+					<Animated.View style={[{ width: 6 * k, height: 6 * k }, spin]}><Spot name={incendiary ? "firebarrel" : "rock"} x={.75} floor={incendiary ? 1.92 : 1.58} scale={scale} /></Animated.View>
 					{/* a view around the flame: that is what the renderer lights */}
 					{incendiary && <View {...siegeTag({ siegeLight: "torch" })} style={{ position: "absolute", top: -7 * k, width: 6 * k, height: 10 * k }}>
 						<Svg width={6 * k} height={10 * k} viewBox="0 0 6 10">

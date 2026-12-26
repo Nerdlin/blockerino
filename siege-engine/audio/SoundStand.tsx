@@ -39,13 +39,15 @@ const SOUNDS: { group: string; list: Try[] }[] = [
 		["Звон о землю", { t: "coinBounce", x: 0, vel: 1 }, [220, { t: "coinBounce", x: 0, vel: 0.55 }], [360, { t: "coinBounce", x: 0, vel: 0.3 }]],
 		["Поднять монету", { t: "coinPick", x: 0 }],
 		["В мешок, горсть", ...times(6, 130, (i) => ({ t: "purse", n: i }))],
+		["Не хватает монет", { t: "denied", x: 0 }],
 		["Оплата по слотам", ...times(6, 170, (i) => ({ t: "coinSlot", x: 0, row: 16, n: i }))],
 		["Сундук", { t: "chest", x: 0, row: 20 }],
+		["Корона упала", { t: "crownFall", x: 0 }], ["Корона снова на голове", { t: "crownUp", x: 0 }],
 	] },
 	{ group: "Лошадь", list: [
 		["Шаг, трава", ...ride("grass", "walk")], ["Рысь, камень", ...ride("stone", "trot")], ["Галоп, трава", ...ride("grass", "gallop")], ["Галоп, камень", ...ride("stone", "gallop")],
 		["Галоп, мостки", ...ride("wood", "gallop")], ["Галоп, снег", ...ride("snow", "gallop")], ["Галоп, пещера", ...ride("cave", "gallop")],
-		["Пасётся", ...times(3, 620, () => ({ t: "graze", x: 0 }))], ["Фырканье", { t: "snort", x: 0 }], ["Ржание", { t: "neigh", x: 0 }],
+		["Пасётся", ...times(3, 620, () => ({ t: "graze", x: 0 }))], ["Фырканье", { t: "snort", x: 0 }], ["Ржание", { t: "neigh", x: 0 }], ["Рык (волк, крокодил)", { t: "growl", x: 0 }], ["Посадка отшельника", { t: "seat", x: 0 }],
 	] },
 	{ group: "Оборона", list: [
 		["Лук и попадание", { t: "arrowLoose", x: -8, toX: 8, flightMs: 600 }, [600, { t: "arrowHit", x: 8 }]],
@@ -57,7 +59,7 @@ const SOUNDS: { group: string; list: Try[] }[] = [
 		["Рог тревоги", { t: "horn", x: 0 }],
 	] },
 	{ group: "Работа", list: [
-		["Молотки стройки", ...times(8, 260, () => ({ t: "hammer", x: 0, kind: "build" }))], ["Здание растёт", { t: "raise", x: 0, w: 6 }], ["Взяли инструмент", { t: "spark", x: 0 }],
+		["Молотки стройки", ...times(8, 260, () => ({ t: "hammer", x: 0, kind: "build" }))], ["Здание растёт", { t: "raise", x: 0, w: 6 }], ["Постройка готова", { t: "built", x: 0 }], ["Телега или бомба катится", ...times(4, 640, () => ({ t: "wheels", x: 0 }))], ["Взяли инструмент", { t: "spark", x: 0 }],
 		["Рубка", ...times(6, 420, () => ({ t: "hammer", x: 0, kind: "chop" }))], ["Дерево падает", { t: "treeFall", x: 0, h: 12, way: 1 }],
 	] },
 	{ group: "Море", list: [["Корабельный колокол", { t: "bell", x: 0 }], ["Отплытие", { t: "castOff", x: 0 }], ["Рыба", { t: "splash", x: 0 }]] },
@@ -67,10 +69,12 @@ const SOUNDS: { group: string; list: Try[] }[] = [
 	] },
 	{ group: "Враги", list: [
 		["Бросок камня", { t: "stoneThrow", x: 0, toX: 10, flightMs: 700 }, [700, { t: "stoneHit", x: 10 }]], ["Плевок", { t: "spit", x: 0 }], ["Летун схватил", { t: "grab", x: 0, row: 12 }],
+		["Мелкий враг убит", { t: "foeDown", x: 0, big: false }], ["Громила убит", { t: "foeDown", x: 0, big: true }], ["Удар по порталу", { t: "riftHit", x: 0 }], ["Телепорт", { t: "teleport", x: 0 }], ["Статуя проснулась", { t: "bless", x: 0 }],
+		["Колокол сумерек", { t: "duskBell" }], ["Рёв волны мести", { t: "wrath" }],
 		["Наступает ночь", { t: "nightFalls", night: 0, blood: false }], ["Кровавая тревога", { t: "nightFalls", night: 0, blood: true }],
 	] },
 	{ group: "Пещера", list: [
-		["Кокон открылся", { t: "caveOpen", x: 0 }], ["Кокон сломан", { t: "caveBreak", x: 0 }], ["Жижа", { t: "ooze", x: 0 }], ["Взрыв", { t: "caveBlast", x: 0, dir: -1 }], ["Обвал", { t: "collapse", x: 0, w: 16 }],
+		["Кокон открылся", { t: "caveOpen", x: 0 }], ["Кокон сломан", { t: "caveBreak", x: 0 }], ["Жижа", { t: "ooze", x: 0 }], ["Фитиль, 1 с", ...times(4, 260, () => ({ t: "fuse", x: 0 }))], ["Взрыв", { t: "caveBlast", x: 0, dir: -1 }], ["Обвал", { t: "collapse", x: 0, w: 16 }],
 		["Гул земли, 2 с", { t: "rumble", level: 0.3 }, [2000, { t: "rumble", level: 0 }]],
 	] },
 ];

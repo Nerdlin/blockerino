@@ -209,7 +209,7 @@ test("the horn or the blood alarm sounds once for a night", () => {
 	const bus = ctx().nodes.filter((n): n is Gain => n instanceof Gain)[2];
 	// four strikes of three partials and two turns of the siren
 	expect(night(7, true)).toHaveLength(14);
-	expect(bus.gain.events.map((e) => e[1])).toEqual([0.2, 0.5]);
+	expect(bus.gain.events.map((e) => e[1])).toEqual([0.38, 0.95]);
 	expect(night(7, true)).toHaveLength(0);
 	audio.release(owner);
 });
@@ -415,4 +415,26 @@ describe("behind another app", () => {
 		expect(audio.stats.voices).toBe(0);
 		expect(ctx().state).toBe("suspended");
 	});
+});
+
+/** one of each: a new kind of event does not compile until it is written here, and does not pass until it has a voice */
+const EVERY: Record<SiegeFx["t"], SiegeFx> = {
+	hoof: hoof(), arrowLoose: { t: "arrowLoose", x: 0, toX: 5, flightMs: 500 }, arrowHit: { t: "arrowHit", x: 0 }, coinBounce: { t: "coinBounce", x: 0, vel: 1 }, coinPick: { t: "coinPick", x: 0 }, purse: { t: "purse", n: 0 }, coinSlot: { t: "coinSlot", x: 0, row: 16, n: 0 },
+	wallBlow: { t: "wallBlow", x: 0, breach: false }, shake: { t: "shake", px: 2 }, rumble: { t: "rumble", level: 0.2 }, hammer: { t: "hammer", x: 0, kind: "build" }, spark: { t: "spark", x: 0 }, raise: { t: "raise", x: 0, w: 6 }, treeFall: { t: "treeFall", x: 0, h: 12, way: 1 }, chest: { t: "chest", x: 0, row: 20 },
+	nightFalls: { t: "nightFalls", night: 3, blood: false }, duskBell: { t: "duskBell" }, wrath: { t: "wrath" }, caveOpen: { t: "caveOpen", x: 0 }, caveBreak: { t: "caveBreak", x: 0 }, ooze: { t: "ooze", x: 0 }, stoneThrow: { t: "stoneThrow", x: 0, toX: 5, flightMs: 500 }, stoneHit: { t: "stoneHit", x: 0 },
+	spit: { t: "spit", x: 0 }, grab: { t: "grab", x: 0, row: 12 }, wingBeat: { t: "wingBeat", x: 0, dir: 1 }, horn: { t: "horn", x: 0 }, splash: { t: "splash", x: 0 }, spearBreak: { t: "spearBreak", x: 0 }, bolt: { t: "bolt", x: 0, toX: 5, flightMs: 400 }, caveBlast: { t: "caveBlast", x: 0, dir: 1 }, collapse: { t: "collapse", x: 0, w: 9 },
+	graze: { t: "graze", x: 0 }, aegis: { t: "aegis", x: 0 }, breath: { t: "breath", x: 0, toX: 9, ms: 500 }, pounce: { t: "pounce", x: 0, dir: 1 }, hoofFire: { t: "hoofFire", x: 0, dir: 1 }, bell: { t: "bell", x: 0 }, castOff: { t: "castOff", x: 0 }, catapult: { t: "catapult", x: 0, toX: 5, flightMs: 800 }, fireBurst: { t: "fireBurst", x: 0 },
+	snort: { t: "snort", x: 0 }, neigh: { t: "neigh", x: 0 }, growl: { t: "growl", x: 0 }, built: { t: "built", x: 0 }, crownFall: { t: "crownFall", x: 0 }, crownUp: { t: "crownUp", x: 0 }, seat: { t: "seat", x: 0 }, fuse: { t: "fuse", x: 0 }, wheels: { t: "wheels", x: 0 }, riftHit: { t: "riftHit", x: 0 }, denied: { t: "denied", x: 0 },
+	foeDown: { t: "foeDown", x: 0, big: true }, teleport: { t: "teleport", x: 0 }, bless: { t: "bless", x: 0 }, victory: { t: "victory" }, defeat: { t: "defeat" },
+};
+test.each(Object.keys(EVERY) as SiegeFx["t"][])("%s is not silent", (id) => {
+	const { audio, owner, ctx } = setup();
+	audio.setMusicVolume(0.5);
+	audio.stay(owner);
+	audio.listen(0);
+	const before = sources(ctx().nodes).length;
+	emitFx(EVERY[id]);
+	jest.advanceTimersByTime(200);
+	expect(sources(ctx().nodes).length).toBeGreaterThan(before);
+	audio.depart(owner);
 });

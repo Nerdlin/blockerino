@@ -231,7 +231,7 @@ export default function CampMenu({ sortie, board }: { /** the way to the board, 
 					<View style={styles.levelRow}>
 						<Text style={[styles.levelLabel, { color: currentTheme.textSecondary }]}>{t("camp.previewLevel")}</Text>
 						{Array.from({ length: CAMP_MAX_LEVEL }, (_, i) => i + 1).map((lv) => (
-							<Pressable key={lv} testID={`camp-preview-${lv}`} accessibilityRole="button" accessibilityState={{ selected: previewLevel === lv }} onPress={() => setPreviewLevel(lv)} hitSlop={6} style={[styles.levelChip, previewLevel === lv && styles.levelChipOn]}>
+							<Pressable key={lv} testID={`camp-preview-${lv}`} accessibilityRole="button" accessibilityState={{ selected: previewLevel === lv }} onPress={() => { setPreviewLevel(lv); void playSfx("menuClick"); }} hitSlop={6} style={[styles.levelChip, previewLevel === lv && styles.levelChipOn]}>
 								<Text style={[styles.levelChipText, { color: previewLevel === lv ? "#0B0B14" : currentTheme.textPrimary }]}>{lv}</Text>
 							</Pressable>
 						))}

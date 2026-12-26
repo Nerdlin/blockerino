@@ -17,6 +17,7 @@ import {Spot} from "./camp/Spot";
 import {BakeHouse} from "./camp/Bakery";
 import {HUD_TONES,HudHint,HudLink,PixelFrame} from "./camp/PixelHud";
 import {siegeTag} from "@/siege-engine/tag";
+import {emitFx} from "@/siege-engine/fx";
 
 // (u, v, width, height); the height ends on the last painted row, so a picture stands on the ground and not above it
 // the four hermits, the beacon, the gate, the dog, the boar, the keeper of the gems
@@ -114,13 +115,13 @@ export function CoastActions({trader,horn,offer,heroX,busy,hire,jump,west,east,o
     style={{width:"100%",height:46}}>
     <PixelFrame tone="find" pointerEvents="none" style={{height:46,justifyContent:"center"}}><Text style={{textAlign:"center",fontFamily:"Silkscreen",fontSize:11,color:HUD_TONES.find.text}}>{ru?"Запад  ·  Нажмите на шкалу острова  ·  Восток":"West  ·  Tap the island scale  ·  East"}</Text></PixelFrame>
    </Pressable>:<HudLink text={ru?"Перенестись":"Teleport"} icon="gem" onPress={()=>show(true)}/>
-   :sale(portalX(f,side),ru?"Построить телепорт":"Build portal",a=>({...a,gates:(a.gates??0)|bit})))}
-  {near(SITE.beacon+inset)&&(f.beacon??0)<3&&sale(SITE.beacon+inset,(ru?"Маяк · ":"Beacon · ")+(ru?["дерево","камень","железо"]:["wood","stone","iron"])[f.beacon??0],a=>({...a,beacon:(a.beacon??0)+1}))}
+   :sale(portalX(f,side),ru?"Построить телепорт":"Build portal",a=>{emitFx({t:"built",x:portalX(a,side)});return {...a,gates:(a.gates??0)|bit};}))}
+  {near(SITE.beacon+inset)&&(f.beacon??0)<3&&sale(SITE.beacon+inset,(ru?"Маяк · ":"Beacon · ")+(ru?["дерево","камень","железо"]:["wood","stone","iron"])[f.beacon??0],a=>{emitFx({t:"built",x:SITE.beacon+inset});return {...a,beacon:(a.beacon??0)+1};})}
   {near(DOG)&&!f.dog&&sale(DOG,ru?"Освободить собаку":"Rescue dog",a=>({...a,dog:true}))}
   {near(SITE.bakery)&&canBake(f)&&sale(SITE.bakery,ru?"Испечь хлеб":"Bake bread",a=>bake(a,campNow()))}
   {trader&&near(TRADE_X)&&wantsTrade(f)&&sale(TRADE_X,t("camp.trade"),payTrade)}
   {/* he may be put down anywhere; at the stable the groom has his work */}
-  {rests&&!!passenger(f)&&button(t("camp.setDown"),a=>setDown(a,heroX.value+1.6))}
+  {rests&&!!passenger(f)&&button(t("camp.setDown"),a=>{emitFx({t:"seat",x:heroX.value});return setDown(a,heroX.value+1.6);})}
   {near(SITE.stable)&&farm&&brought(f)==="groom"&&withRider(f,SITE.stable)&&button(ru?"Открыть конюшню":"Open stable",a=>advanceExpedition(a,"tower"))}
   {near(SITE.stable)&&trained(f,"groom")&&mounts.length>1&&sale(SITE.stable,t("camp.hero.item.mount."+next),a=>({...a,steed:next,mounted:true}))}
   {near(hornAt({west,east},side))&&trained(f,"guard")&&f.squads?.some(s=>(f.horn??s.side)!==side)&&sale(hornAt({west,east},side),ru?"Рог сбора":"Rally horn",a=>{horn?.(side);return {...a,horn:side};})}

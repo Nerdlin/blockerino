@@ -89,6 +89,7 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 		setDropX(seenAt());
 		setFallen(true);
 		told.current?.(kind);
+		emitFx({ t: "foeDown", x: seenAt(), big: kind === "brute" });
 	};
 	const flash = useRef((key: number) => { void key; });
 	flash.current = key => {

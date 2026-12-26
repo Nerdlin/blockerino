@@ -134,7 +134,7 @@ export default function CaveTunnel(props:Props){
     }
    }else if(next.phase==="fuse"&&next.lit){
     // it gathers under the dome while the fuse burns
-    if(now-shook>=260){shook=now;if(!quiet)emitFx({t:"shake",px:1+Math.round(next.lit)});emitFx({t:"rumble",level:.06+.12*next.lit});}
+    if(now-shook>=260){shook=now;if(!quiet)emitFx({t:"shake",px:1+Math.round(next.lit)});emitFx({t:"rumble",level:.06+.12*next.lit});emitFx({t:"fuse",x:heartOf(next)-FUSE_SPOT});}
    }else if(prev.phase==="escape"||prev.lit)emitFx({t:"rumble",level:0});
    if(next.phase!==prev.phase&&(next.phase==="escape"||next.phase==="escaped"))latest.current.sound?.("caveBlast");
    current.current=next;

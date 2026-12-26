@@ -126,7 +126,7 @@ const NO_GLADES: readonly Glade[] = [];
 /** plants the wind does not move */
 const STIFF = /^(boulder|stones|log|stump|mushrooms)/;
 
-export type EngineStats = { frame: number; items: number; lamps: number; nodes: number; textures: number; phase: PhaseId; hero: HeroMotion; camera: number };
+export type EngineStats = { frame: number; items: number; lamps: number; nodes: number; textures: number; phase: PhaseId; hero: HeroMotion; camera: number; /** what is heard now, and how often each sound was */ sound: typeof siegeAudio.stats };
 
 /** One colour laid over another, as a sprite's tint. */
 const times = (a: number, b: number) => (b === 0xffffff ? a : ((((a >> 16) * (b >> 16)) / 255) << 16) | (((((a >> 8) & 255) * ((b >> 8) & 255)) / 255) << 8) | (((a & 255) * (b & 255)) / 255));
@@ -991,7 +991,7 @@ export class SiegeEngine {
 		return this.mirror.items.length > 0 && this.baker.pending === 0;
 	}
 	get stats(): EngineStats {
-		return { frame: this.cost, items: this.mirror.items.length, lamps: this.mirror.lamps.length, nodes: this.mirror.count, textures: this.baker.size, phase: this.phase, hero: this.hero, camera: this.camera.x };
+		return { frame: this.cost, items: this.mirror.items.length, lamps: this.mirror.lamps.length, nodes: this.mirror.count, textures: this.baker.size, phase: this.phase, hero: this.hero, camera: this.camera.x, sound: siegeAudio.stats };
 	}
 
 	destroy() {

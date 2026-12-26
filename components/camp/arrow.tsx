@@ -51,12 +51,13 @@ export function Arrow({ targetRow = GROUND - 2, fromX, row, scale, delay, dir = 
 		};
 	});
 	return (
-		<Animated.View testID="siege-arrow" style={[styles.actor, { top: row * scale, width: 2.8 * scale, height: scale * .7 }, style]}>
-			<Svg width={2.8*scale} height={.7*scale} viewBox="0 0 24 6">
-        <Path fill="#231626" d="M0 0h5v1h13V0h3v1h2v1h1v2h-1v1h-2v1h-3V5H5v1H0V4h1V2H0z"/>
-        <Path fill="#e6ac55" d="M3 2h16v2H3z"/>
-        <Path fill="#f9f5e5" d="M1 1h3v1h2v2H4v1H1V4h2V2H1zM19 1h2v1h2v2h-2v1h-2z"/>
-      </Svg>
+		<Animated.View testID="siege-arrow" style={[styles.actor, { top: row * scale, width: 1.5 * scale, height: scale / 2 }, style]}>
+			{/* a pixel of the art to a pixel: a shaft as thick as a bowstring, half a man long */}
+			<Svg width={1.5 * scale} height={scale / 2} viewBox="0 0 9 3">
+				<Path fill="#c99350" d="M2 1h5v1H2z" />
+				<Path fill="#f4efe0" d="M0 0h1v1h1v1H1v1H0V2h1V1H0zM7 1h2v1H7z" />
+				<Path fill="#a9b0bd" d="M6 0h1v1H6zM6 2h1v1H6z" />
+			</Svg>
 		</Animated.View>
 	);
 }
