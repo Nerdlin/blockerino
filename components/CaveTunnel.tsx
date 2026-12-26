@@ -230,18 +230,18 @@ export default function CaveTunnel(props:Props){
   {ended?<Animated.View testID="cave-veil" style={[{...abs,inset:0,backgroundColor:"#FFFFFF"},dusk]}/>:<>
   {clean&&<><Reins width={width}/><ReinMark width={width} height={rows*s} pixel={s/6}/></>}
   {escape&&!clean&&<HudStamina ride={mounted}/>}
-  {(escape||fuse)&&<ActionButton key={r.phase} by={escape?-1:"pull"} mute testID="cave-action" icon={escape?"horse":"flame"} tone="fight" big={width>600} label={label}
+  {(escape||fuse)&&<ActionButton key={"act-"+r.phase} by={escape?-1:"pull"} mute testID="cave-action" icon={escape?"horse":"flame"} tone="fight" big={width>600} label={label}
     onPressIn={()=>{input.current[escape?"left":"hold"]=true;}} onPressOut={()=>{input.current={left:false,hold:false};}}
     title={t(escape?"camp.act.flee":"camp.act.light")+(escape?"  "+Math.ceil(r.x):"")} detail={touch?label:undefined} keys={touch?undefined:escape?"A":"S"}>
     {fuse&&<HudStrip color="#ffaa45" fill={{width:Math.min(100,(r.lit??0)/FUSE*100)+"%"}}/>}
    </ActionButton>}
-  {clean&&<Caption key={r.phase} text={label} big={width>600} stay={escape||fuse}/>}
+  {clean&&<Caption key={"say-"+r.phase} text={clean&&touch?t(("camp.raid."+(escape?"escape":fuse?"fuse":combat?"fight":marching?"advance":"hold")+".rein") as Parameters<typeof t>[0]):label} big={width>600} stay={escape||fuse}/>}
   {!clean&&!escape&&!fuse&&<PixelFrame testID="cave-task" pointerEvents="none" style={{...abs,top:12,alignSelf:"center",maxWidth:"86%",paddingHorizontal:12,paddingVertical:7}}>
     <Text style={{color:"#ffe1a5",fontFamily:"Silkscreen",fontSize:10,textAlign:"center"}}>{label}{combat&&nests.length>1?"  "+(r.nest+1)+"/"+nests.length:""}</Text>
    </PixelFrame>}
   {ordering&&<ActionButton by="tap" mute testID="cave-volley" icon="swords" tone={armed?"fight":"short"} active={!armed} big={width>600} label={t("camp.act.volley")} title={t("camp.act.volley")} keys={touch?undefined:t("camp.act.space")}
     place={fuse?{bottom:5,right:"3%"}:leading?{bottom:5,right:"12%"}:undefined} onPress={()=>{input.current.strike=true;}}/>}
-  {leading&&<ActionButton key={r.phase} by={1} mute testID="cave-forward" icon="horse" tone="find" big={width>600} label={t("camp.act.forward")} title={t("camp.act.forward")} keys={touch?undefined:"D"}
+  {leading&&<ActionButton key={"on-"+r.phase} by={1} mute testID="cave-forward" icon="horse" tone="find" big={width>600} label={t("camp.act.forward")} title={t("camp.act.forward")} keys={touch?undefined:"D"}
     place={ordering?{bottom:5,left:"12%"}:undefined} onPressIn={()=>{input.current.right=true;}} onPressOut={()=>{input.current.right=false;}}/>}
   </>}
  </View></CleanContext.Provider>;
