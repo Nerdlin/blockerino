@@ -420,6 +420,7 @@ describe("behind another app", () => {
 /** one of each: a new kind of event does not compile until it is written here, and does not pass until it has a voice */
 const EVERY: Record<SiegeFx["t"], SiegeFx> = {
 	hoof: hoof(), arrowLoose: { t: "arrowLoose", x: 0, toX: 5, flightMs: 500 }, arrowHit: { t: "arrowHit", x: 0 }, coinBounce: { t: "coinBounce", x: 0, vel: 1 }, coinPick: { t: "coinPick", x: 0 }, purse: { t: "purse", n: 0 }, coinSlot: { t: "coinSlot", x: 0, row: 16, n: 0 },
+	rune: { t: "rune", kind: "ice", x: 0 }, arc: { t: "arc", x: 0, toX: 4 }, flare: { t: "flare", x: 0 }, thunder: { t: "thunder" },
 	wallBlow: { t: "wallBlow", x: 0, breach: false }, shake: { t: "shake", px: 2 }, rumble: { t: "rumble", level: 0.2 }, hammer: { t: "hammer", x: 0, kind: "build" }, spark: { t: "spark", x: 0 }, raise: { t: "raise", x: 0, w: 6 }, treeFall: { t: "treeFall", x: 0, h: 12, way: 1 }, chest: { t: "chest", x: 0, row: 20 },
 	nightFalls: { t: "nightFalls", night: 3, blood: false }, duskBell: { t: "duskBell" }, wrath: { t: "wrath" }, caveOpen: { t: "caveOpen", x: 0 }, caveBreak: { t: "caveBreak", x: 0 }, ooze: { t: "ooze", x: 0 }, stoneThrow: { t: "stoneThrow", x: 0, toX: 5, flightMs: 500 }, stoneHit: { t: "stoneHit", x: 0 },
 	spit: { t: "spit", x: 0 }, grab: { t: "grab", x: 0, row: 12 }, wingBeat: { t: "wingBeat", x: 0, dir: 1 }, horn: { t: "horn", x: 0 }, splash: { t: "splash", x: 0 }, spearBreak: { t: "spearBreak", x: 0 }, bolt: { t: "bolt", x: 0, toX: 5, flightMs: 400 }, caveBlast: { t: "caveBlast", x: 0, dir: 1 }, collapse: { t: "collapse", x: 0, w: 9 },

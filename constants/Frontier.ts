@@ -1,4 +1,5 @@
 import { BUILDING_COSTS } from "./Camp";
+import { dropRune } from "./Runes";
 import { hurtSquad, spentSquad, type Front, type Assault, type Attacker } from "./CampFront";
 import { BANNER_X, borders, YARD, type Flank, type WorldProp } from "./CampWorld";
 
@@ -18,7 +19,7 @@ export const RING = {west:4,east:32} as const;
 export function fallWall(front:Front, side:Flank):Front {
 	const land=front.land, bit=RING[side];
 	if(!land || !(land.built & bit)) return front;
-	return {...front,land:{...land,built:land.built & ~bit,fallen:(land.fallen??0)|bit}};
+	return dropRune({...front,land:{...land,built:land.built & ~bit,fallen:(land.fallen??0)|bit}},side==="west"?"p2":"p5");
 }
 /** Is `x` behind the outermost whole wall of its side? */
 export const sheltered=(x:number,{west,east}:{west:number;east:number})=>x>west&&x<east;

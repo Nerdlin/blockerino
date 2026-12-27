@@ -2,6 +2,8 @@ import { createContext } from "react";
 import { STRIKE_REACH } from "./HeroHit";
 import type { Attacker } from "./CampFront";
 import type { Spell } from "./HeroSkill";
+import type { Flank } from "./CampWorld";
+import { chillPace, rimePace } from "./Runes";
 
 /** A raider on the field, for everybody who fights him: the sword, the archers, the wall. */
 export type Foe = {
@@ -11,7 +13,20 @@ export type Foe = {
 	/** he has somebody in his claws, or runs home with what he took: he is shot at first */ urgent?: () => boolean;
 	/** blows he still bears */ left: () => number;
 	hurt: (damage: number) => void;
+	/** an arrow of ice has hit him: he walks slower for a while (Runes.ts) */ chill?: () => void;
 };
+/** What the wall of a side does to whoever stands before it: rime on the ground, and until when its light has blinded them. */
+export type Ward = { gate: number; /** the way out of the camp there */ out: 1 | -1; ice: boolean; stunned: number };
+export const WardsContext = createContext<Record<Flank, Ward> | null>(null);
+/** What is left of the pace of a raider at `x` by the walls and by the arrow of ice he has in him: 0 and he stands blinded. */
+export function wardPace(ward: Ward | undefined, kind: Attacker, x: number, now: number, coldUntil: number): number {
+	"worklet";
+	const cold = now < coldUntil ? chillPace(kind) : 1;
+	if (!ward) return cold;
+	const out = (x - ward.gate) * ward.out;
+	if (now < ward.stunned && kind !== "flyer" && out > -3 && out < 10) return kind === "brute" || kind === "colossus" ? .35 : 0;
+	return cold * (ward.ice ? rimePace(kind, out) : 1);
+}
 export type Foes = Map<string, Foe>;
 export const FoesContext = createContext<Foes | null>(null);
 /** Where all of them stand. */

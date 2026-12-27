@@ -411,7 +411,7 @@ export async function nightPay(night: number): Promise<{ coins: number; bonus: n
 
 /** A run is over: its coins are in the purse already, this leaves the note for the camp's screen. */
 export function closeRun(report: RunReport): void {
-	if (report.coins <= 0 && !report.gift?.haste) return;
+	if (report.coins <= 0 && !report.gift) return;
 	runReport = report;
 	void viewNow().then(tell);
 }

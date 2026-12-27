@@ -1,6 +1,6 @@
 import { freshFront, settleAtDawn } from "./CampFront";
 import { skillOf, skillReady, spendSkill } from "./HeroSkill";
-import { bringGift, countFeats, featsOf, giftOf, HASTE_MOST, HASTE_MS, NO_FEATS, spendSupply, STRONG, SUPPLIES } from "./SortieGift";
+import { bringGift, cardsValid, countFeats, featsOf, giftOf, giftWords, HASTE_MOST, HASTE_MS, NO_FEATS, pickCard, spendSupply, STRONG, SUPPLIES, type Card } from "./SortieGift";
 import { challenges } from "./i18n/challenges";
 
 const T = 1_800_000_000_000, skill = skillOf("silver");
@@ -23,23 +23,50 @@ describe("what a sortie brings into the camp", () => {
 		expect(bringGift(spent, giftOf(NO_FEATS, true))).toBe(spent);
 	});
 
-	it("sends one supply after a strong sortie only: walls for clears, arrows for combos, a volley for both", () => {
-		expect(giftOf({ clears: STRONG - 1, combos: 0 }, true).supply).toBeUndefined();
-		expect(giftOf({ clears: STRONG, combos: 0 }, true).supply).toBe("walls");
-		expect(giftOf({ clears: 1, combos: STRONG }, true).supply).toBe("arrows");
-		expect(giftOf({ clears: 5, combos: 4 }, true).supply).toBe("volley");
+	const supplies = (cards: Card[] | undefined) => cards?.flatMap(card => card.t === "supply" ? [card.supply] : []);
+	it("lays out three cards after a strong sortie only: the shard, the supply it has earned, and another way", () => {
+		expect(giftOf({ clears: STRONG - 1, combos: 0 }, true).cards).toBeUndefined();
+		const cards = giftOf({ clears: STRONG, combos: 0 }, true, ["ice", "bolt"]).cards!;
+		expect(cards).toHaveLength(3);
+		// the element he has won last
+		expect(cards[0]).toEqual({ t: "shard", rune: "bolt" });
+		expect(supplies(cards)).toEqual(["walls", "arrows"]);
+		expect(supplies(giftOf({ clears: 1, combos: STRONG }, true).cards)).toEqual(["arrows", "walls"]);
+		expect(supplies(giftOf({ clears: 5, combos: 4 }, true).cards)).toEqual(["walls", "volley"]);
 		// without an engine nobody could throw it
-		expect(giftOf({ clears: 5, combos: 4 }, false).supply).toBe("walls");
+		expect(supplies(giftOf({ clears: 5, combos: 4 }, false).cards)).toEqual(["walls", "arrows"]);
 		expect(featsOf({ clears: 5, combos: 4 })).toBeGreaterThanOrEqual(STRONG);
+		// nothing won: any element, by chance
+		expect([0, .3, .6, .99].map(n => (giftOf({ clears: STRONG, combos: 0 }, false, [], () => n).cards![0] as { rune: string }).rune)).toEqual(["fire", "ice", "bolt", "gold"]);
 	});
 
-	it("there is room for one, it serves one night, and a night of truce leaves it there", () => {
-		const one = bringGift(freshFront, { haste: 0, supply: "arrows" }), other = bringGift(one, { haste: 0, supply: "walls" });
-		expect(other.supply).toBe("walls");
+	it("one tap takes one card and the others are gone; the shards of the board are his in any case", () => {
+		const laid = bringGift(freshFront, giftOf({ clears: STRONG, combos: 0 }, false, ["fire", "gold"]));
+		expect(laid.shards).toEqual({ fire: 1, gold: 1 });
+		expect(laid.cards).toHaveLength(3);
+		expect(laid.supply).toBeUndefined();
+		const shard = pickCard(laid, 0), supply = pickCard(laid, 2);
+		expect(shard.shards).toEqual({ fire: 1, gold: 2 });
+		expect([shard.cards, supply.cards]).toEqual([undefined, undefined]);
+		expect(supply.supply).toBe("arrows");
+		expect(pickCard(shard, 0)).toBe(shard);
+		// a weak sortie does not take the cards of the one before away
+		expect(bringGift(laid, { haste: 0 }).cards).toBe(laid.cards);
+		expect(cardsValid(laid.cards)).toBe(true);
+		expect(cardsValid([{ t: "shard", rune: "mud" } as never])).toBe(false);
+	});
+
+	it("a supply serves one night, and a night of truce leaves it there", () => {
+		const other = { ...freshFront, supply: "walls" as const };
 		expect(bringGift(other, { haste: 0 }).supply).toBe("walls");
 		expect(spendSupply(other, true)).toBe(other);
 		expect(spendSupply(other, false).supply).toBeUndefined();
 		expect(settleAtDawn(other).supply).toBe("walls");
+	});
+
+	it("tells what it has brought", () => {
+		expect(giftWords({ haste: 9000, won: ["ice", "ice"] }, (key, values) => key + ":" + values?.n)).toEqual(["siege.shards:2", "siege.haste:9"]);
+		expect(giftWords({ haste: 0 }, key => key)).toEqual([]);
 	});
 
 	it("has a name and a line of words for each in both languages", () => {

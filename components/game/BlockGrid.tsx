@@ -1,4 +1,7 @@
 import { isGemColor } from "@/constants/Levels";
+import { runeOf } from "@/constants/RuneBlocks";
+import { CARD_ART } from "@/constants/CardArt";
+import type { Rune } from "@/constants/Runes";
 import { SKIN_NEON, getSkinKindId, skinAppear, skinBlockShape, skinClear, skinCorners } from "@/constants/SkinFx";
 import { textureOf } from "@/constants/SkinTextures";
 import SkinTexture from "../SkinTexture";
@@ -52,6 +55,7 @@ import Animated, {
 	useSharedValue,
 	withSequence,
 	withTiming,
+	ZoomIn,
 } from "react-native-reanimated";
 
 // On native, Reanimated runs each animated style once on the JS thread (runtime kind 1) before the UI thread takes over.
@@ -71,6 +75,8 @@ interface BlockGridProps {
 	draggingPiece: SharedValue<number | null>;
 	/** The run's combo; the combo effect of a chest skin grows with it. */
 	combo?: SharedValue<number>;
+	/** some of its blocks may wear the sign of an element (constants/RuneBlocks.ts) */
+	runes?: boolean;
 }
 
 const PARTICLE_CONFIGS = Platform.OS === "web" ? [
@@ -158,6 +164,15 @@ interface GridBlockProps {
 const CELL_RESET = Platform.OS === "web"
 	? { transform: [], zIndex: 0, boxShadow: "none" }
 	: { transform: [], zIndex: 0, boxShadow: [] as never[] };
+
+/** The face of a rune block: the plaque of its element over the whole cell. Mounted only on the board of a sortie. */
+function CellRune({ cell, size, startColor, startsEmpty }: { cell: SharedValue<GridCell>; size: number; startColor: Color; startsEmpty: boolean }) {
+	const [rune, setRune] = useState<Rune | null>(startsEmpty ? null : runeOf(startColor));
+	useAnimatedReaction(() => cell.value.blockType === BoardBlockType.FILLED ? runeOf(cell.value.color) : null, (now, before) => {
+		if (now !== before) runOnJS(setRune)(now);
+	});
+	return rune && <Animated.Image testID={"rune-block-" + rune} entering={ZoomIn.duration(220)} source={CARD_ART[rune]} resizeMode="stretch" style={[{ position: "absolute", left: 0, top: 0, width: size, height: size }, { imageRendering: "pixelated" } as object]} />;
+}
 
 function CellDebris({ x, y, cell, gridBlockSize, pieceSkinId, startColor }: Pick<GridBlockProps, "x" | "y" | "cell" | "gridBlockSize" | "pieceSkinId" | "startColor">) {
 	const progress = useSharedValue(0);
@@ -395,7 +410,8 @@ function BlockGridView({
 	possibleBoardDropSpots,
 	draggingPiece,
 	hand,
-	combo
+	combo,
+	runes = false
 }: BlockGridProps) {
 	// Opening a game used to block for a second or more while every cell set up its animations. The grid now shows
 	// plain cells at once and swaps in the animated ones a couple of rows per frame, under the opening light sweep.
@@ -463,6 +479,7 @@ function BlockGridView({
 					startsEmpty={block.blockType === BoardBlockType.EMPTY}
 					startColor={block.color}
 				/>}
+				{live && runes && <CellRune cell={cells[y * boardLength + x]} size={GRID_BLOCK_SIZE} startColor={block.color} startsEmpty={block.blockType === BoardBlockType.EMPTY} />}
 				{live && (
 					<BlockDroppable
 						hitboxSize={HITBOX_SIZE}

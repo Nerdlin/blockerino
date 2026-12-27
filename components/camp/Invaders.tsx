@@ -7,6 +7,8 @@ import { squadPosition } from "@/constants/Frontier";
 import { blessing, BOMB_FROM, bombTarget, trained as specialist, portalX, riftGuards, type Front, type Station, type Assault, type Attacker } from "@/constants/CampFront";
 import { lootOf, WRATH_WAKES_MS, type Party } from "@/constants/Raids";
 import { type FolkRole } from "@/constants/CampFolk";
+import { holds } from "@/constants/Doctrines";
+import { DARK } from "@/constants/Isles";
 import { type HeroWear } from "@/constants/CampHero";
 import { type PeopleSheet } from "@/constants/CampPeople";
 import { FIRE_REACH, MARCH_MS, MONSTER_SIZE, OPEN_MS, RIFT_EAST, RIFT_WEST, SPAWN_GAP_MS, coinHeight } from "@/constants/CampWorld";
@@ -44,7 +46,7 @@ type Props = {
 	contact?: Contact; clashHit?: (side: "west" | "east") => void;
 	/** where each raider is, for the archers; called without a place when he is gone */ aim: (id: number, at?: number) => void;
 	disarm: (at: number, high: boolean) => boolean | void; /** what the flyers may do to the people */ talons?: Talons; /** the bomb on the road tells where it is */ convoy?: Convoy; /** the top of the wall over the ground */ deck?: number; /** where archer `i` of a side stands */ bowman?: (flank: "west" | "east", i: number) => number;
-	/** every archer who may shoot now */ bows: Bow[]; alert: boolean;
+	/** every archer who may shoot now */ bows: Bow[]; alert: boolean; /** a gilded tower has earned a coin */ bounty?: (x: number) => void;
 };
 const noBlades: Blade[] = [];
 
@@ -98,7 +100,7 @@ function LostCoin({ x, back, scale, done }: { x: number; back: number; scale: nu
 }
 
 /** The night itself: raiders of both flanks, the men and the arrows that meet them, the sortie, the bomb and the thief. */
-export function Invaders({ cover, season, front, tier, keep, stations, assault, leftWall, rightWall, westDown, eastDown, wallLevel = 4, party, wrath = false, night, burning, daylight, stage, hero, heroX, gallop, manual, pickup, scale, quiet, folk, contact, clashHit, batter, slain, plunder, blades = noBlades, aim, disarm, talons, convoy, deck = 0, bowman, bows, alert }: Props) {
+export function Invaders({ cover, season, front, tier, keep, stations, assault, leftWall, rightWall, westDown, eastDown, wallLevel = 4, party, wrath = false, night, burning, daylight, stage, hero, heroX, gallop, manual, pickup, scale, quiet, folk, contact, clashHit, batter, slain, plunder, blades = noBlades, aim, disarm, talons, convoy, deck = 0, bowman, bows, alert, bounty }: Props) {
 	/** the bomb that is close to the cave by now */
 	const [closing, setClosing] = React.useState<number>();
 	const drops = { quiet, manual, pickup, heroX, scale };
@@ -127,7 +129,7 @@ export function Invaders({ cover, season, front, tier, keep, stations, assault, 
 	};
 	return <>
 		<HeroLoot chase={front.chase} bows={bows} {...drops} />
-		<Volleys {...{ bows, blades, stage, swift, scale, quiet }} fiery={!wrath && front.supply === "arrows"} />
+		<Volleys {...{ bows, blades, stage, swift, scale, quiet }} fiery={!wrath && front.supply === "arrows"} rhythm={holds(front, "rhythm") ? heroX : undefined} blow={front.dark ? DARK.bows : 1} bounty={bounty} />
 		{assault && stage === "away" && <RiftGuards portal={assault.target ?? portalX(front, assault.side)} dir={assault.side === "west" ? 1 : -1} n={riftGuards(front.island)} hits={assault.hits} scale={scale} quiet={quiet} />}
 		{burning && <View testID="camp-fire-line" style={[styles.actor, { width: FIRE_REACH * scale, height: 3.5 * scale, left: (leftWall - FIRE_REACH) * scale, top: (GROUND - 3.5) * scale }]}>
 			{Array.from({ length: 11 }, (_, i) => <BurnPatch key={i} scale={scale} quiet={quiet} index={i} />)}

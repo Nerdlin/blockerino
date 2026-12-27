@@ -1058,5 +1058,124 @@
    36
   ],
   "frames": 8
+ },
+ "colossus-stand": {
+  "cell": [
+   128,
+   126
+  ],
+  "frames": 4
+ },
+ "colossus-walk": {
+  "cell": [
+   128,
+   126
+  ],
+  "frames": 4
+ },
+ "colossus-hit": {
+  "cell": [
+   128,
+   126
+  ],
+  "frames": 4
+ },
+ "colossus-stand-hot": {
+  "cell": [
+   128,
+   126
+  ],
+  "frames": 4
+ },
+ "colossus-walk-hot": {
+  "cell": [
+   128,
+   126
+  ],
+  "frames": 4
+ },
+ "colossus-hit-hot": {
+  "cell": [
+   128,
+   126
+  ],
+  "frames": 4
+ },
+ "colossus-death": {
+  "cell": [
+   148,
+   126
+  ],
+  "frames": 4
+ },
+ "altar": {
+  "cell": [
+   144,
+   77
+  ],
+  "frames": 2
+ },
+ "crypt": {
+  "cell": [
+   180,
+   114
+  ],
+  "frames": 2
+ },
+ "monolith": {
+  "cell": [
+   84,
+   106
+  ],
+  "frames": 4
+ },
+ "healer-tent": {
+  "cell": [
+   109,
+   64
+  ],
+  "frames": 1
+ },
+ "nest": {
+  "cell": [
+   40,
+   41
+  ],
+  "frames": 3
+ },
+ "rune-shard": {
+  "cell": [
+   18,
+   24
+  ],
+  "frames": 4
+ },
+ "rune-stone": {
+  "cell": [
+   20,
+   26
+  ],
+  "frames": 4
+ },
+ "rune-crown": {
+  "cell": [
+   28,
+   20
+  ],
+  "frames": 4
+ },
+ "rune-foot": {
+  "cell": [
+   28,
+   24
+  ],
+  "frames": 4
+ },
+ "wall-thorns": {
+  "cell": [
+   26,
+   13
+  ],
+  "frames": 1
  }
 }

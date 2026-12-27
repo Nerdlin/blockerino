@@ -221,7 +221,7 @@ export default function CampMenu({ sortie, board }: { /** the way to the board, 
 			{tab === "board" && board}
 			{tab === "camp" && <>
 			<Fold id="memo" title={t("camp.memo.title")} note={memo.text} noteTone={memo.tone} open={unfolded === "memo"} onToggle={() => fold("memo")}>
-				<CampBonuses states={bonuses} districts={camp.districts} />
+				<CampBonuses states={bonuses} districts={camp.districts} doctrines={front.doctrines} />
 			</Fold>
 			<Fold id="hero" title={t("camp.tab.hero")} note={t("camp.legends.note", { name: t(`camp.hero.item.legend.${worn}`), n: legends.filter((it) => it.open).length, all: legends.length })} open={unfolded === "hero"} onToggle={() => fold("hero")}>
 				<CampLegends legends={legends} worn={worn} width={Math.min(width - 48, 420)} onChoose={chooseLegend} />

@@ -1,6 +1,8 @@
 import React, { useEffect } from "react";
 import { StyleSheet, Text, View, useWindowDimensions } from "react-native";
-import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming, ZoomIn } from "react-native-reanimated";
+import { CARD_ART } from "@/constants/CardArt";
+import type { Rune } from "@/constants/Runes";
 import { useLanguage } from "@/constants/Localization";
 import { useTheme } from "@/constants/Theme";
 import { movesBetweenNights, rowsForNight, siegeSeason, farmIncome, type VillageOrders } from "@/constants/Siege";
@@ -13,7 +15,7 @@ const NIGHT_COLOR = "#7C8CF8";
 const WARN_COLOR = "#FF6B6B";
 
 /** The line above the board in Siege: the night you are on and how many moves are left before the next one. */
-export default function SiegeHud({ share, aid, nightShift = 0, orders = {}, relief = 0, nights, movesToNight, width, coins = 0, farms = 0, builders = 0, wall = false }: { /** what the camp gives this sortie: told on its first day */ aid?: Aid; /** moves the week and the castle add to a day */ nightShift?: number; share?: React.ReactNode; orders?: VillageOrders; relief?: number; nights: number; movesToNight: number; width: number; coins?: number; farms?: number; builders?: number; wall?: boolean }) {
+export default function SiegeHud({ share, aid, nightShift = 0, orders = {}, relief = 0, nights, movesToNight, width, coins = 0, farms = 0, builders = 0, wall = false, shards }: { /** what the rune blocks have given so far (constants/RuneBlocks.ts) */ shards?: readonly Rune[]; /** what the camp gives this sortie: told on its first day */ aid?: Aid; /** moves the week and the castle add to a day */ nightShift?: number; share?: React.ReactNode; orders?: VillageOrders; relief?: number; nights: number; movesToNight: number; width: number; coins?: number; farms?: number; builders?: number; wall?: boolean }) {
 	const { height } = useWindowDimensions();
 	const { t } = useLanguage();
 	const { currentTheme } = useTheme();
@@ -39,7 +41,10 @@ export default function SiegeHud({ share, aid, nightShift = 0, orders = {}, reli
 				<Text style={[styles.text, { color: NIGHT_COLOR }]} numberOfLines={1}>{t("siege.night", { n: nights + 1 })} · {t(`siege.season.${siegeSeason(nights)}`)}</Text>
 				<Text style={[styles.text, { color: soon ? WARN_COLOR : currentTheme.textSecondary }]} numberOfLines={1}>{t("siege.nextNight", { n: movesToNight })}</Text>
 			</Animated.View>
-			<Text style={[styles.rows, { color: soon ? WARN_COLOR : currentTheme.textSecondary }]} numberOfLines={1} testID="siege-rows">{t("siege.rowsIncoming", { n: rowsForNight(nights + 1) })}{relief > 0 ? t("siege.relief", { n: relief }) : ""}</Text>
+			<View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 3 }}>
+				{shards?.map((rune, i) => <Animated.Image key={i} testID={"siege-shard-" + rune} entering={ZoomIn.duration(260)} source={CARD_ART[rune]} style={[{ width: 13, height: 13 }, { imageRendering: "pixelated" } as object]} />)}
+				<Text style={[styles.rows, { flex: 1, color: soon ? WARN_COLOR : currentTheme.textSecondary }]} numberOfLines={1} testID="siege-rows">{t("siege.rowsIncoming", { n: rowsForNight(nights + 1) })}{relief > 0 ? t("siege.relief", { n: relief }) : ""}</Text>
+			</View>
 			</View>
 			</View>
 			{nights === 0 && <SortieAidLine aid={aid} />}

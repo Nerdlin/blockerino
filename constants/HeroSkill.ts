@@ -83,7 +83,7 @@ const inWake = (spell: Pick<Spell, "x" | "to">, x: number) => {
 export function spellPace(spell: Spell | null | undefined, kind: Attacker, x: number, now: number): number {
 	"worklet";
 	if (!spell || now < spell.id || now >= spell.until || kind === "flyer") return 1;
-	const far = Math.abs(x - spell.x), big = kind === "brute", age = now - spell.id;
+	const far = Math.abs(x - spell.x), big = kind === "brute" || kind === "colossus", age = now - spell.id;
 	if (spell.kind === "frost") return far > 16 ? 1 : far <= FROZEN.reach && age < FROZEN.ms && !big ? 0 : big ? .65 : .4;
 	if (spell.kind === "venom") return far > 7 || big ? 1 : .75;
 	if (spell.kind === "shade") return !inWake(spell, x) ? 1 : big ? (age < 1000 ? .5 : 1) : 0;
@@ -94,6 +94,8 @@ export function spellPace(spell: Spell | null | undefined, kind: Attacker, x: nu
 export function spellBite(spell: Spell, kind: Attacker, x: number, now: number, last: number | undefined): number {
 	if (now < spell.id || now >= spell.until) return 0;
 	const far = Math.abs(x - spell.x), big = kind === "brute";
+	// he has a measure of his own for it (Colossus.ts)
+	if (kind === "colossus") return 0;
 	switch (spell.kind) {
 		case "blaze": return last === undefined && far <= SKILLS.fire.reach && now - spell.id >= far / SKILLS.fire.reach * BLAZE_MS ? (big ? 3 : 2) : 0;
 		case "venom": return far <= SKILLS.toxic.reach && now - spell.id >= 400 && (last === undefined || now - last >= VENOM_BITE_MS) ? 1 : 0;

@@ -1,5 +1,7 @@
 import { islandNumber, nightsHere, type Attacker, type Front } from "./CampFront";
 import type { Flank } from "./CampWorld";
+import { COLOSSUS_HP } from "./Colossus";
+import { nightShare } from "./Isles";
 
 // Who comes out of the dark tonight, from which side and how strong. Everything goes by one number, how seasoned the dark is
 // (`menace`): it grows with every night spent on an island and starts higher on each next one. The first three nights of a
@@ -10,23 +12,24 @@ export type Moon = "ordinary" | "blood" | "rest" | "wrath";
 export type Party = Record<Flank, Attacker[]> & { /** how seasoned they are: what they bear goes by it */ level: number };
 
 /** Arrows a raider takes. The mask is armour: it falls with the last arrow but one. */
-export const HP: Readonly<Record<Attacker, number>> = { raider: 1, mask: 3, flyer: 2, hunter: 3, brute: 14 };
+export const HP: Readonly<Record<Attacker, number>> = { raider: 1, mask: 3, flyer: 2, hunter: 3, brute: 14, colossus: COLOSSUS_HP };
 /**
  * The same for a raid of so much `menace`. A field holds only so many of them at once, so from the middle of the campaign on
  * they come tougher instead of thicker: heavier masks, brutes that take a whole night of arrows.
  */
 export function hpOf(kind: Attacker, level = 1): number {
+	if (kind === "colossus") return COLOSSUS_HP;
 	const over = (from: number, step: number, most: number) => Math.min(most, Math.max(0, Math.floor((level - from) / step)));
 	return HP[kind] + (kind === "raider" ? over(12, 6, 2) : kind === "mask" ? over(7, 4, 5) : kind === "flyer" ? over(11, 6, 2) : kind === "hunter" ? over(15, 4, 4) : over(12, 1, 18) * 2);
 }
 /** What each takes out of a raid's strength. */
-const WORTH: Readonly<Record<Attacker, number>> = { raider: 1, mask: 1.7, flyer: 2, hunter: 3, brute: 5 };
+const WORTH: Readonly<Record<Attacker, number>> = { raider: 1, mask: 1.7, flyer: 2, hunter: 3, brute: 5, colossus: 0 };
 /** What one of them does to the wall he stands at, a second. A brute throws stones instead, a hunter leaps over it. */
-export const WALL_BLOW: Readonly<Record<Attacker, number>> = { raider: .7, mask: .8, flyer: 0, hunter: 0, brute: 0 };
+export const WALL_BLOW: Readonly<Record<Attacker, number>> = { raider: .7, mask: .8, flyer: 0, hunter: 0, brute: 0, colossus: 0 };
 /** A stone of the brute on the wall. */
 export const STONE_BLOW = 4;
 /** The nights on which each of them is met for the first time, by `menace`. */
-export const FIRST_SEEN: Readonly<Record<Attacker, number>> = { raider: 1, mask: 5, flyer: 9, brute: 12, hunter: 15 };
+export const FIRST_SEEN: Readonly<Record<Attacker, number>> = { raider: 1, mask: 5, flyer: 9, brute: 12, hunter: 15, colossus: 99 };
 
 /** An archer: between two arrows, the share of them that hit, and how far beyond his wall he shoots, cells. */
 export const BOW_RELOAD_MS = 1700, BOW_AIM = .62, BOW_REACH = 22;
@@ -58,7 +61,7 @@ export function leadFlank(front: Front): Flank {
 /** Raiders for so much strength: the great ones first, as many as the night knows, then masks, the rest are plain. */
 export function party(level: number, strength: number, most: number, lead: boolean): Attacker[] {
 	let left = Math.max(1, (level <= 3 ? level : 3 + (level - 3) * 1.2) * strength);
-	const count: Record<Attacker, number> = { raider: 0, flyer: 0, mask: 0, hunter: 0, brute: 0 };
+	const count: Record<Attacker, number> = { raider: 0, flyer: 0, mask: 0, hunter: 0, brute: 0, colossus: 0 };
 	const take = (kind: Attacker, n: number) => {
 		for (; n > 0 && left >= WORTH[kind] - .01; n--) { count[kind]++; left -= WORTH[kind]; }
 	};
@@ -77,10 +80,10 @@ export const MOST = { lead: 10, second: 8 } as const;
 export function raidParty(front: Front, moon: Moon): Party {
 	const out: Party = { west: [], east: [], level: menace(front) };
 	if (moon === "rest") return out;
-	const level = out.level, lead = leadFlank(front);
+	const level = out.level, lead = leadFlank(front), isle = nightShare(front);
 	if (moon === "wrath") {
 		out.level = Math.max(8, level + 4);
-		const elite = party(out.level, 1.3, MOST.lead, true);
+		const elite = party(out.level, 1.3 * isle, MOST.lead, true);
 		// from the second island on a brute always leads them
 		if (islandNumber(front.island) > 1 && !elite.includes("brute")) elite.splice(0, Math.min(3, elite.length), "brute");
 		out[lead] = elite.sort((a, b) => Number(a === "brute") - Number(b === "brute"));
@@ -91,10 +94,10 @@ export function raidParty(front: Front, moon: Moon): Party {
 	for (const side of lairs(front)) {
 		if (side !== lead && !blood && nightsHere(front) < quietNights(front.island)) continue;
 		// with its portal gone the cave alone sends fewer
-		const share = (side === lead ? 1 : .7) * (blood ? 1.6 : 1) * (front.hp[side] ? 1 : .6);
+		const share = (side === lead ? 1 : .7) * (blood ? 1.6 : 1) * (front.hp[side] ? 1 : .6) * isle;
 		out[side] = party(blood ? level + 5 : level, share, side === lead ? MOST.lead : MOST.second, side === lead);
 	}
 	return out;
 }
 /** Coins on the body of raider `i`: most of them carry nothing, a brute has swallowed a few. */
-export const lootOf = (kind: Attacker, i: number) => (kind === "brute" ? 3 : kind === "hunter" ? 2 : kind === "flyer" ? 1 : i % 3 === 0 ? 1 : 0);
+export const lootOf = (kind: Attacker, i: number) => (kind === "colossus" ? 9 : kind === "brute" ? 3 : kind === "hunter" ? 2 : kind === "flyer" ? 1 : i % 3 === 0 ? 1 : 0);

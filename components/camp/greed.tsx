@@ -21,11 +21,13 @@ const FOES: Record<Attacker, { walk: PeopleSheet } & Partial<Record<FoeAct, Peop
 	flyer: { walk: of("flyer"), dive: of("flyer-dive"), loot: of("flyer-carry"), die: of("flyer-death") },
 	hunter: { walk: of("hunter"), attack: of("hunter-leap"), loot: of("hunter-crown"), die: of("hunter-death") },
 	brute: { walk: of("brute") },
+	// he is drawn and led by camp/Colossus.tsx, and never comes through here
+	colossus: { walk: of("brute") },
 };
 /** The picture for each eighth of a blow, for those who have fewer than eight of it. */
 const BLOWS: Partial<Record<Attacker, readonly number[]>> = { hunter: [0, 0, 1, 2, 2, 3, 3, 3], brute: [0, 2, 2, 3, 3, 0, 0, 0] };
 /** How far before his middle his head is, cells. */
-export const HEAD_AT: Record<Attacker, number> = { raider: .7, mask: .7, flyer: 1.1, hunter: 2.4, brute: 1.3 };
+export const HEAD_AT: Record<Attacker, number> = { raider: .7, mask: .7, flyer: 1.1, hunter: 2.4, brute: 1.3, colossus: 1.3 };
 /** Every sheet of theirs, unseen: the renderer has them at hand before a raider changes from one to the next. */
 export const FoeSheets = React.memo(function FoeSheets() {
 	return <>{Object.values(FOES).flatMap(acts => Object.values(acts)).map(({ src, w, h }, i) => <Image key={i} source={src} style={{ position: "absolute", left: 0, top: 0, width: w, height: h, opacity: 0 }} />)}</>;

@@ -3,6 +3,7 @@
 
 import type { SkillKind } from "@/constants/HeroSkill";
 import type { Line } from "@/constants/Narrator";
+import type { Rune } from "@/constants/Runes";
 
 export type HoofGait = "walk" | "trot" | "gallop";
 export type Surface = "grass" | "stone" | "wood" | "snow" | "cave";
@@ -49,6 +50,10 @@ export type SiegeFx =
 	/** voices without words: the alarm at a breach, archers who answer a volley, builders who are done, the rider himself */ | { t: "shout"; x: number; who: "alarm" | "archers" | "builders" | "rider" }
 	/** the herald has something to say */ | { t: "say"; line: Line }
 	/** the skill of the rider: at `x`, the dash as far as `toX`; it goes on for `ms` */ | { t: "skill"; kind: SkillKind; x: number; toX: number; ms: number }
+	/** a rune at work: on whoever it has hit, or `up` cells over the road at the building it is set into; `set` when it has just been put there */ | { t: "rune"; kind: Rune; x: number; up?: number; set?: boolean }
+	/** lightning goes from one to the next along the road */ | { t: "arc"; x: number; toX: number }
+	/** a wall flares up and blinds whoever stands at its gate */ | { t: "flare"; x: number }
+	/** a stroke of lightning comes down at `x`; without it only the clouds light up */ | { t: "thunder"; x?: number }
 	/** the wolf leaps at somebody */ | { t: "pounce"; x: number; dir: 1 | -1 }
 	/** sparks from under the hooves of the fire horse, going `dir` */ | { t: "hoofFire"; x: number; dir: 1 | -1 }
 	/** the ship's bell calls the crew */ | { t: "bell"; x: number }

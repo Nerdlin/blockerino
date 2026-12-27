@@ -1,6 +1,7 @@
 import type { ArtId } from "./brush";
 import { SKILLS, type SkillKind } from "@/constants/HeroSkill";
 import type { SiegeFx } from "./fx";
+import type { Rune } from "@/constants/Runes";
 import type { Speck } from "./particles";
 import type { Season } from "./scenery";
 
@@ -49,6 +50,8 @@ const WATERDROP = [0xcfe6f6, 0x9cc4e2, 0xf2fbff];
 const GOLD = [0xfff6d0, 0xffe08a, 0xf2b63c];
 const FLAME = [0xfff0b0, 0xffc24a, 0xff8a2a, 0xe2521c];
 const FROST = [0xf4fcff, 0xc4e6f8, 0x8cc4e4], VENOM = [0xb6e04e, 0x7fb83a, 0x4f8a34], SHADE = [0xc9a0ff, 0x8e5ae0, 0x4a2a86], CRY = [0xfff0b8, 0xffd469, 0xe0a13c];
+const BOLT = [0xfffbe0, 0xffe98a, 0xc9b0ff];
+const ELEMENT: Record<Rune, readonly number[]> = { fire: FLAME, ice: FROST, bolt: BOLT, gold: CRY };
 /** ms between two breaths of a skill that goes on */
 const SPELL_EVERY = 0.07;
 const LEAF: Record<Season, readonly number[]> = { spring: [0xf6c6d8, 0x9cc46a, 0xfbe4ec], summer: [0x7fae4a, 0xa8c65a, 0x5d8c3e], autumn: [0xd9822b, 0xb9502a, 0xe0b040], winter: [0xf2f7ff, 0xc9d8ea] };
@@ -288,6 +291,30 @@ export class Effects {
 				return 1.6;
 			}
 			case "skill": return this.cast(e, ground, earth);
+			case "rune": return this.rune(e.kind, e.x * 6, ground - (e.up ?? 2) * 6, ground, !!e.set);
+			case "arc": {
+				this.zigzag(e.x * 6, ground - 11, e.toX * 6, ground - 11, 0.2);
+				for (let i = 0; i < 8; i++) this.spark(e.toX * 6 + this.span(-5, 5), ground - this.span(3, 16), this.span(-40, 40), -this.span(10, 60), this.span(0.2, 0.5), 1, this.pick(BOLT), 130, ground - 1, 0.3);
+				return 0;
+			}
+			case "flare": {
+				const x = e.x * 6;
+				for (let i = 0; i < 44; i++) {
+					const turn = this.random() * Math.PI, far = this.span(6, 60);
+					this.draw("glow", i % 3 ? "glint2" : "glint4", x + Math.cos(turn) * far, ground - 20 - Math.sin(turn) * far * 0.7, Math.cos(turn) * 60, -Math.sin(turn) * 26, this.span(0.3, 0.8), { color: this.pick(CRY), drag: 1.6, delay: far / 500 });
+				}
+				for (const way of [-1, 1]) for (let i = 0; i < 3; i++) this.draw("glow", i % 2 ? "gust24" : "gust36", x + way * (6 + i * 10), ground - 22 - i * 8, way * 130, 0, 0.4, { color: CRY[i % 2], drag: 1.6, flip: way < 0 });
+				return 1;
+			}
+			case "thunder": {
+				this.lit = 0;
+				if (e.x === undefined) return 0;
+				const x = e.x * 6;
+				this.zigzag(x + this.span(-26, 26), -10, x, ground, 0.26);
+				for (let i = 0; i < 22; i++) this.spark(x + this.span(-6, 6), ground - this.span(0, 8), this.span(-90, 90), -this.span(20, 110), this.span(0.3, 0.8), i % 4 ? 1 : 2, this.pick(BOLT), 170, ground - 1, 0.3);
+				this.cloud(x, ground, 26, 4, earth);
+				return 1.4;
+			}
 			case "pounce": {
 				const x = e.x * 6;
 				for (let i = 0; i < 8; i++) {
@@ -310,6 +337,33 @@ export class Effects {
 			default: return 0;
 		}
 	}
+
+	/** The light of a rune: a few sparks of its element, a burst when it is set into the stone. */
+	private rune(kind: Rune, x: number, y: number, ground: number, set: boolean): number {
+		const colors = ELEMENT[kind], n = set ? 26 : 5;
+		for (let i = 0; i < n; i++) {
+			const far = set ? this.span(4, 16) : this.span(0, 7), turn = this.random() * Math.PI * 2, bx = x + Math.cos(turn) * far, by = y + Math.sin(turn) * far;
+			if (kind === "fire") this.spark(bx, by, this.span(-8, 8), -this.span(14, 44), this.span(0.4, 0.9), 1, this.pick(colors), 0, 1e9, 0, 0.6, this.random() * 0.2);
+			else if (kind === "ice") this.dirt(bx, by, this.span(-6, 6), this.span(6, 18), this.span(0.6, 1.2), 1, this.pick(colors), 0, ground - 1, -1, 0, this.random() * 0.2);
+			else if (kind === "bolt") this.spark(bx, by, this.span(-50, 50), this.span(-50, 20), this.span(0.12, 0.35), 1, this.pick(colors), 120, ground - 1, 0.3);
+			else this.draw("glow", i % 3 ? "glint2" : "glint4", bx, by, 0, -this.span(4, 14), this.span(0.35, 0.8), { color: this.pick(colors), delay: this.random() * 0.25 });
+		}
+		return set ? 0.6 : 0;
+	}
+	/** A stroke of lightning in steps of whole pixels, bright for a moment and gone. */
+	private zigzag(x: number, y: number, toX: number, toY: number, life: number) {
+		const long = Math.hypot(toX - x, toY - y), steps = Math.min(46, Math.max(6, Math.round(long / 2.6))), flat = Math.abs(toX - x) > Math.abs(toY - y);
+		let off = 0;
+		for (let i = 0; i <= steps; i++) {
+			const u = i / steps;
+			if (i % 3 === 0) off = i && i < steps ? this.span(-6, 6) : 0;
+			this.launch(this.glow, "glow", x + (toX - x) * u + (flat ? 0 : off), y + (toY - y) * u + (flat ? off : 0), 0, 0, life * this.span(0.6, 1), flat ? 3 : 2, flat ? 2 : 3, i % 4 ? BOLT[0] : BOLT[1]);
+		}
+	}
+	/** seconds since lightning has lit up the clouds */
+	private lit = 9;
+	/** How bright the picture is for it, 0..1: up at once and gone in a third of a second, with one weaker beat after it. */
+	get lightning() { const t = this.lit; return t < 0.07 ? 1 : t < 0.14 ? 0.35 : t < 0.2 ? 0.75 : Math.max(0, 0.75 * (1 - (t - 0.2) / 0.3)); }
 
 	/** The skill of the rider breaks out: what is seen of it at once. What goes on after that is in `linger`. */
 	private cast(e: Extract<SiegeFx, { t: "skill" }>, ground: number, earth: number): number {
@@ -407,6 +461,7 @@ export class Effects {
 		for (const p of this.puffs) p.age = PUFF_LIFE;
 		for (const c of this.stacks) c.used = false;
 		this.flashed = 99;
+		this.lit = 9;
 		this.gust.power = 0;
 		this.spell = null;
 		for (let c = 0; c < Math.min(count, EFFECT_POOLS.chimneys); c++)
@@ -437,6 +492,7 @@ export class Effects {
 		this.gust.age += i.dt;
 		if (this.gust.age > 1.6) this.gust.power = 0;
 		this.flashed += i.dt;
+		this.lit += i.dt;
 		this.linger(i.dt);
 		this.rain(i);
 		this.smoulder(i);

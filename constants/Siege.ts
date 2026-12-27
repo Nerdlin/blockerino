@@ -84,6 +84,8 @@ export interface SiegeState extends VillageOrders {
 	farms: number;
 	/** Builders hired this run: each clears rubble blocks when a night has fallen. */
 	builders: number;
+	/** The rune blocks of this sortie (constants/RuneBlocks.ts). */
+	runes?: import("./RuneBlocks").RuneRun;
 	/** Moves the week's rule adds to (or takes from) the wait between nights (constants/SiegeEvent). */
 	nightShift: number;
 }
@@ -309,7 +311,7 @@ export function siegeAfterMove(state: SiegeState, board: Board, handRefilled: bo
 	const breach = raised.overflow && !state.wallNext;
 	if (breach && state.coins < 1) {
 		return {
-			state: { ...initialSiegeState({ nightShift: state.nightShift }), nights: state.nights, movesToNight: 0 },
+			state: { ...initialSiegeState({ nightShift: state.nightShift }), ...(state.runes ? { runes: state.runes } : {}), nights: state.nights, movesToNight: 0 },
 			board: raised.board, night, stolen: 0, overflow: true,
 		};
 	}
@@ -318,7 +320,7 @@ export function siegeAfterMove(state: SiegeState, board: Board, handRefilled: bo
 	const interest = state.deposit ? state.deposit + 1 : 0;
 	const delivery = state.route === 3 ? 3 : 0;
 	return {
-		state: { ...(state.sturdy ? { sturdy: true } : {}), ...(state.archerRows ? { archerRows: state.archerRows } : {}), ...(state.bought ? { bought: state.bought } : {}), ...(state.charge === undefined ? {} : { charge: 0 }), ...(state.districts ? { districts: state.districts } : {}), nights: night, movesToNight: movesBetweenNights(night, state.nightShift), calmHands, wideNext: false, wallNext: !!state.sturdy && state.wallNext && !raised.overflow, coins: state.coins - stolen + interest + delivery + state.farms * farmIncome(state.nights), farms: state.farms, builders: state.builders, nightShift: state.nightShift },
+		state: { ...(state.sturdy ? { sturdy: true } : {}), ...(state.archerRows ? { archerRows: state.archerRows } : {}), ...(state.runes ? { runes: state.runes } : {}), ...(state.bought ? { bought: state.bought } : {}), ...(state.charge === undefined ? {} : { charge: 0 }), ...(state.districts ? { districts: state.districts } : {}), nights: night, movesToNight: movesBetweenNights(night, state.nightShift), calmHands, wideNext: false, wallNext: !!state.sturdy && state.wallNext && !raised.overflow, coins: state.coins - stolen + interest + delivery + state.farms * farmIncome(state.nights), farms: state.farms, builders: state.builders, nightShift: state.nightShift },
 		proceeds: interest + delivery, shot: shot?.removed ?? 0,
 		board: relief > 0 ? clearBlocks(raised.board, relief).board : raised.board,
 		night,

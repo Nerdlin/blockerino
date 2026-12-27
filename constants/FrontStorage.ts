@@ -8,7 +8,11 @@ import { RIFT_HP, WORLD_W } from "./CampWorld";
 import { SITES } from "./Works";
 import { chargeValid } from "./HeroSkill";
 import { CUTS } from "./Cutscene";
-import { SUPPLIES } from "./SortieGift";
+import { cardsValid, SUPPLIES } from "./SortieGift";
+import { runesValid } from "./Runes";
+import { doctrinesValid } from "./Doctrines";
+import { giftsValid, isleValid } from "./Isles";
+import { colossusValid } from "./Colossus";
 
 type Storage = {
 	getItem(key: string): Promise<string | null>;
@@ -24,7 +28,7 @@ const validList = (items: string[] | undefined, allowed: string[]) => items === 
 /** only an outer wall can lie in rubble, on its own mound, and not while a new one stands there */
 const ringsValid = ({fallen = 0, manor = 0, built, cleared}: NonNullable<Front["land"]>) => integer(manor,63) && !(manor & ~9) && !(manor & ~built) && integer(fallen,63) && !(fallen & ~36) && !(fallen & built) && !(fallen & ~cleared);
 const heightsValid = (h: Front["heights"]) => !h || (typeof h === "object" && Object.entries(h).every(([site, n]) => (SITES as readonly string[]).includes(site) && integer(n as number, 6)));
-const validCoast = (c: Pick<Front,"land"|"heights"|"beacon"|"chests"|"gates"|"regrowth"|"mine"|"barrels">) => heightsValid(c.heights) &&
+const validCoast = (c: Pick<Front,"land"|"heights"|"beacon"|"chests"|"gates"|"regrowth"|"mine"|"barrels"|"runes"|"doctrines"|"monolith"|"altar"|"crypt">) => heightsValid(c.heights) && runesValid({ runes: c.runes }) && doctrinesValid(c.doctrines) && isleValid(c) &&
  integer(c.beacon ?? 0,3) && integer(c.gates ?? 0,3) && integer(c.chests ?? 0,7) && integer(c.mine ?? 0,10) && integer(c.barrels ?? 0,BARRELS_MOST) &&
  (!c.land || (integer(c.land.cleared,63) && integer(c.land.built,63) && !(c.land.built & ~c.land.cleared) && ringsValid(c.land))) &&
  (!c.regrowth || (Array.isArray(c.regrowth) && c.regrowth.length === 6 && c.regrowth.every(t => integer(t))));
@@ -58,6 +62,7 @@ function sound(front: Front, marching: number | undefined): boolean {
 	}
 	if (front.chase && (!location(front.chase.x) || !location(front.chase.portal) || !integer(front.chase.start))) return false;
 	if (!chargeValid(front.skill) || (front.supply !== undefined && !SUPPLIES.includes(front.supply))) return false;
+	if (!runesValid({ shards: front.shards }) || !cardsValid(front.cards) || !giftsValid(front) || !colossusValid(front.colossus)) return false;
 	if (!lairsValid(front) || (front.wrath !== undefined && front.wrath !== "west" && front.wrath !== "east")) return false;
 	if (!validCoast(front) || !integer(front.credited ?? 0,5) || !validList(front.guides,KEEPERS) ||
 		(front.passenger !== undefined && !KEEPERS.includes(front.passenger)) ||

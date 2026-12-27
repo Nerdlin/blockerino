@@ -61,7 +61,7 @@ export default function SiegeHub() {
 		<ShopPlate testID="siege-sortie" style={styles.rules}>
 			<ShopButton testID="siege-play" text={t("camp.play")} onPress={play} />
 			<Text style={styles.earn} testID="siege-earn">{report ? [...(report.coins ? [t("siege.report", { n: report.coins })] : []), ...(report.gift ? giftWords(report.gift, t) : [])].join(". ") : t("siege.earn")}</Text>
-			{!report && <Text style={styles.feats} testID="siege-feats">{t("siege.feats")}</Text>}
+			{!report && <Text style={styles.feats} testID="siege-feats">{t("siege.feats")} {t("siege.runes")}</Text>}
 			<View testID="siege-event">
 				<View style={styles.eventRow}>
 					<Text style={[styles.rulesTitle, { color: "#FACC15", flex: 1 }]} numberOfLines={1} adjustsFontSizeToFit>{t(`siege.event.${event.id}.name`)} · {t("siege.event.title")}</Text>

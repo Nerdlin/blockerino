@@ -4,7 +4,16 @@ import { CELL } from "@/siege-engine/grid";
 
 export type GridPicture = { src: ImageSourcePropType; /** one frame, pixels */ w: number; h: number; frames: number };
 export const GRID: Readonly<Record<string, GridPicture | undefined>> = {
+	"altar": { src: require("../assets/camp/own-altar.png"), w: 144, h: 77, frames: 2 },
 	"catapult": { src: require("../assets/camp/catapult.png"), w: 90, h: 83, frames: 7 },
+	"colossus-death": { src: require("../assets/camp/own-colossus-death.png"), w: 148, h: 126, frames: 4 },
+	"colossus-hit": { src: require("../assets/camp/own-colossus-hit.png"), w: 128, h: 126, frames: 4 },
+	"colossus-hit-hot": { src: require("../assets/camp/own-colossus-hit-hot.png"), w: 128, h: 126, frames: 4 },
+	"colossus-stand": { src: require("../assets/camp/own-colossus-stand.png"), w: 128, h: 126, frames: 4 },
+	"colossus-stand-hot": { src: require("../assets/camp/own-colossus-stand-hot.png"), w: 128, h: 126, frames: 4 },
+	"colossus-walk": { src: require("../assets/camp/own-colossus-walk.png"), w: 128, h: 126, frames: 4 },
+	"colossus-walk-hot": { src: require("../assets/camp/own-colossus-walk-hot.png"), w: 128, h: 126, frames: 4 },
+	"crypt": { src: require("../assets/camp/own-crypt.png"), w: 180, h: 114, frames: 2 },
 	"dog": { src: require("../assets/camp/grid-dog.png"), w: 20, h: 14, frames: 16 },
 	"drop-bow": { src: require("../assets/camp/drop-bow.png"), w: 26, h: 26, frames: 2 },
 	"drop-hammer": { src: require("../assets/camp/drop-hammer.png"), w: 16, h: 16, frames: 2 },
@@ -83,6 +92,7 @@ export const GRID: Readonly<Record<string, GridPicture | undefined>> = {
 	"flame-royal-5": { src: require("../assets/camp/grid-flame-royal-5.png"), w: 42, h: 54, frames: 8 },
 	"flame-royal-6": { src: require("../assets/camp/grid-flame-royal-6.png"), w: 42, h: 54, frames: 8 },
 	"flame-torch": { src: require("../assets/camp/grid-flame-torch.png"), w: 22, h: 29, frames: 8 },
+	"healer-tent": { src: require("../assets/camp/own-healer-tent.png"), w: 109, h: 64, frames: 1 },
 	"hearth-bone-1": { src: require("../assets/camp/hearth-bone-1.png"), w: 42, h: 54, frames: 1 },
 	"hearth-bone-2": { src: require("../assets/camp/hearth-bone-2.png"), w: 42, h: 54, frames: 1 },
 	"hearth-bone-3": { src: require("../assets/camp/hearth-bone-3.png"), w: 42, h: 54, frames: 1 },
@@ -119,11 +129,17 @@ export const GRID: Readonly<Record<string, GridPicture | undefined>> = {
 	"hearth-royal-4": { src: require("../assets/camp/hearth-royal-4.png"), w: 42, h: 54, frames: 1 },
 	"hearth-royal-5": { src: require("../assets/camp/hearth-royal-5.png"), w: 42, h: 54, frames: 1 },
 	"hearth-royal-6": { src: require("../assets/camp/hearth-royal-6.png"), w: 42, h: 54, frames: 1 },
+	"monolith": { src: require("../assets/camp/own-monolith.png"), w: 84, h: 106, frames: 4 },
+	"nest": { src: require("../assets/camp/own-nest.png"), w: 40, h: 41, frames: 3 },
 	"prop-blossom-1": { src: require("../assets/camp/grid-prop-blossom-1.png"), w: 128, h: 108, frames: 1 },
 	"prop-blossom-2": { src: require("../assets/camp/grid-prop-blossom-2.png"), w: 112, h: 106, frames: 1 },
 	"prop-farm-flag": { src: require("../assets/camp/grid-prop-farm-flag.png"), w: 27, h: 54, frames: 1 },
 	"prop-target": { src: require("../assets/camp/grid-prop-target.png"), w: 28, h: 33, frames: 1 },
 	"prop-tent": { src: require("../assets/camp/grid-prop-tent.png"), w: 78, h: 52, frames: 1 },
+	"rune-crown": { src: require("../assets/camp/own-rune-crown.png"), w: 28, h: 20, frames: 4 },
+	"rune-foot": { src: require("../assets/camp/own-rune-foot.png"), w: 28, h: 24, frames: 4 },
+	"rune-shard": { src: require("../assets/camp/own-rune-shard.png"), w: 18, h: 24, frames: 4 },
+	"rune-stone": { src: require("../assets/camp/own-rune-stone.png"), w: 20, h: 26, frames: 4 },
 	"ship-foam": { src: require("../assets/camp/ship-foam.png"), w: 196, h: 9, frames: 8 },
 	"ship-hull": { src: require("../assets/camp/ship-hull.png"), w: 196, h: 125, frames: 1 },
 	"ship-sail": { src: require("../assets/camp/ship-sail.png"), w: 196, h: 125, frames: 8 },
@@ -133,6 +149,7 @@ export const GRID: Readonly<Record<string, GridPicture | undefined>> = {
 	"stall-hammer": { src: require("../assets/camp/stall-hammer.png"), w: 56, h: 54, frames: 3 },
 	"stall-scythe": { src: require("../assets/camp/stall-scythe.png"), w: 56, h: 54, frames: 1 },
 	"stall-shield": { src: require("../assets/camp/stall-shield.png"), w: 56, h: 54, frames: 3 },
+	"wall-thorns": { src: require("../assets/camp/own-wall-thorns.png"), w: 26, h: 13, frames: 1 },
 };
 /** pixels of the grid to a cell: the one density of the renderer */
 export const GRID_CELL = CELL;

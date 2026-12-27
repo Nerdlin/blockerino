@@ -4,6 +4,9 @@ import { SITE } from "./CampLayout";
 import { remembered } from "./Cutscene";
 import { merchantGone } from "./MerchantWood";
 import { isWinter } from "./CampCalendar";
+import { ageRunes } from "./Runes";
+import { cliffStone, isleDawn } from "./Isles";
+import { colossusRests } from "./Colossus";
 import { STARTER_CHEST, WORLD_W, CORE_X, RIFT_EAST, RIFT_WEST, RIFT_HP, hitRift, type Flank, type RiftHealth, type Stand } from "./CampWorld";
 
 // Measure against the same viewport as clientX on web, including after a resize.
@@ -26,7 +29,7 @@ export type Assault = { charge?: boolean; lastHit?: number; origin?: number; tar
 export type Guide="watch"|"guard"|"baker"|"groom";
 export type Blessing="harvest"|"speed"|"shield"|"charge";
 type Coast={regrowth?:number[];land?:Front["land"];heights?:Front["heights"];beacon?:number;chests?:number;gates?:number;engine?:boolean;barrels?:number;day:number;
- /** what is left of the portals; a save of before this field left only a cleared island */ hp?:RiftHealth; deep?:Front["deep"]; here?:number; tally?:Tally; /** its cave is blown up */ cave?:boolean; /** coins already paid into its mine */ mine?:number};
+ /** what is left of the portals; a save of before this field left only a cleared island */ hp?:RiftHealth; deep?:Front["deep"]; here?:number; tally?:Tally; /** its cave is blown up */ cave?:boolean; runes?:Front["runes"]; doctrines?:Front["doctrines"]; monolith?:number; altar?:number; crypt?:number; /** coins already paid into its mine */ mine?:number};
 /** What a reign has cost and brought on one island, for the board that is shown when its cave is gone. */
 export type Tally = { slain?: number; spent?: number; hired?: number; lost?: number; /** 1 once the board has been shown */ told?: number };
 export type Front = {
@@ -51,6 +54,12 @@ export type Front = {
 	/** the loaves on the shelf of the bakery: when each was put there. The smell brings a vagrant to every one of them */ loaves?: number[];
 	/** the wait for the skill of the rider (HeroSkill.ts) */ skill?: import("./HeroSkill").Charge;
 	/** what a strong sortie over the board has sent for the next night (SortieGift.ts) */ supply?: import("./SortieGift").Supply;
+	/** the cards of a strong sortie that nobody has picked yet */ cards?: import("./SortieGift").Card[];
+	/** shards of the runes in his purse, and the runes that are set into the buildings of this island (Runes.ts) */ shards?: import("./Runes").Shards; runes?: import("./Runes").Settings;
+	/** the ways he has chosen for this island (Doctrines.ts) */ doctrines?: import("./Doctrines").Doctrine[];
+	/** signs of the monolith that are lit; the day the idols of this island last gave something; blows the nests of its crypt still bear (Isles.ts) */ monolith?: number; altar?: number; crypt?: number;
+	/** nights the dark gift still lasts, days the light one does, nights that are weaker since the crypt was cleared; the day the wood was last renewed */ dark?: number; light?: number; quelled?: number; renewed?: number;
+	/** what the Colossus still bears, 0 once he is down (Colossus.ts) */ colossus?: number;
 	/** how far the bomb has been rolled, cells of the world */ convoy?: number;
 	/** the pier of this shore lies broken: coins its repair still asks for */ pier?: number;
 
@@ -438,7 +447,7 @@ function crossSea(f:Front):Front{
  const island=goal?.id??current%ISLANDS.length+1;
  const day=f.days??0;
  const coasts:Record<number,Coast>={...f.coasts,[current]:{regrowth:f.regrowth,land:f.land,heights:f.heights,beacon:f.beacon,chests:f.chests,gates:f.gates,engine:f.engine,barrels:f.barrels,day,hp:f.hp,cave:f.detonated,mine:f.mine,
-  ...(f.deep?{deep:f.deep}:{}),...(f.here!==undefined?{here:f.here}:{}),...(f.tally?{tally:f.tally}:{})}};
+  ...(f.deep?{deep:f.deep}:{}),...(f.here!==undefined?{here:f.here}:{}),...(f.tally?{tally:f.tally}:{}),...only(f,ISLE_OWN)}};
  const prior=coasts[island] as Coast|undefined;
  const protection=prior?.beacon??0;
  const decay=prior?decayAfter(prior,day):0;
@@ -463,7 +472,18 @@ function crossSea(f:Front):Front{
   dog:f.dog,tamed:f.tamed,mounts:f.mounts,steed:f.steed,blessings:blessings(f),guides:guides(f),passenger:aboard,
   pikes:f.pikes,deposit:f.deposit,caravan:f.caravan,proceeds:f.proceeds,lent:f.lent,vault:f.vault,squads:f.squads,
   bankedGems:(f.bankedGems??0)+earnedHere(f)-(f.credited??0),
-  recruits:f.recruits,hermit:aboard?"riding":f.hermit,blessed:f.blessed,tech:f.tech,taught:f.taught,hailed:f.hailed,...(f.scenes?{scenes:f.scenes}:{}),...(f.skill?{skill:f.skill}:{}),...(f.supply?{supply:f.supply}:{})};
+  recruits:f.recruits,hermit:aboard?"riding":f.hermit,blessed:f.blessed,tech:f.tech,taught:f.taught,hailed:f.hailed,...only(f,KINGS_OWN),
+  // what he has made of this shore before: its runes, its doctrines, its stones. A wall that has fallen meanwhile has lost its rune
+  ...(prior?only(prior,ISLE_OWN):{}),...(prior?.runes?{runes:standing(prior.runes,land)}:{})};
+}
+/** What stays behind on an island, and what goes along with him over the sea, beside all that is named above. */
+const ISLE_OWN=["runes","doctrines","monolith","altar","crypt"] as const, KINGS_OWN=["scenes","skill","supply","cards","shards","dark","light","colossus"] as const;
+function only<T extends object,K extends keyof T>(from:T,keys:readonly K[]):Pick<T,K>{
+ return Object.fromEntries(keys.filter(key=>from[key]!==undefined).map(key=>[key,from[key]])) as Pick<T,K>;
+}
+function standing(runes:NonNullable<Front["runes"]>,land:Front["land"]):Front["runes"]{
+ const left=Object.entries(runes).filter(([site])=>site[0]!=="p"||(land?.built??0)&(1<<Number(site[1])));
+ return left.length?Object.fromEntries(left):undefined;
 }
 /** What time takes from an island nobody looks after: first one outer wall, then the other, and at last the houses of the farmers. Clearings, farms and towers stay. */
 function neglect(land:NonNullable<Front["land"]>,decay:number):NonNullable<Front["land"]>{
@@ -520,10 +540,12 @@ export function engineBlow(front: Front): Front {
 export function teamFor(front: Front, side: Flank) {
 	return front.squads?.filter(team => team.side === side) ?? [];
 }
-export type BombNeed = "hall" | "portal" | "knight";
+export type BombNeed = "hall" | "portal" | "knight" | "colossus";
 /** What is still missing before the smith builds the bomb; empty when it can be bought. */
 export const bombNeeds = (front: Front, tier: number): BombNeed[] => [
-	...(tier < 6 ? ["hall" as const] : []), ...(front.hp.east ? ["portal" as const] : []), ...(front.squads?.some(team => team.knight) ? [] : ["knight" as const])];
+	...(tier < 6 ? ["hall" as const] : []), ...(front.hp.east ? ["portal" as const] : []), ...(front.squads?.some(team => team.knight) ? [] : ["knight" as const]),
+	// the last cave has a keeper: he falls before anybody rolls a bomb past him
+	...(islandNumber(front.island) === ISLANDS.length && front.colossus !== 0 ? ["colossus" as const] : [])];
 /** Why a shop that stands has nothing to sell to the rider before it. */
 export function shopNeeds(front: Front, slot: Station | null, tier: number): "squire" | "armed" | "forging" | "wall" | null {
 	if (slot === "forge" && shopStands(front, "forge", tier))
@@ -577,7 +599,7 @@ export function purchaseAt(front: Front, slot: Station, tier: number, flag: numb
 }
 
 
-export type Attacker = "raider" | "mask" | "brute" | "flyer" | "hunter";
+export type Attacker = "raider" | "mask" | "brute" | "flyer" | "hunter" | "colossus";
 /** Nights of the first island on which the crown is safe and only a few come. */
 export const GRACE_NIGHTS = 2;
 /** A rider without a coin loses his crown to the next blow; not in the first nights of a campaign. */
@@ -619,7 +641,7 @@ const refill = (front: Front): Front => {
 export const BANK_ROOM = 24, BANK_SHARE = 4, BANK_PAYS = 3;
 export const interestOn = (kept = 0) => Math.min(BANK_PAYS, Math.floor(kept / BANK_SHARE));
 export function settleAtDawn(was: Front): Front {
-	let front: Front = { ...refill(was), here: nightsHere(was) + 1 };
+	let front: Front = { ...refill(isleDawn(colossusRests(ageRunes(was)))), here: nightsHere(was) + 1 };
 	if(front.lent) front={...front,lent:undefined};
 	if(front.cracked) front={...front,cracked:undefined};
 	if(front.horn||front.decay) front={...front,horn:undefined,decay:Math.max(0,(front.decay??0)-1)};
@@ -646,7 +668,7 @@ export const WALL_HEALTH = [0, 14, 24, 40, 60, 84, 110] as const;
 export function gateHealth(front: Front, side: Flank, level: number) {
 	const guard = (front.horn?(front.horn===side?front.squads??[]:[]):teamFor(front, side)).filter(g => g !== front.assault?.squad);
 	const held = guard.reduce((v, g) => v + g.armour * 2 + (g.knight ? 5 : 1), 0) + (front.pikes ? 4 : 0);
-	return Math.max(6, (WALL_HEALTH[level] + held) * (blessing(front,"shield") ? 1.25 : 1) * (1 - .08 * (front.decay ?? 0)));
+	return Math.max(6, (WALL_HEALTH[level] + held) * (blessing(front,"shield") ? 1.25 : 1) * (level >= 3 ? cliffStone(front) : 1) * (1 - .08 * (front.decay ?? 0)));
 }
 // A breach stays until the builders have mended it, blow by blow. Purchased wall levels survive.
 export function gateDamage(front: Front, side: Flank, level: number, wounds: number) {

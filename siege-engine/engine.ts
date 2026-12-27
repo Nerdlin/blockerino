@@ -276,7 +276,7 @@ export class SiegeEngine {
 		if (shaken) this.shake = Math.max(this.shake, shaken);
 		if (e.t === "pounce") this.leap = 0;
 		if (e.t === "shake") this.shake = Math.max(this.shake, e.px);
-		const x = "x" in e ? e.x * SIXTHS : 0, ground = this.state.ground * SIXTHS;
+		const x = "x" in e && e.x !== undefined ? e.x * SIXTHS : 0, ground = this.state.ground * SIXTHS;
 		if (e.t === "coinSlot") this.particles.burst(x, e.row * SIXTHS, 5);
 		else if (e.t === "coinPick") this.particles.burst(x, ground - 6, 5);
 		else if (e.t === "hammer") this.particles.chips(x, ground - 11, e.kind === "chop" ? 5 : 3, e.kind);
@@ -806,7 +806,7 @@ export class SiegeEngine {
 	/** How far the picture is burnt out, 1 is white: at the way out of the cave, and as the day comes back outside. */
 	private glare(): number {
 		const s = this.state;
-		return s.day.cave ? this.blind : this.effects.glare;
+		return s.day.cave ? this.blind : Math.max(this.effects.glare, 0.24 * this.effects.lightning);
 	}
 	/** A picture in two pieces without `dip` rows between them, over the legs: the same pixels, only fewer of them. */
 	private halves(texture: Texture, dip: number): [Texture, Texture] {

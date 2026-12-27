@@ -1,8 +1,10 @@
 import type { Front } from "./CampFront";
 import { hastenSkill } from "./HeroSkill";
+import { addShards, RUNES, type Rune } from "./Runes";
 
 // What a sortie over the board brings into the camp besides coins. Every big clear and every long combo is a feat: feats bring the
-// rider's skill back sooner, and a sortie with enough of them sends one supply along, which serves in the next night and is gone.
+// rider's skill back sooner, and after a sortie with enough of them the player picks one of three cards: a shard of a rune, or a
+// supply, which serves in the next night and is gone. The shards won over the board are his whatever he picks.
 
 export type Supply = "arrows" | "walls" | "volley";
 export const SUPPLIES: readonly Supply[] = ["arrows", "walls", "volley"];
@@ -24,24 +26,35 @@ export const HASTE_MS = 3000, HASTE_MOST = 45000;
 /** So many feats make a strong sortie. */
 export const STRONG = 8;
 
-export type Gift = { haste: number; supply?: Supply };
+export type Card = { t: "shard"; rune: Rune } | { t: "supply"; supply: Supply };
+export type Gift = { haste: number; /** shards won over the board */ won?: Rune[]; /** one of these is still to be picked */ cards?: Card[] };
 /** `engine`: a catapult stands in the camp with somebody to serve it. */
-export function giftOf(feats: Feats, engine: boolean): Gift {
-	const n = featsOf(feats), haste = Math.min(HASTE_MOST, n * HASTE_MS);
-	if (n < STRONG) return { haste };
-	// great clears are stones for the wall, long combos are fire for the bows; whoever has shown both loads the engine
-	const both = Math.min(feats.clears, feats.combos) * 3 >= n;
-	return { haste, supply: engine && both ? "volley" : feats.clears >= feats.combos ? "walls" : "arrows" };
+export function giftOf(feats: Feats, engine: boolean, won: readonly Rune[] = [], rng: () => number = Math.random): Gift {
+	const n = featsOf(feats), haste = Math.min(HASTE_MOST, n * HASTE_MS), gift: Gift = { haste, ...(won.length ? { won: [...won] } : {}) };
+	if (n < STRONG) return gift;
+	// great clears are stones for the wall, long combos are fire for the bows; whoever has shown both may load the engine as well
+	const both = Math.min(feats.clears, feats.combos) * 3 >= n, own: Supply = feats.clears >= feats.combos ? "walls" : "arrows", other: Supply = own === "walls" ? "arrows" : "walls";
+	const rune = won[won.length - 1] ?? RUNES[Math.min(RUNES.length - 1, Math.floor(rng() * RUNES.length))];
+	return { ...gift, cards: [{ t: "shard", rune }, { t: "supply", supply: own }, { t: "supply", supply: engine && both ? "volley" : other }] };
 }
-/** Laid down in the camp. There is room for one supply: a new one takes the place of the old. */
+/** Laid down in the camp. Cards that nobody has picked yet wait there; new ones take their place. */
 export function bringGift(front: Front, gift: Gift): Front {
-	const next = hastenSkill(front, gift.haste);
-	return gift.supply ? { ...next, supply: gift.supply } : next;
+	const next = addShards(hastenSkill(front, gift.haste), gift.won ?? []);
+	return gift.cards ? { ...next, cards: gift.cards } : next;
 }
+/** One tap: this card is his, the others are gone. There is room for one supply: a new one takes the place of the old. */
+export function pickCard(front: Front, index: number): Front {
+	const card = front.cards?.[index];
+	if (!card) return front;
+	const rest: Front = { ...front, cards: undefined };
+	return card.t === "shard" ? addShards(rest, [card.rune]) : { ...rest, supply: card.supply };
+}
+export const cardsValid = (cards: Card[] | undefined) => cards === undefined || (Array.isArray(cards) && cards.length > 0 && cards.length <= 3
+	&& cards.every((card) => (card?.t === "shard" ? RUNES.includes(card.rune) : card?.t === "supply" && SUPPLIES.includes(card.supply))));
 
 /** The same in words, for the end of the sortie and for the screen of the camp. */
 export const giftWords = (gift: Gift, t: (key: string, values?: Record<string, string | number>) => string): string[] =>
-	[...(gift.supply ? [t("camp.supply." + gift.supply)] : []), t("siege.haste", { n: Math.round(gift.haste / 1000) })];
+	[...(gift.won?.length ? [t("siege.shards", { n: gift.won.length })] : []), ...(gift.haste ? [t("siege.haste", { n: Math.round(gift.haste / 1000) })] : [])];
 
 // ---- in the night ------------------------------------------------------------------------------------------------------
 

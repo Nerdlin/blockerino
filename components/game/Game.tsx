@@ -26,6 +26,8 @@ import { applyPerk, buyPerk, initialSiegeState, perkPrice, pickPerkOffer, siegeL
 import { recordNights } from '@/constants/SiegeRecord';
 import { bringGift, countFeats, giftOf, NO_FEATS, type Feats, type Gift } from '@/constants/SortieGift';
 import { frontAtom, manned } from '@/constants/CampFront';
+import { freshRunes, harvestRunes, runeMove } from '@/constants/RuneBlocks';
+import { holds } from '@/constants/Doctrines';
 import { bankRun, closeRun, loadCamp, nightPay } from '@/constants/CampStore';
 import { leaveSortieAtom, siegeState } from '@/constants/SortieExit';
 import { payRun } from '@/constants/RunPayout';
@@ -302,6 +304,8 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 			siegeHaul.current.coins += Math.max(0, gain);
 			void bankRun(gain, stolen);
 		}
+		// a shard of a rune is heard at once
+		if ((state.runes?.won.length ?? 0) > (siegeNow.current.runes?.won.length ?? 0)) playSfx('coinIn');
 		siegeNow.current = state;
 		siegeFeats.current = countFeats(siegeFeats.current, lines, comboNow);
 		if (!isMountedRef.current) return;
@@ -373,7 +377,7 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 				return;
 			}
 			const nightShift = siegeEventAt().nightShift + aid.longerDays;
-			setSiege({ ...initialSiegeState({ firstNightExtra: bonus.firstNightExtra + aid.longerDays, calmHands: bonus.calmHands, nightShift, coins: camp.stones, sturdy: aid.sturdyShield, archerRows: aid.archerRows }), districts: camp.districts });
+			setSiege({ ...initialSiegeState({ firstNightExtra: bonus.firstNightExtra + aid.longerDays, calmHands: bonus.calmHands, nightShift, coins: camp.stones, sturdy: aid.sturdyShield, archerRows: aid.archerRows }), districts: camp.districts, runes: freshRunes(holds(front, 'runes')) });
 			setSiegeAid({ ...aid, firstNight: bonus.firstNightExtra });
 			track("siege_start", { event: siegeEventAt().id, wall: camp.levels.wall, tower: camp.levels.tower, fire: camp.levels.fire, stones: camp.stones });
 			if (bonus.freePicks > 0) {
@@ -517,11 +521,12 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 				return syncSiegeNights();
 			});
 			// however a sortie ends, the camp and its islands stay as they are: the crown is lost only in the camp itself.
-			// What it has earned besides coins is laid down there at once: the hero's skill sooner, and a supply for the night
-			const gift = giftOf(siegeFeats.current, manned(jotai.get(frontAtom)));
-			if (gift.haste) jotai.set(frontAtom, bringGift(jotai.get(frontAtom), gift));
-			setSiegeGift(gift.haste ? gift : undefined);
-			closeRun({ nights: survived, coins: siegeHaul.current.coins, bonus: siegeHaul.current.bonus, ...(gift.haste ? { gift } : {}) });
+			// What it has earned besides coins is laid down there at once: the hero's skill sooner, the shards of the runes, and
+			// after a strong one three cards to pick from, here or later in the camp
+			const gift = giftOf(siegeFeats.current, manned(jotai.get(frontAtom)), siegeNow.current.runes?.won), brings = gift.haste > 0 || !!gift.won;
+			if (brings) jotai.set(frontAtom, bringGift(jotai.get(frontAtom), gift));
+			setSiegeGift(brings ? gift : undefined);
+			closeRun({ nights: survived, coins: siegeHaul.current.coins, bonus: siegeHaul.current.bonus, ...(brings ? { gift } : {}) });
 			track("siege_over", { nights: survived, score: Math.floor(score.value), reason: quietly ? "left" : reason ?? null });
 		}
 		recordSeasonPassGame(sourceForGameMode(gameMode), { score: Math.floor(score.value), durationMs: Date.now() - gameStartedAtRef.current });
@@ -835,7 +840,9 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 			let siegeOver = false;
 			if (isSiege) {
 				const purse = siege.value.coins;
-				const step = siegeAfterMove(siegeLines(siege.value, cleared.rows.length, cleared.columns.length), newBoard, empty);
+				// a line through a rune gives its shard; now and then another block wakes, before the rubble lifts them all
+				const runes = runeMove(siege.value.runes ?? freshRunes(), newBoard, linesBroken > 0 ? harvestRunes(newBoard, cleared) : []);
+				const step = siegeAfterMove(siegeLines({ ...siege.value, runes }, cleared.rows.length, cleared.columns.length), newBoard, empty);
 				siege.value = step.state;
 				if (step.night) {
 					siegeLocked.value = true;
@@ -951,10 +958,10 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 						<StatsGameHud score={score} combo={combo} lastBrokenLine={lastBrokenLine} handSize={handSize} gameMode={gameMode} timeRemaining={timeRemaining} movesRemaining={movesRemaining} />
 						{level && <LevelHud level={level} score={score} lines={levelLines} bestCombo={levelBestCombo} gemsLeft={levelGems} movesRemaining={movesRemaining} timeRemaining={timeRemaining} width={GRID_BLOCK_SIZE * boardLength + 6} />}
 						{siegeUi && !isGameOver && <siegeUi.SiegeCampStrip strike={siegeStrike} nightShift={siegeView.nightShift} activity={{ charge: siegeView.charge, route: siegeView.route, deposit: siegeView.deposit, shot: siegeOffer?.shot, proceeds: siegeOffer?.proceeds }} coins={siegeView.coins} stolen={siegeOffer?.stolen} nights={siegeView.nights} movesToNight={siegeView.movesToNight} surge={siegeSurge} farms={siegeView.farms} builders={siegeView.builders} width={GRID_BLOCK_SIZE * boardLength + 6} />}
-						{siegeUi && <siegeUi.SiegeHud share={shareMoment} aid={siegeAid} nightShift={siegeView.nightShift} orders={siegeView} relief={(siegeView.volley ?? 0) + (siegeView.repairs ?? 0)} coins={siegeView.coins} farms={siegeView.farms} builders={siegeView.builders} wall={siegeView.wallNext} nights={siegeView.nights} movesToNight={siegeView.movesToNight} width={GRID_BLOCK_SIZE * boardLength + 6} />}
+						{siegeUi && <siegeUi.SiegeHud shards={siegeView.runes?.won} share={shareMoment} aid={siegeAid} nightShift={siegeView.nightShift} orders={siegeView} relief={(siegeView.volley ?? 0) + (siegeView.repairs ?? 0)} coins={siegeView.coins} farms={siegeView.farms} builders={siegeView.builders} wall={siegeView.wallNext} nights={siegeView.nights} movesToNight={siegeView.movesToNight} width={GRID_BLOCK_SIZE * boardLength + 6} />}
 						{hasRunGoals(gameMode) && <RunGoalBar gameMode={gameMode} score={score} initialScore={validInitialState ? validInitialState.score : 0} width={GRID_BLOCK_SIZE * boardLength + 6} />}
 						<View style={{ position: 'relative', alignSelf: 'center' }}>
-							<BlockGrid board={board} placementPreview={placementPreview} lineClear={lineClear} possibleBoardDropSpots={possibleBoardDropSpots} hand={hand} draggingPiece={draggingPiece} combo={combo}></BlockGrid>
+							<BlockGrid board={board} placementPreview={placementPreview} lineClear={lineClear} possibleBoardDropSpots={possibleBoardDropSpots} hand={hand} draggingPiece={draggingPiece} combo={combo} runes={isSiege}></BlockGrid>
 							<DangerFrame active={dangerOn && !isGameOver} />
 							{!isSiege && shareMoment}
 							<View style={[StyleSheet.absoluteFill, { pointerEvents: 'none', zIndex: 9999 }]}>

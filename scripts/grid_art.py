@@ -229,6 +229,12 @@ def plain():
     for file in sorted(GRID.glob("prop-*.png")):
         name = file.stem; save(name, cut(name, PROPS.get(name[5:], 1)), "grid-" + name)
 
+# what scripts/signature_art.py has cut: the places and the runes of the Siege's own, and the Colossus
+OWN = ("colossus-", "altar", "crypt", "nest", "monolith", "healer-tent", "rune-", "wall-thorns")
+def own():
+    for name, told in SHEETS.items():
+        if name.startswith(OWN) and there(name): save(name, cut(name), "own-" + name)
+
 # ---- the ship: the hull with her bare mast, the sail falling open, the foam she throws up -----------------------------------------
 # ship-hull, ship-sail-roll (the canvas rolled up under the yard) and ship-sail-map (the whole sail: red 255 a light stripe, 128 a dark
 # one, green the fold's light, 200 the plain cloth) are drawn on one canvas, so that the layers meet without being told where.
@@ -345,5 +351,5 @@ def table():
     (ROOT / "constants/GridArt.ts").write_text("\n".join(lines) + "\n", encoding="utf8", newline="\n")
 
 if __name__ == "__main__":
-    stalls(); dropped(); banners(); catapult(); hearths(); plain(); ship(); table()
+    stalls(); dropped(); banners(); catapult(); hearths(); plain(); own(); ship(); table()
     print(len(done), "pictures:", ", ".join(f"{n} {w}x{h}x{k}" for n, (_, w, h, k) in sorted(done.items())))

@@ -22,6 +22,7 @@ import { siegeParts } from "@/constants/SiegeLoader";
 import { payRun } from "@/constants/RunPayout";
 import { siegeState } from "@/constants/SortieExit";
 import { giftWords, type Gift } from "@/constants/SortieGift";
+import SortieCards from "./camp/SortieCards";
 import { useLanguage } from "@/constants/Localization";
 import { track } from "@/constants/Analytics";
 import { noteFinishedGame } from "@/constants/RatePrompt";
@@ -271,6 +272,7 @@ export default function GameOverModal({ score, gameMode, reason, nights, newReco
             {!!gift && (
                 <Animated.Text entering={FadeIn.delay(420).duration(400)} testID="siege-gift" style={[styles.reason, { color: '#FFB46B' }]}>{giftWords(gift, t).join(". ")}</Animated.Text>
             )}
+            {!!gift?.cards && <SortieCards />}
 
             {/* the score */}
             <Animated.View entering={rise(260)} style={styles.hero}>

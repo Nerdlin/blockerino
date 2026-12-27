@@ -145,7 +145,7 @@ const AS_DRAWN = /^(forest-far-(spring|summer|autumn|winter)|loam-(spring|summer
 /** The portal of the raiders is drawn at the size of RIFT_WIDTH, in CampLayout or CampWorld. */
 const RIFT = CAMP + "forest-rift.png";
 /** On the glass or on a page, not on the grid of the world; or only in the plain renderer; or worn by another picture, in its own pixels. */
-const OFF_GRID = /^(purse-(shadow|back-\d|front-\d|gem|coin)|campaign-(map|islands|marks|trophy|finale)|cave-card|disc-\w+|haze-\w+|rainfall|snowfall|torch-light|laurel|crest-\w+)\.png$/;
+const OFF_GRID = /^(card-(arrows|bolt|dark|fire|flash|gold|ice|light|rhythm|runes|thorns|volley|walls)|purse-(shadow|back-\d|front-\d|gem|coin)|campaign-(map|islands|marks|trophy|finale)|cave-card|disc-\w+|haze-\w+|rainfall|snowfall|torch-light|laurel|crest-\w+)\.png$/;
 /** Nobody sees them: no code asks for them, or only the old narrow scene and a fallback. */
 /** The pictures of before the grid, shown only where a new one is missing. */
 const BEFORE = /^merchant-(cart|donkey)\.png$/;

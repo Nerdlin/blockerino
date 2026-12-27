@@ -3,6 +3,7 @@
 // No clicks: each envelope starts at 0, ramps, and is back at 0 before its source stops.
 
 import type { SkillKind } from "@/constants/HeroSkill";
+import type { Rune } from "@/constants/Runes";
 import type { HoofGait, Surface } from "../fx";
 
 export type Noise = { white: AudioBuffer; brown: AudioBuffer };
@@ -766,6 +767,27 @@ export function foeDown(k: Kit, t: number, big: boolean) {
 	const r = vary(k, 0.12);
 	tone(k, { t, peak: 0.05, attack: 0.012, dur: 0.17, freq: 640 * r, to: 230 * r, type: "triangle", sway: { hz: 27, cents: 90 } });
 	hiss(k, { t: t + 0.05, peak: 0.05, attack: 0.01, dur: 0.12, filters: [["lowpass", 850]] });
+}
+
+/** An element at work: a lick of fire, ice that cracks, a spark, a glint of gold. `set`: it has just been put into the stone. */
+export function rune(k: Kit, t: number, kind: Rune, set: boolean) {
+	const loud = set ? 1 : 0.45;
+	if (set) { tone(k, { t, peak: 0.14, dur: 0.12, freq: 170, to: 90, type: "triangle" }); hiss(k, { t, peak: 0.1, dur: 0.05, filters: [["bandpass", 1900, 1.2]] }); }
+	if (kind === "fire") hiss(k, { t: t + 0.02, peak: 0.12 * loud, attack: 0.03, dur: 0.35, filters: [["bandpass", 900 * vary(k, 0.15), 0.8]] });
+	else if (kind === "ice") for (const [i, freq] of [2489, 3136, 4186].entries()) tone(k, { t: t + 0.02 + i * 0.045, peak: 0.03 * loud, attack: 0.002, dur: 0.28, freq: freq * vary(k, 0.03) });
+	else if (kind === "bolt") for (let i = 0; i < 4; i++) hiss(k, { t: t + i * 0.035 + k.random() * 0.02, peak: 0.1 * loud, attack: 0.001, dur: 0.03, filters: [["highpass", 2600 + k.random() * 1800]] });
+	else for (const [i, freq] of [1568, 2093, 2637].entries()) tone(k, { t: t + 0.02 + i * 0.05, peak: 0.032 * loud, attack: 0.002, dur: 0.3, freq });
+}
+/** Thunder: near it cracks first, far off it only rolls. */
+export function thunder(k: Kit, t: number, near: boolean) {
+	if (near) { hiss(k, { t, peak: 0.3, attack: 0.002, dur: 0.12, filters: [["highpass", 1100]] }); tone(k, { t, peak: 0.2, dur: 0.3, freq: 120, to: 40 }); }
+	const from = t + (near ? 0.05 : 0.5);
+	for (let i = 0; i < 4; i++) hiss(k, { t: from + i * 0.24 + k.random() * 0.12, peak: (near ? 0.2 : 0.11) * (1 - i * 0.2), attack: 0.05, hold: 0.08, release: 0.6, brown: true, filters: [["lowpass", 210 - i * 26]] });
+}
+/** A wall gives all its light at once. */
+export function flare(k: Kit, t: number) {
+	whoosh(k, t, 0.12, 700, 3400, 0.3);
+	for (const [i, freq] of [784, 1175, 1568, 2349].entries()) tone(k, { t: t + 0.04 + i * 0.03, peak: 0.05, attack: 0.004, dur: 0.7, freq, type: i ? "sine" : "triangle" });
 }
 
 /** Air folds in and opens somewhere else. */

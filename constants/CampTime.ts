@@ -132,7 +132,7 @@ function set(next: boolean) {
 /** Why it stands still: it goes on when none of these is left. */
 const reasons = new Set<string>();
 /** A scene of the camp itself (constants/Cutscene.ts) stops the hour, or slows it, but the sea and the music go on. */
-const HEARD = new Set(["scene", "slow"]);
+const HEARD = new Set(["scene", "slow", "choice"]);
 let hushed = false;
 const hushers = new Set<(hushed: boolean) => void>();
 /** Told when nothing of the island may be heard any more, and when it may again. */

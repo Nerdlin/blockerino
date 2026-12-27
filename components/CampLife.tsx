@@ -3,6 +3,8 @@ import type { Season } from "@/siege-engine/scenery";
 import { siegeTag, useSiegeEngineOn } from "@/siege-engine/tag";
 import { bowmanAt, engineFloor, riderPpc, SIZE, towerFloor, towerMiddle, towerRoofed, wallDepth } from "@/constants/SceneScale";
 import { LOAF_MS, blessing, shopStands, passenger as riderGuide, islandOf, beastHere, beastOf, wildHere, type Front, type Station, freshFront, type Assault, type Stray } from "@/constants/CampFront";
+import { farmYield, runeAt } from "@/constants/Runes";
+import { masterExtra } from "@/constants/Doctrines";
 import { CUT_MS, BUILD_MS, farmhands, frontier, plots, sheltered } from "@/constants/Frontier";
 import React, { useEffect } from "react";
 import { StyleSheet, View } from "react-native";
@@ -402,7 +404,7 @@ export function CampWorldLife({ heights: built, bowsHeld, hammersHeld, mill = 0,
 	const workshop = shopStands(front, "workshop", tier);
 	const warrens = workshop ? WARRENS.slice(0, 1) : WARRENS;
 	const spots = [...open, ...warrens];
-	const bag = 2 + open.length + Math.min(2, heights.tower);
+	const catches = 2 + open.length + Math.min(2, heights.tower), bag = catches + masterExtra(front, catches, today);
 	/** when every place has given its hare, he goes round them again */
 	const quarry = (shot: number) => spots[shot % spots.length];
 	const hunting = archers > 0 && !winter && !asleep && stage === "away" && threat <= .45 && shot < bag;
@@ -497,7 +499,7 @@ export function CampWorldLife({ heights: built, bowsHeld, hammersHeld, mill = 0,
 			if(type==="farm") return gone["farm"+i]?null:<React.Fragment key={x}>
 				{!quiet && Array.from({ length: farmhands(front.land, i) }, (_, hand) => <PlotFarmer key={hand} index={i} hand={hand} x={x} manor={!!((front.land?.manor ?? 0) & (1 << i))} night={asleep} shelter={west ? refuge.west : refuge.east} from={spawn("farm" + i, STANDS.scythe.x)} sheet={folk("farmer")} scale={scale} />)}
 				{/* two coins from a field, three from one with a stone house: the farms carry the village, until the snow */}
-				{harvest && !winter && Array.from({ length: farmhands(front.land, i) + 1 }, (_, n) => <CoinDrop key={"crop" + n} {...drops} x={x-2+n*3} onLost={()=>keep("field")}/>)}
+				{harvest && !winter && Array.from({ length: farmYield(front, i ? "p3" : "p0", farmhands(front.land, i) + 1) + masterExtra(front, farmhands(front.land, i) + 1, today) }, (_, n) => <CoinDrop key={"crop" + n} {...drops} x={x-2+n%4*3+(n>3?1.4:0)} onLost={()=>keep("field")}/>)}
 			</React.Fragment>;
 			return null;
 		})}
@@ -520,7 +522,7 @@ export function CampWorldLife({ heights: built, bowsHeld, hammersHeld, mill = 0,
 				marked={reachable && front.land?.job ? { index: front.land.job.index, tree: !(cleared & (1 << front.land.job.index)) } : undefined} />}
 		{!front.bomb && !quiet && hammers > 0 && helped.map(at => <Mate key={at} sheet={folk("builder")} scale={scale} at={at} quiet={quiet} cover={asleep && !(reachable && at === building) ? (at < SITE.keep ? cover.west : cover.east) + 3 : undefined} />)}
 		{!winter && mill > 0 && harvest && blessing(front,"harvest") && <CoinDrop {...drops} x={FARM_X + 22} onLost={() => keep("field")} />}
-		{mill > 0 && !gone.field && !winter && harvest && <CoinDrop {...drops} x={FARM_X + 19} onLost={() => keep("field")} />}
+		{mill > 0 && !gone.field && !winter && harvest && Array.from({ length: farmYield(front, "mill", 1) + masterExtra(front, 1, today) }, (_, n) => <CoinDrop key={"mill" + n} {...drops} x={FARM_X + 19 - n * 1.6} onLost={() => keep("field")} />)}
 		{front.barrels ? <BarrelStack n={front.barrels} scale={scale} /> : null}
 		{engineHit && high.west > 0 && <Catapult front={front} line={leftWall} shelter={cover.west + 3} battle={stage === "attack"} asleep={asleep} shot={volley?.time ?? 0} incendiary={!!volley?.fire} scale={scale} quiet={quiet}
 			sheet={folk("builder")} season={season} gone={gone} back={gunnerBack} blow={engineHit} ready={engineReady} />}
@@ -540,10 +542,10 @@ export function CampWorldLife({ heights: built, bowsHeld, hammersHeld, mill = 0,
 		})),
 	]).concat(trained ? [] : lookouts.flatMap(({ site, x, manX, row }) => gone["tower" + plotOf(site)] ? []
 		// the man of the great tower east of the hall is the last who shoots there once the wall is lost
-		: [{ id: "tower" + site, side: x < SITE.keep ? "west" as const : "east" as const, x: manX, row: row - 1.9, over: 0, reach: TOWER_REACH }]));
+		: [{ id: "tower" + site, side: x < SITE.keep ? "west" as const : "east" as const, x: manX, row: row - 1.9, over: 0, reach: TOWER_REACH, rune: runeAt(front, site) }]));
 	const blades: Blade[] = !stations ? [] : (["west", "east"] as const).flatMap(side => !downOf[side] ? [] : teamFor(front, side).flatMap((team, i) => team === front.assault?.squad ? [] : [{ id: "blade" + side + i, side, x: squadPostX(front, stations, front.squads!.indexOf(team)), power: team.knight ? 2 : 1 }]));
 	const party = coming ?? raidParty({ ...front, here: night - 1 }, blood ? "blood" : "ordinary");
-	const doings = <LitterContext.Provider value={litter}>{economy}<CampDayContext.Provider value={{ day: !asleep, live: posted.current }}><Invaders {...{ cover, season, front, tier, keep: keepFor(camp.levels).h, stations, assault, leftWall, rightWall, westDown, eastDown, wallLevel: high, party, wrath, night, burning, daylight: !asleep, stage, hero, heroX, gallop, manual, pickup, scale, quiet, folk, contact, clashHit, batter, slain, plunder, blades, aim, disarm, talons, convoy, deck: wallRows, bowman, bows, alert }} /></CampDayContext.Provider></LitterContext.Provider>;
+	const doings = <LitterContext.Provider value={litter}>{economy}<CampDayContext.Provider value={{ day: !asleep, live: posted.current }}><Invaders {...{ cover, season, front, tier, keep: keepFor(camp.levels).h, stations, assault, leftWall, rightWall, westDown, eastDown, wallLevel: high, party, wrath, night, burning, daylight: !asleep, stage, hero, heroX, gallop, manual, pickup, scale, quiet, folk, contact, clashHit, batter, slain, plunder, blades, aim, disarm, talons, convoy, deck: wallRows, bowman, bows, alert, bounty: litter }} /></CampDayContext.Provider></LitterContext.Provider>;
 	if (quiet) {
 		const resident = (role: FolkRole, x: number, floor = GROUND) => {
 			const sheet = RESTING.get(folk(role)) ?? folk(role);

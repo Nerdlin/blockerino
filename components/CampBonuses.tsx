@@ -24,7 +24,7 @@ export function bonusSummary(states: readonly BonusState[], t: T): { text: strin
 }
 
 /** The memo of the bonuses: what the village gives now, what holds it back, and how the rule goes. */
-export default function CampBonuses({ states, districts }: { states: readonly BonusState[]; districts?: Districts }) {
+export default function CampBonuses({ states, districts, doctrines }: { states: readonly BonusState[]; districts?: Districts; /** the ways chosen for this island (constants/Doctrines.ts) */ doctrines?: Front["doctrines"] }) {
 	const { t } = useLanguage();
 	const everywhere = (id: BuildingId, level: number) => id === "wall" ? t("camp.global.wall", { n: firstGameCoinsAtLevel(level) }) : id === "tower" ? t("camp.global.tower", { p: medalBonusAtLevel(level) })
 		: id === "fire" ? t("camp.global.fire", { p: coinBonusAtLevel(level) }) : t("camp.global.flag", { n: stonePriceAtLevel(level), d: dailyBonusAtLevel(level) });
@@ -51,6 +51,7 @@ export default function CampBonuses({ states, districts }: { states: readonly Bo
 		{DISTRICTS.some((id) => districts?.[id]) && <View style={styles.yards} testID="camp-bonus-yards">
 			{DISTRICTS.filter((id) => districts?.[id]).map((id) => <Text key={id} style={styles.effect}><Text style={styles.yard}>{t(`camp.district.${id}`)} {districts![id]}/3. </Text>{t(`camp.district.${id}.effect`, { n: districts![id]! })}</Text>)}
 		</View>}
+		{!!doctrines?.length && <Text testID="camp-doctrines" style={styles.effect}>{t("camp.doctrine.line", { n: doctrines.map((id) => t("camp.doctrine." + id)).join(", ") })}</Text>}
 		<Text style={styles.foot}>{t("camp.memo.price")}</Text>
 	</ShopPlate>;
 }

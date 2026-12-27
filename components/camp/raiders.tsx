@@ -1,7 +1,8 @@
 import { campNow, setTimeout, clearTimeout, setInterval, clearInterval } from "@/constants/CampTime";
 import { siegeTag, useSiegeEngineOn } from "@/siege-engine/tag";
 import { BREATH_BITE_MS, BREATH_BURNS, burnsAt, GLOOM_LAG, GLOOM_PACE, GLOOM_REACH, pounce, POUNCE_DAMAGE, POUNCE_REACH, small } from "@/constants/MountPowers";
-import { BOLT_DAMAGE, STONE_REACH, boltReaches, FoesContext, SpellContext, SweepContext } from "@/constants/CampFoes";
+import { BOLT_DAMAGE, STONE_REACH, boltReaches, FoesContext, SpellContext, SweepContext, wardPace, WardsContext } from "@/constants/CampFoes";
+import { CHILL } from "@/constants/Runes";
 import { spellPace } from "@/constants/HeroSkill";
 import { GRID_CELL } from "@/constants/GridArt";
 import { blessing, portalX, type Attacker, type Front } from "@/constants/CampFront";
@@ -45,6 +46,8 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 	/** cells the dark of the bone horse, or the skill of the rider, has held him back */
 	const dragged = useSharedValue(0);
 	const spell = React.useContext(SpellContext);
+	/** the wall he goes for (constants/Runes.ts, Doctrines.ts), and until when an arrow of ice holds him back */
+	const wards = React.useContext(WardsContext), ward = combat && wards ? wards[combat.side] : undefined, cold = useSharedValue(0);
 	/** the skill of the rider has stopped him where he stands: he neither walks nor strikes */
 	const numb = useSharedValue(false);
 	/** the picture of him that is seen: it stays while he is stopped */
@@ -178,7 +181,8 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 		ticked.value = time;
 		let h = hunt.value;
 		const open = (stage === "walk" || stage === "attack") && fade.value > .6;
-		const pace = open && !fallen ? spellPace(spell, kind, h.mode === "idle" ? x.value + half + dragged.value : h.x, time) : 1;
+		const stands = h.mode === "idle" ? x.value + half + dragged.value : h.x;
+		const pace = open && !fallen ? spellPace(spell, kind, stands, time) * wardPace(ward, kind, stands, time, cold.value) : 1;
 		numb.value = pace === 0;
 		if (pace) seen.value = frame.value;
 		else if (h.mode !== "idle") return;
@@ -360,9 +364,9 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 	const alive = !fallen && !home && !gone && (stage === "walk" || stage === "attack");
 	useEffect(() => {
 		if (!foes || !alive) return;
-		foes.set(foeKey, { kind, at: () => (fade.value < .5 ? null : seenAt()), left: () => hp - current.current.hits, urgent: () => laden, hurt: n => hurt.current(n) });
+		foes.set(foeKey, { kind, at: () => (fade.value < .5 ? null : seenAt()), left: () => (current.current.fallen ? 0 : hp - current.current.hits), urgent: () => laden, hurt: n => hurt.current(n), chill: () => { cold.value = campNow() + CHILL.ms; } });
 		return () => { foes.delete(foeKey); };
-	}, [foes, foeKey, alive, fade, x, laden]);
+	}, [foes, foeKey, alive, fade, x, laden, cold]);
 	const struck = useRef(0);
 	useEffect(() => {
 		// every blow that does not finish it knocks it back for a moment; in the style only, the walk goes on
