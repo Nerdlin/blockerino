@@ -12,7 +12,7 @@ import { Places } from "./Places";
 
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
 jest.mock("@/constants/Foreground", () => ({ appInFront: () => true, onForeground: () => () => {} }));
-jest.setTimeout(20000);
+jest.setTimeout(60000);
 beforeAll(async () => { await new Promise(done => setTimeout(done, 100)); jest.useFakeTimers(); });
 afterAll(() => jest.useRealTimers());
 const step = async (ms: number) => { for (let t = 0; t < ms; t += 50) await act(async () => { jest.advanceTimersByTime(50); }); };

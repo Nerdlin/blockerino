@@ -28,7 +28,8 @@ Written 2026-10-20 from what the owner stated; items marked **TO CONFIRM** need 
 - The pictures of the Siege (`assets/camp`, `assets/images/camp-*`) are drawn with SpriteCook (paid credits) or by the scripts
   in `scripts/`. Nothing in them comes from ElevenLabs since 2026-12-27: the oaks, the dusk and the side tents of
   the narrow view, made there on 2026-12-12, were drawn anew with SpriteCook.
-- The voice of the herald (`siege-engine/audio/voice`) is ElevenLabs, generated on 2026-12-27 under the paid Starter plan.
+- The voice of the herald (`siege-engine/audio/voice`) is ElevenLabs, generated on 2026-12-27 under the paid Starter plan;
+  the four lines of the altar, the crypt, the Colossus and the victory as well (checked that day: tier `starter`, active).
 - Screenshots in `docs/screenshots/` are screenshots of the game itself.
 
 ## Fonts

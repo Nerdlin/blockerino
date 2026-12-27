@@ -15,9 +15,11 @@ const on = (over: Partial<Front> = {}): Front => ({ ...freshFront, ...over });
 it("gives the Monarch to everybody and every other Legend a deed, an icon and words of its own", () => {
 	expect(open({})).toEqual(["silver"]);
 	const won = LEGENDS.filter((id) => id !== "silver");
-	expect(SIEGE_ACHIEVEMENTS.map((it) => it.legend).sort()).toEqual([...won].sort());
+	// the fall of the Colossus is the mark of the campaign itself, and opens nobody
+	expect(SIEGE_ACHIEVEMENTS.flatMap((it) => it.legend ?? []).sort()).toEqual([...won].sort());
+	expect(SIEGE_ACHIEVEMENTS.filter((it) => !it.legend).map((it) => it.id)).toEqual(["siege_colossus"]);
 	const pictures = SIEGE_ACHIEVEMENTS.map((it) => getAchievementGlyph(it.id)!.glyph.rows.join());
-	expect(new Set(pictures).size).toBe(won.length);
+	expect(new Set(pictures).size).toBe(SIEGE_ACHIEVEMENTS.length);
 	for (const it of SIEGE_ACHIEVEMENTS) {
 		// the server pays nothing for it, so its table of rewards does not have to know it
 		expect(it.reward).toBe(0);
@@ -59,6 +61,8 @@ describe("the deeds of a reign", () => {
 		expect(deedsBetween(on(), on({ hp }))).toEqual({ siegeRifts: 1 });
 		expect(deedsBetween(on({ hp }), on({ hp, days: 0 }))).toBeNull();
 		expect(deedsBetween(on({ hp }), on({ hp, detonated: true }))).toEqual({ siegeCaves: 1 });
+		expect(deedsBetween(on({ island: 5, days: 40, colossus: 3 }), on({ island: 5, days: 40, colossus: 0 }))).toEqual({ siegeColossus: 1 });
+		expect(deedsBetween(on(), on({ island: 5, days: 40, colossus: 0 }))).toBeNull();
 		// a lost crown takes nothing back
 		expect(deedsBetween(on({ hp, detonated: true }), on())).toBeNull();
 	});

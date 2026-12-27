@@ -1,6 +1,6 @@
 """voice_lines.py : cuts the recordings of the herald into his lines (constants/Narrator.ts) and writes them as base64 mp3 into
-siege-engine/audio/voice/{ru,en}.ts. Recordings: scripts/art/siege/voice/{ru,en}.mp3, all the lines in the order of LINES with a long
-pause between them. ElevenLabs eleven_v4, voices Nester (ru) and Silas (en), generated on 2026-12-27 under the paid Starter plan,
+siege-engine/audio/voice/{ru,en}.ts. Recordings: scripts/art/siege/voice/{ru,en}.mp3 and {ru,en}-2.mp3, the lines in the order of
+LINES with a long pause between them. ElevenLabs eleven_v4, voices Nester (ru) and Silas (en), generated on 2026-12-27 under the paid Starter plan,
 which has the commercial licence: whatever replaces them has to come from a paid plan too. Needs ffmpeg and numpy.
     python scripts/voice_lines.py [folder]    with a folder the lines are written there as files as well, to be listened to"""
 import base64, os, re, subprocess, sys
@@ -8,7 +8,7 @@ import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC, OUT, RATE = os.path.join(ROOT, "scripts/art/siege/voice"), os.path.join(ROOT, "siege-engine/audio/voice"), 44100
-LINES = ["isle", "blood", "winter", "breach", "cave", "crown", "dawn", "brute"]
+LINES = {"": ["isle", "blood", "winter", "breach", "cave", "crown", "dawn", "brute"], "-2": ["pact", "crypt", "colossus", "triumph"]}
 LOUD, PEAK = -18.0, -1.5   # LUFS of every line, and the peak it may not pass, dB
 QUIET, BETWEEN, BREATH = 10 ** (-42 / 20), .7, .28   # what counts as a pause; between two lines; the longest inside one, seconds
 
@@ -60,10 +60,12 @@ def level(x):
     return x.astype("<f4")
 
 for language in ("ru", "en"):
-    whole = load(language + ".mp3")
-    cut = groups(speech(whole))
-    assert len(cut) == len(LINES), (language, len(cut))
-    pieces = {name: line(whole, runs) for name, runs in zip(LINES, cut)}
+    pieces = {}
+    for part, names in LINES.items():
+        whole = load(language + part + ".mp3")
+        cut = groups(speech(whole))
+        assert len(cut) == len(names), (language + part, len(cut))
+        pieces.update({name: line(whole, runs) for name, runs in zip(names, cut)})
     rows = []
     for name, x in pieces.items():
         x = level(x)

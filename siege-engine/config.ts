@@ -29,7 +29,7 @@ export const SIEGE_CONFIG = {
 		/** how far along the line a colour travels to a part that has none near it */ spread: 10,
 		/** the raiders have to stand out: most of their line stays, and nothing changes round a glowing eye or a mask */
 		/** sheets drawn a pixel to a pixel (scripts/grid_folk.py) carry a tinted line of their own: it is left as it is */ exact: /(?:[\\/_]|%2F)grid(?:[\\/_]|%2F)(?!mount)/i,
-		enemies: { files: /greed|monster|fiend|nest|abyss|kidnap|grid(?:[\\/_]|%2F)(?:mask|brute|flyer|hunter)/i, selOutStrength: 0.4, width: 1, eyes: 2, eyeLight: 0.72 },
+		enemies: { files: /colossus|greed|monster|fiend|nest|abyss|kidnap|grid(?:[\\/_]|%2F)(?:mask|brute|flyer|hunter)/i, selOutStrength: 0.4, width: 1, eyes: 2, eyeLight: 0.72 },
 	},
 	/** Air between us and a layer: how far its colours go towards the sky by day (`haze`), and how rich they are (`rich`, 1 as drawn). */
 	air: {

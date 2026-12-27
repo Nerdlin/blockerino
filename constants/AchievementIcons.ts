@@ -642,6 +642,20 @@ export const ACHIEVEMENT_GLYPHS = {
 			"dcddddcdd",
 		],
 	},
+	colossus: {
+		palette: { a: "#5B6472", b: "#C026D3", c: "#EF4444", d: "#8B95A5" },
+		rows: [
+			".d.d.d.d.",
+			".ddddddd.",
+			"aabbbbbaa",
+			"a.baccb.a",
+			"a.baccb.a",
+			"aabbbbbaa",
+			"d.aaaaa.d",
+			"..aa.aa..",
+			"..dd.dd..",
+		],
+	},
 	fiveSuns: {
 		palette: { a: "#F59E0B", b: "#FFFFFF", c: "#FDE047", d: "#0EA5E9" },
 		rows: [
@@ -763,6 +777,7 @@ export const ACHIEVEMENT_ICON_BY_ID: Record<string, AchievementGlyphName> = {
 	siege_rifts: "brokenRift",
 	siege_blood_moon: "redMoon",
 	siege_five_isles: "fiveSuns",
+	siege_colossus: "colossus",
 };
 
 // Recolours so a glyph shared by several achievements still looks distinct.

@@ -285,7 +285,7 @@ function ChainCard({
 				<Text style={[styles.howTo, { color: currentTheme.textSecondary }]} numberOfLines={2}>
 					{t(`ach.${focus.id}.unlock`)}
 				</Text>
-				{!focus.legend && <AchievementRarityLine achievementId={focus.id} />}
+				{!focus.legend && focus.reward > 0 && <AchievementRarityLine achievementId={focus.id} />}
 				{!done && (
 					<View style={styles.progressTrack}>
 						<View style={[styles.progressFill, { width: `${progressPercent}%` as `${number}%`, backgroundColor: currentTheme.buttonPrimary }]} />
@@ -321,7 +321,7 @@ function ChainCard({
 				<View style={styles.rewardChip} testID={`ach-legend-${focus.legend}`}>
 					<Text style={[styles.rewardText, { color: done ? "#4ADE80" : currentTheme.accent }]}>{t("ach.legend")}</Text>
 				</View>
-			) : done ? null : (
+			) : done || !focus.reward ? null : (
 				<View style={styles.rewardChip}>
 					<UiIcon name="coin" size={14} />
 					<Text style={[styles.rewardText, { color: currentTheme.accent }]}>+{focus.reward}</Text>

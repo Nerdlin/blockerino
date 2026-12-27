@@ -39,6 +39,8 @@ export interface AchievementStats {
 	siegeRifts: number;
 	/** Caves blown up in one reign (a high-water mark). */
 	siegeCaves: number;
+	/** the Colossus of the last island brought down */
+	siegeColossus: number;
 }
 
 export type AchievementGroup = "solo" | "versus" | "games" | "economy" | "siege";
@@ -151,6 +153,15 @@ export const SIEGE_ACHIEVEMENTS: AchievementDefinition[] = [
 		target: 5,
 		howToUnlock: "Free all 5 islands of the Siege in one reign.",
 		getCurrent: (_scores, stats) => stats.siegeCaves,
+	},
+	{
+		id: "siege_colossus",
+		chain: "siege_colossus",
+		reward: 0,
+		title: "Fall of the Colossus",
+		target: 1,
+		howToUnlock: "Bring down the Siege Colossus on the fifth island.",
+		getCurrent: (_scores, stats) => stats.siegeColossus,
 	},
 ];
 
@@ -1067,6 +1078,7 @@ export const ACHIEVEMENT_CHAIN_GROUPS: Record<string, AchievementGroup> = {
 	siege_rifts: "siege",
 	siege_blood_moon: "siege",
 	siege_five_isles: "siege",
+	siege_colossus: "siege",
 };
 
 const ACHIEVEMENT_UNLOCKED_KEY = "ACHIEVEMENTS_UNLOCKED";
@@ -1208,6 +1220,7 @@ export function getDefaultAchievementStats(): AchievementStats {
 		siegeBloodMoons: 0,
 		siegeRifts: 0,
 		siegeCaves: 0,
+		siegeColossus: 0,
 	};
 }
 
@@ -1238,6 +1251,7 @@ function mergeAchievementProgress(base: AchievementStats, progress: Partial<Achi
 		siegeBloodMoons: base.siegeBloodMoons + (progress.siegeBloodMoons || 0),
 		siegeRifts: base.siegeRifts + (progress.siegeRifts || 0),
 		siegeCaves: Math.max(base.siegeCaves, progress.siegeCaves || 0),
+		siegeColossus: base.siegeColossus + (progress.siegeColossus || 0),
 	};
 }
 

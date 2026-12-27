@@ -6,8 +6,8 @@ import type { Party } from "./Raids";
 // its event and never again, not in a later reign either; a touch ends it. While it lasts nothing can hurt the rider or the
 // walls. Pure: components/camp/Cutscene.tsx plays it.
 
-export type CutId = `isle${1 | 2 | 3 | 4 | 5}` | `cave${1 | 2 | 3 | 4 | 5}` | "blood" | "brute" | "crown";
-export const CUTS: readonly CutId[] = ["isle1", "isle2", "isle3", "isle4", "isle5", "cave1", "cave2", "cave3", "cave4", "cave5", "blood", "brute", "crown"];
+export type CutId = `isle${1 | 2 | 3 | 4 | 5}` | `cave${1 | 2 | 3 | 4 | 5}` | "blood" | "brute" | "crown" | "colossus" | "freed";
+export const CUTS: readonly CutId[] = ["isle1", "isle2", "isle3", "isle4", "isle5", "cave1", "cave2", "cave3", "cave4", "cave5", "blood", "brute", "crown", "colossus", "freed"];
 export type Cut = {
 	id: CutId; /** ms */ ms: number;
 	/** the cells the eye goes along; without them it stays with whoever has it */ from?: number; to?: number;
@@ -27,6 +27,10 @@ export const bloodCut = (portal: number): Cut => ({ id: "blood", ms: 4000, from:
 /** ms after the call: the red has begun to rise */
 export const BLOOD_WAITS_MS = 1900;
 export const bruteCut = (portal: number): Cut => ({ id: "brute", ms: 3400, from: portal + inward(portal) * 3, to: portal + inward(portal) * 6, far: true });
+/** The last of them steps out of the dark, and the eye goes up to him. */
+export const colossusCut = (portal: number): Cut => ({ id: "colossus", ms: 4000, from: portal + inward(portal) * 14, to: portal + inward(portal) * 4, far: true });
+/** The heap of blocks lies still, and the land behind it is free. */
+export const freedCut = (x: number): Cut => ({ id: "freed", ms: 4000, from: x, to: x + (x < KEEP_X ? 14 : -14) });
 /** He is out, and the rock comes down behind him. */
 export const caveCut = (island: number, rock: number): Cut => ({ id: `cave${island}` as CutId, ms: 3400, from: rock - 7, to: rock - 3 });
 /** The thief bends down for the crown: the eye is with it already (HeroHit.gazeAt). */

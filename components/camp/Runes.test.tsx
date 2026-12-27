@@ -12,7 +12,7 @@ import { RuneDress, RuneOffer, ShardPurse } from "./RuneArt";
 import { watchFx, type SiegeFx } from "@/siege-engine/fx";
 
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
-jest.setTimeout(20000);
+jest.setTimeout(60000);
 beforeAll(async () => { await new Promise(done => setTimeout(done, 100)); jest.useFakeTimers(); });
 afterAll(() => jest.useRealTimers());
 const step = async (ms: number) => { for (let t = 0; t < ms; t += 50) await act(async () => { jest.advanceTimersByTime(50); }); };

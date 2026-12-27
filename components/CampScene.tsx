@@ -15,14 +15,15 @@ import { farmGrows } from "@/constants/Frontier";
 import { ActionButton, KeyCap, type ActionIcon } from "./camp/ActionButton";
 import { eyeJumps, heroSafe, lootGaze } from "./camp/HeroLoot";
 import { Cutscene, cutSinks } from "./camp/Cutscene";
-import { BLOOD_WAITS_MS, bloodCut, bruteCut, bruteSteps, caveCut, crownCut, cutSeen, isleCut, markCut, remembered, type Cut } from "@/constants/Cutscene";
+import { BLOOD_WAITS_MS, bloodCut, bruteCut, bruteSteps, caveCut, colossusCut, crownCut, freedCut, cutSeen, isleCut, markCut, remembered, type Cut } from "@/constants/Cutscene";
 import { SkillGlow } from "./camp/SkillGlow";
 import { RIM_STEPS, SkillButton, SupplyMark } from "./camp/SkillButton";
 import { castSpell, chargeAt, DAWN_MENDS, PUSH, RALLY, SHADE_MS, SHADE_SAFE_MS, skillOf, skillReady, spellBite, spellPace, spendSkill, type Spell } from "@/constants/HeroSkill";
 import { BRACED, FREE_BARRELS, pickCard, spendSupply } from "@/constants/SortieGift";
 import { frontRune, frontSite, runesFor, setRune, shocks, SHOCK, STAKES, RUNES, shardsOf, type Rune, type RuneSite, runeKind } from "@/constants/Runes";
 import { chooseDoctrine, doctrineDue, DOCTRINES, FLASH, flashes, holds, rhythmSkill, THORNS, type Doctrine } from "@/constants/Doctrines";
-import { deepBlow } from "@/constants/Colossus";
+import { COLOSSUS_HP, CALL, colossusComes, colossusLeft, deepBlow } from "@/constants/Colossus";
+import { Colossus, ColossusBar } from "./camp/Colossus";
 import { acceptPact, altarAwake, ambush, caveStrength, charged, cryptX, cursed, DARK, darkPrice, fillSign, foggy, healerHere, healerX, hidesPlace, monolithX, IDOLS_REST, isleSkill, LIGHT, nestsLeft, placesOn, ripening, sendToCrypt, SIGN_COINS, SIGNS, stormy, strikeNest, VOLLEY, wantsSign, type Pact, type Place } from "@/constants/Isles";
 import { Pack } from "./camp/Pack";
 import { Places } from "./camp/Places";
@@ -1009,6 +1010,46 @@ function SurfaceScene({
 		if (westWear === 1 && ringed("west") && !fell.west) lose("west");
 		if (eastWear === 1 && ringed("east") && !fell.east) lose("east");
 	}, [stage, westWear, eastWear]);
+	// ---- the Siege Colossus of the last island (constants/Colossus.ts): with which raid he comes, and from which side
+	const [giant, setGiant] = React.useState<{ id: number; side: Flank; left: number } | null>(null), giantHp = React.useRef(COLOSSUS_HP);
+	const [guests, setGuests] = React.useState<{ id: number; x: number }[]>([]);
+	/** his heap lies where he fell until the next evening */
+	const [ruin, setRuin] = React.useState<number>();
+	const giantDue = own && interactive && colossusComes(front, moon);
+	useEffect(() => {
+		if (raidStage === "walk") {
+			setRuin(undefined);
+			setGuests([]);
+			setGiant(giantDue ? { id: campNow(), side: leading, left: colossusLeft(front) } : null);
+			giantHp.current = colossusLeft(front);
+		}
+		if (raidStage !== "away") return;
+		const clear = setTimeout(() => { setGiant(was => giantHp.current > 0 ? null : was); setGuests([]); }, 1500);
+		return () => clearTimeout(clear);
+	}, [raidStage]);
+	// what he has lost is written down a few times a second, and at once when he falls
+	const giantDirty = React.useRef(false);
+	const noteGiant = React.useCallback(() => {
+		if (!giantDirty.current) return;
+		giantDirty.current = false;
+		const left = giantHp.current;
+		setFront(prev => prev.colossus === left ? prev : { ...prev, colossus: left });
+	}, [setFront]);
+	const giantHurt = React.useCallback((left: number) => { giantHp.current = left; giantDirty.current = true; if (!left) noteGiant(); }, [noteGiant]);
+	useEffect(() => {
+		if (!giant) return;
+		const write = setInterval(noteGiant, 300);
+		return () => { clearInterval(write); noteGiant(); };
+	}, [giant, noteGiant]);
+	// the night waits for him, but not for ever
+	useEffect(() => {
+		if (!giant || stage !== "attack") return;
+		const since = campNow(), keep = setInterval(() => { if (giantHp.current > 0 && campNow() - since < 95000) extend.current?.(9000); }, 3000);
+		return () => clearInterval(keep);
+	}, [giant, stage]);
+	const giantBlow = React.useCallback((side: Flank, much: number) => wound({ [side]: much }), [wound]);
+	const giantCall = React.useCallback((x: number) => setGuests(list => [...list, { id: campNow(), x }]), []);
+	const giantFell = React.useCallback((x: number) => { setRuin(x); emitFx({ t: "victory" }); }, []);
 	// Burning stakes and iron thorns: whoever stands at such a wall is hurt, each by his own clock.
 	const pricks = own && interactive && (holds(front, "thorns") || (["west", "east"] as const).some(side => frontRune(front, side) === "fire"));
 	const prick = React.useRef((_last: Map<string, number>) => {});
@@ -1236,7 +1277,7 @@ function SurfaceScene({
 		emitFx({ t: "riftHit", x });
 		emitFx({ t: "curse", x, up: 3, loud: burst });
 		// the first blow wakes it: they pour out, and a knight sets out after his king
-		if (front.crypt === undefined) { setPack(campNow()); emitFx({ t: "shake", px: 3 }); }
+		if (front.crypt === undefined) { setPack(campNow()); emitFx({ t: "shake", px: 3 }); emitFx({ t: "say", line: "crypt" }); }
 		setFront(prev => { const struck = strikeNest(prev, blow); return prev.crypt === undefined ? sendToCrypt(struck, campNow()) : struck; });
 	}, [front, setFront]);
 	// the last nest is gone: the light comes back into the wood, and the healer pitches his tent
@@ -1867,6 +1908,7 @@ function SurfaceScene({
 			setFront(prev => acceptPact(prev, pact, price === "wall" && bleeds ? { side: bleeds, bears: gateHealth(prev, bleeds, outward[bleeds]) } : undefined));
 			setPraying(false);
 			emitFx(pact === "dark" ? { t: "curse", x: heroX.value, up: 5, loud: true } : { t: "bless", x: heroX.value });
+			emitFx({ t: "say", line: "pact" });
 			if (price === "wall" && bleeds) emitFx({ t: "wallBlow", x: boundary[bleeds], breach: false, out: bleeds === "west" ? -1 : 1 });
 		} finally { spending.current = false; }
 	};
@@ -1955,6 +1997,11 @@ function SurfaceScene({
 		return () => { globalThis.clearInterval(wait); if (!cutNow.current) holdCamp("scene", false); };
 	}, [awaited, islandId, stageCut, setFront]);
 	useEffect(() => {
+		if (stageable && raidStage === "walk" && giantDue && !cutSeen(front, "colossus")) {
+			// the last of them: the revenge shakes the ground first, and he is the one who shakes it
+			const steps = setTimeout(() => stageCut(colossusCut(portalX(latest.current.front, leading))), wrath ? 3200 : 1900);
+			return () => clearTimeout(steps);
+		}
 		if (!stageable || raidStage !== "walk" || wrath) return;
 		if (moon === "blood" && !cutSeen(front, "blood")) {
 			// the western portal stands at the open sea, where the whole sky is seen
@@ -1967,10 +2014,16 @@ function SurfaceScene({
 		return () => clearTimeout(out);
 	}, [stageable, raidStage]);
 	useEffect(() => { if (stageable && collapse === "blast") stageCut(caveCut(islandId, portalX(front, "east"))); }, [stageable, collapse]);
+	useEffect(() => {
+		if (ruin === undefined) return;
+		const still = setTimeout(() => { if (stageable) stageCut(freedCut(ruin)); }, 2900);
+		return () => clearTimeout(still);
+	}, [ruin]);
 	useEffect(() => { if (stageable && ending === "taken") stageCut(crownCut); }, [stageable, ending]);
 	// the herald, whether a scene goes with it or not
 	const say = (line: Line, ms: number) => { const told = setTimeout(() => emitFx({ t: "say", line }), ms); return () => clearTimeout(told); };
 	useEffect(() => { if (interactive && own && raidStage === "walk" && moon === "blood") return say("blood", BLOOD_WAITS_MS + 500); }, [interactive, own, raidStage, moon]);
+	useEffect(() => { if (giant) return say("colossus", wrath ? 3700 : 2400); }, [giant?.id]);
 	useEffect(() => { if (interactive && own && collapse === "blast") return say("cave", 1100); }, [interactive, own, collapse]);
 	useEffect(() => { if (interactive && own && ending === "taken") return say("crown", 200); }, [interactive, own, ending]);
 	useEffect(() => { if (landing && interactive && named !== islandId) return say("isle", 1200); }, [landing, interactive]);
@@ -1996,6 +2049,7 @@ function SurfaceScene({
 	}, [omen, dawn, day]);
 	const reign = own && interactive && !!shop && !front.tunnel && !collapse && !cut && reignDue(front);
 	const feast = own && interactive && !!shop && !front.tunnel && !collapse && !cut && !reign ? triumph(front) : 0;
+	useEffect(() => { if (feast === 2) return say("triumph", 900); }, [feast]);
 	const [loadedTower, setLoadedTower] = React.useState("");
 	const towerReady = loadedTower === (styles?.tower ?? "classic") + heights.tower;
 	// the tower of the castle has a height of its own
@@ -2057,6 +2111,11 @@ function SurfaceScene({
 				{!!newcomer && <Walker key={newcomer} testID="camp-newcomer" sheet={folkLook.villager} scale={scale} from={SITE.tent} to={boundary.east + 1} speed={10} quiet={!animate} onArrive={() => setNewcomer(0)} />}
 				{own && !!front.decay && [boundary.west, boundary.east, KEEP_X].map((x, i) => <Neglect key={i} x={x} w={i === 2 ? 10 : 3} h={i === 2 ? 10 : 6} scale={scale} amount={front.decay!} />)}
 				</View>
+				{giant && own && <View style={StyleSheet.absoluteFill} pointerEvents="none"><Colossus key={giant.id} side={giant.side} portal={portalX(front, giant.side)} gate={boundary[giant.side]} down={(giant.side === "west" ? westWear : eastWear) === 1} march={MARCH_MS + (wrath ? WRATH_WAKES_MS : 0)} stage={raidStage} left={giant.left}
+					blow={giantBlow} call={giantCall} hurt={giantHurt} fell={giantFell} contact={contact} heroX={heroX} manual={manual} pickup={interactive ? shop?.pickup : undefined} scale={scale} quiet={!animate} />
+					{guests.map(({ id, x }) => <View key={id} style={StyleSheet.absoluteFill} {...siegeTag({ siege: "units" })}><Pack kinds={CALL.guests} from={x} reach={Math.max(3, Math.abs(x - boundary[giant.side]) - 1)} way={giant.side === "west" ? 1 : -1} ms={30000} over={stage !== "attack" || !!ruin} done={() => setGuests(list => list.filter(it => it.id !== id))}
+						combat={{ front, side: giant.side, hit: clashHit, gate: boundary[giant.side], pikes: !!front.pikes, night, down: (giant.side === "west" ? westWear : eastWear) === 1 }} level={menaceOf(front)} heroX={heroX} manual={manual} galloping={gallop} pickup={interactive ? shop?.pickup : undefined} contact={contact} slain={slain} mount={localMount ? steed : ""} quiet={!animate} scale={scale} /></View>)}
+				</View>}
 				{pack !== undefined && own && <View style={StyleSheet.absoluteFill} pointerEvents="none" {...siegeTag({ siege: "units" })}><Pack key={pack} kinds={ambush(front)} from={cryptX(front.island)} reach={16} way={-1} ms={26000} over={stage !== "away"} done={() => setPack(undefined)}
 					combat={{ front, side: "east", hit: clashHit, gate: cryptX(front.island) - 40, pikes: false, night: 9, down: true }} level={menaceOf(front)} heroX={heroX} manual={manual} galloping={gallop} pickup={interactive ? shop?.pickup : undefined} contact={contact} slain={slain} mount={localMount ? steed : ""} quiet={!animate} scale={scale} /></View>}
 				{teach && !landing && <Ghost step={teach} heroX={heroX} scale={scale} quiet={!animate} gone={leave} />}
@@ -2107,6 +2166,7 @@ function SurfaceScene({
 				{clean ? <PurseSlide wanted={!!offer || held.count > 0} stamp={coins + ":" + denied}><SiegePurse coins={inPurse} gems={own ? gems(front) + (front.vault ?? 0) : 0} size={purse} denied={denied} /></PurseSlide>
 					: <SiegePurse coins={inPurse} gems={own ? gems(front) + (front.vault ?? 0) : 0} size={purse} denied={denied} />}
 			</View>}
+			{giant && own && roomy && !staged && (raidStage === "walk" || raidStage === "attack") && (front.colossus ?? COLOSSUS_HP) > 0 && <ColossusBar left={front.colossus ?? COLOSSUS_HP} name={t("camp.colossus")} width={width} />}
 			{clean && own && <SavingCrown mark={(front.days ?? 0) + ":" + islandId} text={t("camp.saving")} />}
 			{interactive && !clean && <HudStamina ride={ride} />}
 			{interactive && !staged && shop?.hire && <CoastActions trader={trader} horn={horn} linked={setLinked} offer={(label, x, pay) => crowded || mission ? null : <View pointerEvents="box-none" style={dock}><CampPayment {...stall(x, 1)} key={label} label={label} price={1} big={roomy} affordable={shop.coins >= 1}
@@ -2186,7 +2246,7 @@ function SurfaceScene({
 			{doctrine && <ChoiceCards key={"doctrine" + doctrine} testID="doctrine-choice" title={t("camp.doctrine." + doctrine)} cards={DOCTRINES[doctrine].map(id => ({ id, art: CARD_ART[id], name: t("camp.doctrine." + id), about: t(`camp.doctrine.${id}.about`) }))}
 				onPick={id => { setFront(prev => chooseDoctrine(prev, id as Doctrine)); emitFx({ t: "bless", x: heroX.value }); }} />}
 			{laid && <ChoiceCards key="cards" testID="sortie-choice" title={t("siege.pick")} cards={giftChoices(laid, t)} onPick={id => { setFront(prev => pickCard(prev, Number(id))); emitFx({ t: "spark", x: heroX.value }); }} />}
-			{cut && <Cutscene key={cut.id} cut={cut} words={cutWords} detail={cut.id.startsWith("isle") ? t(`camp.isle.${islandId}.law`) : undefined} height={rows * scale} big={roomy} done={endCut} />}
+			{cut && <Cutscene key={cut.id} cut={cut} words={cutWords} detail={cut.id.startsWith("isle") ? t(`camp.isle.${islandId}.law`) : cut.id === "freed" ? t("camp.cut.freed.about") : undefined} height={rows * scale} big={roomy} done={endCut} />}
 			{mapOpen && interactive && !!front.boat && <CampMap front={front} width={width} height={rows * scale} quiet={!animate} sail={setSail} close={() => openMap(false)} />}
 			{!!feast && <CampFinale key={feast} front={front} kind={feast as 1 | 2} width={width} height={rows * scale} quiet={!animate} reward={shop?.expedition?.victory} done={() => setFront(prev => ({ ...prev, hailed: feast }))} />}
 		</View></CleanContext.Provider>

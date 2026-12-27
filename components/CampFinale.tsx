@@ -18,6 +18,7 @@ export default function CampFinale({ front, kind, width, height, quiet, done, re
 	const lines: [string, string][] = [
 		[t("camp.finale.days"), roman(Math.min(3999, stats.days))], [t("camp.finale.caves"), stats.caves + "/5"], [t("camp.finale.portals"), stats.portals + "/" + RIFTS_ALL],
 		[t("camp.finale.beacons"), stats.beacons + "/5"], [t("camp.finale.guides"), stats.guides + "/4"], [t("camp.finale.shrines"), stats.shrines + "/4"], [t("camp.finale.mounts"), stats.mounts + "/" + MOUNTS_ALL],
+		...(front.colossus === 0 ? [[t("camp.finale.colossus"), t("camp.finale.slain")] as [string, string]] : []),
 	];
 	const k = big ? Math.max(1, Math.min(2, Math.floor(height / 260))) : .7;
 	return <View testID="camp-finale" style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0, zIndex: 10, backgroundColor: "#160C22", overflow: "hidden" }}>

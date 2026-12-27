@@ -17,5 +17,7 @@ export function deedsBetween(was: Front, now: Front): Partial<AchievementStats> 
 	const broken = campaignStats(now).portals - campaignStats(was).portals;
 	if (broken > 0) deeds.siegeRifts = broken;
 	if (cavesDown(now) > cavesDown(was)) deeds.siegeCaves = cavesDown(now);
+	// a save that has just been read is another day or another shore
+	if (now.colossus === 0 && was.colossus !== 0 && was.island === now.island && was.days === now.days) deeds.siegeColossus = 1;
 	return Object.keys(deeds).length ? deeds : null;
 }

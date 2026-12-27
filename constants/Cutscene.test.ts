@@ -1,12 +1,12 @@
 import { advanceExpedition, freshFront, lostFront, type Front } from "./CampFront";
 import { MARCH_MS, WORLD_W } from "./CampWorld";
-import { bloodCut, bruteCut, bruteSteps, caveCut, crownCut, cutAt, cutSeen, CUTS, isleCut, markCut, remembered, type Cut } from "./Cutscene";
+import { bloodCut, bruteCut, bruteSteps, caveCut, colossusCut, crownCut, freedCut, cutAt, cutSeen, CUTS, isleCut, markCut, remembered, type Cut } from "./Cutscene";
 import { encodeFront, restoreFront } from "./FrontStorage";
 import { challenges } from "./i18n/challenges";
 
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
 
-const ALL: Cut[] = [1, 2, 3, 4, 5].flatMap(n => [isleCut(n), caveCut(n, 582)]).concat(bloodCut(58), bloodCut(582), bruteCut(58), bruteCut(582), crownCut);
+const ALL: Cut[] = [1, 2, 3, 4, 5].flatMap(n => [isleCut(n), caveCut(n, 582)]).concat(bloodCut(58), bloodCut(582), bruteCut(58), bruteCut(582), crownCut, colossusCut(596), freedCut(470));
 
 it("has every scene once, two to four seconds long, with one line of words in both languages", () => {
 	expect(new Set(ALL.map(c => c.id))).toEqual(new Set(CUTS));

@@ -209,6 +209,9 @@ export const achievements: ScreenDictionary = {
 		"ach.siege_five_isles.title": "Sun over Five Isles",
 		"ach.siege_five_isles.unlock": "Free all 5 islands of the Siege in one reign.",
 		"achc.siege_five_isles": "Siege: Legend",
+		"ach.siege_colossus.title": "Fall of the Colossus",
+		"ach.siege_colossus.unlock": "Bring down the Siege Colossus on the fifth island.",
+		"achc.siege_colossus": "Siege: Campaign",
 
 		// first_steps
 		"ach.first_steps.title": "First Steps",
@@ -542,6 +545,9 @@ export const achievements: ScreenDictionary = {
 		"ach.siege_five_isles.title": "Солнце пяти островов",
 		"ach.siege_five_isles.unlock": "Освободи все 5 островов Осады за одно правление.",
 		"achc.siege_five_isles": "Осада: Легенда",
+		"ach.siege_colossus.title": "Падение Колосса",
+		"ach.siege_colossus.unlock": "Одолей Осадного Колосса на пятом острове.",
+		"achc.siege_colossus": "Осада: Кампания",
 
 		// first_steps
 		"ach.first_steps.title": "Первые шаги",
