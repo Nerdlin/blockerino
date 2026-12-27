@@ -1805,7 +1805,7 @@ function SurfaceScene({
 	useEffect(() => { if (interactive && own && ending === "taken") return say("crown", 200); }, [interactive, own, ending]);
 	useEffect(() => { if (landing && interactive && named !== islandId) return say("isle", 1200); }, [landing, interactive]);
 	// behind the scene of a new shore the hour stands still, and the timers of the camp with it
-	useEffect(() => { if (cut?.held) emitFx({ t: "say", line: "isle" }); }, [cut]);
+	useEffect(() => { if (cut?.held) emitFx({ t: "say", line: "isle" }); else if (cut?.id === "brute") emitFx({ t: "say", line: "brute" }); }, [cut]);
 	const endCut = (skipped: boolean) => {
 		const was = cut;
 		setCut(null);
