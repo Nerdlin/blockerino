@@ -111,7 +111,7 @@ export function squadPosition(order:Assault, now:number) {
 	const from=order.origin ?? BANNER_X;
 	const phase = elapsed >= 24000 && elapsed < 30000 ? (elapsed - 24000) % 2000 : 0;
  const lunge = order.charge ? Math.max(0, 1 - Math.abs(phase - 250) / 250) * (order.side === "east" ? 5 : -5) : 0;
- return lunge+from+((order.target ?? (order.side==="east"?622:18))+(order.side==="east"?-7:7)-from)*p;
+ return lunge+from+((order.target ?? (order.side==="east"?686:-16))+(order.side==="east"?-7:7)-from)*p;
 }
 export function clash(front: Front, side:Flank, x:number, kind:Attacker, now:number) {
 	const order=front.assault;

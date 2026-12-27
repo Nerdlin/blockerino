@@ -562,7 +562,7 @@ export function CampWorldLife({ heights: built, bowsHeld, hammersHeld, mill = 0,
 			</View>}
 		{archers > 0 && daylight && !winter && <ForestDeer lure={mountUp === "stag"} prey={deerPrey} key={today} start={born.current ? 150 : 171} west={105} east={FARM_X - 3} mark={FARM_X - 3} bow={FARM_X + 10} loose={roused} onMarked={() => setMarked(today)} {...drops} />}
 		{/* a second one grazes before the eastern wall: driven up to it he stands under the bows of those who guard it */}
-		{archers > 0 && high.east > 0 && daylight && !winter && <ForestDeer lure={mountUp === "stag"} key={"east" + today} start={540} west={rightWall + 11} east={556} mark={rightWall + 12} bow={bowman("east", 0)} loose={eastMarked === today} onMarked={() => setEastMarked(today)} {...drops} />}
+		{archers > 0 && high.east > 0 && daylight && !winter && <ForestDeer lure={mountUp === "stag"} key={"east" + today} start={576} west={rightWall + 11} east={598} mark={rightWall + 12} bow={bowman("east", 0)} loose={eastMarked === today} onMarked={() => setEastMarked(today)} {...drops} />}
 		{winter && mill > 0 && <WinterBush x={bush} picked={quiet ? harvest : berries} scale={scale} />}
 		{winter && !!crops.mill && harvest && (quiet || berries) && <CoinDrop {...drops} x={bush - 2} />}
 		{recruits.map((time, i) => !(i === 0 && onWall) && <Recruitee key={recruits.indexOf(time) === i ? time : `${time}-${i}`} time={time} index={i} post={posts[i]} home={bedtime(6 + i)}

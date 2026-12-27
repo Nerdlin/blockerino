@@ -247,6 +247,14 @@ export function tumble(kind: "leaf" | "chip" | "clod"): Strip {
 	return s;
 }
 
+/** A small bird going away: wings up, level, down and level again. White, for the tint. */
+export function bird(): Strip {
+	const SHAPES = [["#...#", ".#.#.", "..#+.", "....."], [".....", "##.##", "..#+.", "....."], [".....", "..#..", ".##+.", "#...#"]];
+	const s = strip(5, 4, 4);
+	[0, 1, 2, 1].forEach((k, f) => SHAPES[k].forEach((row, y) => [...row].forEach((c, x) => { if (c !== ".") put(s, f, x, y, MATTER.pale[c === "#" ? 0 : 1]); })));
+	return s;
+}
+
 /** A broken stone turning over: flat faces, the light always from the upper left. White, for the tint. */
 export function stone(r: number, seed: number): Strip {
 	const size = r * 2 + 1, s = strip(size, size, 4), random = seeded(seed), sides = 6;
@@ -278,6 +286,7 @@ export const ART = {
 	flash12: () => flash(px(12), 5, 3), flash26: () => flash(px(26), 6, 5), flash60: () => flash(px(60), 7, 8),
 	glint2: () => glint(px(2)), glint4: () => glint(px(4), 7),
 	stone4: () => stone(px(2), 3), stone6: () => stone(px(3), 7), stone9: () => stone(px(4), 11),
+	bird,
 	leaf: () => tumble("leaf"), chip: () => tumble("chip"), clod: () => tumble("clod"),
 	lick12: () => flame(px(7), px(12), 8, 3, { soot: false }), lick20: () => flame(px(10), px(20), 8, 5, { soot: false }), lick32: () => flame(px(15), px(32), 8, 9, { soot: false }),
 	burn16: () => flame(px(16), px(13), 8, 4, { soot: false, tongues: 3 }), burn28: () => flame(px(28), px(20), 8, 6, { soot: false, tongues: 4 }),

@@ -15,13 +15,13 @@ const grove = (...trees: [Plant, number, boolean?][]): Tree[] => trees.map(([pla
 /** The front row, west to east. The six plots a builder can clear keep a tree of their own (PLOT_TREES). */
 export const GROVES: readonly (readonly Tree[])[] = [
 	// from the shore to the western portal
-	grove(["fir-lean", -15], ["oak-gnarled", -8.5], ["pine-old", -2]),
-	grove(["maple", 7.5], ["fir-broad-b", 13], ["snag-b", 18.5], ["oak-broad", 24.5]),
+	grove(["fir-lean", -49], ["oak-gnarled", -42.5], ["pine-old", -36]),
+	grove(["maple", -26.5], ["fir-broad-b", -21], ["snag-b", -15.5], ["oak-broad", -9.5]),
 	// the deep wood of the western portal
-	grove(["fir-tall", 31.5], ["twin", 37], ["pine-high", 42.5, true], ["fir-broad", 46.5]),
-	grove(["oak-broad", 55.5], ["fir-lean", 61], ["snag", 65.5]),
-	grove(["pine-old", 76], ["fir-tall-b", 81.5, true], ["oak-gnarled", 87.5], ["fir-broad-b", 92.5]),
-	grove(["birch-b", 102], ["twin", 107.5, true], ["fir-tall", 112]),
+	grove(["fir-tall", -2.5], ["twin", 3], ["pine-high", 8.5, true], ["fir-broad", 12.5]),
+	grove(["oak-broad", 21.5], ["fir-lean", 27], ["snag", 31.5]),
+	grove(["pine-old", 57.5], ["fir-tall-b", 63, true], ["oak-gnarled", 69], ["fir-broad-b", 74]),
+	grove(["birch-b", 94.5], ["twin", 100, true], ["fir-tall", 104.5]),
 	// the edge of the wood, up to the farm
 	grove(["maple", 127.5], ["birch-twin", 132.5], ["maple-slim", 137, true]),
 	grove(["leaning", 158.5], ["birch", 164]),
@@ -35,26 +35,39 @@ export const GROVES: readonly (readonly Tree[])[] = [
 	grove(["maple-b", 463.5]),
 	// the deep wood round the camp of the vagrants and the eastern portal
 	grove(["oak-gnarled", 485.5, true], ["birch-twin", 491], ["fir-lean", 495.5]),
-	grove(["pine-high", 504.5], ["fir-broad", 509], ["twin", 516.5], ["fir-tall", 521.5, true]),
-	grove(["snag", 531], ["oak-broad", 536, true], ["fir-tall-b", 541.5]),
-	grove(["pine-old", 552.5, true], ["fir-lean", 558, true], ["maple", 562.5]),
-	grove(["fir-broad", 572.5, true], ["birch", 577.5], ["oak-gnarled-b", 583, true]),
-	grove(["fir-tall", 593.5], ["twin", 599], ["pine-old-b", 605.5], ["fir-broad-b", 609.5, true]),
-	grove(["snag-b", 618], ["oak-broad-b", 622.5]),
-	grove(["fir-tall-b", 648]),
+	grove(["pine-high", 515.5], ["fir-broad", 520], ["twin", 527.5], ["fir-tall", 532.5, true]),
+	grove(["snag", 562], ["oak-broad", 567, true], ["fir-tall-b", 572.5]),
+	grove(["pine-old", 595, true], ["fir-lean", 600.5, true], ["maple", 605]),
+	grove(["fir-broad", 617.5, true], ["birch", 622.5], ["oak-gnarled-b", 628, true]),
+	grove(["fir-tall", 657.5], ["twin", 663], ["pine-old-b", 669.5], ["fir-broad-b", 673.5, true]),
+	grove(["snag-b", 682], ["oak-broad-b", 686.5]),
+	grove(["fir-tall-b", 712]),
 	// between the last portal of the road and the rock of the cave
-	grove(["pine-old", 655], ["snag", 660.5], ["fir-lean", 666]),
+	grove(["pine-old", 719], ["snag", 724.5], ["fir-lean", 730]),
 ];
 /**
  * The wood between the western portal and the shore. It is younger than the rest, and its trees are counted after all the others: a save
  * knows a felled tree by its number.
  */
 export const SHORE_GROVES: readonly (readonly Tree[])[] = [
-	grove(["fir-tall-b", -73], ["oak-gnarled", -66.5], ["pine-high", -61]),
-	grove(["maple-b", -52], ["fir-tall-b", -46.5], ["pine-old", -40.5], ["oak-broad-b", -34]),
-	grove(["snag", -27], ["oak-broad", -21.5]),
+	grove(["fir-tall-b", -109], ["oak-gnarled", -102.5], ["pine-high", -97]),
+	grove(["maple-b", -88], ["fir-tall-b", -82.5], ["pine-old", -76.5], ["oak-broad-b", -70]),
+	grove(["snag", -63], ["oak-broad", -57.5]),
 ];
-export const WOOD: readonly Tree[] = [...GROVES, ...SHORE_GROVES].flat();
+/** The longer wood, past what an old save knows: counted last for the same reason. Birches and dead wood stand near the gloomy places. */
+export const FAR_GROVES: readonly (readonly Tree[])[] = [
+	grove(["fir-tall", -116]),
+	grove(["fir-broad-b", 37, true], ["snag", 42.5], ["birch", 49]),
+	grove(["oak-gnarled-b", 79.5], ["pine-high", 85, true], ["fir-tall", 89.5, true]),
+	grove(["twin", 501], ["oak-broad", 508, true]),
+	grove(["fir-tall-b", 537.5], ["oak-broad-b", 543, true], ["oak-gnarled", 549.5], ["oak-broad", 555.5]),
+	grove(["fir-broad-b", 578], ["oak-broad-b", 584.5], ["twin", 589.5]),
+	grove(["birch-b", 611]),
+	grove(["fir-broad-b", 633.5], ["birch", 639], ["fir-tall", 645.5], ["snag", 651]),
+	grove(["fir-broad-b", 692], ["birch", 698.5], ["fir-tall", 705]),
+	grove(["oak-gnarled", 736, true], ["maple-b", 742], ["pine-high", 748]),
+];
+export const WOOD: readonly Tree[] = [...GROVES, ...SHORE_GROVES, ...FAR_GROVES].flat();
 /** The tree on each plot of constants/Frontier.ts until it is cut down. */
 export const PLOT_TREES: readonly Plant[] = ["willow", "oak-broad", "pine-old-b", "oak-gnarled", "leaning", "twin"];
 
@@ -91,7 +104,7 @@ const KIN: Record<number, Kin> = {
  * The great weeping blossoms of the last island, each alone: in a glade of either thicket, where the western wood gives way to the
  * meadow, and past the east wall of the camp, on ground where nothing is ever built. Cells; `look`: which of the two drawings.
  */
-export const BLOSSOMS: readonly { x: number; look: 1 | 2; flip?: boolean }[] = [{ x: 71, look: 2 }, { x: 254, look: 1 }, { x: 391, look: 2, flip: true }, { x: 570, look: 1, flip: true }];
+export const BLOSSOMS: readonly { x: number; look: 1 | 2; flip?: boolean }[] = [{ x: 46, look: 2 }, { x: 254, look: 1 }, { x: 391, look: 2, flip: true }, { x: 615, look: 1, flip: true }];
 /** Where the trunk is, in sixths of a cell from the middle of the picture, for the trees that lean: the axe, the mark and the fall go by the trunk. */
 const TRUNK: Partial<Record<Plant, number>> = { leaning: -13, birch: -3, "birch-b": 2.5, "maple-slim": -3, "pine-old-b": 5, "oak-gnarled": 2, "oak-gnarled-b": -3, "snag-b": 4, "fir-lean": -4, "fir-tall-b": 1, "sapling-birch": -2 };
 /** how far to move a tree so that its trunk stands on its place, cells */
@@ -114,7 +127,7 @@ export function groundKin(plant: Plant, i: number, island: number): Plant {
 }
 
 /** The two thickets, cells: from the portal to the outer wall in the west, from the vagrants to the portal in the east. */
-export const DEEP = { west: [-62, 104], east: [492, 684], fade: 14 } as const;
+export const DEEP = { west: [-98, 104], east: [492, 748], fade: 14 } as const;
 const ease = (v: number) => { const t = Math.max(0, Math.min(1, v)); return t * t * (3 - 2 * t); };
 const within = (x: number, [from, to]: readonly [number, number]) => ease((x - from + DEEP.fade) / DEEP.fade) * (1 - ease((x - to) / DEEP.fade));
 /** How deep in the wood this place is: 0 in the open, 1 under a closed roof of boughs. */
@@ -129,7 +142,7 @@ export type Stand = { from: number; to: number; dark: number; fade: number };
 // the camp of the first day, the statue, the fields, the road past the east gate, and a gap or two in the deep wood
 const VILLAGE_GLADE = 318;
 const OPENINGS: readonly (readonly [x: number, half: number, open: number])[] = [
-	[66, 6, 0.85], [203, 9, 1], [240, 8, 1], [VILLAGE_GLADE, 27, 1], [370, 10, 1], [402, 10, 1], [527, 7, 0.9], [569, 8, 0.9],
+	[36, 6, 0.85], [203, 9, 1], [240, 8, 1], [VILLAGE_GLADE, 27, 1], [370, 10, 1], [402, 10, 1], [547.7, 7, 0.9], [614, 8, 0.9],
 ];
 /** Half the glade the axe makes on each plot, and half the wood that stands there before: farm, tower, wall and again. */
 const CUT = [13, 10, 11, 13, 10, 11];
@@ -179,7 +192,7 @@ const rowOf = (seed: number, from: number, to: number, only?: readonly Plant[], 
 	}
 	return out;
 };
-export const BACKDROP: readonly Backdrop[] = [...rowOf(977, -76, -9, COAST), ...rowOf(4240, -6, 700)];
+export const BACKDROP: readonly Backdrop[] = [...rowOf(977, -134, -67, COAST), ...rowOf(4240, -64, 764)];
 
 const grown = new Map<number, readonly Backdrop[]>([[1, BACKDROP]]);
 /** The middle layer of an island: the same places, its own kinds, and still no kind twice among neighbours. */

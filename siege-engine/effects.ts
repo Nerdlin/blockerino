@@ -34,6 +34,7 @@ export type EffectStage = {
 export type EffectStep = {
 	dt: number; time: number; left: number; width: number; height: number; line: number | null; wind: number;
 	/** rain on open water */ rain: boolean; night: boolean;
+	/** still weather: now and then something touches the water */ calm?: boolean;
 	/** tops of the chimneys in view, on the screen */ chimneys: readonly { x: number; y: number }[]; chimneyCount: number;
 };
 
@@ -75,6 +76,8 @@ export class Effects {
 	private spell: { kind: SkillKind; x: number; ground: number; left: number; owed: number } | null = null;
 	private owed = 0;
 	private splashOwed = 0;
+	/** till the next ring on still water, s */
+	private ripple = 5;
 	private at = { dust: 0, glow: 0, leap: 0, ring: 0, splash: 0 };
 	constructor(private random: () => number = Math.random) {}
 
@@ -523,6 +526,17 @@ export class Effects {
 			ring.age = 0;
 			ring.wide = depth > 0.3;
 		}
+		// still water is never quite still: a ring here and there, sometimes with a plop
+		if (i.calm && line !== null && i.height - line > 6 && (this.ripple -= i.dt) <= 0) {
+			this.ripple = 4 + r() * 5;
+			const ring = this.rings[this.at.ring];
+			this.at.ring = (this.at.ring + 1) % this.rings.length;
+			ring.x = i.left + (0.1 + r() * 0.8) * i.width;
+			ring.y = line + 4 + r() * Math.min(30, i.height - line - 6);
+			ring.age = 0;
+			ring.wide = true;
+			if (r() < 0.4) this.plop(ring.x, ring.y);
+		}
 		for (let n = 0; n < this.rings.length; n++) {
 			const ring = this.rings[n], from = n * RING_PARTS;
 			if (ring.age < RING_LIFE) ring.age += i.dt;
@@ -546,12 +560,17 @@ export class Effects {
 			b.alpha = b.age >= b.life ? 0 : 0.6;
 		}
 		for (; this.splashOwed >= 1; this.splashOwed--) {
-			const at = this.at.splash, x = i.left + r() * i.width;
-			this.at.splash = (at + 1) % EFFECT_POOLS.splashes;
-			for (let k = 0; k < 2; k++) {
-				const b = this.water[base + at * 2 + k];
-				b.x = x; b.y = line! - 1; b.vx = (k ? 1 : -1) * (5 + r() * 8); b.vy = -16 - r() * 14; b.age = 0; b.life = 0.16 + r() * 0.08; b.w = 1; b.h = 1; b.color = 0xd6e8f8; b.alpha = 0.6;
-			}
+			this.plop(i.left + r() * i.width, line! - 1);
+		}
+	}
+
+	/** Two drops thrown up from one place. */
+	private plop(x: number, y: number) {
+		const r = this.random, at = this.at.splash, base = this.rings.length * RING_PARTS;
+		this.at.splash = (at + 1) % EFFECT_POOLS.splashes;
+		for (let k = 0; k < 2; k++) {
+			const b = this.water[base + at * 2 + k];
+			b.x = x; b.y = y; b.vx = (k ? 1 : -1) * (5 + r() * 8); b.vy = -16 - r() * 14; b.age = 0; b.life = 0.16 + r() * 0.08; b.w = 1; b.h = 1; b.color = 0xd6e8f8; b.alpha = 0.6;
 		}
 	}
 

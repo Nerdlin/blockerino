@@ -1638,7 +1638,7 @@ function SurfaceScene({
 	const lastTap = React.useRef({ time: 0, dir: 0 });
 	// Stopped on the grass a tired mount lowers his head, and is fresh again in a moment
 	const [eating, setEating] = React.useState(false);
-	const meal = useSharedValue(0), head = useSharedValue(false);
+	const meal = useSharedValue(0), head = useSharedValue(false), stood = useSharedValue(0);
 	const grazes = canGraze(steed, season === "winter");
 	/** a unicorn eats once a day even when he is not tired: that is where his coins come from */
 	const craving = steed === "unicorn" && own && season !== "winter" && stage === "away" && front.grazed !== (front.days ?? 0);
@@ -1857,7 +1857,10 @@ function SurfaceScene({
 			meal.value += dt;
 			if (meal.value > GRAZE_AFTER + 2.6 && ride.value.stamina === 1) meal.value = -1;
 		}
-		const bites = meal.value > GRAZE_AFTER;
+		// left standing on grass he grazes of his own accord: after a few seconds head down, up to look about, and down again
+		const grassy = onGrass(heroX.value, glades, pasture) || ((heroX.value < pasture[0] || heroX.value > pasture[1]) && heroX.value > PIER_X + inset + 22 && heroX.value < RIFT_EAST - inset - 20);
+		stood.value = dir.value || velocity.value || !manual.value || !grazes || !grassy ? 0 : stood.value + dt;
+		const bites = meal.value > GRAZE_AFTER || (stood.value > 3 && (stood.value - 3) % 8 < 4.5);
 		if (bites !== head.value) {
 			head.value = bites;
 			runOnJS(setEating)(bites);

@@ -20,8 +20,8 @@ export const isleSkill = (front: Pick<Front, "island">, skill: Skill): Skill => 
 
 /** Where they stand, cells: the altar in the western wood behind the stocks, the crypt far in the east before the last portals (on the
  * fourth island past the mine), the monolith beyond the eastern outer wall, the healer in its shelter. CampLayout.test.ts measures them. */
-export const altarX = 73, monolithX = 491.6, healerX = 468.2;
-export const cryptX = (island?: number) => (islandNumber(island) === 4 ? 581 : 568);
+export const altarX = 50, monolithX = 491.6, healerX = 468.2;
+export const cryptX = (island?: number) => (islandNumber(island) === 4 ? 626 : 613);
 /** half of each, cells */
 export const HALF = { altar: 9, crypt: 11.25, monolith: 5.25, healer: 5.5 } as const;
 export type Place = "altar" | "crypt" | "monolith";

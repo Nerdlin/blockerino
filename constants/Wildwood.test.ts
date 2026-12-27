@@ -35,10 +35,10 @@ it("grows in groves with glades between them", () => {
 });
 
 it("is deep at the portals and the vagrants, and open in the village", () => {
-	for (const x of [RIFT_WEST + 10, 60, 90, 492, 540, 600, RIFT_EAST]) expect(thicket(x)).toBeGreaterThan(0.9);
+	for (const x of [RIFT_WEST + 10, 30, 90, 500, 576, 660, RIFT_EAST]) expect(thicket(x)).toBeGreaterThan(0.9);
 	for (const x of [150, 207, 288, 351, 406, 440]) expect(thicket(x)).toBe(0);
 	// trees to a cell of the middle layer
-	const cells = Array.from({ length: 640 }, (_, x) => x), dark = (x: number) => thicket(seenFrom(x)) > 0.9;
+	const cells = Array.from({ length: 690 }, (_, x) => x), dark = (x: number) => thicket(seenFrom(x)) > 0.9;
 	const density = (deep: boolean) => BACKDROP.filter((b) => dark(b.x) === deep).length / cells.filter((x) => dark(x) === deep).length;
 	expect(density(true)).toBeGreaterThan(density(false) * 1.6);
 });

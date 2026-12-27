@@ -19,7 +19,13 @@ export type AirInput = {
 	breath?: { x: number; way: 1 | -1; moving: boolean };
 	/** fireflies do not come out under a blood moon */
 	blood?: boolean;
+	/** how deep in the wood the middle of the view is, 0..1 */
+	wood?: number;
 };
+/** soft gold-green of a firefly */
+const FIREFLIES = [0xd8e86a, 0xc2e064, 0x9fd45a];
+/** birds in a flock never number more; a flock is not followed by another sooner than this, s */
+const FLOCK_MOST = 4, FLOCK_REST = 14;
 const alive = (list: Speck[]) => list.filter((s) => s.age < s.life);
 const EMBERS = [0xfff0a0, 0xffc24a, 0xff8a2a, 0xe0521c];
 const LEAVES: Record<Season, number[]> = { spring: [0xf6c6d8, 0xfbe4ec], summer: [0x7fae4a, 0xa8c65a], autumn: [0xd9822b, 0xb9502a, 0xe0b040], winter: [] };
@@ -29,6 +35,13 @@ export class Particles {
 	private dust: Speck[] = [];
 	private drops: (Speck & { deep: number })[] = [];
 	private floats: (Speck & { seed: number })[] = [];
+	private flies: (Speck & { seed: number })[] = [];
+	private flyIn = 0;
+	private birds: (Speck & { seed: number; t: number })[] = [];
+	private flockRest = 0;
+	private ridden = 0;
+	/** where a flock burst out of the crowns in this step, sixths; else null */
+	flushed: number | null = null;
 	private leaves: (Speck & { seed: number })[] = [];
 	private rain = 0;
 	private owed = 0;
@@ -104,17 +117,21 @@ export class Particles {
 			d.alpha = snow ? 0.45 + d.deep * 0.5 : 0.24 + d.deep * 0.4;
 		}
 
-		const wanted = i.cave || i.blood ? 0 : i.dark ? C.fireflies : C.motes;
+		this.flock(i);
+		this.fireflies(i);
+		this.shed(i);
+
+		const wanted = i.cave || i.blood || i.dark ? 0 : C.motes;
 		while (this.floats.length < wanted) this.floats.push({ x: i.left + r() * i.width, y: i.ground - 4 - r() * 60, vx: 0, vy: 0, age: r() * 20, life: 0, w: 1, h: 1, color: 0, alpha: 0, seed: r() });
 		if (this.floats.length > wanted) this.floats.length = wanted;
 		for (const f of this.floats) {
 			f.age += i.dt;
 			const s = f.seed * 40;
-			f.x = inView(f.x + (Math.sin(f.age * 0.7 + s) * 6 + (i.dark ? 0 : i.wind * 5)) * i.dt);
+			f.x = inView(f.x + (Math.sin(f.age * 0.7 + s) * 6 + i.wind * 5) * i.dt);
 			f.y += Math.cos(f.age * 0.9 + s * 2) * 5 * i.dt;
-			f.y = Math.max(i.ground - (i.dark ? 40 : 90), Math.min(i.ground - 3, f.y));
-			f.color = i.dark ? 0xe6ff7a : 0xfff3cc;
-			f.alpha = i.dark ? (i.season === "winter" ? 0 : Math.sin(f.age * 1.7 + s) > 0.25 ? 1 : 0) : Math.sin(f.age * 0.6 + s) > 0.55 ? 0.5 * i.day : 0;
+			f.y = Math.max(i.ground - 90, Math.min(i.ground - 3, f.y));
+			f.color = 0xfff3cc;
+			f.alpha = Math.sin(f.age * 0.6 + s) > 0.55 ? 0.5 * i.day : 0;
 		}
 
 		const colors = LEAVES[i.season];
@@ -130,6 +147,74 @@ export class Particles {
 			// a leaf turning over: wide, then on its edge
 			l.w = Math.sin(l.age * 5 + l.seed * 20) > 0 ? 2 : 1;
 		}
+	}
+
+	/** Fireflies: the whole night, and fewer in the deep wood at dusk and even under thick crowns at noon. They come and go one by one. */
+	private fireflies(i: AirInput) {
+		const C = SIEGE_CONFIG.particles, r = this.random, deep = (i.wood ?? 0) > 0.55;
+		if (i.cave || i.blood || i.season === "winter") { this.flies.length = 0; return; }
+		const wanted = i.dark ? C.fireflies : deep ? (i.day < 0.7 ? 10 : 5) : 0;
+		// a picture that opens on the night has them already
+		const born = () => this.flies.push({ x: i.left + r() * i.width, y: i.ground - 4 - r() * 40, vx: 0, vy: 0, age: r() * 20, life: 0, w: 1, h: 1, color: 0, alpha: 0, seed: r() });
+		this.flyIn -= i.dt;
+		if (!this.flies.length && i.dark) while (this.flies.length < wanted) born();
+		else if (this.flies.length !== wanted && this.flyIn <= 0) {
+			this.flyIn = 0.3;
+			if (this.flies.length < wanted) born();
+			else this.flies.pop();
+		}
+		const span = i.width + 24;
+		for (const f of this.flies) {
+			f.age += i.dt;
+			const s = f.seed * 40;
+			f.x += Math.sin(f.age * 0.5 + s) * 4 * i.dt;
+			f.x = i.left - 12 + ((((f.x - i.left + 12) % span) + span) % span);
+			f.y = Math.max(i.ground - 46, Math.min(i.ground - 3, f.y + Math.cos(f.age * 0.7 + s * 2) * 3.5 * i.dt));
+			f.color = FIREFLIES[Math.floor(f.seed * FIREFLIES.length)];
+			const glow = Math.sin(f.age * 1.6 + s);
+			f.alpha = glow > 0.7 ? 1 : glow > 0.35 ? 0.6 : glow > 0.05 ? 0.3 : 0;
+		}
+	}
+
+	/** A rider going fast through the wood by day puts up the birds: a few of them, out of the crowns ahead, up and away in a loose fan. */
+	private flock(i: AirInput) {
+		const r = this.random, h = i.hoof;
+		this.flushed = null;
+		this.flockRest = Math.max(0, this.flockRest - i.dt);
+		for (const b of this.birds) {
+			b.t += i.dt;
+			b.vy -= 4 * i.dt;
+			b.x += b.vx * i.dt;
+			b.y += b.vy * i.dt;
+			// ten beats of the wings a second, each bird in its own time
+			b.age = (b.t * 10 + b.seed) % 1;
+		}
+		if (this.birds.length) this.birds = this.birds.filter((b) => b.y > -8 && b.x > i.left - 60 && b.x < i.left + i.width + 60 && b.t < 9);
+		const speed = h ? Math.abs(h.speed) : 0;
+		if (!h || speed > 60 || (h.gait !== "trot" && h.gait !== "gallop")) return;
+		if (i.cave || i.blood || i.weather !== "clear" || i.day < 0.7 || (i.wood ?? 0) <= 0.4) return;
+		this.ridden += speed * i.dt;
+		if (this.ridden < 20) return;
+		this.ridden = 0;
+		if (this.flockRest || r() >= (i.season === "winter" ? 1 / 9 : 1 / 3)) return;
+		this.flockRest = FLOCK_REST;
+		const way = Math.sign(h.speed), x = h.x + way * (45 + r() * 45), high = 70 + r() * 30;
+		const color = i.day > 0.85 ? 0x3a3f4c : 0x4a3438;
+		for (let n = 2 + Math.floor(r() * 3); n > 0 && this.birds.length < FLOCK_MOST; n--)
+			this.birds.push({ x: x + (r() - 0.5) * 18, y: i.ground - high - r() * 10, vx: way * (8 + r() * 62) - (r() < 0.25 ? way * 30 : 0), vy: -(26 + r() * 30), age: 0, life: 1, w: 1, h: 1, color, alpha: 1, art: "bird", flip: false, seed: r(), t: 0 });
+		for (const b of this.birds) b.flip = b.vx < 0;
+		const leaves = LEAVES[i.season].length ? LEAVES[i.season] : [0x8a6a4a];
+		for (let n = 4 + Math.floor(r() * 3); n > 0; n--)
+			this.dust.push({ x: x + (r() - 0.5) * 24, y: i.ground - high + r() * 16, vx: (r() - 0.5) * 18, vy: -r() * 8, age: 0, life: 1.8 + r(), w: 1, h: 1, color: leaves[Math.floor(r() * leaves.length)], alpha: 1, art: "leaf" });
+		this.flushed = x;
+	}
+
+	/** A gust in the deep wood shakes a few more leaves down, hardly any before autumn. */
+	private shed(i: AirInput) {
+		const r = this.random, colors = LEAVES[i.season];
+		if (i.cave || !colors.length || (i.wood ?? 0) <= 0.4 || Math.abs(i.wind) <= 0.45) return;
+		if (r() >= (i.season === "autumn" ? 1.6 : 0.25) * i.dt || this.dust.length >= 90) return;
+		this.dust.push({ x: i.left + r() * i.width, y: i.ground - 70 - r() * 40, vx: i.wind * 14, vy: 0, age: 0, life: 3, w: 1, h: 1, color: colors[Math.floor(r() * colors.length)], alpha: 1, art: "leaf" });
 	}
 
 	/** Dust in pairs of footfalls, and a burst thrown forward when he pulls up. */
@@ -217,6 +302,6 @@ export class Particles {
 	}
 
 	get air(): Air {
-		return { dust: [...this.dust.filter((d) => d.age >= 0), ...this.leaves, ...this.puffs.filter((p) => p.age >= 0)], glow: [...this.sparks, ...this.floats, ...this.gold], front: this.drops };
+		return { dust: [...this.dust.filter((d) => d.age >= 0), ...this.leaves, ...this.puffs.filter((p) => p.age >= 0), ...this.birds], glow: [...this.sparks, ...this.floats, ...this.flies, ...this.gold], front: this.drops };
 	}
 }

@@ -3,7 +3,7 @@ import { BOARD_MS, CAMERA_WEST, DOG_X, OPEN_SEA, GUIDE_HOME, RIDER_WEST, SHORE_S
 import { districtWidth } from "@/components/camp/Districts";
 import { DISTRICTS } from "./Camp";
 import { DISTRICT_X } from "./DistrictArt";
-import { borders, engineAt, ENGINE_WIDE, keepFor, KEEPS, KEEP_X, SCAFFOLD, constructionSites, STANDS, RIFT_EAST, TENT_X, WORLD_PROPS } from "./CampWorld";
+import { borders, engineAt, ENGINE_WIDE, keepFor, KEEPS, KEEP_X, SCAFFOLD, constructionSites, STANDS, RIFT_EAST, RIFT_WEST, TENT_X, WORLD_PROPS } from "./CampWorld";
 import { frontier, plots } from "./Frontier";
 import { BANNER_OUT, CAVE_GAP, ISLANDS, landmark, posts, riftSites, stationAt } from "./CampFront";
 import { altarX, cryptX, HALF, healerX, monolithX, placesOn } from "./Isles";
@@ -141,12 +141,14 @@ it("leaves the pier, the lighthouse and the second ring apart on every island", 
 		// the bell stands on the shore between the ship and the lighthouse; the stocks lie inland of the portal
 		expect(SITE.bell - 2.2).toBeGreaterThan(SHORE_X + 5);
 		expect(SITE.bell + 2.2).toBeLessThan(SITE.beacon - 3.2);
-		expect(SITE.stocks - 12.5).toBeGreaterThan(18 + inset + 6);
-		expect(622 - inset - 6).toBeGreaterThan(SITE.mine + 7);
+		expect(SITE.stocks - 12.5).toBeGreaterThan(RIFT_WEST + inset + 6);
+		expect(RIFT_EAST - CAVE_GAP - 20 - inset - 6).toBeGreaterThan(SITE.mine + 7);
 		// from the west: open sea, the ship, the shore, the lighthouse, the portal
 		expect(SITE.pier + inset + 12).toBeLessThanOrEqual(SHORE_X + inset + 2);
 		expect(SHORE_X + SHORE_SLOPE).toBeLessThan(SITE.beacon - 3.2);
-		expect(SITE.beacon + 3.2).toBeLessThan(18 - 6);
+		expect(SITE.beacon + 3.2).toBeLessThan(RIFT_WEST - 6);
+		// a rider never sees the portal of the wood and the one on the pier in one picture
+		expect(RIFT_WEST - SITE.dock).toBeGreaterThan(110);
 		// the eastern portal never reaches the crystal chest
 		expect(RIFT_EAST - inset - CAVE_GAP - 6).toBeGreaterThan(SITE.gemChest + 3);
 	}
@@ -204,7 +206,7 @@ it("finds free ground for the altar, the crypt, the monolith and the tent of the
 			expect(overlaps([...things, ...rifts, ...own].sort((a, b) => a.from - b.from), 1)).toEqual([]);
 		}
 	}
-	expect([altarX, monolithX, cryptX(3)]).toEqual([73, 491.6, 568]);
+	expect([altarX, monolithX, cryptX(3)]).toEqual([50, 491.6, 613]);
 	// the pictures are as wide as it is told here
 	for (const [name, id] of [["altar", "altar"], ["crypt", "crypt"], ["monolith", "monolith"]] as const) expect(GRID[name]!.w / GRID_CELL).toBeCloseTo(HALF[id] * 2, 1);
 });

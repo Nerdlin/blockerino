@@ -19,7 +19,7 @@ export const KEPT: readonly (readonly [number, number])[] = [
 ];
 const free = (x: number, half: number) => KEPT.every(([at, room]) => Math.abs(x - at) > room + half);
 
-const GLADE: readonly Plant[] = ["grass-tall", "flowers-blue", "bush-bloom", "grass-low", "flowers-red", "bush-berry", "grass-tall", "stones", "fern-small", "sapling-birch", "flowers-blue", "stump", "bush-box", "log-birch"];
+const GLADE: readonly Plant[] = ["grass-tall", "flowers-blue", "bush-bloom", "grass-low", "flowers-red", "bush-berry", "grass-tall", "stones", "fern-small", "sapling-birch", "flowers-blue", "stump", "bush-box", "log-birch", "flowers-red", "grass-tall", "flowers-blue", "flowers-red"];
 const SHADE: readonly Plant[] = ["fern", "boulder", "fern-small", "mushrooms", "juniper", "log", "fern", "bush-box", "stump", "mushrooms-pale", "boulder-tall", "sapling-fir", "stones", "grass-low"];
 
 export const UNDERGROWTH: readonly Growth[] = (() => {

@@ -10,12 +10,12 @@ import type { Plant } from "./ForestArt";
  * The wide camp, as in Kingdom Two Crowns: the old 64-cell scene is its middle, a wall closes each side, and outside the walls
  * lie the fields, the recruiting stands and the portals the monsters come from. Every number is a cell of the scene grid.
  */
-export const WORLD_W = 694;
+export const WORLD_W = 758;
 /** The middle the far layers drift around, and where the village begins: neither moves when the island is made longer in the east. */
 export const WORLD_MID = 320, VILLAGE_OFFSET = 224;
 export const RIFT_WIDTH = 12;
 export const RIFT_HEIGHT = 10.75;
-export const RIFT_WEST = 22;
+export const RIFT_WEST = -12;
 /** The mouth of the cave at the eastern end. */
 export const RIFT_EAST = WORLD_W - 18;
 export { DAY_MS, DUSK_MS, MARCH_MS } from "./CampClock";
@@ -45,7 +45,7 @@ export function siegeProjectile(progress: number, from: number = ENGINE_X) {
 		height: .75 + (ENGINE_CUP.up - .75) * (1 - t) + 52 * t * (1 - t) };
 }
 
-export const TENT_X = VILLAGE_OFFSET + 282;
+export const TENT_X = VILLAGE_OFFSET + 290;
 export const RIFT_HP = 3;
 export type Flank = "west" | "east";
 export type RiftHealth = Record<Flank, number>;

@@ -3,7 +3,7 @@ import { BANNER_X, CORE_X, FARM_X, KEEP_X, TENT_X, TOWER_X, VILLAGE_OFFSET, YARD
 // Where everything on the island stands: the middle of each thing, in cells of the world, from west to east. One list, so
 // that a new building cannot end up on top of an old one (CampLayout.test.ts measures every level of every building).
 /** How far the shore, the pier and all that stands by them lie west of where the first island ended: a rider never sees the portal of the wood and the one on the pier in one picture. */
-const SHORE_OUT = 42;
+const SHORE_OUT = 78;
 export const SITE = {
 	// the ship lies out on open water, west of the island's end; the lighthouse stands on the shore behind her
 	pier: -56 - SHORE_OUT,
@@ -12,7 +12,7 @@ export const SITE = {
 	/** the lighthouse, on the grass behind the pier */ beacon: -31 - SHORE_OUT,
 	/** the portal with the tentacles: out on the planks of the pier, over the water */ dock: -52.5 - SHORE_OUT,
 	// where the ship is built, in the wood between the western portal and the outer wall
-	stocks: 94.8,
+	stocks: 80,
 	outerWestWall: 119,
 	westTower: 148,
 	// the stall of the pikemen, past the tower: the road between the wall and the engine belongs to the squads
@@ -51,9 +51,9 @@ export const SITE = {
 	hearth: TENT_X - 5.2,
 	tent: TENT_X + 4.9,
 	// deep in the eastern wood, on a glade of his own: the hut of the hermit of this island
-	hermit: 530.5,
-	gemChest: 540,
-	mine: 562,
+	hermit: 554.5,
+	gemChest: 576,
+	mine: 606,
 } as const;
 /** Where the first coins of a campaign lie on the glade around the tent. */
 export const STREWN = [304.5, 325, 328.4, 331.8, 335.2, 338.6] as const;
@@ -64,7 +64,7 @@ export const STREWN = [304.5, 325, 328.4, 331.8, 335.2, 338.6] as const;
 export const WAITS = { hall: CORE_X - 19.2, tower: CORE_X + 63.4 + YARD } as const;
 /** Where a hermit who has moved into the village stands. */
 /** the log the dog is caught under */
-export const DOG_X = 520;
+export const DOG_X = 534;
 /** Where the merchant stops with his cart: on the road by the fire of the village, between the west gate and the stalls. */
 export const TRADE_X = CORE_X - 20.5;
 export const GUIDE_HOME = { watch: SITE.tower + 3, guard: SITE.tower + 3, baker: SITE.bakery - 2.6, groom: SITE.stable - 2.8 } as const;

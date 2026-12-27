@@ -20,7 +20,7 @@ type Props = {
 	/** the key that does the same, drawn as a key; `held` when it is to be held */ keys?: string;
 	/** pressed in: held, or the blow is on its way */ active?: boolean; big?: boolean; /** beside another button instead of the middle */ place?: object;
 	/** on a clean screen: what the finger does for it. A blow is a touch, the rest is paid or taken by a pull down */ by?: "tap" | "pull" | -1 | 1;
-	/** on a clean screen: something else says what to do */ mute?: boolean;
+	/** on a clean screen: something else says what to do */ mute?: boolean; /** on a clean screen: the words do not fade while he stands here */ stay?: boolean;
 	testID?: string; onPress?: () => void; onPressIn?: () => void; onPressOut?: () => void; children?: React.ReactNode;
 };
 
@@ -33,7 +33,7 @@ export function KeyCap({ text, big }: { text: string; big?: boolean }) {
 }
 
 export function ActionButton(props: Props) {
-	const { icon, title, detail, tone, label, keys, active, big, place, testID, mute, onPress, onPressIn, onPressOut, children } = props;
+	const { icon, title, detail, tone, label, keys, active, big, place, testID, mute, stay, onPress, onPressIn, onPressOut, children } = props;
 	const clean = useClean(), by = props.by ?? (tone === "fight" && onPress ? "tap" : "pull");
 	const act = useRef(props);
 	act.current = props;
@@ -56,7 +56,7 @@ export function ActionButton(props: Props) {
 	// the action keeps its name for whoever reads the screen aloud, and a few words for the eyes
 	if (clean) return <>
 		<Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} pointerEvents="none" {...{ onPress, onPressIn, onPressOut }} style={{ position: "absolute", width: 1, height: 1, opacity: 0 }} />
-		{!mute && <Caption text={detail && (tone === "pay" || (tone === "find" && icon === "gem" && !!onPressIn)) ? detail : title} detail={tone === "short" ? detail : tone === "find" && icon === "gem" && !!onPressIn ? title : undefined} keys={keys} big={big} stay={tone === "fight"} />}
+		{!mute && <Caption text={detail && (tone === "pay" || (tone === "find" && icon === "gem" && !!onPressIn)) ? detail : title} detail={tone === "short" ? detail : tone === "find" && icon === "gem" && !!onPressIn ? title : undefined} keys={keys} big={big} stay={stay || (tone === "fight")} />}
 	</>;
 	return (
 		<Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} {...AT_ONCE} {...{ onPress, onPressIn, onPressOut }}

@@ -181,7 +181,7 @@ export default function CampPayment({ flag, gem = false, big, label, price, anim
 			{animate && affordable && !wide && !gem && <View style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0 }} pointerEvents="none">
 				{Array.from({ length: Math.min(POOL, price) }, (_, index) => <Coin key={index} {...{ index, price, duration, elapsed, width, destination }} />)}
 			</View>}
-			<ActionButton testID="camp-hire" icon={flag ? "swords" : gem ? "gem" : "coin"} tone={affordable ? flag ? "fight" : gem ? "find" : "pay" : "short"} big={big} active={count !== null}
+			<ActionButton testID="camp-hire" stay={gem} icon={flag ? "swords" : gem ? "gem" : "coin"} tone={affordable ? flag ? "fight" : gem ? "find" : "pay" : "short"} big={big} active={count !== null}
 				label={label + ", " + price} onPressIn={() => start("touch")} onPressOut={() => cancel("touch")}
 				title={count !== null ? `${count} / ${price}` : !affordable ? short?.title ?? t(gem ? "camp.act.needGem" : "camp.act.need", { n: price }) : hasty ? t("camp.act.hold") : flag ? t("camp.act.assault", { n: price }) : t(gem ? "camp.act.payGem" : "camp.act.pay", { n: price })}
 				detail={!affordable && short ? short.detail : label} keys={onGlass() ? undefined : flag ? "F" : "S"}>

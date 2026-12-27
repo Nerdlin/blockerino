@@ -8,7 +8,7 @@ import { CaveFall } from "./caveFall";
 import { DENSITY, LAYERS, PIX, px, SIEGE_CONFIG, type LayerId } from "./config";
 import { Mirror, type Lamp, type Shot } from "./mirror";
 import { Particles, type Speck } from "./particles";
-import { GRASS_BENDS, GRASS_LEAN, MOUNTAIN_SIZE, Turning, grass, mountains, veil, type Season } from "./scenery";
+import { GRASS_BENDS, GRASS_LEAN, MOUNTAIN_SIZE, Turning, grass, GRASS_KINDS, mountains, veil, type Season } from "./scenery";
 import { groundKin, type Glade, type Stand } from "@/constants/Wildwood";
 import { glowAt, type Glow } from "@/constants/Glow";
 import { dawnFrame } from "@/constants/DawnCounter";
@@ -178,6 +178,8 @@ export class SiegeEngine {
 	private hazes: { id: keyof typeof SIEGE_CONFIG.air.haze; sheet: Sprite }[] = [];
 	private grass = new Map<Season, Texture[][]>();
 	private tufts: { x: number; kind: number }[] = [];
+	/** till the next fish leaps, s */
+	private fishIn = 40;
 	private hero: HeroMotion = heroAt(0);
 	private heroWas = 0;
 	private camera: Spring = { x: 0, v: 0 };
@@ -270,6 +272,12 @@ export class SiegeEngine {
 		let seed = 17;
 		const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 		for (let x = SHORE_X * SIXTHS; x < WORLD_W * SIXTHS; x += 4 + random() * 9) this.tufts.push({ x, kind: Math.floor(random() ** 1.6 * 8) });
+		// flowers come in patches of one colour, with a stray of another here and there
+		for (let x = SHORE_X * SIXTHS; x < WORLD_W * SIXTHS; x += 70 + random() * 190) {
+			const kind = Math.floor(random() * 4);
+			for (let n = 3 + Math.floor(random() * 6), at = x; n > 0; n--, at += 5 + random() * 9)
+				this.tufts.push({ x: at, kind: GRASS_KINDS + (random() < 0.15 ? Math.floor(random() * 4) : kind) });
+		}
 		this.unhear = onFx((e) => this.react(e));
 	}
 
@@ -541,11 +549,18 @@ export class SiegeEngine {
 				.map((l) => ({ x: (l.x + this.drawnLeft) / PIX, y: l.y / PIX - 3, rate: l.kind === "blast" ? 6 : l.kind === "torch" ? 0.5 : 1 })),
 			hoof: s.watch ? undefined : { x: this.hero.x * SIXTHS, speed: this.hero.v, turns: this.hero.turns, gait: this.hero.gait, way: this.hero.way },
 			breath: this.spent ? { x: this.hero.x * SIXTHS, way: this.hero.way, moving: this.hero.gait !== "idle" } : undefined,
-			blood: this.phase === "blood" || this.phase === "wrath",
+			blood: this.phase === "blood" || this.phase === "wrath", wood: this.thick(VW / 2),
 		});
+		if (this.particles.flushed !== null) emitFx({ t: "flush", x: this.particles.flushed / SIXTHS });
+		// rarely a fish leaps near the middle of the view
+		if (s.water !== null && !s.day.cave && !s.still && (this.fishIn -= dt) <= 0) {
+			this.fishIn = 30 + Math.random() * 40;
+			emitFx({ t: "splash", x: (left + wide * (0.3 + Math.random() * 0.4)) / SIXTHS });
+		}
 		const n = this.weatherNow;
 		n.dt = dt; n.time = this.time; n.left = left; n.width = wide; n.height = s.height / PIX; n.wind = windAt(this.time, left * PIX);
 		n.line = s.water === null || s.day.cave ? null : Math.round(s.water * CELL) / PIX;
+		n.calm = s.weather === "clear" && !s.still;
 		n.rain = s.weather === "rain"; n.night = this.look.day < 0.45;
 		n.chimneyCount = this.mirror.chimneys;
 		this.effects.step(n);
@@ -933,10 +948,12 @@ export class SiegeEngine {
 			if (at < -px(18) || at > VW) continue;
 			const c = x / SIXTHS;
 			const paved = c > west - 2 && c < east + 2;
-			if ((c > s.pier - 17 && c < s.pier + 22) || (s.rock !== undefined && c > s.rock)) continue;
+			if (c < s.pier + 22 || (s.rock !== undefined && c > s.rock)) continue;
 			// the road through the camp is trodden short, the quay is of stone
 			if (paved && (s.paved === false ? kind < 5 || Math.round(x) % 4 === 0 : kind < 6 || Math.round(x) % 3)) continue;
 			const season = this.seasonOf(x);
+			// flowers want the light of an open glade, and there are none in the snow
+			if (kind >= GRASS_KINDS && (paved || season === "winter" || this.thick(at) > 0.35)) continue;
 			let art = this.grass.get(season);
 			if (!art) this.grass.set(season, (art = grass(season)));
 			const near = heroX - c - 1.4;

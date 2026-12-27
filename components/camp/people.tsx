@@ -621,7 +621,7 @@ export function Wildlife({eating,front,day,stage,dusk=false,side,winter,gate,mou
 }){
  const {scale,heroX,quiet,pickup}=drops;
  const set=useSetAtom(frontAtom);
- const [boar,move]=React.useState(562);
+ const [boar,move]=React.useState(606);
  // he looks the way he last went: a charge at a rider east of him is not run backwards
  const boarWest=React.useRef(true);
  const [dead,kill]=React.useState(false);
@@ -640,7 +640,7 @@ export function Wildlife({eating,front,day,stage,dusk=false,side,winter,gate,mou
  useEffect(()=>{
   if(seen.current===today)return;
   seen.current=today;
-  kill(false);move(562);graze(undefined);boarWest.current=true;
+  kill(false);move(606);graze(undefined);boarWest.current=true;
  },[today]);
  const warning=dusk||stage==="walk"||stage==="attack";
  const flank=side==="left"?-1:1;

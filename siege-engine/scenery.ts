@@ -420,11 +420,15 @@ const GRASS: Record<Season, string[]> = {
 /** the tip of a blade never leans further, pixels */
 export const GRASS_LEAN = px(2);
 export const GRASS_BENDS = Array.from({ length: GRASS_LEAN * 2 + 1 }, (_, i) => i - GRASS_LEAN);
-/** Tufts of the foreground: [kind][bend]. Tall kinds come first. */
+/** the heads of the meadow: cornflower, poppy, daisy, buttercup, all muted; by autumn they have gone to seed */
+const HEADS = ["#6f86c4", "#b85a48", "#e4e0d0", "#d8bc58"], SEEDS = ["#b9a06a", "#a8854e", "#cdbd92", "#9c7a44"];
+/** how many kinds of tuft are plain grass; the flowering ones follow them */
+export const GRASS_KINDS = 8;
+/** Tufts of the foreground: [kind][bend]. Tall kinds come first, the flowering ones last. */
 export function grass(season: Season): Texture[][] {
 	const random = seeded(311);
 	const tones = GRASS[season] ?? GRASS.summer;
-	return Array.from({ length: 8 }, (_, kind) => {
+	const plain = Array.from({ length: GRASS_KINDS }, (_, kind) => {
 		const tall = kind < 3 ? 11 : kind < 6 ? 7 : 5;
 		const blades = Array.from({ length: 5 + Math.floor(random() * 5) }, () => ({ x: 4 + random() * 10, h: Math.max(2, tall * (0.45 + random() * 0.55)), lean: (random() - 0.5) * 3, tone: Math.floor(random() * 3) }));
 		return GRASS_BENDS.map((bend) => {
@@ -437,6 +441,21 @@ export function grass(season: Season): Texture[][] {
 			return textureOf(canvas);
 		});
 	});
+	const flowering = HEADS.map((_, kind) => {
+		const stems = Array.from({ length: 3 + Math.floor(random() * 2) }, (__, n) => ({ x: 3 + n * 3 + random() * 2, h: 5 + random() * 4, lean: (random() - 0.5) * 3, wide: random() < 0.6 ? 2 : 1 }));
+		return GRASS_BENDS.map((bend) => {
+			const [canvas, ctx] = sheet(px(18), px(14));
+			for (const b of stems) {
+				const high = Math.round(b.h * PIX), at = (up: number) => Math.round((b.x + b.lean * up * up) * PIX + bend * up ** 1.6 * (b.h / 8));
+				ctx.fillStyle = tones[1];
+				for (let y = 0; y < high; y++) ctx.fillRect(at(y / high), canvas.height - 1 - y, 1, 1);
+				ctx.fillStyle = (season === "autumn" ? SEEDS : HEADS)[kind];
+				ctx.fillRect(at(1), canvas.height - 1 - high, season === "autumn" ? 1 : b.wide, b.wide);
+			}
+			return textureOf(canvas);
+		});
+	});
+	return [...plain, ...flowering];
 }
 
 /** A soft vertical veil: the air between the near forest and the village. */

@@ -40,6 +40,7 @@ export type SiegeFx =
 	/** a beat of great wings sweeps the dust and leaves towards `dir` */ | { t: "wingBeat"; x: number; dir: 1 | -1 }
 	/** the long war horn */ | { t: "horn"; x: number }
 	/** a fish leaps out of the water by the bank */ | { t: "splash"; x: number }
+	/** a flock bursts out of the crowns at `x` */ | { t: "flush"; x: number }
 	/** a spear breaks */ | { t: "spearBreak"; x: number }
 	/** the heavy ballista looses its bolt */ | { t: "bolt"; x: number; toX: number; flightMs: number }
 	/** the shock wave out of a cave mouth, mostly towards `dir` */ | { t: "caveBlast"; x: number; dir: 1 | -1 }

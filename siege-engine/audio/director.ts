@@ -44,9 +44,9 @@ function page(): AudioHost {
 const MAX_VOICES = 24;
 const PER_ID = 4;
 /** fewer of these at once */
-const CAPS: Partial<Record<SiegeFx["t"], number>> = { hammer: 3, treeFall: 2, raise: 2, chest: 2, nightFalls: 1, caveOpen: 1, caveBreak: 2, ooze: 2, stoneThrow: 2, stoneHit: 3, spit: 2, grab: 2, wingBeat: 2, horn: 1, splash: 2, spearBreak: 2, bolt: 2, caveBlast: 1, collapse: 1, graze: 2, aegis: 1, breath: 2, skill: 1, shout: 2, pounce: 2, bell: 1, castOff: 1, catapult: 2, fireBurst: 2, hoofFire: 3, snort: 1, neigh: 1, duskBell: 1, wrath: 1, growl: 1, built: 2, crownFall: 1, crownUp: 1, crownSpark: 2, seat: 1, fuse: 2, wheels: 2, denied: 1, riftHit: 2, foeDown: 3, teleport: 1, bless: 1, clash: 3, snarl: 2, bolting: 2, toolFall: 2 };
+const CAPS: Partial<Record<SiegeFx["t"], number>> = { flush: 1, hammer: 3, treeFall: 2, raise: 2, chest: 2, nightFalls: 1, caveOpen: 1, caveBreak: 2, ooze: 2, stoneThrow: 2, stoneHit: 3, spit: 2, grab: 2, wingBeat: 2, horn: 1, splash: 2, spearBreak: 2, bolt: 2, caveBlast: 1, collapse: 1, graze: 2, aegis: 1, breath: 2, skill: 1, shout: 2, pounce: 2, bell: 1, castOff: 1, catapult: 2, fireBurst: 2, hoofFire: 3, snort: 1, neigh: 1, duskBell: 1, wrath: 1, growl: 1, built: 2, crownFall: 1, crownUp: 1, crownSpark: 2, seat: 1, fuse: 2, wheels: 2, denied: 1, riftHit: 2, foeDown: 3, teleport: 1, bless: 1, clash: 3, snarl: 2, bolting: 2, toolFall: 2 };
 /** seconds that must pass before the same kind sounds again */
-const GAPS: Partial<Record<SiegeFx["t"], number>> = { coinBounce: 0.04, coinSlot: 0.04, coinPick: 0.04, purse: 0.05, arrowLoose: 0.09, arrowHit: 0.09, hammer: 0.06, spark: 0.1, raise: 0.2, treeFall: 0.3, wallBlow: 0.08, shake: 0.12, chest: 0.3, caveOpen: 0.5, caveBreak: 0.3, ooze: 0.5, stoneThrow: 0.15, stoneHit: 0.1, spit: 0.3, grab: 0.2, wingBeat: 0.25, horn: 2.5, splash: 0.4, spearBreak: 0.12, bolt: 0.15, caveBlast: 0.8, collapse: 0.8, graze: 0.35, aegis: 0.5, breath: 0.5, skill: 1, pounce: 0.3, bell: 1, castOff: 2, catapult: 0.2, fireBurst: 0.2, hoofFire: 0.12, snort: 2.5, neigh: 1.5, duskBell: 6, wrath: 6, growl: 1, built: 0.4, crownFall: 0.6, crownUp: 0.6, crownSpark: 0.22, seat: 0.4, fuse: 0.24, wheels: 0.5, denied: 0.35, riftHit: 0.15, foeDown: 0.12, teleport: 0.6, bless: 1, clash: 0.11, snarl: 0.5, bolting: 0.12, toolFall: 0.1, rune: 0.14, curse: 0.4, arc: 0.12, flare: 0.5, thunder: 0.6 };
+const GAPS: Partial<Record<SiegeFx["t"], number>> = { flush: 2, coinBounce: 0.04, coinSlot: 0.04, coinPick: 0.04, purse: 0.05, arrowLoose: 0.09, arrowHit: 0.09, hammer: 0.06, spark: 0.1, raise: 0.2, treeFall: 0.3, wallBlow: 0.08, shake: 0.12, chest: 0.3, caveOpen: 0.5, caveBreak: 0.3, ooze: 0.5, stoneThrow: 0.15, stoneHit: 0.1, spit: 0.3, grab: 0.2, wingBeat: 0.25, horn: 2.5, splash: 0.4, spearBreak: 0.12, bolt: 0.15, caveBlast: 0.8, collapse: 0.8, graze: 0.35, aegis: 0.5, breath: 0.5, skill: 1, pounce: 0.3, bell: 1, castOff: 2, catapult: 0.2, fireBurst: 0.2, hoofFire: 0.12, snort: 2.5, neigh: 1.5, duskBell: 6, wrath: 6, growl: 1, built: 0.4, crownFall: 0.6, crownUp: 0.6, crownSpark: 0.22, seat: 0.4, fuse: 0.24, wheels: 0.5, denied: 0.35, riftHit: 0.15, foeDown: 0.12, teleport: 0.6, bless: 1, clash: 0.11, snarl: 0.5, bolting: 0.12, toolFall: 0.1, rune: 0.14, curse: 0.4, arc: 0.12, flare: 0.5, thunder: 0.6 };
 const UNLOCK = ["pointerdown", "keydown", "touchend"];
 /** seconds before a voice of the same kind is heard again: a camp that calls out all the time is a market */
 const HOARSE = { alarm: 9, archers: 7, builders: 5, rider: 1 } as const;
@@ -552,6 +552,7 @@ export function createDirector(host?: AudioHost) {
 			// a horn carries: it is heard across the whole island
 			case "horn": play(e.t, { level: Math.max(0.35, distanceGain(e.x - camera)), pan: panOf(e.x - camera) }, synth.warHorn); break;
 			case "splash": play(e.t, place(e.x), synth.splash); break;
+			case "flush": play(e.t, place(e.x), (k, t) => cry(k, t, "flush", 0.5)); break;
 			case "spearBreak": play(e.t, place(e.x), synth.spearBreak); break;
 			case "bolt": {
 				const flight = Math.max(0.2, Math.min(1, e.flightMs / 1000));
@@ -775,6 +776,8 @@ export function createDirector(host?: AudioHost) {
 			if (ambienceOwner && ambienceOwner !== owner && now - ambienceAt < 0.5) return;
 			ambienceOwner = owner;
 			ambienceAt = now;
+			// a flock does not wait for its tape to be unpacked (once; after that the tape is kept)
+			void tape(RECORDED.flush.raw);
 			rain = s.cave ? 0 : clamp01(s.rain);
 			const fire = clamp01(s.fire);
 			const k = (Math.max(-1, Math.min(1, s.wind)) + 1) / 2;

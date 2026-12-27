@@ -80,7 +80,7 @@ export function goneGrowth(front: Isle & Pick<Front, "land">, line: Road): numbe
 	return UNDERGROWTH.flatMap((g, i) => !g.shore && ((g.x > road.west - 3 && g.x < road.east + 3 && !YARD_KEEPS.test(g.plant)) || (!BARE_KEEPS.test(g.plant) && bare(g.x))) ? [i] : []);
 }
 /** Where hares live, the nearest first: by the farm, and when a wall has closed that in, before the wall and deeper in the wood. */
-const WARRENS = [FARM_X - 1, FARM_X - 23, 102, 62];
+const WARRENS = [FARM_X - 1, FARM_X - 23, 84, 28];
 /** Their tuft grows so far east of the place where they come out. */
 export const DEN = 4;
 /** The two places of today; none once the wood round all of them is gone. `workshop`: that of the engine stands on the second one. */

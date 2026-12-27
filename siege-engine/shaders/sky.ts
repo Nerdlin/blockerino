@@ -49,7 +49,8 @@ vec4 wood(float u, vec2 p, float base, float row, float edge) {
 vec2 stand(vec2 p, float drift, float wide, float seed, float row) {
 	vec2 u = vec2(p.x + drift, p.y) / PIX;
 	float horizon = uHorizon / PIX, cell = floor(u.x / wide), light = 0.0, there = 0.0;
-	float ragged = (noise(u / 3.4 + seed) - 0.5) * 9.0 + (noise(u / 9.0 + seed * 3.0) - 0.5) * 9.0 + (hash(floor(u) + seed) - 0.5) * 2.4;
+	// bitten into, but never far out: a leaf that hangs in the sky by itself is no leaf
+	float ragged = max(-1.6, (noise(u / 3.4 + seed) - 0.5) * 5.0 + (noise(u / 9.0 + seed * 3.0) - 0.5) * 8.0) + (hash(floor(u) + seed) - 0.5) * 0.8;
 	for (float k = -1.0; k <= 1.0; k += 1.0) {
 		float id = cell + k, r1 = hash(vec2(id, seed)), r2 = hash(vec2(id, seed + 3.0)), r3 = hash(vec2(id, seed + 7.0));
 		float x = (id + 0.25 + 0.5 * r1) * wide;
