@@ -67,7 +67,7 @@ export const CORE_X = VILLAGE_OFFSET + 64;
 /** The bank the things stand on. */
 export const GROUND_Y = 24;
 
-export type WorldProp = { /** its number in the front row of the forest (Wildwood.WOOD): it can be cut (Edge.ts) */ tree?: number; /** a stall of the tools (components/camp/GridArt.tsx) */ stall?: "bow" | "hammer" | "scythe"; /** a plant of the seasons (constants/Wildwood.ts), drawn from their sheets instead of `src` */ plant?: Plant; src: ImageSourcePropType; x: number; w: number; h: number; flip?: boolean; motion?: "wind" | "portal" | "field"; /** earned stones needed for it to appear */ from?: number; /** the district that takes its place */ until?: District; /** the district it belongs to */ with?: District; };
+export type WorldProp = { /** its number in the front row of the forest (Wildwood.WOOD): it can be cut (Edge.ts) */ tree?: number; /** a stall of the tools (components/camp/GridArt.tsx) */ stall?: "bow" | "hammer" | "scythe"; /** only with a hall of this level */ tier?: number; /** a plant of the seasons (constants/Wildwood.ts), drawn from their sheets instead of `src` */ plant?: Plant; src: ImageSourcePropType; x: number; w: number; h: number; flip?: boolean; motion?: "wind" | "portal" | "field"; /** earned stones needed for it to appear */ from?: number; /** the district that takes its place */ until?: District; /** the district it belongs to */ with?: District; };
 
 // art pixels per cell
 const P = 6;
@@ -77,7 +77,9 @@ const K = (n: string): ImageSourcePropType =>
 /** So far the east of the yard has moved out: the face of the castle stands free, with the stalls of the shields beside it and not before it. The west wall keeps its place, for the fire of the engine must not reach the farm. */
 export const YARD = 13.9;
 /** The stalls of the hammers and of the bows, west and east of the castle: between each and the castle a stall of shields finds room. */
-export const HAMMER_X = CORE_X - 6.72, BOW_X = CORE_X + 31.95, SCYTHE_X = FARM_X + 33.85;
+export const HAMMER_X = CORE_X - 6.72, BOW_X = CORE_X + 31.95;
+/** The stall of the scythes: the next one west of the hammers. It is there once the hall is large enough for a farm (Works.FARM_TIER). */
+export const SCYTHE_X = HAMMER_X - 7;
 /** The tower of the castle and its banner. */
 export const TOWER_X = CORE_X + 52.5 + YARD, BANNER_X = CORE_X + 59 + YARD;
 /** Back to front. `w` and `h` are in cells. */
@@ -106,10 +108,10 @@ export { WALL_DECK } from "./BuildingArt";
 
 export const MONSTER_SIZE = 64 / 21;
 /** Where the walls stand, in cells relative to CORE_X. */
-export const LEFT_WALL_BOX = -26;
+export const LEFT_WALL_BOX = -33;
 export const RIGHT_WALL_BOX = 66 + YARD;
 /** The trodden ground of the village: no grass, no tall trees; the walls may stand nearer than its ends. */
-export const VILLAGE = [CORE_X - 27, CORE_X + 91 + YARD] as const;
+export const VILLAGE = [CORE_X - 34, CORE_X + 91 + YARD] as const;
 
 /** The first palisade wraps the centre. Expanding both fronts never moves a portal. */
 export function borders(level: number | { west: number; east: number }) {
@@ -142,13 +144,13 @@ export const WORLD_PROPS: readonly WorldProp[] = [
 	{ src: K("portal"), motion: "portal", x: RIFT_EAST - RIFT_WIDTH / 2, w: RIFT_WIDTH, h: RIFT_HEIGHT, flip: true },
 	...WOOD.map(({ plant, x, flip }, tree) => ({ ...wood(plant, x, flip), tree })),
 	// the left side
-	// Nothing is ploughed until somebody has paid for the farm by the brook (the mill, CampLayout.ts): its field and its scythes
-	// come with it. The target grows into the range.
+	// Nothing is ploughed until somebody has paid for the farm by the brook (the mill, CampLayout.ts): its field
+	// comes with it. The target grows into the range.
 	{ src: K("farm"), with: "mill", motion: "field", x: FARM_X + 12, w: 152 / 8, h: 53 / 8 },
-	stall("scythe", SCYTHE_X, { with: "mill" }),
 	drawn("prop-farm-flag", FARM_X - 2.7, { motion: "wind" }),
 	wood("bush-berry", FARM_X + 39.7),
 	// the two stalls of the tools stand on either side of the fire, before the castle: twelve or thirteen cells from it, as there
+	stall("scythe", SCYTHE_X, { tier: 2 }),
 	stall("hammer", HAMMER_X),
 	stall("bow", BOW_X),
 	wood("bush-box", VILLAGE_OFFSET + 168.7, true),
@@ -177,7 +179,7 @@ export function constructionSites(id: BuildingId, levels: Record<BuildingId, num
  */
 export const HERO_ROUTE: readonly { x: number; wait: number }[] = [
 	{ x: CORE_X + 24, wait: 600 },
-	{ x: FARM_X + 34, wait: 2200 }, // the scythe stand and the field
+	{ x: FARM_X + 34, wait: 2200 }, // the field
 	{ x: CORE_X + 14, wait: 900 },
 	{ x: TOWER_X, wait: 1200 },
 	{ x: BOW_X, wait: 2200 }, // the stalls by the fire

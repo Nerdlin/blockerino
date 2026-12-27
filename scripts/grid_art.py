@@ -64,6 +64,15 @@ def stalls():
                 x = round(at * f.shape[1]); f[y, x] = (172, 118, 70, 255); f[y + 1, x] = (112, 70, 44, 255)
             frames.append(f)
         save(name, frames)
+        if tool == "shield": scythes(clean, frames[-1])
+
+def scythes(full, bare):
+    """the rack of the scythes with two, one and none: the bare rack of the shields under its own cloth, and the first scythe by its own pixels"""
+    empty = bare.copy(); empty[:18] = full[:18]
+    # the right post stands before the rack: it is the same in every stall, but for a crumb the shields leave on it
+    empty[24:31, 41:46] = bare[31:38, 41:46]
+    one = empty.copy(); held = cut_tool(full, "scythe"); one[held[..., 3] > 0] = held[held[..., 3] > 0]
+    save("stall-scythe", [full, one, empty])
 
 def crumbs(on, least=8):
     """pixels that hang together, fewer than `least` of them: each as a mask"""
@@ -80,22 +89,27 @@ def crumbs(on, least=8):
         if len(piece) < least:
             ys, xs = zip(*piece); yield np.array(ys), np.array(xs)
 
+def rect(l, t, r, b): return lambda y, x: l <= x <= r and t <= y <= b
+snath = lambda y, x: 27 <= y <= 52 and abs(x - (17 + (y - 27) * .28)) <= 1.2
+TOOL_AT = {"bow": [rect(17, 22, 18, 25), rect(17, 26, 17, 46), rect(17, 44, 19, 47), lambda y, x: 23 <= y <= 47 and 19 <= x <= 23 and abs(y - 35) <= 13 - (x - 19) * 1.0],
+           "hammer": [rect(24, 26, 32, 29), rect(27, 30, 29, 41)], "scythe": [rect(13, 20, 33, 26), snath, rect(20, 36, 24, 38)]}
+def cut_tool(p, tool):
+    """the first tool of a stall, where it hangs, by its own pixels"""
+    h, w = p.shape[:2]
+    if (w, h) != (56, 54): raise SystemExit(f"stall-{tool} is not 56x54 any more: tell TOOL_AT where its first tool hangs")
+    q = p.copy()
+    for y in range(h):
+        for x in range(w):
+            if not any(part(y, x) for part in TOOL_AT[tool]): q[y, x] = 0
+    # a crumb of the stall caught by a box is no part of the tool
+    for bit in crumbs(q[..., 3] > 0): q[bit] = 0
+    return q
+
 def dropped():
     """the tools by themselves, cut out of the stalls by their own pixels: upright as they hung, and as they lie on the road"""
-    def rect(l, t, r, b): return lambda y, x: l <= x <= r and t <= y <= b
-    snath = lambda y, x: 27 <= y <= 52 and abs(x - (17 + (y - 27) * .28)) <= 1.2
-    OF = {"bow": [rect(17, 22, 18, 25), rect(17, 26, 17, 46), rect(17, 44, 19, 47), lambda y, x: 23 <= y <= 47 and 19 <= x <= 23 and abs(y - 35) <= 13 - (x - 19) * 1.0],
-          "hammer": [rect(24, 26, 32, 29), rect(27, 30, 29, 41)], "scythe": [rect(13, 20, 33, 26), snath, rect(20, 36, 24, 38)]}
-    for tool, parts in OF.items():
+    for tool in TOOL_AT:
         if not there("stall-" + tool): continue
-        p = load("stall-" + tool); h, w = p.shape[:2]
-        if (w, h) != (56, 54): raise SystemExit(f"stall-{tool} is not 56x54 any more: tell dropped() where its first tool hangs")
-        q = p.copy()
-        for y in range(h):
-            for x in range(w):
-                if not any(part(y, x) for part in parts): q[y, x] = 0
-        # a crumb of the stall caught by a box is no part of the tool
-        for bit in crumbs(q[..., 3] > 0): q[bit] = 0
+        q = cut_tool(load("stall-" + tool), tool)
         ys, xs = np.nonzero(q[..., 3]); q = q[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
         side = max(q.shape[:2]); frames = []
         for f in (q, np.rot90(q, -1)):

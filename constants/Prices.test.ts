@@ -6,7 +6,8 @@ import { BUILDING_COSTS, DISTRICT_COST, farmExtra, FIRST_RUN_BONUS, SERVER_BUILD
 import { BANK_PAYS, BEACON_COST, chestCoins, GATE_COST, mineOf, PIER_COINS, SHIP_COINS, STATION_COST, TRADE_COINS } from "./CampFront";
 import { STARTER_CHEST } from "./CampWorld";
 import { STREWN } from "./CampLayout";
-import { FARM_COST, farmhands, plotCost } from "./Frontier";
+import { FARM_COST, plotCost } from "./Frontier";
+import { PLACES, SCYTHE_COST } from "./Farmers";
 import { DARK, LIGHT, SIGN_COINS } from "./Isles";
 import { initialSiegeState, siegeLines, SIEGE_SHOP, type SiegeState } from "./Siege";
 import { catchesOf, TOOL_COST } from "./Works";
@@ -26,12 +27,12 @@ describe("the prices of the camp", () => {
 		between(BUILDING_COSTS.fire, 3, 18);
 		between(DISTRICT_COST, 3, 8);
 		between([FARM_COST.wheel, FARM_COST.manor], 3, 8);
-		between([TOOL_COST.bow, TOOL_COST.hammer], 2, 3);
+		between([TOOL_COST.bow, TOOL_COST.hammer, SCYTHE_COST], 2, 4);
 		between(BEACON_COST, 3, 9);
 		between([LIGHT.coins, DARK.coins], 3, 8);
 		expect(STATION_COST).toMatchObject({ westFlag: 4, eastFlag: 4, westShield: 6, eastShield: 6, bomb: 18 });
 		expect(plotCost({ cleared: 0, built: 0 }, 2)).toBe(1);
-		const all = [...Object.values(BUILDING_COSTS).flat(), ...DISTRICT_COST, ...Object.values(STATION_COST), ...Object.values(TOOL_COST), ...BEACON_COST, GATE_COST, PIER_COINS, SHIP_COINS, SIGN_COINS,
+		const all = [...Object.values(BUILDING_COSTS).flat(), ...DISTRICT_COST, ...Object.values(STATION_COST), ...Object.values(TOOL_COST), SCYTHE_COST, ...BEACON_COST, GATE_COST, PIER_COINS, SHIP_COINS, SIGN_COINS,
 			mineOf({ island: 2 })!.coins, mineOf({ island: 4 })!.coins, ...Object.values(SIEGE_SHOP)];
 		expect(Math.max(...all)).toBe(18);
 		expect(all.filter((n) => n > 12)).toEqual([14, 18, 18]);
@@ -43,9 +44,9 @@ describe("the prices of the camp", () => {
 	});
 });
 
-/** Coins of a quiet day: the hunt, the merchant's cart less the coin in it, the mill, the outer farms, the banker. */
-const day = ({ open = 0, tower = 0, mill = 0, farms = 0, manors = 0, bank = 0 }) =>
-	catchesOf(open, tower) + TRADE_COINS - 1 + (mill && 1 + farmExtra(mill)) + farms * (farmhands(undefined, 0) + 1) + manors * (farmhands({ cleared: 1, built: 1, manor: 1 }, 0) + 1) + bank;
+/** Coins of a quiet day: the hunt, the merchant's cart less the coin in it, a coin of every farmer, what the level of the farms adds, the banker. */
+const day = ({ open = 0, tower = 0, mill = 0, men = 0, bank = 0 }) =>
+	catchesOf(open, tower) + TRADE_COINS - 1 + (mill && men && farmExtra(mill)) + men + bank;
 /** A sortie of so many nights: four lines a night, half of them rows. */
 function sortie(nights: number, mill = 0, farmPay = 0) {
 	let state: SiegeState = { ...initialSiegeState({ farmPay }), districts: { mill } };
@@ -58,7 +59,7 @@ describe("what comes in against what is asked", () => {
 	const first = BUILDING_COSTS.fire[0] + 1 + TOOL_COST.bow + TOOL_COST.hammer + 2 * BUILDING_COSTS.wall[0];
 	/** the island in wood: hall, tower, inner and outer walls and lookouts of two levels, the yards begun, two farms, the trees, a squad on each side */
 	const wood = sum(BUILDING_COSTS.fire.slice(0, 2)) + 3 * sum(BUILDING_COSTS.tower.slice(0, 2)) + 4 * sum(BUILDING_COSTS.wall.slice(0, 2)) + TOOL_COST.bow + TOOL_COST.hammer
-		+ 3 * DISTRICT_COST[0] + 2 * FARM_COST.wheel + 6 + 2 * STATION_COST.westShield;
+		+ 3 * DISTRICT_COST[0] + 2 * FARM_COST.wheel + 6 + 4 * (SCYTHE_COST + 1) + 2 * STATION_COST.westShield;
 
 	it("the first day pays for the fire, a man, both tools and two walls, and little more", () => {
 		expect(purse).toBeGreaterThanOrEqual(first);
@@ -66,7 +67,7 @@ describe("what comes in against what is asked", () => {
 	});
 
 	it("an island of wood is the work of about a week, sooner with a sortie now and then, and never of two days", () => {
-		const early = day({ open: 1 }), later = day({ open: 4, tower: 2, mill: 1, farms: 2, bank: 1 });
+		const early = day({ open: 1 }), later = day({ open: 4, tower: 2, mill: 1, men: 4, bank: 1 });
 		const days = (extra: number) => { let has = purse + STARTER_CHEST + chestCoins(1), n = 1; for (; has < wood; n++) has += extra + (n < 4 ? early : later); return n; };
 		expect(early).toBeGreaterThanOrEqual(6);
 		expect(later).toBeLessThanOrEqual(20);
@@ -76,14 +77,19 @@ describe("what comes in against what is asked", () => {
 	});
 
 	it("a sortie is worth a day or two of the camp, also in a rich one", () => {
-		const poor = day({ open: 1 }), rich = day({ open: 6, tower: 6, mill: 3, manors: 2, bank: BANK_PAYS });
+		const poor = day({ open: 1 }), rich = day({ open: 6, tower: 6, mill: 3, men: 3 * PLACES.mill, bank: BANK_PAYS });
 		expect(sortie(3) / poor).toBeGreaterThan(1.5);
 		expect(sortie(3) / poor).toBeLessThan(3.5);
 		expect(sortie(7, 3, 30) / rich).toBeGreaterThan(1.5);
 		expect(sortie(7, 3, 30) / rich).toBeLessThan(3.5);
 	});
 
+	it("a farmer has earned his scythe and his coin back within a week", () => {
+		expect(SCYTHE_COST + 1).toBeLessThanOrEqual(7);
+		expect(day({ mill: 1, men: 4 }) - day({ mill: 1 })).toBeGreaterThanOrEqual(4);
+	});
+
 	it("the bomb is two days of a rich camp at the most", () => {
-		expect(STATION_COST.bomb).toBeLessThanOrEqual(2 * day({ open: 6, tower: 6, mill: 3, manors: 2 }));
+		expect(STATION_COST.bomb).toBeLessThanOrEqual(2 * day({ open: 6, tower: 6, mill: 3, men: 8 }));
 	});
 });

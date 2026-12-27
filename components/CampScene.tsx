@@ -6,7 +6,7 @@ import { FoesContext, foeInReach, placesOf, SpellContext, STONE_REACH, SweepCont
 import { campSeason, campWeather, FIRST_WINTER, winterDays } from "@/constants/CampCalendar";
 import { marchOf, nextRound, roundDone } from "@/constants/Endless";
 import { CALM_MS, menace as menaceOf, lairs, leadFlank, RAID_MS, raidParty, STONE_BLOW, WALL_BLOW, WRATH_WAKES_MS, type Moon } from "@/constants/Raids";
-import { count, gateHealth, inBank, reignDue, riftSites, riftsBroken, robBank, STATION_COST, caveX, dockLeft, dockX, gemCost, gemsShort, hireVagrant, canHire, vagrantsHere, type Tally } from "@/constants/CampFront";
+import { count, gateHealth, inBank, reignDue, riftSites, riftsBroken, robBank, STATION_COST, caveX, dockLeft, dockX, gemCost, gemsShort, hireVagrant, canHire, SPARE_MOST, vagrantsHere, type Tally } from "@/constants/CampFront";
 import { HudHint, HudLink, HudStamina, HudStats, PixelButton, PixelFrame, SteerButton, PixelIcon, AT_ONCE } from "./camp/PixelHud";
 import { Chimney } from "./camp/Bakery";
 import { MERCHANT_X, lastShelter } from "@/constants/MerchantWood";
@@ -27,6 +27,7 @@ import { decree, edictDue, EDICTS, hirePrice, nightMend, type Edict } from "@/co
 import { buyShard, canSing, canTrade, GUEST_REACH, GUEST_X, guestHere, newMorning, orderSong, SONG, SONG_COINS, songOn, tidings, TRADER_COINS, type Guest } from "@/constants/Guests";
 import { nearTower, resonanceAt, type Resonance } from "@/constants/Resonance";
 import { SHIFT_COINS, SHIFT_X, shiftAt, shiftIndex, shiftSquad } from "@/constants/Shift";
+import { atScythes, buyScythe, farmersOf, loseScythe, SCYTHE_COST, scytheNeeds, settleFarmers, takeScythe } from "@/constants/Farmers";
 import { chooseDoctrine, doctrineDue, DOCTRINES, FLASH, flashes, holds, rhythmSkill, THORNS, type Doctrine } from "@/constants/Doctrines";
 import { COLOSSUS_HP, CALL, colossusComes, colossusLeft, deepBlow } from "@/constants/Colossus";
 import { Colossus, ColossusBar } from "./camp/Colossus";
@@ -572,7 +573,8 @@ function SurfaceScene({
 	// One daylight clock drives both the sprites and the reflected field.
 	const [harvest, setHarvest] = React.useState(false);
 	const growthMs = (season === "summer" ? 21000 : season === "autumn" ? 30000 : 26000) * (own ? ripening(front) : 1);
-	const grow = wide && active && anyFarm(own ? front : freshFront, mill) && !dark;
+	// a field without a man to work it lies as it is
+	const grow = wide && active && anyFarm(own ? front : freshFront, mill) && farmersOf(own ? front : freshFront, mill).length > 0 && !dark;
 	useEffect(() => {
 		setHarvest(false);
 		if (!grow) return;
@@ -1237,6 +1239,28 @@ function SurfaceScene({
 	const hiring = atTent && !(place === "monolith" && wantsSign(front)) && !!shop?.hire && (house ? houseHires(front) : own ? !!vagrantsHere(front) && canHire(front) : recruits.length < 3);
 	const [newcomer, setNewcomer] = React.useState(0);
 	const lastTent = useSharedValue(false);
+	// ---- the farmers (constants/Farmers.ts): a scythe is paid for at its stall, and a villager without a trade comes for it by himself
+	const [byScythes, setByScythes] = React.useState(false), lastScythes = useSharedValue(false);
+	const fieldsOpen = own && !!shop && tier >= FARM_TIER, noScythe = fieldsOpen ? scytheNeeds(front, mill) : null, scythePrice = hirePrice(front, SCYTHE_COST);
+	const orderScythe = async () => {
+		if (spending.current || noScythe || !manual.value || dir.value || !atScythes(heroX.value)) return;
+		spending.current = true;
+		try {
+			if (!await spend(scythePrice)) return;
+			setFront(prev => buyScythe(prev, mill));
+			shop?.sound?.("woodHit");
+		} finally { spending.current = false; }
+	};
+	// the book of the farmers is opened once for every campaign, and read again when a farm changes
+	useEffect(() => { if (own && shop && interactive && !front.defeated) setFront(prev => settleFarmers(prev, mill)); }, [own, !!shop, interactive, front.defeated, !front.farmers, land.built, land.manor, mill, setFront]);
+	// by daylight only: the farms lie outside the walls
+	const calling = own && !!shop && interactive && !!front.scythes && stage === "away" && !nightfall && !front.sailing;
+	useEffect(() => {
+		if (!calling) return;
+		const call = setInterval(() => setFront(prev => takeScythe(prev, mill, campNow())), 900);
+		return () => clearInterval(call);
+	}, [calling, mill, setFront]);
+	const unscythe = React.useCallback((id: number, how: "villager" | "vagrant" | "taken") => { if (!cutNow.current) setFront(prev => loseScythe(prev, mill, id, how)); }, [mill, setFront]);
 	// ---- before the hall a squad can be sent over to the other flank (constants/Shift.ts)
 	const [shiftTo, setShiftTo] = React.useState<Flank | null>(null);
 	const lastShift = useSharedValue<Flank | null>(null);
@@ -1783,6 +1807,8 @@ function SurfaceScene({
 			lastTent.value = tent;
 			runOnJS(setAtTent)(tent);
 		}
+		const rack = !!manual.value && !dir.value && !velocity.value && atScythes(heroX.value);
+		if (rack !== lastScythes.value) { lastScythes.value = rack; runOnJS(setByScythes)(rack); }
 		const flank = manual.value && !dir.value && !velocity.value ? shiftAt(heroX.value) : null;
 		if (flank !== lastShift.value) { lastShift.value = flank; runOnJS(setShiftTo)(flank); }
 		const met = guestX > -900 && !!manual.value && !dir.value && !velocity.value && Math.abs(heroX.value - guestX) < GUEST_REACH;
@@ -1896,7 +1922,9 @@ function SurfaceScene({
 		if (!needy || spending.current || !shop?.hire) return;
 		spending.current = true;
 		try {
-			if (await spend(1, { hired: 1 })) setFront(prev => ({ ...prev, strays: prev.strays?.filter(s => s.key !== needy.key) }));
+			if (await spend(1, { hired: 1 })) setFront(prev => ({ ...prev, strays: prev.strays?.filter(s => s.key !== needy.key),
+				// a farmer of an old save has no scythe any more: he gets up as a villager
+				...(needy.tool === "scythe" ? { spare: Math.min(SPARE_MOST, (prev.spare ?? 0) + 1) } : {}) }));
 		} finally { spending.current = false; }
 	};
 	/** opens the choice of the idols, while he stands before them and they are awake */
@@ -2040,9 +2068,10 @@ function SurfaceScene({
 		} finally { spending.current = false; }
 	};
 	const felling = free && !seating && !arming && !selling && !growing && !signing && !hiring && !plotAvailable && !mission && fellable;
+	const reaping = free && !seating && fieldsOpen && byScythes && !noScythe && !!shop?.hire;
 	const trading = free && dealing && !seating && !arming && !selling && !growing && !mission && !plotAvailable;
 	const moving = free && shifting && !trading && !seating && !arming && !selling && !growing && !mission && !plotAvailable;
-	const crowded = trading || moving || felling || !!jewels || signing || purchasable || !!needy || plotAvailable || hiring || striking || selling || arming || growing || seating || paid;
+	const crowded = reaping || trading || moving || felling || !!jewels || signing || purchasable || !!needy || plotAvailable || hiring || striking || selling || arming || growing || seating || paid;
 	const roomy = pad || width >= 900;
 	// ---- a choice that waits for a quiet moment: the ways of the realm, then the cards of the last sortie
 	const quietHour = skilled && roomy && stage === "away" && phase === "away" && !front.chase && !front.tunnel && !dawn && !collapse && !front.assault?.squad;
@@ -2068,6 +2097,7 @@ function SurfaceScene({
 	// why nothing can be paid here, where a rider would look for it
 	const hint = !interactive || !!collapse || crowded || mission || front.sailing || landing || mapOpen ? "" : altar && !altarAwake(front) ? t("camp.altar.rests", { n: (front.altar ?? 0) + IDOLS_REST - (front.days ?? 0) }) : near && shop?.locked?.[near] ? shop.locked[near]!
 		: marked && !hammers ? t("camp.need.hammer") : plotNeeds ? t("camp.need." + plotNeeds) : typeof lotOffer === "string" ? lotOffer
+		: byScythes && noScythe ? t("camp.need.scythe." + noScythe)
 		: tool && toolsOf(front, levels, tool) >= toolRoom(tool, tier) ? t(tool === "bow" && tier < 6 ? "camp.need.bows" : "camp.need.tools")
 		: spot === "stocks" && !front.boat ? (front.launch ? t("camp.ship.rolls") : yard.busy ? t("camp.ship.work") : !hammers ? t("camp.ship.wall") : yard.ready && front.hp.west ? t("camp.ship.portal") : "")
 		: (spot === "bell" || spot === "boat") && !front.boat ? t("camp.ship.none") : boarding && (spot === "bell" || spot === "boat") ? t("camp.ship.crew")
@@ -2206,10 +2236,10 @@ function SurfaceScene({
 	const worn = { [frontSite(land, "west")]: westWear, [frontSite(land, "east")]: eastWear }, farmsAt = { ...(mill ? { mill: SITE.mill + 6.4 } : {}), ...(land.built & 1 ? { p0: plots[0].x + 9 } : {}), ...(land.built & 8 ? { p3: plots[3].x + 9 } : {}) };
 	const underground = underRock && cave && !rifts.east && !collapse;
 	const pierX = PIER_X + inset;
-	const glows = !interactive || !own || !shop || landing ? undefined : glowTargets({ front, stands: [...(["hall"] as const).filter(id => shop.price(id) !== null && !shop.locked?.[id]), ...(["bow", "hammer"] as const).filter(id => toolsOf(front, levels, id) < toolRoom(id, tier))], lots: lots.filter(it => { const offer = offerOf(it.id); return !!offer && typeof offer === "object"; }), stations, trees: brink, tier, tower: heights.tower, hammer: hammers, cold, ready: !!shop.expedition?.ready });
+	const glows = !interactive || !own || !shop || landing ? undefined : glowTargets({ front, stands: [...(["hall"] as const).filter(id => shop.price(id) !== null && !shop.locked?.[id]), ...(["bow", "hammer"] as const).filter(id => toolsOf(front, levels, id) < toolRoom(id, tier))], scythe: fieldsOpen && !noScythe, lots: lots.filter(it => { const offer = offerOf(it.id); return !!offer && typeof offer === "object"; }), stations, trees: brink, tier, tower: heights.tower, hammer: hammers, cold, ready: !!shop.expedition?.ready });
 	const world = (
 		<FoesContext.Provider value={foes}><SweepContext.Provider value={sweep}><SpellContext.Provider value={spell}><WardsContext.Provider value={wards}>
-				<WorldSides {...(own && shop?.hire ? { bowsLeft: toolRoom("bow", tier) - bows, hammersLeft: toolRoom("hammer", tier) - hammers } : undefined)} broken={own && !!front.pier} farmed={own && merchantHere(front) && ((plotAvailable && lastShelter(land, plot)) || (!!land.job && lastShelter(land, land.job.index)))} warned={(!!marked && fellable && lastGuard(land, marked.tree)) || (!!axe && lastGuard(land, axe.tree))} rise={rise} land={land} westWear={westWear} eastWear={eastWear} inset={inset} crop={crop} rifts={rifts} portals={portals} hasEngine={hasEngine} season={season} depth={depth} skyRows={skyRows} districts={yards} kept={own ? front.heights : undefined} heights={heights} tier={tier} cavern={cave} own={own && !!shop} island={islandId} blood={moon==="blood" || wrath} spawning={stage === "walk"} dark={dark} snow={weather === "snow"} follow={focus ? battleView : heroX} view={width} levels={levels} styles={styles} earned={earned} scale={scale} animate={animate} />
+				<WorldSides {...(own && shop?.hire ? { bowsLeft: toolRoom("bow", tier) - bows, hammersLeft: toolRoom("hammer", tier) - hammers, scythes: front.scythes ?? 0 } : undefined)} broken={own && !!front.pier} farmed={own && merchantHere(front) && ((plotAvailable && lastShelter(land, plot)) || (!!land.job && lastShelter(land, land.job.index)))} warned={(!!marked && fellable && lastGuard(land, marked.tree)) || (!!axe && lastGuard(land, axe.tree))} rise={rise} land={land} westWear={westWear} eastWear={eastWear} inset={inset} crop={crop} rifts={rifts} portals={portals} hasEngine={hasEngine} season={season} depth={depth} skyRows={skyRows} districts={yards} kept={own ? front.heights : undefined} heights={heights} tier={tier} cavern={cave} own={own && !!shop} island={islandId} blood={moon==="blood" || wrath} spawning={stage === "walk"} dark={dark} snow={weather === "snow"} follow={focus ? battleView : heroX} view={width} levels={levels} styles={styles} earned={earned} scale={scale} animate={animate} />
 				{coreView}
 				{own && !!shop && active && !front.sailing && <DockPortal x={dockX(front)} left={dockHp} assault={front.assault} heroX={heroX} rider={interactive && !landing && !cut && !front.chase} throwBack={thrown} lit={!front.beacon && !front.boat} scale={scale} quiet={!animate} />}
 				{own && !!shop && <Places front={front} heroX={heroX} scale={scale} live={animate && interactive} />}
@@ -2245,7 +2275,7 @@ function SurfaceScene({
 				{spell && animate && <SkillGlow key={spell.id} spell={spell} heroX={heroX} scale={scale} />}
 				{interactive && <StallCoins offer={clean && !staged ? offer : null} target={held.target} price={held.price} gem={held.gem} count={held.count} paid={held.paid} scale={scale} heroX={heroX} quiet={!animate} />}
 				{own && !!front.pier && <Spot name={front.pier >= PIER_COINS ? "brokenpier" : "pierwork"} testID="broken-pier" x={pierX} floor={24 + 21 / 6} season={season} scale={scale} tag={siegeTag({ siege: "front" })} />}
-    {active && !lost && <CampWorldLife aegis={aegis} breath={breath} eating={eating} flap={flap} trader={setTrader} pour={own && interactive ? pour : undefined} convoy={convoy} loose={own ? setSweep : undefined} guest={own && interactive ? setGuest : undefined} dusk={dusk} raising={rise} towerReady={towerReady} heights={heights} bowsHeld={bows} hammersHeld={hammers} mill={mill} party={party} wrath={wrath} batter={batter} slain={slain} plunder={own && interactive ? plunder : undefined} shot={stage === "attack" ? { time: Math.max(burning, stoneShot), fire: burning > stoneShot } : undefined} engineHit={own && interactive ? engineHit : undefined} engineReady={engineReady} towerLook={styles?.tower} clashHit={own ? clashHit : undefined} rob={own && interactive ? rob : undefined} repair={repair} westWear={westWear} eastWear={eastWear} westDown={westWear === 1} eastDown={eastWear === 1} contact={interactive ? contact : undefined} season={season} blood={moon === "blood" && dark} night={night} burning={ignited && !!burning} stations={stations} tier={tier} front={own ? front : visit} passenger={own && !!passenger(front)} blessed={own && front.blessed} trained={own && trained(front,"watch")} assault={assault} recruits={recruits} daylight={!dark} harvest={harvest && grow} rifts={rifts} hasEngine={hasEngine} crew={crew} skyRows={skyRows} quiet={!animate} manual={manual} pickup={interactive ? shop?.pickup : undefined} camp={{ earned, levels }} scale={scale} threat={threat} surge={surge} hero={localMount ? { ...(hero ?? defaultHero()), legend: "none", mount: steed } : hero ?? defaultHero()} heroX={heroX} gallop={gallop} stage={raids ? stage : "away"} side={side} sites={sites} payment={payment} swinging={swinging} />}
+    {active && !lost && <CampWorldLife aegis={aegis} breath={breath} eating={eating} flap={flap} trader={setTrader} pour={own && interactive ? pour : undefined} convoy={convoy} loose={own ? setSweep : undefined} unscythe={own && interactive ? unscythe : undefined} guest={own && interactive ? setGuest : undefined} dusk={dusk} raising={rise} towerReady={towerReady} heights={heights} bowsHeld={bows} hammersHeld={hammers} mill={mill} party={party} wrath={wrath} batter={batter} slain={slain} plunder={own && interactive ? plunder : undefined} shot={stage === "attack" ? { time: Math.max(burning, stoneShot), fire: burning > stoneShot } : undefined} engineHit={own && interactive ? engineHit : undefined} engineReady={engineReady} towerLook={styles?.tower} clashHit={own ? clashHit : undefined} rob={own && interactive ? rob : undefined} repair={repair} westWear={westWear} eastWear={eastWear} westDown={westWear === 1} eastDown={eastWear === 1} contact={interactive ? contact : undefined} season={season} blood={moon === "blood" && dark} night={night} burning={ignited && !!burning} stations={stations} tier={tier} front={own ? front : visit} passenger={own && !!passenger(front)} blessed={own && front.blessed} trained={own && trained(front,"watch")} assault={assault} recruits={recruits} daylight={!dark} harvest={harvest && grow} rifts={rifts} hasEngine={hasEngine} crew={crew} skyRows={skyRows} quiet={!animate} manual={manual} pickup={interactive ? shop?.pickup : undefined} camp={{ earned, levels }} scale={scale} threat={threat} surge={surge} hero={localMount ? { ...(hero ?? defaultHero()), legend: "none", mount: steed } : hero ?? defaultHero()} heroX={heroX} gallop={gallop} stage={raids ? stage : "away"} side={side} sites={sites} payment={payment} swinging={swinging} />}
 		</WardsContext.Provider></SpellContext.Provider></SweepContext.Provider></FoesContext.Provider>
 	);
 	return (
@@ -2333,6 +2363,8 @@ function SurfaceScene({
 				sound={shop.sound} width={width} destination={(skyRows + 17) * scale} animate={animate} pay={() => void raiseLot(lot, raising)} />}
 			{arming && tool && shop && <CampPayment {...stall(STANDS[tool].x, toolPrice)} key={"tool" + tool + toolsOf(front, levels, tool)} label={t("camp.tool." + tool + (toolsOf(front, levels, tool) ? "" : ".first"))} price={toolPrice} big={roomy} affordable={shop.coins >= toolPrice}
 				sound={shop.sound} width={width} destination={(skyRows + 17) * scale} animate={animate} pay={() => void arm(tool)} />}
+			{reaping && shop && <CampPayment {...stall(STANDS.scythe.x, scythePrice)} key={"scythe" + (front.scythes ?? 0) + ":" + farmersOf(front, mill).length} label={t("camp.tool.scythe")} price={scythePrice} big={roomy} affordable={shop.coins >= scythePrice}
+				sound={shop.sound} width={width} destination={(skyRows + 17) * scale} animate={animate} pay={() => void orderScythe()} />}
 			{signing && shop && <CampPayment {...stall(place === "monolith" ? monolithX : heroX.value, SIGN_COINS)} key={"sign" + (front.monolith ?? 0)} label={t("camp.monolith") + ` ${front.monolith ?? 0}/${SIGNS}`} price={SIGN_COINS} big={roomy} affordable={shop.coins >= SIGN_COINS}
 				sound={shop.sound} width={width} destination={(skyRows + 17) * scale} animate={animate} pay={() => void lightSign("coins")} />}
 			{moving && shiftTo && shop && <CampPayment {...stall(SHIFT_X[shiftTo], SHIFT_COINS)} key={"shift" + shiftTo} label={t("camp.shift." + shiftTo)} price={SHIFT_COINS} big={roomy} affordable={shop.coins >= SHIFT_COINS}
@@ -2668,7 +2700,7 @@ const NO_RUNES: Rune[] = [];
 const TOWERS_AT = { tower: SITE.tower, p1: plots[1].x, p4: plots[4].x };
 
 
-const WorldSides = React.memo(function WorldSides({ bowsLeft, hammersLeft, kept, heights, tier, portals, farmed = false, warned = false, own = false, broken = false, island = 1, rise, blood, land, westWear, eastWear, inset, crop, rifts, hasEngine, season, depth, skyRows, districts, cavern, spawning, dark, snow, follow, view, levels, styles, earned, scale, animate }: { /** what can still be bought at the two stalls; not told of another player's camp */ bowsLeft?: number; hammersLeft?: number; /** how high every wall and tower stands */ heights: Record<Site, number>; /** the same as written in the save: a ruin remembers its height there */ kept?: Partial<Record<Site, number>>; tier: number; /** where every portal stands or stood */ portals: ReturnType<typeof riftSites>; /** the pier lies broken */ broken?: boolean; /** the last trees that hide the merchant's camp are marked */ farmed?: boolean; /** the last trees that hide the vagrants are marked */ warned?: boolean; rise: Rise | null; /** the ship of this rider lies on the stocks here */ own?: boolean; /** 1..5: its wood */ island?: number; blood:boolean; land: Clearing; westWear: number; eastWear: number; depth: number; skyRows: number; inset: number; crop: SharedValue<number>; rifts: RiftHealth; hasEngine: boolean; season: ReturnType<typeof siegeSeason>; districts?: Districts; cavern?: boolean; spawning: boolean; dark: boolean; snow: boolean; follow: SharedValue<number>; view: number; levels: Record<BuildingId, number>; styles?: CampStyles; earned: number; scale: number; animate: boolean }) {
+const WorldSides = React.memo(function WorldSides({ bowsLeft, hammersLeft, scythes, kept, heights, tier, portals, farmed = false, warned = false, own = false, broken = false, island = 1, rise, blood, land, westWear, eastWear, inset, crop, rifts, hasEngine, season, depth, skyRows, districts, cavern, spawning, dark, snow, follow, view, levels, styles, earned, scale, animate }: { /** what can still be bought at the two stalls; not told of another player's camp */ bowsLeft?: number; hammersLeft?: number; /** those that hang on the rack of the third, paid for */ scythes?: number; /** how high every wall and tower stands */ heights: Record<Site, number>; /** the same as written in the save: a ruin remembers its height there */ kept?: Partial<Record<Site, number>>; tier: number; /** where every portal stands or stood */ portals: ReturnType<typeof riftSites>; /** the pier lies broken */ broken?: boolean; /** the last trees that hide the merchant's camp are marked */ farmed?: boolean; /** the last trees that hide the vagrants are marked */ warned?: boolean; rise: Rise | null; /** the ship of this rider lies on the stocks here */ own?: boolean; /** 1..5: its wood */ island?: number; blood:boolean; land: Clearing; westWear: number; eastWear: number; depth: number; skyRows: number; inset: number; crop: SharedValue<number>; rifts: RiftHealth; hasEngine: boolean; season: ReturnType<typeof siegeSeason>; districts?: Districts; cavern?: boolean; spawning: boolean; dark: boolean; snow: boolean; follow: SharedValue<number>; view: number; levels: Record<BuildingId, number>; styles?: CampStyles; earned: number; scale: number; animate: boolean }) {
 	const h = Math.round(depth * scale);
 	const engine = useSiegeEngineOn();
 	const wallLook = styles?.wall ?? "classic";
@@ -2770,7 +2802,7 @@ const WorldSides = React.memo(function WorldSides({ bowsLeft, hammersLeft, kept,
 			{/* the rock the island ends in, a good way behind the last portal: its mouth is bare, for the bomb. It glows only while they pour out of it */}
 			<Cliff x={RIFT_EAST - inset + CLIFF_IN} state={!cavern && !rifts.east ? "sealed" : !rifts.east && spawning ? "portal" : "open"} scale={scale} quiet={!animate || !live} />
 			{WORLD_PROPS.filter((p) => {
-				if ((p.from ?? 0)>earned || (p.with && !districts?.[p.with])) return false;
+				if ((p.from ?? 0)>earned || (p.with && !districts?.[p.with]) || (p.tier ?? 0) > tier) return false;
 				if (p.until && districts?.[p.until]) return false;
 				if(p.motion==="portal") return true;
  const center=p.x+p.w/2;
@@ -2795,7 +2827,7 @@ const WorldSides = React.memo(function WorldSides({ bowsLeft, hammersLeft, kept,
 					if (engine) return <View key={i} {...siegeTag({ siege: "back", ...(high ? {} : { siegeWind: "bush" }) })} style={root}>{art}</View>;
 					return animate && live && !high ? <Sway key={i} amp={2} speed={3700 + i * 33} phase={i} style={root}>{art}</Sway> : <View key={i} style={root}>{art}</View>;
 				}
-				if (p.stall) return <Stall key={i} testID={"stall-" + p.stall} tool={p.stall} left={p.stall === "bow" ? bowsLeft : p.stall === "hammer" ? hammersLeft : undefined} x={p.x + p.w / 2} scale={scale} />;
+				if (p.stall) return <Stall key={i} testID={"stall-" + p.stall} tool={p.stall} left={p.stall === "bow" ? bowsLeft : p.stall === "hammer" ? hammersLeft : scythes} x={p.x + p.w / 2} scale={scale} />;
 				const box = { position: "absolute", left: p.x * scale, top: (GROUND_Y - p.h) * scale, width: p.w * scale, height: p.h * scale } as object;
 				const img = <Image source={p.src} resizeMode="stretch" style={[{ width: "100%", height: "100%" }, p.flip ? { transform: [{ scaleX: -1 }] } : null, PIXELATED]} />;
 				if (engine && p.motion === "field") return <Animated.View testID="camp-crops" key={i} {...siegeTag({ siege: "back", siegeWind: "field" })} style={[box, { transformOrigin: "50% 100%" }, fieldHeight]}>{img}</Animated.View>;

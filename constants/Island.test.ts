@@ -2,7 +2,7 @@ import {
 	advanceExpedition, bake, BOMB_FROM, BOMB_SPEED, bombTarget, canBake, CONVOY_REACH, convoyStep, convoyWaits, eatLoaves, expeditionAction, freshFront, gems,
 	goodsOf, LOAF_MS, LOAVES_MOST, merchantHere, payTrade, PIER_COINS, pourGoods, TRADE_COINS, TRADE_GIFT, wantsTrade, type Front,
 } from "./CampFront";
-import { BUILD_MS, emptyLand, farmGrows, farmhands, orderPlot, plots, settlePlot, travelMs } from "./Frontier";
+import { BUILD_MS, emptyLand, farmGrows, orderPlot, plots, settlePlot, travelMs } from "./Frontier";
 import { boltAt, boltReaches, BOLT_THROUGH } from "./CampFoes";
 import { canGraze, gustLanding, GUST_REACH, onGrass } from "./CampWorld";
 import { encodeFront, restoreFront } from "./FrontStorage";
@@ -82,10 +82,8 @@ describe("the farms", () => {
 	it("grow once, from a wheel in the brook to a house of stone", () => {
 		const wheel = front({ land: { ...emptyLand, cleared: bit, built: bit } });
 		expect(farmGrows(wheel.land!, farm)).toBe(true);
-		expect(farmhands(wheel.land, farm)).toBe(1);
 		const built = settlePlot(orderPlot(wheel, farm, 0), travelMs(farm) + BUILD_MS);
 		expect(built.land).toMatchObject({ built: bit, manor: bit });
-		expect(farmhands(built.land, farm)).toBe(2);
 		expect(orderPlot(built, farm, 0)).toBe(built);
 		expect(restoreFront(encodeFront(built), 1e6).land?.manor).toBe(bit);
 	});

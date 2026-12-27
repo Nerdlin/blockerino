@@ -8,7 +8,7 @@ import { RIFT_HP, TENT_X, hitRift, coast, leadTarget, HERO_TIRED, mountStats, ar
 
 describe("the wide camp", () => {
 	it("places the handover next to the rider and sends each worker into their district", () => {
-		for (const id of ["hammer", "scythe", "bow"] as const) {
+		for (const id of ["hammer", "bow"] as const) {
 			for (const offset of [-3, 0, 3]) {
 				const rider = STANDS[id].x + offset;
 				const route = hireRoute(id, rider);
@@ -37,9 +37,6 @@ describe("the wide camp", () => {
 			expect(STANDS[id].x).toBeLessThan(borders(1).east - 12);
 		}
 		expect(standAt(KEEP_X)).toBe("hall");
-		// the scythes belong to the farm by the brook: nothing is sold there
-		expect(standAt(STANDS.scythe.x)).toBeNull();
-		expect(STANDS.scythe.x + 3).toBeLessThan(CORE_X - 26);
 	});
 	it("keeps both rifts beyond a full landscape view while the defended area grows", () => {
 		expect(RIFT_HEIGHT).toBeLessThan(12);
@@ -193,7 +190,7 @@ it("leaves room for the catapult behind every western wall without moving the ot
 		const { west, east } = borders(level);
 		// (there is no engine without a wall)
 		if (level) expect(engineAt(west) + 10).toBeLessThan(SITE.treasury - 3);
-		expect(west).toBeGreaterThan(STANDS.scythe.x);
+		expect(west).toBeGreaterThan(SITE.mill + 8);
 	}
 	// behind the outer wall the squads have the road to themselves, then the engine, the watchtower and the stall of the pikemen
 	expect(engineAt(115)).toBeGreaterThan(115 + 3.2 + 4 * 2.7);
@@ -205,7 +202,7 @@ it("keeps a wooded approach on each side of the roadside camp and limits damage 
 	const trees = WORLD_PROPS.filter(p => p.motion === "wind" && p.h >= 15);
 	expect(TENT_X - borders(6).east).toBeGreaterThan(90);
 	expect(RIFT_EAST - TENT_X).toBeGreaterThan(120);
-	for (const [from, to] of [[RIFT_WEST, STANDS.scythe.x], [STANDS.bow.x, TENT_X], [TENT_X, RIFT_EAST]]) {
+	for (const [from, to] of [[RIFT_WEST, SITE.mill], [STANDS.bow.x, TENT_X], [TENT_X, RIFT_EAST]]) {
 		expect(trees.filter(p => p.x > from && p.x + p.w < to).length).toBeGreaterThanOrEqual(3);
 	}
 	let rifts = { west: RIFT_HP, east: RIFT_HP };
@@ -387,7 +384,7 @@ it("opens a breach on an undefended flank but spares a cleared coast", () => {
 it("clears the rampart and lands in the middle of the enemy lane, clear of the farm", () => {
 	for (let level = 1; level <= 6; level++) {
 		const wall = borders(level);
-		expect(STANDS.scythe.x + 2).toBeLessThan(wall.west - FIRE_REACH);
+		expect(SITE.mill + 6).toBeLessThan(wall.west - FIRE_REACH);
 		for (let step = 0; step <= 100; step++) {
 			const point = siegeProjectile(step / 100);
 			if (point.x >= 0 && point.x <= 9) expect(point.height - .75).toBeGreaterThan(WALL_DECK[level] / FORT_CELL);

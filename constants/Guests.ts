@@ -19,7 +19,7 @@ export const TRADER_COINS = 6, SONG_COINS = 3;
 /** What the song is worth on the night after it: the bows and the hammers go so much quicker. */
 export const SONG = 1.15;
 /** Where each of them stops: the trader before the west gate, by the field; the scout by the door of the hall; the minstrel by the great tower, inside the walls. */
-export const GUEST_X: Readonly<Record<Guest, number>> = { trader: FARM_X + 41.5, scout: KEEP_X + 9, minstrel: CORE_X + 72.6 };
+export const GUEST_X: Readonly<Record<Guest, number>> = { trader: FARM_X + 35, scout: KEEP_X + 9, minstrel: CORE_X + 72.6 };
 export const GUEST_REACH = 2.8;
 
 type Told = Pick<Front, "guest" | "days">;

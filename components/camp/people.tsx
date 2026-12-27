@@ -5,6 +5,7 @@ import { useSetAtom } from "jotai";
 import { frontAtom, type Front } from "@/constants/CampFront";
 import { kinOf, plantSize, trunkShift } from "@/constants/Wildwood";
 import { SITE } from "@/constants/CampLayout";
+import { FOOT, IDLE_X, TAKES_MS, toField, toStall, farmX, type Farm, type Farmer } from "@/constants/Farmers";
 import type { Plant } from "@/constants/ForestArt";
 import type { Season } from "@/siege-engine/scenery";
 import { siegeTag } from "@/siege-engine/tag";
@@ -229,43 +230,61 @@ export function WallArcher({ who, sheet, scale, spot, inward, from, night, erran
 		onArrive={() => { if (night) setUp(spot); else if (errand !== undefined) onErrand?.(errand); }} />;
 }
 
+/** Where the men of a farm work, cells: along the rows by the castle, and around the wheel of an outer farm. The first one there leads. */
+const ROWS: Readonly<Record<Farm, readonly number[]>> = {
+	mill: [20.5, 13, 16.6, 9.5, 24, 6].map((dx) => FARM_X + dx),
+	p0: [-1, 5, -4.4, 8.4, 2, 11.4].map((dx) => farmX("p0") + dx), p3: [-1, 5, -4.4, 8.4, 2, 11.4].map((dx) => farmX("p3") + dx),
+};
+export const reaperKey = (id: number) => "reap" + id;
+/** The number of the farmer behind such a key, or undefined for anybody else. */
+export const reaperOf = (key: string) => (key.startsWith("reap") ? Number(key.slice(4)) : undefined);
+
 /**
- * The farmer follows his field: he sows along the rows, stops to tend them, cuts along the row when the crop is ripe,
- * fetches berries in winter and sleeps inside the walls.
+ * A farmer (constants/Farmers.ts), from the first step he does as a villager: he goes to the stall of the scythes, takes one off the rack,
+ * and walks out to his farm. There he follows the field: he sows along the rows, stops to tend them, cuts when the crop is ripe, and the
+ * first one of the mill fetches berries in winter. At dusk he runs behind the nearest whole wall; a mill or a stone house lets him in.
+ * His place on the way comes from the clock, so it survives a remount.
  */
-export function Harvester({ sheet, scale, night, home, harvest, winter, from, onBush }: { sheet: PeopleSheet; scale: number; night: boolean; home: number; harvest: boolean; winter: boolean; from?: number; onBush: () => void }) {
-	const tool = REAPING.get(sheet);
+export function Farmhand({ man, hand, housed, night, shelter, harvest, winter, from, villager, sheet, scale, quiet = false, onBush }: {
+	man: Farmer; /** which of the men of his farm he is */ hand: number; /** the farm has a door to bolt behind him */ housed: boolean; night: boolean; shelter: number; harvest: boolean; winter: boolean;
+	/** he comes back from somewhere */ from?: number; /** in what he sets out */ villager: PeopleSheet; sheet: PeopleSheet; scale: number; quiet?: boolean; onBush?: () => void;
+}) {
+	const spot = ROWS[man.farm][hand % 6], arrives = toField(man.farm);
+	const phaseAt = (age: number) => (age < toStall ? "go" : age < toStall + TAKES_MS ? "take" : age < arrives ? "walk" : "work");
+	const [phase, setPhase] = React.useState(() => phaseAt(campNow() - man.since));
+	const [met] = React.useState(() => {
+		const age = campNow() - man.since, along = (a: number, b: number, k: number) => a + (b - a) * Math.max(0, Math.min(1, k)), stall = STANDS.scythe.x;
+		return age < toStall ? along(IDLE_X, stall, age / toStall) : age < arrives ? along(stall, farmX(man.farm), (age - toStall - TAKES_MS) / (arrives - toStall - TAKES_MS)) : undefined;
+	});
+	useEffect(() => {
+		const timers = [toStall, toStall + TAKES_MS, arrives].map((ms) => ms - (campNow() - man.since)).filter((ms) => ms > 0).map((ms) => setTimeout(() => setPhase(phaseAt(campNow() - man.since)), ms + 5));
+		return () => timers.forEach(clearTimeout);
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- his way is laid out once
+	}, [man.since, arrives]);
+	useEffect(() => { if (phase === "take" && !quiet) emitFx({ t: "spark", x: STANDS.scythe.x }); }, [phase, quiet]);
+	const armed = phase === "walk" || phase === "work", home = night && housed && armed;
+	const at = useSharedValue(from ?? met ?? (night && !housed ? shelter : spot));
+	const [indoors, setIndoors] = React.useState(home && from === undefined && met === undefined);
+	if (indoors && !home) setIndoors(false);
 	const [tending, setTending] = React.useState(false);
 	useEffect(() => {
 		setTending(false);
 		if (night || harvest) return;
-		const timer = setTimeout(() => setTending(true), 3200);
+		const timer = setTimeout(() => setTending(true), 3200 + hand * 700);
 		return () => clearTimeout(timer);
-	}, [night, harvest]);
-	const berries = winter && harvest && !night;
-	const to = night ? home : berries ? FARM_X + 18 : winter ? FARM_X + 22 : FARM_X + 20.5;
+	}, [night, harvest, hand]);
+	const leads = man.farm === "mill" && !hand, berries = leads && winter && harvest && !night;
 	const picking = React.useRef<number>(undefined);
 	useEffect(() => () => clearTimeout(picking.current), [berries]);
-	return <Walker testID="camp-harvester" who={FIELDHAND} sheet={sheet} scale={scale} from={from} to={to} work={night ? undefined : tool} bend={!night && (harvest || tending)}
-		roam={night ? 0 : winter ? (harvest ? 0 : 2) : 7.5} speed={night ? FOLK_RUN : 6} roamSpeed={1.5} pause={harvest || tending ? 1700 : 300}
-		onArrive={berries ? () => { picking.current = setTimeout(onBush, 1500); } : undefined} />;
-}
-
-const FIELDHAND = { key: "field", tool: "scythe" } as const;
-
-/** Where the men of one farm work: the one who was paid for it at the water wheel, and a second with the stone house. */
-export const FARMHANDS = [-1, 5] as const;
-/** One farmer of an outer farm. When the bell of dusk rings he runs behind the nearest whole wall; with a stone house he goes in and bolts the door. */
-export function PlotFarmer({ index, hand = 0, x, manor, night, shelter, from, sheet, scale }: { index: number; hand?: number; x: number; manor: boolean; night: boolean; shelter: number; from?: number; sheet: PeopleSheet; scale: number }) {
-	const spot = x + FARMHANDS[hand];
-	const at = useSharedValue(from ?? (night && !manor ? shelter : spot));
-	const [indoors, setIndoors] = React.useState(night && manor && from === undefined);
-	const home = night && manor;
-	if (indoors && !home) setIndoors(false);
-	const who = React.useMemo(() => ({ key: "farm" + index, tool: "scythe" as const }), [index]);
+	const who = React.useMemo(() => ({ key: reaperKey(man.id), tool: "scythe" as const }), [man.id]);
 	if (indoors && home) return null;
-	return <Walker testID={"camp-plot-farmer-" + index + (hand ? "-" + hand : "")} who={hand ? undefined : who} x={at} sheet={sheet} scale={scale} to={home ? x + 1 : night ? shelter + hand * 1.7 : spot}
-		roam={night ? 0 : hand ? 1.6 : 3.5} speed={night ? FOLK_RUN : 6} roamSpeed={2 - hand * .2} work={night ? undefined : REAPING.get(sheet)} bend={!night} onArrive={() => { if (home) setIndoors(true); }} />;
+	const works = phase === "work" && !night, stoops = works && (harvest || tending);
+	const to = !armed ? STANDS.scythe.x : home ? farmX(man.farm) + (man.farm === "mill" ? 5 : 1) : night ? shelter + (hand % 4) * 1.7 : berries ? FARM_X + 18 : leads && winter ? FARM_X + 22 : spot;
+	const wide = leads && !winter ? 7.5 : man.farm === "mill" || hand ? 1.6 : 3.5;
+	return <Walker testID={!armed ? "camp-reaper" : man.farm !== "mill" ? "camp-plot-farmer-" + man.farm[1] + (hand ? "-" + hand : "") : leads ? "camp-harvester" : "camp-harvester-" + hand}
+		who={armed ? who : undefined} x={at} sheet={armed ? sheet : villager} morph={phase === "take" ? sheet : undefined} scale={scale} quiet={quiet} to={to} work={works ? REAPING.get(sheet) : undefined} bend={stoops}
+		roam={!works || berries ? 0 : wide} speed={night ? FOLK_RUN : armed && phase === "work" ? 6 : FOOT} roamSpeed={1.5 + hand * .1} pause={stoops ? 1700 : 300 + hand * 400}
+		onArrive={() => { if (home) setIndoors(true); else if (berries) picking.current = setTimeout(() => onBush?.(), 1500); }} />;
 }
 
 /** A builder at work: he stands at the site and swings his hammer in time. */
@@ -302,25 +321,24 @@ export function Knocker({ sheet, scale, x, phase, kind = "build", silent = false
 	);
 }
 
-const TRAINING = [STANDS.bow.x, STANDS.hammer.x, STANDS.scythe.x];
-/** Where he takes up his tool; without a field the third one only comes in to the fire. */
-const learnsAt = (i: number, farm: boolean) => (i === 2 && !farm ? KEEP_X + 7 : TRAINING[i]);
+/** Where the first two of the village take up their tools; the third has no trade, and only comes in to the hall (constants/Farmers.ts). */
+const TRAINING = [STANDS.bow.x, STANDS.hammer.x, IDLE_X];
 /** Where the vagrants by the tent wait; the pace of a man who has just been hired. */
 const RECRUIT_FROM = TENT_X - 8;
-const RECRUIT_SPEED = 8;
-const CHANGE_MS = 600;
+const RECRUIT_SPEED = FOOT;
+const CHANGE_MS = TAKES_MS;
 
 const walkMs = (a: number, b: number) => Math.round(Math.abs(a - b) / RECRUIT_SPEED * 1000);
 /** From the coin to his post: to the stand, a change of clothes, and on to where he serves. */
-export const trainingMs = (i: number, post: number = TRAINING[i], farm = true) => walkMs(RECRUIT_FROM, learnsAt(i, farm)) + CHANGE_MS + walkMs(learnsAt(i, farm), post);
+export const trainingMs = (i: number, post: number = TRAINING[i]) => walkMs(RECRUIT_FROM, TRAINING[i]) + CHANGE_MS + walkMs(TRAINING[i], post);
 
 /** A hired vagrant, followed all the way. The place in his journey comes from the clock, so it survives a remount. */
-export function Recruitee({ farm = true, time, index, post, home, start, night, poor, role, scale, quiet }: {
-	/** there is a field for the third one */ farm?: boolean; time: number; index: number; post: number; home: number; start: () => number; night: boolean; poor: PeopleSheet; role: PeopleSheet; scale: number; quiet: boolean;
+export function Recruitee({ time, index, post, home, start, night, poor, role, scale, quiet }: {
+	time: number; index: number; post: number; home: number; start: () => number; night: boolean; poor: PeopleSheet; role: PeopleSheet; scale: number; quiet: boolean;
 }) {
-	const stand = learnsAt(index, farm);
+	const stand = TRAINING[index];
 	const go = walkMs(RECRUIT_FROM, stand);
-	const total = trainingMs(index, post, farm);
+	const total = trainingMs(index, post);
 	const phaseAt = (age: number) => age < go ? "go" : age < go + CHANGE_MS ? "change" : age < total ? "post" : "done";
 	const [plan] = React.useState(() => {
 		const age = campNow() - time;
@@ -336,13 +354,12 @@ export function Recruitee({ farm = true, time, index, post, home, start, night, 
 			.map(ms => setTimeout(() => setPhase(phaseAt(campNow() - time)), ms + 5));
 		return () => timers.forEach(clearTimeout);
 	}, [time, go, total]);
-	useEffect(() => { if (phase === "change" && !quiet) emitFx({ t: "spark", x: stand }); }, [phase, quiet, stand]);
+	useEffect(() => { if (phase === "change" && index < 2 && !quiet) emitFx({ t: "spark", x: stand }); }, [phase, quiet, stand, index]);
 	const settled = phase === "done";
 	const to = phase === "go" || phase === "change" ? stand : settled && night ? home : post;
-	const farmer = index === 2 && farm;
 	return <Walker testID={"camp-recruit-" + index} sheet={phase === "go" || phase === "change" ? poor : role} morph={phase === "change" ? role : undefined}
 		scale={scale} quiet={quiet} from={plan.at} to={to} speed={phase === "go" ? plan.pace : settled && night ? FOLK_RUN : RECRUIT_SPEED}
-		roam={settled && !night && farmer ? 1.5 : 0} roamSpeed={1.5} />;
+		roam={settled && !night && index === 2 ? 1.5 : 0} roamSpeed={1.5} />;
 }
 
 export function WinterBush({ picked, scale }: { picked: boolean; scale: number }) {

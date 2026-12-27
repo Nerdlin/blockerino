@@ -58,12 +58,12 @@ export const STREWN = [304.5, 325, 328.4, 331.8, 335.2, 338.6] as const;
  * Where a hermit waits who has got down in the camp: on the free ground west of the stalls, or past the banner when they
  * stopped at the tower. Nothing is sold there, so the coin he asks for is the only one the rider can mean.
  */
-export const WAITS = { hall: CORE_X - 11.5, tower: CORE_X + 63.4 + YARD } as const;
+export const WAITS = { hall: CORE_X - 19.2, tower: CORE_X + 63.4 + YARD } as const;
 /** Where a hermit who has moved into the village stands. */
 /** the log the dog is caught under */
 export const DOG_X = 520;
 /** Where the merchant stops with his cart: on the road by the fire of the village, between the west gate and the stalls. */
-export const TRADE_X = CORE_X - 13.5;
+export const TRADE_X = CORE_X - 20.5;
 export const GUIDE_HOME = { watch: SITE.tower + 3, guard: SITE.tower + 3, baker: SITE.bakery - 2.6, groom: SITE.stable - 2.8 } as const;
 
 /** The west end of the island: the cell where the sloping shore meets the water. Open sea beyond; add the island's inset. */

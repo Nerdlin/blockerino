@@ -157,7 +157,7 @@ export const GRID: Readonly<Record<string, GridPicture | undefined>> = {
 	"stag": { src: require("../assets/camp/grid-stag.png"), w: 54, h: 54, frames: 8 },
 	"stall-bow": { src: require("../assets/camp/stall-bow.png"), w: 56, h: 54, frames: 3 },
 	"stall-hammer": { src: require("../assets/camp/stall-hammer.png"), w: 56, h: 54, frames: 3 },
-	"stall-scythe": { src: require("../assets/camp/stall-scythe.png"), w: 56, h: 54, frames: 1 },
+	"stall-scythe": { src: require("../assets/camp/stall-scythe.png"), w: 56, h: 54, frames: 3 },
 	"stall-shield": { src: require("../assets/camp/stall-shield.png"), w: 56, h: 54, frames: 3 },
 	"wall-thorns": { src: require("../assets/camp/own-wall-thorns.png"), w: 26, h: 13, frames: 1 },
 };

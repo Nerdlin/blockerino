@@ -7,6 +7,8 @@ import { onFx, type SiegeFx } from "@/siege-engine/fx";
 import { SIZE, engineFloor, towerFloor } from "@/constants/SceneScale";
 import { CampWorldLife } from "../CampLife";
 import { Perch } from "./parts";
+import { STANDS } from "@/constants/CampWorld";
+import { TAKES_MS, toStall } from "@/constants/Farmers";
 
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
 jest.mock("@/constants/CampStore", () => ({ loadCamp: async () => ({ stones: 0, earned: 0, levels: { wall: 0, tower: 0, fire: 0, flag: 0 }, styles: {}, ownedStyles: [] }) }));
@@ -46,12 +48,26 @@ it("sends a vagrant after every loaf on the shelf", async () => {
 	await close(tree);
 });
 
-it("works a farm with one man, and with two once its house is of stone", async () => {
-	for (const [manor, hands] of [[0, 1], [1, 2]] as const) {
-		const tree = await show(scene({ land: { cleared: 1, built: 1, manor } }));
-		expect(["", "-1", "-2", "-3"].filter(hand => count(tree, "camp-plot-farmer-0" + hand)).length).toBe(hands);
+it("shows as many men on a farm as have a scythe, and nobody on one that was only built", async () => {
+	const land = { cleared: 1, built: 1, manor: 1 }, men = (n: number) => Array.from({ length: n }, (_, id) => ({ id, farm: "p0" as const, since: 0 }));
+	for (const n of [0, 1, 4, 6]) {
+		const tree = await show(scene({ land, farmers: men(n) }));
+		expect(["", "-1", "-2", "-3", "-4", "-5"].filter(hand => count(tree, "camp-plot-farmer-0" + hand)).length).toBe(n);
 		await close(tree);
 	}
+});
+
+it("a villager walks to the stall of the scythes, takes one, and goes out to his farm as a farmer", async () => {
+	const now = Date.now(), man = { id: 3, farm: "mill" as const, since: now }, tree = await show(scene({ farmers: [man] }, { mill: 1, tier: 2 }));
+	const walks = (id: string) => tree.root.findAll(n => n.props?.testID === id && n.props.to !== undefined)[0]?.props as { to: number; who?: unknown } | undefined;
+	expect(walks("camp-reaper")!.to).toBe(STANDS.scythe.x);
+	// nobody can knock out of his hands what he does not hold yet
+	expect(walks("camp-reaper")!.who).toBeUndefined();
+	await step(toStall + TAKES_MS + 50);
+	expect(walks("camp-reaper")).toBeUndefined();
+	expect(walks("camp-harvester")!.to).toBeLessThan(STANDS.scythe.x - 20);
+	expect(walks("camp-harvester")!.who).toEqual({ key: "reap3", tool: "scythe" });
+	await close(tree);
 });
 
 it("looses the heavy bolt only with the ballista, and through where they stand", async () => {
@@ -144,4 +160,34 @@ it("shows the bomb on the road where it was left", async () => {
 	expect(count(tree, "camp-bomb-train")).toBe(1);
 	expect(count(tree, "bomb-pusher")).toBe(2);
 	await close(tree);
+});
+
+describe("a farmer who meets a raider", () => {
+	const land = { cleared: 1, built: 1 }, man = { id: 5, farm: "p0" as const, since: 0 };
+	const robbed = async () => {
+		const unscythe = jest.fn(), rob = jest.fn(), tree = await show(scene({ land, farmers: [man] }, { unscythe, rob, party: nobody }));
+		const hit = (x: number) => act(async () => { tree.root.findAll(n => typeof n.props?.disarm === "function")[0].props.disarm(x, false); });
+		const at = tree.root.findAll(n => n.props?.testID === "camp-plot-farmer-0" && n.props.to !== undefined)[0].props.x.value as number;
+		await hit(at);
+		expect(count(tree, "camp-plot-farmer-0")).toBe(0);
+		expect(count(tree, "dropped-scythe")).toBe(1);
+		return { tree, unscythe, rob, hit, at };
+	};
+	it("runs home without his scythe, and is a villager there", async () => {
+		const { tree, unscythe, rob, at } = await robbed();
+		expect(unscythe).not.toHaveBeenCalled();
+		await step(Math.abs(STANDS.scythe.x - at) * 90 + 1300);
+		expect(unscythe).toHaveBeenCalledWith(5, "villager");
+		// he does not sit by the stall and wait for a coin, as those with a bow or a hammer do
+		expect(rob).not.toHaveBeenCalled();
+		await close(tree);
+	});
+	it("caught again on the way he has nothing left, and goes back to the vagrants", async () => {
+		const { tree, unscythe, rob, hit, at } = await robbed();
+		await step(1000);
+		await hit(at + 1000 / 90);
+		expect(unscythe).toHaveBeenCalledWith(5, "vagrant");
+		expect(rob).not.toHaveBeenCalled();
+		await close(tree);
+	});
 });

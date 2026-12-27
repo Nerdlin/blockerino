@@ -77,8 +77,6 @@ export const walkMs = (x:number, from=BUILDER_POST) => Math.round(Math.abs(x-2-f
 export const travelMs = (i:number, from=BUILDER_POST) => walkMs(plots[i].x,from);
 /** A farm with its water wheel can be given a stone house, once. */
 export const farmGrows = (land:Clearing, i:number) => plots[i]?.type==="farm" && !!(land.built & (1<<i)) && !((land.manor??0) & (1<<i));
-/** How many men work an outer farm: two at the water wheel, four with the stone house. */
-export const farmhands = (land:Clearing|undefined, i:number) => ((land?.manor??0) & (1<<i)) ? 2 : 1;
 export function orderPlot(front:Front, i:number, now:number, from?:number) {
 	const land=front.land ?? emptyLand;
 	if (!plots[i] || land.job || land.axe || ((land.built & (1<<i)) && !farmGrows(land,i)) || front.bomb || front.sailing || front.assault) return front;

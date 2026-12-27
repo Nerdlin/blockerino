@@ -2,9 +2,9 @@
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
 
 import { SEASON_DAYS } from "./CampCalendar";
-import { advanceExpedition, canPayAt, freshFront, lostFront, orderAssault, settleAtDawn, STATION_COST, type Front } from "./CampFront";
+import { advanceExpedition, canPayAt, freshFront, lostFront, orderAssault, posts, settleAtDawn, STATION_COST, type Front } from "./CampFront";
 import { SITE, TRADE_X } from "./CampLayout";
-import { KEEP_X } from "./CampWorld";
+import { borders, KEEP_X, STANDS } from "./CampWorld";
 import { backfill, knows } from "./Chronicle";
 import { decree, edictDue, hirePrice, nightMend, taxed } from "./Edict";
 import { encodeFront, restoreFront } from "./FrontStorage";
@@ -115,7 +115,7 @@ describe("the guests of the day", () => {
 		expect(tidings({ ...freshFront, hp: { west: 0, east: 0 }, dock: 0, detonated: true })).toBeNull();
 	});
 	it("each has a place of his own, where nothing else is sold", () => {
-		const taken = [SITE.stable, SITE.mill, TRADE_X, SITE.westShield, SITE.eastShield, SITE.treasury, SITE.forge, SITE.anvil, SITE.bomb, SITE.tower, SITE.bakery, KEEP_X, SHIFT_X.west, SHIFT_X.east, 240.8, 256.6];
+		const taken = [SITE.stable, SITE.mill, TRADE_X, SITE.westShield, SITE.eastShield, SITE.treasury, SITE.forge, SITE.anvil, SITE.bomb, SITE.tower, SITE.bakery, KEEP_X, SHIFT_X.west, SHIFT_X.east, STANDS.scythe.x, posts(borders(1).west, 480).westFlag];
 		for (const id of ["trader", "minstrel"] as const) for (const x of taken) expect(Math.abs(GUEST_X[id] - x)).toBeGreaterThanOrEqual(GUEST_REACH + 2.6);
 	});
 	it("goes along over the sea and through the save, and is forgotten with the crown", () => {

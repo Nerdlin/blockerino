@@ -31,7 +31,7 @@ export type Assault = { /** it goes to the cursed crypt and not to a portal (Isl
 export type Guide="watch"|"guard"|"baker"|"groom";
 export type Blessing="harvest"|"speed"|"shield"|"charge";
 type Coast={/** what the portal by its pier still bears */ dock?:number; regrowth?:number[];land?:Front["land"];heights?:Front["heights"];beacon?:number;chests?:number;gates?:number;engine?:boolean;barrels?:number;day:number;
- /** what is left of the portals; a save of before this field left only a cleared island */ hp?:RiftHealth; deep?:Front["deep"]; here?:number; tally?:Tally; /** its cave is blown up */ cave?:boolean; runes?:Front["runes"]; doctrines?:Front["doctrines"]; monolith?:number; altar?:number; crypt?:number; /** coins already paid into its mine */ mine?:number};
+ /** what is left of the portals; a save of before this field left only a cleared island */ hp?:RiftHealth; deep?:Front["deep"]; here?:number; tally?:Tally; /** its cave is blown up */ cave?:boolean; runes?:Front["runes"]; doctrines?:Front["doctrines"]; monolith?:number; altar?:number; crypt?:number; /** the men of its two outer farms */ farmers?:Front["farmers"]; /** coins already paid into its mine */ mine?:number};
 /** What a reign has cost and brought on one island, for the board that is shown when its cave is gone. */
 export type Tally = { slain?: number; spent?: number; hired?: number; lost?: number; /** 1 once the board has been shown */ told?: number };
 export type Front = {
@@ -104,6 +104,7 @@ export type Front = {
 	/** who came by day the last time (Guests.ts), and the morning the next one is due; the day whose night the minstrel sings for */
 	guest?: import("./Guests").Visit; visit?: number; song?: number;
 	/** he has won the war once: the Endless Siege is open to him (Endless.ts); the one he is in */ crowned?: true; endless?: import("./Endless").Endless;
+	/** who works on which farm, and the scythes that wait on the rack for somebody (Farmers.ts) */ farmers?: import("./Farmers").Farmer[]; scythes?: number;
 	/** the edict of this winter (Edict.ts) */ edict?: import("./Edict").Edict;
 	/** hired men the village has no work for yet: they wait by the castle for the first place that falls free */ spare?: number;
 	hermit?: "riding" | "tower";
@@ -521,7 +522,7 @@ export function crossSea(f:Front):Front{
  const island=goal?.id??current%ISLANDS.length+1;
  const day=f.days??0;
  const coasts:Record<number,Coast>={...f.coasts,[current]:{regrowth:f.regrowth,land:f.land,heights:f.heights,beacon:f.beacon,chests:f.chests,gates:f.gates,engine:f.engine,barrels:f.barrels,day,hp:f.hp,cave:f.detonated,mine:f.mine,...(dockLeft(f)?{}:{dock:f.dock??0}),
-  ...(f.deep?{deep:f.deep}:{}),...(f.here!==undefined?{here:f.here}:{}),...(f.tally?{tally:f.tally}:{}),...only(f,ISLE_OWN)}};
+  ...(f.deep?{deep:f.deep}:{}),...(f.here!==undefined?{here:f.here}:{}),...(f.tally?{tally:f.tally}:{}),...(f.farmers?{farmers:f.farmers.filter(it=>it.farm!=="mill")}:{}),...only(f,ISLE_OWN)}};
  const prior=coasts[island] as Coast|undefined;
  const protection=prior?.beacon??0;
  const decay=prior?decayAfter(prior,day):0;
@@ -546,12 +547,14 @@ export function crossSea(f:Front):Front{
   dog:f.dog,tamed:f.tamed,mounts:f.mounts,steed:f.steed,blessings:blessings(f),guides:guides(f),passenger:aboard,
   pikes:f.pikes,deposit:f.deposit,caravan:f.caravan,proceeds:f.proceeds,lent:f.lent,vault:f.vault,squads:f.squads,
   bankedGems:(f.bankedGems??0)+earnedHere(f)-(f.credited??0),
+  // the men of the farm by the castle come along with it, those of the outer farms stay at their fields
+  ...(f.farmers?{farmers:[...f.farmers.filter(it=>it.farm==="mill"),...(prior?.farmers??[])].map((it,id)=>({...it,id}))}:{}),
   recruits:f.recruits,hermit:aboard?"riding":f.hermit,blessed:f.blessed,tech:f.tech,taught:f.taught,hailed:f.hailed,...only(f,KINGS_OWN),
   // what he has made of this shore before: its runes, its doctrines, its stones. A wall that has fallen meanwhile has lost its rune
   ...(prior?only(prior,ISLE_OWN):{}),...(prior?.runes?{runes:standing(prior.runes,land)}:{})};
 }
 /** What stays behind on an island, and what goes along with him over the sea, beside all that is named above. */
-const ISLE_OWN=["runes","doctrines","monolith","altar","crypt"] as const, KINGS_OWN=["scenes","skill","supply","cards","shards","dark","light","colossus","dues","spare","known","guest","visit","song","edict","crowned","endless"] as const;
+const ISLE_OWN=["runes","doctrines","monolith","altar","crypt"] as const, KINGS_OWN=["scenes","skill","supply","cards","shards","dark","light","colossus","dues","spare","known","guest","visit","song","edict","crowned","endless","scythes"] as const;
 function only<T extends object,K extends keyof T>(from:T,keys:readonly K[]):Pick<T,K>{
  return Object.fromEntries(keys.filter(key=>from[key]!==undefined).map(key=>[key,from[key]])) as Pick<T,K>;
 }

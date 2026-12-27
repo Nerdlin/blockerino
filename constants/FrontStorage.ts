@@ -2,6 +2,7 @@ import { enterTunnel, raidValid } from "./CaveRaid";
 import { settlePlot } from "./Frontier";
 import { knownValid } from "./Chronicle";
 import { guestsValid } from "./Guests";
+import { farmersValid } from "./Farmers";
 import { endlessValid } from "./Endless";
 import { CUTS, remembered } from "./Cutscene";
 import { WOOD } from "./Wildwood";
@@ -54,14 +55,14 @@ type SavedCoast = NonNullable<Front["coasts"]>[number];
 /** a portal behind another one, the nights on an island and its book: from a save that has them */
 const lairsValid = (c: Pick<Front, "deep" | "here" | "tally">) => integer(c.here ?? 0) && [c.deep?.west ?? 0, c.deep?.east ?? 0].every(n => integer(n, 1))
 	&& Object.values(c.tally ?? {}).every(n => integer(n as number));
-const coastValid = ([id, c]: [string, SavedCoast]) => /^[1-5]$/.test(id) && integer(c.day) && lairsValid(c) && validCoast(c) && (!c.hp || (integer(c.hp.west, RIFT_HP) && integer(c.hp.east, RIFT_HP))) && !c.land?.job && !c.land?.axe;
+const coastValid = ([id, c]: [string, SavedCoast]) => /^[1-5]$/.test(id) && integer(c.day) && lairsValid(c) && farmersValid(c) && validCoast(c) && (!c.hp || (integer(c.hp.west, RIFT_HP) && integer(c.hp.east, RIFT_HP))) && !c.land?.job && !c.land?.axe;
 /** Can the game go on from this? */
 function sound(front: Front, marching: number | undefined): boolean {
 	if (!integer(front.hp.west, RIFT_HP) || !integer(front.hp.east, RIFT_HP) || !front.fallen) return false;
 	if (!integer(front.days ?? 0) || !integer(front.island ?? 1) || front.island === 0 ||
 		!integer(front.proceeds ?? 0) || !integer(front.lent ?? 0) || !integer(front.vault ?? 0) || !integer(front.chests ?? 0, 7) || !integer(front.ship ?? 0, SHIP_COINS) ||
 		!integer(front.tech ?? 0, 2) || !integer(front.gathered ?? 0, 63) || !integer(front.hailed ?? 0, 2) || !integer(front.course ?? 1, 5) ||
-		!integer(front.bankedGems ?? 0) || !integer(front.tamed ?? 0, 7) || !integer(front.dues ?? 0, 9) || !integer(front.vagrants ?? 0, VAGRANTS_MOST) || !integer(front.spare ?? 0, SPARE_MOST) || !knownValid(front.known) || !guestsValid(front) || !endlessValid(front) ||
+		!integer(front.bankedGems ?? 0) || !integer(front.tamed ?? 0, 7) || !integer(front.dues ?? 0, 9) || !integer(front.vagrants ?? 0, VAGRANTS_MOST) || !integer(front.spare ?? 0, SPARE_MOST) || !knownValid(front.known) || !guestsValid(front) || !farmersValid(front) || !endlessValid(front) ||
 		!integer(front.trade ?? 0) || !integer(front.traded ?? 0) || !integer(front.pier ?? 0, PIER_COINS) || !location(front.convoy ?? 0) ||
 		(front.loaves !== undefined && (!Array.isArray(front.loaves) || front.loaves.length > LOAVES_MOST || front.loaves.some(t => !integer(t))))) return false;
 	for (const t of [front.shipAt, front.launch, front.bell, front.landed, front.sailing, front.bomb, front.fallen.west, front.fallen.east, front.chase?.start]) {

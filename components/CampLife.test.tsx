@@ -313,9 +313,9 @@ describe("the people of the wide camp", () => {
 		const time = Date.now() - 10 * Math.max(...[0, 1, 2].map(i => trainingMs(i)));
 		await act(async () => { tree = TestRenderer.create(world({ recruits: [time, time + 1, time + 2] })); });
 		await act(async () => { jest.advanceTimersByTime(100); });
-		// the archer is one of the wall's own now; the builder and the farmer are still themselves
+		// the archer is one of the wall's own now; the builder is himself, and the third has no trade until there is a scythe for him
 		expect(host(tree, "camp-recruit-0")).toHaveLength(0);
-		for (const [id, role] of [[1, "builder"], [2, "farmer"]] as const) {
+		for (const [id, role] of [[1, "builder"], [2, "villager"]] as const) {
 			const sheets = tree.root.findAll(n => n.props?.testID === "camp-recruit-" + id)[0].findAll(n => !!n.props?.sheet && !!n.props?.frame);
 			const worn = sheets.map(n => n.props.sheet);
 			expect(worn.some(sheet => sheet === FOLK.classic[role] || sheet === RESTING.get(FOLK.classic[role]))).toBe(true);
@@ -353,14 +353,14 @@ it("sends a new recruit off from the tent in his rags and keeps him on screen un
 	let tree!: TestRenderer.ReactTestRenderer;
 	const has = () => tree.root.findAll(n => n.props?.testID === "camp-recruit-2" && typeof n.type === "string").length;
 	// most of his way is behind him: every millisecond of it costs the mocked clock a frame
-	const way = trainingMs(2, FARM_X + 23.5), left = 4000;
+	const way = trainingMs(2), left = 4000;
 	try {
 		await act(async () => { tree = TestRenderer.create(<CampWorldLife mill={1} camp={{ earned: 30, levels: { wall: 0, tower: 0, fire: 0, flag: 0 } }} scale={4} heroX={{ value: 300 } as never} gallop={{ value: 0 } as never} recruits={[0, 0, Date.now() - (way - left)]} />); });
 		expect(has()).toBe(1);
 		await act(async () => { jest.advanceTimersByTime(left + 500); });
 		expect(has()).toBe(1);
 		const worn = tree.root.findAll(n => n.props?.testID === "camp-recruit-2")[0].findAll(n => !!n.props?.sheet).map(n => n.props.sheet);
-		expect(worn.some(sheet => sheet === FOLK.classic.farmer || sheet === RESTING.get(FOLK.classic.farmer))).toBe(true);
+		expect(worn.some(sheet => sheet === FOLK.classic.villager || sheet === RESTING.get(FOLK.classic.villager))).toBe(true);
 		await act(async () => tree.unmount());
 	} finally {
 		jest.useRealTimers();
