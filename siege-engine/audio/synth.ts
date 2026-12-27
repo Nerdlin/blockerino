@@ -538,6 +538,40 @@ export function breath(k: Kit, t: number) {
 	tone(k, { t, peak: 0.12, attack: 0.03, dur: 0.5, freq: 95, to: 48, type: "sawtooth" });
 }
 
+/**
+ * A throat: a buzz through the three rooms of the mouth, which move from one vowel to the next. Far off and short it is a man
+ * who calls out, in no language at all.
+ */
+function throat(k: Kit, t: number, { pitch, to = pitch, dur, peak, from, into }: { pitch: number; to?: number; dur: number; peak: number; from: readonly [number, number, number]; into: readonly [number, number, number] }) {
+	const mouth = k.ctx.createGain();
+	mouth.gain.value = 1;
+	mouth.connect(k.out);
+	for (const i of [0, 1, 2] as const) {
+		const room = k.ctx.createBiquadFilter();
+		room.type = "bandpass";
+		room.Q.value = [6, 9, 11][i];
+		room.frequency.setValueAtTime(from[i], t);
+		room.frequency.linearRampToValueAtTime(into[i], t + dur * 0.7);
+		room.connect(mouth);
+		tone(k, { t, peak: peak * [1, 0.6, 0.24][i], attack: 0.022, hold: dur * 0.5, release: dur * 0.45, freq: pitch * 0.9, to, glide: dur * 0.3, type: "sawtooth", sway: { hz: 6.2, cents: 28, after: dur * 0.3 }, into: room });
+	}
+	// the breath before it and in it
+	hiss(k, { t, peak: peak * 0.16, attack: 0.015, dur: dur * 0.5, filters: [["bandpass", 1700, 0.8]] });
+}
+const AH = [720, 1180, 2500] as const, EH = [530, 1750, 2500] as const, OH = [450, 830, 2400] as const, UH = [360, 700, 2250] as const;
+/** Voices without words. */
+export function shout(k: Kit, t: number, who: "alarm" | "archers" | "builders" | "rider") {
+	switch (who) {
+		// "hey-ah!", twice, the second higher
+		case "alarm": for (const [at, up] of [[0, 1], [0.36, 1.14]] as const) throat(k, t + at, { pitch: 176 * up * vary(k, 0.03), to: 214 * up, dur: 0.3, peak: 0.34, from: EH, into: AH }); break;
+		// three or four men at once, not quite together
+		case "archers": for (let i = 0; i < 3; i++) throat(k, t + k.random() * 0.07, { pitch: [122, 141, 158][i] * vary(k, 0.05), to: [112, 128, 142][i], dur: 0.2, peak: 0.13, from: UH, into: AH }); break;
+		// "oh-hoh", content
+		case "builders": for (const [at, pitch] of [[0, 128], [0.24, 150]] as const) throat(k, t + at, { pitch: pitch * vary(k, 0.04), to: pitch * 0.94, dur: 0.19, peak: 0.2, from: OH, into: OH }); break;
+		case "rider": throat(k, t, { pitch: 150, to: 196, dur: 0.62, peak: 0.36, from: OH, into: AH });
+	}
+}
+
 /** The skill of the rider, each with a voice of its own. */
 export function skill(k: Kit, t: number, kind: SkillKind) {
 	switch (kind) {

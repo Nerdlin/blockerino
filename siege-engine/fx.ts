@@ -2,6 +2,7 @@
 // of the game never listen here, so losing an event changes nothing but the look.
 
 import type { SkillKind } from "@/constants/HeroSkill";
+import type { Line } from "@/constants/Narrator";
 
 export type HoofGait = "walk" | "trot" | "gallop";
 export type Surface = "grass" | "stone" | "wood" | "snow" | "cave";
@@ -45,6 +46,8 @@ export type SiegeFx =
 	/** a beast crops the grass */ | { t: "graze"; x: number }
 	/** the golden shield goes up */ | { t: "aegis"; x: number }
 	/** a jet of fire along the ground */ | { t: "breath"; x: number; toX: number; ms: number }
+	/** voices without words: the alarm at a breach, archers who answer a volley, builders who are done, the rider himself */ | { t: "shout"; x: number; who: "alarm" | "archers" | "builders" | "rider" }
+	/** the herald has something to say */ | { t: "say"; line: Line }
 	/** the skill of the rider: at `x`, the dash as far as `toX`; it goes on for `ms` */ | { t: "skill"; kind: SkillKind; x: number; toX: number; ms: number }
 	/** the wolf leaps at somebody */ | { t: "pounce"; x: number; dir: 1 | -1 }
 	/** sparks from under the hooves of the fire horse, going `dir` */ | { t: "hoofFire"; x: number; dir: 1 | -1 }

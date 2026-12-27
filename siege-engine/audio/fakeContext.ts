@@ -56,6 +56,8 @@ export class Context {
 		const data = new Float32Array(length);
 		return { duration: length / this.sampleRate, getChannelData: () => data };
 	}
+	/** a tape of so many bytes runs a second for each */
+	decodeAudioData(data: ArrayBuffer) { return Promise.resolve({ duration: data.byteLength }); }
 	resume() { this.state = "running"; return Promise.resolve(); }
 	suspend() { this.state = "suspended"; return Promise.resolve(); }
 }

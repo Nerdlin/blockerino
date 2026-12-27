@@ -3,7 +3,9 @@
 // Everything is a no-op where there is no AudioContext.
 
 import { onFx, type SiegeFx } from "../fx";
+import { maySay, RULES, type Line } from "@/constants/Narrator";
 import { createBand, type Band } from "./music";
+import { voiceBank, type VoiceBank, type VoiceLanguage } from "./voice";
 import { themeFor, type ThemeId } from "./scores";
 import * as synth from "./synth";
 
@@ -40,10 +42,14 @@ function page(): AudioHost {
 const MAX_VOICES = 24;
 const PER_ID = 4;
 /** fewer of these at once */
-const CAPS: Partial<Record<SiegeFx["t"], number>> = { hammer: 3, treeFall: 2, raise: 2, chest: 2, nightFalls: 1, caveOpen: 1, caveBreak: 2, ooze: 2, stoneThrow: 2, stoneHit: 3, spit: 2, grab: 2, wingBeat: 2, horn: 1, splash: 2, spearBreak: 2, bolt: 2, caveBlast: 1, collapse: 1, graze: 2, aegis: 1, breath: 2, skill: 1, pounce: 2, bell: 1, castOff: 1, catapult: 2, fireBurst: 2, hoofFire: 3, snort: 1, neigh: 1, duskBell: 1, wrath: 1, growl: 1, built: 2, crownFall: 1, crownUp: 1, crownSpark: 2, seat: 1, fuse: 2, wheels: 2, denied: 1, riftHit: 2, foeDown: 3, teleport: 1, bless: 1, clash: 3, snarl: 2, bolting: 2, toolFall: 2 };
+const CAPS: Partial<Record<SiegeFx["t"], number>> = { hammer: 3, treeFall: 2, raise: 2, chest: 2, nightFalls: 1, caveOpen: 1, caveBreak: 2, ooze: 2, stoneThrow: 2, stoneHit: 3, spit: 2, grab: 2, wingBeat: 2, horn: 1, splash: 2, spearBreak: 2, bolt: 2, caveBlast: 1, collapse: 1, graze: 2, aegis: 1, breath: 2, skill: 1, shout: 2, pounce: 2, bell: 1, castOff: 1, catapult: 2, fireBurst: 2, hoofFire: 3, snort: 1, neigh: 1, duskBell: 1, wrath: 1, growl: 1, built: 2, crownFall: 1, crownUp: 1, crownSpark: 2, seat: 1, fuse: 2, wheels: 2, denied: 1, riftHit: 2, foeDown: 3, teleport: 1, bless: 1, clash: 3, snarl: 2, bolting: 2, toolFall: 2 };
 /** seconds that must pass before the same kind sounds again */
 const GAPS: Partial<Record<SiegeFx["t"], number>> = { coinBounce: 0.04, coinSlot: 0.04, coinPick: 0.04, purse: 0.05, arrowLoose: 0.09, arrowHit: 0.09, hammer: 0.06, spark: 0.1, raise: 0.2, treeFall: 0.3, wallBlow: 0.08, shake: 0.12, chest: 0.3, caveOpen: 0.5, caveBreak: 0.3, ooze: 0.5, stoneThrow: 0.15, stoneHit: 0.1, spit: 0.3, grab: 0.2, wingBeat: 0.25, horn: 2.5, splash: 0.4, spearBreak: 0.12, bolt: 0.15, caveBlast: 0.8, collapse: 0.8, graze: 0.35, aegis: 0.5, breath: 0.5, skill: 1, pounce: 0.3, bell: 1, castOff: 2, catapult: 0.2, fireBurst: 0.2, hoofFire: 0.12, snort: 2.5, neigh: 1.5, duskBell: 6, wrath: 6, growl: 1, built: 0.4, crownFall: 0.6, crownUp: 0.6, crownSpark: 0.22, seat: 0.4, fuse: 0.24, wheels: 0.5, denied: 0.35, riftHit: 0.15, foeDown: 0.12, teleport: 0.6, bless: 1, clash: 0.11, snarl: 0.5, bolting: 0.12, toolFall: 0.1 };
 const UNLOCK = ["pointerdown", "keydown", "touchend"];
+/** seconds before a voice of the same kind is heard again: a camp that calls out all the time is a market */
+const HOARSE = { alarm: 9, archers: 7, builders: 5, rider: 1 } as const;
+/** the herald stands over everything, and the band makes room for him */
+const VOICE_BUS = 1.5, UNDER_VOICE = 0.42;
 const AMBIENCE_BUS = 0.95;
 /** The recipes are written soft: this brings them up to the recorded cues of the app and over the music. */
 const SFX_BUS = 2.5;
@@ -51,7 +57,7 @@ const SFX_BUS = 2.5;
  * What is left between them, decibels: a thing the player does or needs to hear stands level with a coin, what goes on all the
  * time (hooves, wheels) lies under it, and only a cave or a wall coming down is louder. Measured on the rendered sound.
  */
-const TRIM: Partial<Record<SiegeFx["t"], number>> = { purse: 4, coinSlot: 2, arrowLoose: 2, catapult: -4, fireBurst: -2, treeFall: -3, built: 2, growl: -4, graze: 7, fuse: 4, wheels: -2, foeDown: 5, bless: -3, aegis: -3, hoofFire: 3, castOff: 4, spearBreak: 3, caveOpen: -3, caveBreak: -6, caveBlast: -5, collapse: -3, hoof: -3 };
+const TRIM: Partial<Record<SiegeFx["t"], number>> = { shout: 3, purse: 4, coinSlot: 2, arrowLoose: 2, catapult: -4, fireBurst: -2, treeFall: -3, built: 2, growl: -4, graze: 7, fuse: 4, wheels: -2, foeDown: 5, bless: -3, aegis: -3, hoofFire: 3, castOff: 4, spearBreak: 3, caveOpen: -3, caveBreak: -6, caveBlast: -5, collapse: -3, hoof: -3 };
 const trim = (id: SiegeFx["t"]) => 10 ** ((TRIM[id] ?? 0) / 20);
 /** the band is mixed low, with room for its drums: this brings it to the loudness of the songs of the app */
 const MUSIC_BUS = 1.5;
@@ -68,7 +74,7 @@ type Voice = { id: SiegeFx["t"]; end: number; out: GainNode; at: Place; since: n
 /** how loud and from which side; `over` seconds later it has moved to `toLevel` and `toPan` */
 type Place = { level: number; pan: number; toLevel?: number; toPan?: number; over?: number };
 /** `master` is the loudness of the effects, `music` that of the band; both go out the same way */
-type Graph = { ctx: AudioContext; master: GainNode; sfx: GainNode; ambience: GainNode; music: GainNode; noise: synth.Noise; echo?: GainNode };
+type Graph = { ctx: AudioContext; master: GainNode; sfx: GainNode; ambience: GainNode; music: GainNode; /** the herald */ voice: GainNode; noise: synth.Noise; echo?: GainNode };
 
 export function createDirector(host?: AudioHost) {
 	let env = host;
@@ -95,6 +101,11 @@ export function createDirector(host?: AudioHost) {
 	const beds = new Map<synth.BedId, synth.Bed>();
 	let rumble = 0, rain = 0, night: number | null = null;
 	let ambienceOwner: object | null = null, ambienceAt = 0;
+	/** the herald: his lines in the language of the app, or nobody; what he has said and is saying */
+	let bank: VoiceBank | null = null;
+	const spoken: Partial<Record<Line, number>> = {}, tapes = new Map<string, Promise<AudioBuffer | null>>();
+	let speaking: { line: Line; until: number; source: AudioBufferSourceNode } | undefined;
+	const called: Partial<Record<keyof typeof HOARSE, number>> = {};
 	/** how often each kind was heard, for tests and the console */
 	const heard: Partial<Record<SiegeFx["t"], number>> = {};
 	/** when the next spark, drop, drip, cricket of each side and owl are due */
@@ -137,13 +148,13 @@ export function createDirector(host?: AudioHost) {
 				node.connect(master);
 				return node;
 			};
-			const sfx = bus(SFX_BUS), ambience = bus(AMBIENCE_BUS), music = ctx.createGain();
+			const sfx = bus(SFX_BUS), ambience = bus(AMBIENCE_BUS), voice = bus(VOICE_BUS), music = ctx.createGain();
 			music.gain.value = 0;
 			music.gain.setValueAtTime(0, ctx.currentTime);
 			music.connect(exit);
 			// it may start by itself later than asked, or be taken away by a call
 			ctx.onstatechange = () => claim();
-			return { ctx, master, sfx, ambience, music, noise: synth.makeNoise(ctx) };
+			return { ctx, master, sfx, ambience, music, voice, noise: synth.makeNoise(ctx) };
 		} catch {
 			broken = true;
 			return null;
@@ -237,10 +248,55 @@ export function createDirector(host?: AudioHost) {
 		}
 	}
 
+	/** A line as sound: made once, out of the bundle. */
+	function tape(raw: string) {
+		let made = tapes.get(raw);
+		if (!made) {
+			const { ctx } = graph!;
+			tapes.set(raw, made = Promise.resolve().then(() => {
+				const bytes = Uint8Array.from(atob(raw), (c) => c.charCodeAt(0));
+				return ctx.decodeAudioData(bytes.buffer as ArrayBuffer);
+			}).catch(() => null));
+		}
+		return made;
+	}
+	/** He is cut short: a weightier line, the switch, or the end of the scene. */
+	function mute(t: number) {
+		speaking?.source.stop(t);
+		speaking = undefined;
+	}
+	function say(line: Line) {
+		const raw = bank?.[line];
+		if (!raw || !running()) return;
+		const now = graph!.ctx.currentTime;
+		if (!maySay(line, now, spoken, speaking)) return;
+		spoken[line] = now;
+		void tape(raw).then((buffer) => {
+			// a line that comes late is worse than none
+			if (!buffer || !bank || !running() || graph!.ctx.currentTime - now > 1.2) return;
+			const { ctx, voice, music, ambience } = graph!, t = ctx.currentTime + 0.02;
+			if (speaking && t < speaking.until && RULES[speaking.line].weight >= RULES[line].weight) return;
+			mute(t);
+			const source = ctx.createBufferSource();
+			source.buffer = buffer;
+			source.connect(voice);
+			source.start(t);
+			const until = t + buffer.duration, own = { line, until, source };
+			speaking = own;
+			source.onended = () => { source.disconnect(); if (speaking === own) speaking = undefined; };
+			heard.say = (heard.say ?? 0) + 1;
+			for (const [bus, level] of [[music.gain, musicVolume * MUSIC_BUS], [ambience.gain, AMBIENCE_BUS]] as const) {
+				ramp(bus, level * UNDER_VOICE, t, 0.08);
+				bus.setTargetAtTime(level, until, 0.35);
+			}
+		});
+	}
+
 	/** Drops everything that would go on by itself; only for when the master is already at 0. */
 	function silence() {
 		if (!graph) return;
 		const t = graph.ctx.currentTime;
+		mute(t);
 		for (const bed of beds.values()) bed.stop(t);
 		beds.clear();
 		for (const voice of voices) for (const source of voice.sources) source.stop(t);
@@ -380,6 +436,7 @@ export function createDirector(host?: AudioHost) {
 	function hear(e: SiegeFx) {
 		if (e.t === "victory" || e.t === "defeat") return crown(e.t);
 		// the level is a state, not a sound: remembered even while nothing may play
+		if (e.t === "say") return say(e.line);
 		if (e.t === "rumble") rumble = Math.max(0, Math.min(0.3, e.level));
 		if (!running()) return;
 		try {
@@ -485,7 +542,11 @@ export function createDirector(host?: AudioHost) {
 			case "snort": play(e.t, place(e.x), synth.snort); break;
 			case "neigh": play(e.t, place(e.x), synth.neigh); break;
 			case "growl": play(e.t, place(e.x), synth.growl); break;
-			case "built": play(e.t, place(e.x), synth.built); break;
+			case "built":
+				play(e.t, place(e.x), synth.built);
+				// and whoever has built it is content
+				if (g.ctx.currentTime - (called.builders ?? -99) >= HOARSE.builders && play("shout", place(e.x), (k, t) => synth.shout(k, t + 0.42, "builders"))) called.builders = g.ctx.currentTime;
+				break;
 			case "crownFall": play(e.t, place(e.x), synth.crownFall); break;
 			case "crownUp": play(e.t, place(e.x), synth.crownUp); break;
 			case "crownSpark": play(e.t, place(e.x), synth.crownSpark); break;
@@ -499,6 +560,14 @@ export function createDirector(host?: AudioHost) {
 			case "bless": play(e.t, place(e.x), synth.bless); break;
 			case "aegis": play(e.t, place(e.x), synth.aegis); break;
 			case "breath": play(e.t, place(e.x), synth.breath); break;
+			case "shout": {
+				// a voice of each kind has its own rest, whoever else calls out
+				const now = g.ctx.currentTime, before = called[e.who];
+				if (before !== undefined && now - before < HOARSE[e.who]) break;
+				const spot = e.who === "alarm" ? { level: Math.max(0.3, distanceGain(e.x - camera)), pan: panOf(e.x - camera) } : place(e.x);
+				if (play(e.t, spot, (k, t) => synth.shout(k, t, e.who))) called[e.who] = now;
+				break;
+			}
 			case "skill": play(e.t, place(e.x), (k, t) => synth.skill(k, t, e.kind)); break;
 			case "pounce": play(e.t, place(e.x), synth.pounce); break;
 			// both are heard on the whole island
@@ -617,6 +686,11 @@ export function createDirector(host?: AudioHost) {
 			if (next === musicVolume) return;
 			musicVolume = next;
 			apply();
+		},
+		/** The herald: in which language, or none at all. */
+		setVoice(language: VoiceLanguage | null) {
+			bank = language && voiceBank(language);
+			if (!bank && graph) mute(graph.ctx.currentTime);
 		},
 		/** Told when the Siege takes the music over and when it gives it back. Returns the way to stop listening. */
 		onClaim(told: (on: boolean) => void): () => void {

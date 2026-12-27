@@ -63,6 +63,8 @@ export function Volleys({ bows, blades, stage, swift, fiery = false, scale, quie
 					.sort((a, b) => Number(!!b.foe.urgent?.()) - Number(!!a.foe.urgent?.()) || Math.abs(a.x - bow.x) - Math.abs(b.x - bow.x))[0];
 				if (!mark) continue;
 				due.set(bow.id, time + BOW_RELOAD_MS * (fast ? .75 : 1) * hot * (.85 + roll() * .3));
+				// several of them shoot together, and answer one another now and then (the director lets them rest)
+				if (archers.length > 1) emitFx({ t: "shout", x: bow.x, who: "archers" });
 				const ms = Math.round(Math.max(FLIGHT[0], Math.min(FLIGHT[1], 220 + Math.abs(mark.x - bow.x) * 13)));
 				const hit = roll() < BOW_AIM, stray = hit ? 0 : (roll() < .5 ? -1 : 1) * (1.6 + roll() * 2.4);
 				const key = ++n;

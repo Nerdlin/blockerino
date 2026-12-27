@@ -1,6 +1,8 @@
 import React, { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { Image, PixelRatio, View, type ImageSourcePropType } from "react-native";
 import { FOREST_ART } from "@/components/camp/Wood";
+import { useLanguage } from "@/constants/Localization";
+import { voiceSetting } from "@/constants/SiegeVoice";
 import { SIEGE_CONFIG } from "./config";
 import { curtain as raiseCurtain } from "./fx";
 import type { SiegeEngine } from "./engine";
@@ -51,6 +53,8 @@ export function SiegeStage({ width, height, zoom, scale, world, children }: Sieg
 	const engine = useRef<SiegeEngine | null>(null);
 	const latest = useRef({ world, scale });
 	latest.current = { world, scale };
+	const { language } = useLanguage(), voice = voiceSetting.useValue();
+	useEffect(() => audio?.setVoice(voice ? (language === "ru" ? "ru" : "en") : null), [language, voice]);
 
 	useEffect(() => {
 		let live = true;
