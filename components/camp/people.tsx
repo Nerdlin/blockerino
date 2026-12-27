@@ -18,9 +18,9 @@ import { FrontArt, MarchArt } from "../FrontArt";
 import Svg, { Path } from "react-native-svg";
 import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useFrameCallback, useSharedValue, withDelay, withRepeat, withSequence, withTiming, type SharedValue } from "react-native-reanimated";
 import type { PeopleSheet } from "@/constants/CampPeople";
-import { KEEP_X, FARM_X, FOLK_RUN, TENT_X, hireRoute, HIRE_MS, HIRE_CHANGE_MS, COIN_LAND_MS, STANDS, type Stand } from "@/constants/CampWorld";
+import { KEEP_X, FARM_X, TENT_X, hireRoute, HIRE_MS, HIRE_CHANGE_MS, COIN_LAND_MS, STANDS, type Stand } from "@/constants/CampWorld";
 import { emitFx } from "@/siege-engine/fx";
-import { DEER_STRIDE, footStride, runs } from "@/constants/Stride";
+import { FOLK_RUN, DEER_STRIDE, footStride, runs } from "@/constants/Stride";
 import { GRID, GRID_CELL } from "@/constants/GridArt";
 import { GridArt } from "./GridArt";
 import { BOW_DOWN, BREATH, GROUND, HAMMERING, inBox, PIXELATED, REAPING, RESTING, RUNNING, STRIDE_CELLS, SheetView, Perch, seeded, styles } from "./parts";
@@ -227,7 +227,7 @@ export function WallArcher({ who, sheet, scale, spot, inward, from, night, erran
 	</View>;
 	const out = !night && errand !== undefined;
 	return <Walker testID="camp-wall-walker" who={who} x={x} sheet={sheet} scale={scale} to={night ? spot : errand ?? spot + inward * 3} face={out ? -1 : undefined}
-		roam={night || out ? 0 : 3} speed={night ? FOLK_RUN : 9} roamSpeed={1.5} pause={1500}
+		roam={night || out ? 0 : 3} speed={FOLK_RUN} roamSpeed={1.5} pause={1500}
 		onArrive={() => { if (night) setUp(spot); else if (errand !== undefined) onErrand?.(errand); }} />;
 }
 
@@ -435,7 +435,7 @@ export function Neglect({ x, w, h, scale, amount, torn = false }: { x: number; w
 
 /** A worker whose tool was struck out of his hands: a plain villager, who runs for another one. */
 export type Loss={x:number;tool:Stand;since:number};
-const FLEE_MS=90; // to a cell
+const FLEE_MS=1000/FOLK_RUN; // to a cell
 /** Where he is by now. */
 export function refugeeX({x,tool,since}:Loss,now:number){
  const end=STANDS[tool].x;
@@ -478,8 +478,8 @@ export function Refugee({x,tool,sheet,quiet,scale,returned}:{x:number;tool:Stand
  </>;
 }
 
-/** 13 cells a second: the pace `orderPlot` counts on (constants/Frontier.ts). */
-const CREW_SPEED = 1000 / 77;
+/** The pace `orderPlot` counts on (constants/Frontier.ts). */
+const CREW_SPEED = FOLK_RUN;
 
 type WorkProps = Omit<React.ComponentProps<typeof CoinDrop>, "x"> & {
 	sheet: PeopleSheet; island: number; season: Season; sites: number[]; stage: GreedStage; side: "left" | "right"; westOnly: boolean;

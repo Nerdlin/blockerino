@@ -1,3 +1,4 @@
+import { FOLK_RUN } from "./Stride";
 import { WORLD_PROPS } from "./CampWorld";
 import { freshFront, orderAssault, advanceExpedition, type Front } from "./CampFront";
 import { fallWall, houseStands, postponePlot, sheltered, CUT_MS, overlapsPlot, orderPlot, settlePlot, plotAt, frontier, clash, takeBlow, squadPosition, plots, travelMs, BUILDER_POST } from "./Frontier";
@@ -86,6 +87,6 @@ it("clears the full canopy from the eastern building sites without hiding equipm
 
 it("counts the builder's walk into the time of a job",()=>{
 	expect(travelMs(0,plots[0].x-2)).toBe(0);
-	expect(travelMs(0)).toBe(Math.round((BUILDER_POST-plots[0].x+2)*77));
-	expect(orderPlot(freshFront,3,1000,plots[3].x+8).land!.job!.due).toBe(1000+770+3500);
+	expect(travelMs(0)).toBe(Math.round((BUILDER_POST-plots[0].x+2)*1000/FOLK_RUN));
+	expect(orderPlot(freshFront,3,1000,plots[3].x+8).land!.job!.due).toBe(1000+10*1000/FOLK_RUN+3500);
 });

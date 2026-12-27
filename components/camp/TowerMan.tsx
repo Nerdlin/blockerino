@@ -5,13 +5,13 @@ import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, wi
 import type { StyleId } from "@/constants/Camp";
 import type { PeopleSheet } from "@/constants/CampPeople";
 import { campSprite } from "@/constants/CampSprites";
-import { footStride } from "@/constants/Stride";
+import { FOLK_RUN, footStride } from "@/constants/Stride";
 import { SIZE, buildingCell, buildingRows, towerFloor, towerMiddle } from "@/constants/SceneScale";
 import { siegeTag } from "@/siege-engine/tag";
 import { GROUND, PIXELATED, Perch, RUNNING, SheetView, styles } from "./parts";
 
 /** Down the ladder and up again, ms a cell; at a run from its foot to his place, cells a second. */
-const LADDER_MS = 115, PACE = 9;
+const LADDER_MS = 160, PACE = FOLK_RUN;
 
 /**
  * The top of a tower once more, before the man or the engine on it: its rail, its battlements, the posts and the roof. He stands

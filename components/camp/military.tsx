@@ -12,10 +12,10 @@ import { canPayAt, BOMB_FROM, convoyStep, convoyWaits, SHIELDS, SMITH_MS, shopSt
 import Svg, { Path } from "react-native-svg";
 import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useDerivedValue, useFrameCallback, useSharedValue, withRepeat, withTiming, type SharedValue } from "react-native-reanimated";
 import type { PeopleSheet } from "@/constants/CampPeople";
-import { FOLK_RUN, RIFT_WEST, RIFT_EAST } from "@/constants/CampWorld";
+import { RIFT_WEST, RIFT_EAST } from "@/constants/CampWorld";
 import { GRID_FOLK } from "@/constants/GridFolk";
 import { GROUND, inBox, RUNNING, SheetView, Perch, Guard, SQUAD_ARCHER, styles } from "./parts";
-import { footStride } from "@/constants/Stride";
+import { FOLK_RUN, footStride } from "@/constants/Stride";
 import type { Season } from "@/siege-engine/scenery";
 import { siegeTag } from "@/siege-engine/tag";
 import { Stall } from "./GridArt";
@@ -27,11 +27,11 @@ import { CoinArt, type CoinDrop, Litter } from "./drops";
 export const CampDayContext = React.createContext<{ day: boolean; live: Map<string, SharedValue<number>> }>({ day: true, live: new Map() });
 
 /** A man with a spear or a sword: legs going while he walks, the guard's stance and thrust when he stands. `x` is his middle. */
-function Soldier({ x, knight = false, squire = false, moving, facing = 1, west, attack, quiet, scale, travel }: {
-	/** what carries him: his legs go with it */ travel?: SharedValue<number>; x: number; knight?: boolean; squire?: boolean; moving: boolean; facing?: number; west: boolean; attack: boolean; quiet: boolean; scale: number;
+function Soldier({ x, knight = false, squire = false, moving, facing = 1, west, attack, quiet, scale, travel, run }: {
+	/** what carries him: his legs go with it */ travel?: SharedValue<number>; /** and in a hurry */ run?: boolean; x: number; knight?: boolean; squire?: boolean; moving: boolean; facing?: number; west: boolean; attack: boolean; quiet: boolean; scale: number;
 }) {
 	// a knight's march strip is the guard's own; a spearman's strip doubles as his thrust, so it is drawn without the lunge
-	if (!moving || knight || squire || quiet || GRID_FOLK.spear) return <Guard travel={travel} x={x} knight={knight} squire={squire} walking={moving} west={moving ? facing < 0 : west} attack={attack && !moving} quiet={quiet} scale={scale} />;
+	if (!moving || knight || squire || quiet || GRID_FOLK.spear) return <Guard travel={travel} run={run} x={x} knight={knight} squire={squire} walking={moving} west={moving ? facing < 0 : west} attack={attack && !moving} quiet={quiet} scale={scale} />;
 	const h = SIZE.foot;
 	return <View testID="camp-pike" style={[styles.actor, { left: (x - h * 56 / 44 / 2) * scale, top: (GROUND - h) * scale, transform: [{ scaleX: facing }] }]}>
 		<MarchArt name="spear" height={h * scale} />
@@ -63,7 +63,7 @@ export function Pikeman({ side, gate, post, daylight, alert, ...drops }: Omit<Re
 	const [there, setThere] = React.useState(false);
 	const [fish, setFish] = React.useState<{ id: number; n: number }>();
 	const to = errand ? SITE.pikes : daylight ? shore : post;
-	const { moving, dir } = useWalk(x, { to, speed: errand ? FOLK_RUN : daylight ? 6 : FOLK_RUN, quiet, onArrive: () => {
+	const { moving, dir, fast } = useWalk(x, { to, speed: errand ? FOLK_RUN : daylight ? 6 : FOLK_RUN, quiet, onArrive: () => {
 		if (errand) {
 			emitFx({ t: "spark", x: SITE.pikes });
 			setErrand(undefined);
@@ -102,7 +102,7 @@ export function Pikeman({ side, gate, post, daylight, alert, ...drops }: Omit<Re
 	const fishing = there && daylight && !errand && !moving;
 	return <>
 		<Animated.View testID={side === "west" ? "shore-pike" : "east-pike"} style={[styles.actor, walk]}>
-			<Soldier x={0} west={side === "west"} moving={moving} facing={dir} attack={alert && !errand} quiet={quiet} scale={scale} travel={x} />
+			<Soldier x={0} west={side === "west"} moving={moving} facing={dir} attack={alert && !errand} quiet={quiet} scale={scale} travel={x} run={fast} />
 			{fishing && !quiet && <View testID="fishing-line" style={{ position: "absolute", left: 0, top: 0, transform: [{ scaleX: out }] }}><Spot name="spearline" x={3} floor={GROUND + 2.6} scale={scale} ms={620} tag={siegeTag({ siege: "bank" })} /></View>}
 		</Animated.View>
 		{fish && daylight && <Catch key={fish.id} x={shore + out * 2.6} to={shore - out * 1.5} {...drops} />}
@@ -255,13 +255,13 @@ export function squadPostX(front: Front, stations: Record<Station, number>, inde
 }
 
 /** Called by the horn a squad crosses the whole island in so many seconds: before the raiders are at the wall. */
-const HORN_S = 11;
+const HORN_S = 22;
 /** How far behind the man with the shield archer `j` stands: one behind another, a man's width between them, so that each is seen. */
 export const fileX = (j: number) => 3.2 + j * 2.7;
 
 /** The one who answers a bought shield: a villager runs to the keep, takes it off the wall and is a squire from then on. */
 function Volunteer({ from, to, sheet, scale, taken }: { from: number; to: number; sheet: PeopleSheet; scale: number; taken: () => void }) {
-	return <Walker testID="squire-to-be" sheet={sheet} scale={scale} from={from} to={to} speed={12} onArrive={() => { emitFx({ t: "spark", x: to }); taken(); }} />;
+	return <Walker testID="squire-to-be" sheet={sheet} scale={scale} from={from} to={to} speed={FOLK_RUN} onArrive={() => { emitFx({ t: "spark", x: to }); taken(); }} />;
 }
 
 /** The man with the shield and his archers move as one: out from the keep, up and down their stretch by day, across the yard on the horn. */
@@ -303,12 +303,12 @@ function Squad({ hunter, fresh, post, from, west, knight, gone, armour, archers,
 		if (!quiet && ((knight && !was.knight) || (forge === undefined && armour > was.armour))) emitFx({ t: "spark", x: x.value + errand.value });
 	}, [knight, armour]);
 	return <>
-		{Array.from({ length: Math.max(0, archers - joined) }, (_, k) => joined + k).map(j => <Walker key={"join" + j} testID="archer-joins" sheet={hunter} scale={scale} speed={11}
+		{Array.from({ length: Math.max(0, archers - joined) }, (_, k) => joined + k).map(j => <Walker key={"join" + j} testID="archer-joins" sheet={hunter} scale={scale} speed={FOLK_RUN}
 			from={post - dir * (7 + j * 2)} to={post + dir * fileX(j)} onArrive={() => { emitFx({ t: "spark", x: post + dir * fileX(j) }); setJoined(n => n + 1); }} />)}
 		<Animated.View testID="camp-squad" style={[styles.actor, group]}>
 			<Animated.View testID={forge === undefined ? undefined : "squire-at-forge"} style={[styles.actor, own]}>
 				{!gone && <Soldier x={0} knight={knight} squire moving={moving || smith.moving} facing={smith.moving ? smith.dir : heading}
-					west={forge === undefined ? west : forge < post} attack={alert && forge === undefined} quiet={quiet} scale={scale} travel={smith.moving ? errand : x} />}
+					west={forge === undefined ? west : forge < post} attack={alert && forge === undefined} quiet={quiet} scale={scale} travel={smith.moving ? errand : x} run={smith.moving ? smith.fast : fast} />}
 			</Animated.View>
 			{Array.from({ length: gone ? 0 : armour }, (_, j) => <View key={j} testID="squad-shield" style={[styles.actor, { top: (GROUND - 4.8) * scale, left: (.75 * j - armour * .375) * scale }]}><CoinArt size={.6 * scale} /></View>)}
 			{!quiet && Array.from({ length: Math.min(joined, archers) }, (_, j) => moving

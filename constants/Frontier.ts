@@ -1,6 +1,7 @@
 import { BUILDING_COSTS } from "./Camp";
 import { campGone, GUARDS } from "./Edge";
 import { dropRune } from "./Runes";
+import { FOLK_RUN } from "./Stride";
 import { hurtSquad, spentSquad, type Front, type Assault, type Attacker } from "./CampFront";
 import { BANNER_X, borders, YARD, type Flank, type WorldProp } from "./CampWorld";
 
@@ -71,9 +72,9 @@ export function plotAt(x:number) {
 	"worklet";
 	return plots.findIndex(p=>Math.abs(x-p.x)<3.5);
 }
-/** The one builder waits by the east gate. His walk to the plot, 77 ms a cell, comes before the work. */
+/** The one builder waits by the east gate. His way to the plot, at a run, comes before the work. */
 export const BUILDER_POST = 364 + YARD;
-export const walkMs = (x:number, from=BUILDER_POST) => Math.round(Math.abs(x-2-from)*77);
+export const walkMs = (x:number, from=BUILDER_POST) => Math.round(Math.abs(x-2-from)*1000/FOLK_RUN);
 export const travelMs = (i:number, from=BUILDER_POST) => walkMs(plots[i].x,from);
 /** A farm with its water wheel can be given a stone house, once. */
 export const farmGrows = (land:Clearing, i:number) => plots[i]?.type==="farm" && !!(land.built & (1<<i)) && !((land.manor??0) & (1<<i));

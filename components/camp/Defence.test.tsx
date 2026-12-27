@@ -2,7 +2,8 @@ import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
 import { freshFront, type Front } from "@/constants/CampFront";
 import { FoesContext, type Foes } from "@/constants/CampFoes";
-import { BREAK_MS, FOLK_RUN, borders, engineAt, pursuitMs } from "@/constants/CampWorld";
+import { BREAK_MS, borders, engineAt, pursuitMs } from "@/constants/CampWorld";
+import { FOLK_RUN } from "@/constants/Stride";
 import { SITE } from "@/constants/CampLayout";
 import type { Party } from "@/constants/Raids";
 import { FOLK } from "@/constants/CampFolk";
@@ -129,7 +130,7 @@ describe("the engine", () => {
 		for (const to of men(tree)) expect(Math.abs(to - SITE.workshop)).toBeLessThan(8);
 		expect(ready.current).toBe(false);
 		// in steps: what a man does on arriving is decided between them
-		for (let ms = 0; ms < 10000; ms += 1000) await step(1000);
+		for (let ms = 0; ms < 16000; ms += 1000) await step(1000);
 		for (const to of men(tree)) expect(to).toBeLessThan(engineAt(115) + 12);
 		for (let ms = 0; ms < 14000; ms += 1000) await step(1000);
 		expect(ready.current).toBe(true);

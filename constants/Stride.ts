@@ -29,10 +29,12 @@ export function strideAt(drawn: number, speed: number, turns: number): number {
 
 /** Up to this pace, cells a second, a man walks; from it on he runs, on a sheet of its own (scripts/grid_folk.py). */
 export const RUNS_AT = 4.5;
-/** Turns of the legs in a second of a trot and of a flight for his life. Of eight pictures: ten to twelve a second, and no more. */
+/** Everybody on foot runs at this pace, cells a second, whatever the hurry: well behind a horse at a gallop. */
+export const FOLK_RUN = 8;
+/** Cells of one turn of the run, as its feet cover them: at that pace whoever stands on the ground does not slide on it. */
+export const RUN_STRIDE = 5.6;
+/** The slowest and the fastest the legs of a run turn over in a second. Of eight pictures: ten to twelve a second. */
 export const RUN_TURNS = [1.25, 1.5] as const;
-/** The pace at which he runs as fast as he can. */
-const FLIGHT = 14;
 export function runs(speed: number): boolean {
 	"worklet";
 	return Math.abs(speed) >= RUNS_AT;
@@ -42,5 +44,5 @@ export function footStride(speed: number, able = true): number {
 	"worklet";
 	const v = Math.abs(speed);
 	if (!able || !runs(v)) return strideAt(FOOT_STRIDE, v, TURNS.foot);
-	return v / (RUN_TURNS[0] + (RUN_TURNS[1] - RUN_TURNS[0]) * Math.min(1, (v - RUNS_AT) / (FLIGHT - RUNS_AT)));
+	return v / Math.max(RUN_TURNS[0], Math.min(RUN_TURNS[1], v / RUN_STRIDE));
 }

@@ -12,8 +12,8 @@ import { Walker } from "./people";
 const sheetOf = (name: string): PeopleSheet => { const { src, w, h, frames } = GRID[name]!; return { src, w, h, frames, ppc: GRID_CELL }; };
 const WALKS = { trader: sheetOf("guest-trader-walk"), scout: sheetOf("guest-scout-walk"), minstrel: sheetOf("guest-minstrel-walk") } as const;
 const STANDS = { trader: sheetOf("guest-trader"), scout: sheetOf("guest-scout"), minstrel: sheetOf("guest-minstrel") } as const;
-/** cells a second; the scout is in a hurry */
-const PACE: Readonly<Record<Guest, number>> = { trader: 9, scout: 15, minstrel: 9 };
+/** cells a second: all of them walk, the scout with a longer step */
+const PACE: Readonly<Record<Guest, number>> = { trader: 3.2, scout: 4.2, minstrel: 3.2 };
 /** ms after the morning that he steps out, and how far from his place that is */
 const SETS_OUT_MS = 6000, FROM = 74;
 

@@ -8,6 +8,11 @@ import { SIZE, engineFloor, towerFloor } from "@/constants/SceneScale";
 import { CampWorldLife } from "../CampLife";
 import { Perch } from "./parts";
 import { STANDS } from "@/constants/CampWorld";
+import { DAY_MS, DUSK_MS } from "@/constants/CampClock";
+import { TRADE_X } from "@/constants/CampLayout";
+import { MERCHANT_X } from "@/constants/MerchantWood";
+import { FOLK_RUN, runs } from "@/constants/Stride";
+import { PACE } from "./Merchant";
 import { TAKES_MS, toStall } from "@/constants/Farmers";
 
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
@@ -32,6 +37,11 @@ const foe = (x: number): Foe => ({ kind: "raider", at: () => x, left: () => 1, h
 /** nobody comes: the only foes are those a test puts there */
 const nobody: Party = { west: [], east: [], level: 1 };
 const close = (tree: TestRenderer.ReactTestRenderer) => act(async () => tree.unmount());
+
+it("the merchant walks at the pace of his donkey, and is home before the dusk", () => {
+	expect(runs(PACE)).toBe(false);
+	expect(900 + 2 * (TRADE_X - MERCHANT_X) / PACE * 1000 + 11000).toBeLessThan(DAY_MS - DUSK_MS);
+});
 
 it("puts the merchant's camp on the first two islands, until his trees are cut", async () => {
 	for (const [front, here] of [[{}, 1], [{ island: 2 }, 1], [{ island: 3 }, 0], [{ land: { cleared: 6, built: 0 } }, 0]] as const) {
@@ -176,7 +186,7 @@ describe("a farmer who meets a raider", () => {
 	it("runs home without his scythe, and is a villager there", async () => {
 		const { tree, unscythe, rob, at } = await robbed();
 		expect(unscythe).not.toHaveBeenCalled();
-		await step(Math.abs(STANDS.scythe.x - at) * 90 + 1300);
+		await step(Math.abs(STANDS.scythe.x - at) * 1000 / FOLK_RUN + 1300);
 		expect(unscythe).toHaveBeenCalledWith(5, "villager");
 		// he does not sit by the stall and wait for a coin, as those with a bow or a hammer do
 		expect(rob).not.toHaveBeenCalled();
@@ -185,7 +195,7 @@ describe("a farmer who meets a raider", () => {
 	it("caught again on the way he has nothing left, and goes back to the vagrants", async () => {
 		const { tree, unscythe, rob, hit, at } = await robbed();
 		await step(1000);
-		await hit(at + 1000 / 90);
+		await hit(at + FOLK_RUN);
 		expect(unscythe).toHaveBeenCalledWith(5, "vagrant");
 		expect(rob).not.toHaveBeenCalled();
 		await close(tree);

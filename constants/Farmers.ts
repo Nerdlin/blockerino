@@ -1,6 +1,7 @@
 import type { Front } from "./CampFront";
 import { FARM_X, KEEP_X, STANDS, TENT_X } from "./CampWorld";
 import { plots } from "./Frontier";
+import { FOLK_RUN } from "./Stride";
 
 // Farmers, as in Kingdom Two Crowns: a farm brings nobody along. The king pays for a scythe at its stall beside the hammers, a villager who
 // has no trade takes it from the rack, and goes to the nearest farm that has a place for him. Whoever loses his scythe to a raider is a
@@ -56,7 +57,7 @@ export const buyScythe = (front: Front, mill: number): Front => (scytheNeeds(fro
 // ---- the way of a villager ------------------------------------------------------------------------------------------------------
 
 /** Where a man without a trade waits, by the door of the hall; his pace, and how long he takes up a tool. */
-export const IDLE_X = KEEP_X + 7, FOOT = 8, TAKES_MS = 600;
+export const IDLE_X = KEEP_X + 7, FOOT = FOLK_RUN, TAKES_MS = 600;
 const walkMs = (a: number, b: number) => Math.round(Math.abs(a - b) / FOOT * 1000);
 /** The third man who was hired has no trade: when he has come in from the fire of the vagrants. */
 export const ARRIVES_MS = walkMs(TENT_X - 8, IDLE_X) + TAKES_MS;

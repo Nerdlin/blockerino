@@ -23,9 +23,9 @@ POSES = {"hammer": ("folk-hammer", "builder"), "reap": ("folk-reap", "farmer"), 
 	**{f"run-{r}": (f"folk-run-{r}", r) for r in ROLES}, **{f"rest-{r}": (f"rest-{r}", r) for r in ROLES}}
 SQUAD = {"walk": "folk-archer", "rest": "rest-archer", "shot": "folk-shot", "run": "folk-run-archer"}
 
-# The run as it was drawn has its pictures out of their turn. A step is: foot down, body over it, push, flight; the archer and the
-# builder push for two pictures and have none of the body over the foot. The farmer's are in order as they are.
-RUN = {"villager": [2, 3, 1, 4, 6, 7, 5, 0], "poor": [2, 3, 1, 4, 6, 7, 5, 0], "archer": [3, 2, 1, 0, 7, 6, 4, 5], "builder": [3, 2, 1, 0, 7, 6, 4, 5]}
+# The run as it was drawn has its pictures out of their turn. A step is: foot down, body over it, push, flight. The others are
+# in order as they are.
+RUN = {"villager": [2, 3, 1, 4, 6, 7, 5, 0], "poor": [2, 3, 1, 4, 6, 7, 5, 0]}
 # the hand before him in each picture of the farmer's run
 HANDS = [(22, 15), (20, 17), (22, 14), (20, 14), (22, 14), (20, 17), (22, 14), (20, 14)]
 

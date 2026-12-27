@@ -1,4 +1,5 @@
-import { FOOT_STRIDE, RUN_TURNS, TURNS, footStride, runs, strideAt, strideOf } from "./Stride";
+import { FOLK_RUN, FOOT_STRIDE, RUN_STRIDE, RUN_TURNS, TURNS, footStride, runs, strideAt, strideOf } from "./Stride";
+import { HERO_RUN } from "./CampWorld";
 
 test("at a walking pace the step is the drawn one, so the feet stand still on the ground", () => {
 	expect(strideAt(FOOT_STRIDE, 1.5, TURNS.foot)).toBe(FOOT_STRIDE);
@@ -18,6 +19,9 @@ test("a man in no hurry walks, and one in a hurry runs: his legs never whirl", (
 		expect(pictures).toBeLessThanOrEqual(12 + 1e-9);
 	}
 	expect(14 / footStride(14)).toBeCloseTo(RUN_TURNS[1]);
+	// at the pace of the folk the foot that is down stands still on the ground
+	expect(footStride(FOLK_RUN)).toBeCloseTo(RUN_STRIDE);
+	expect(FOLK_RUN).toBeLessThan(HERO_RUN);
 	// whoever has no sheet of a run lengthens his step
 	expect(14 / footStride(14, false)).toBeCloseTo(TURNS.foot);
 });

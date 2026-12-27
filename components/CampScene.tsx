@@ -66,6 +66,7 @@ import { CrownPlate } from "./camp/CrownPlate";
 import { chestCoins, crownSafe, ISLANDS, islandNumber, SHIP_COINS, mineOf, triumph } from "@/constants/CampFront";
 import { ASHORE, CREW_MS, DOCK_MS, LANDING_MS, landingX } from "@/constants/CampLayout";
 import { HEARTH_X } from "@/constants/CampWorld";
+import { FOLK_RUN } from "@/constants/Stride";
 import { riderPpc } from "@/constants/SceneScale";
 import { heroSheets, saddleOffset } from "@/constants/CampHero";
 import { strideOf } from "@/constants/Stride";
@@ -2268,7 +2269,7 @@ function SurfaceScene({
 				{arrived && now >= front.landed! + DOCK_MS && <Crew key={"ashore" + front.landed} ashore hands={crewHands} inset={inset} since={front.landed! + DOCK_MS} scale={scale} quiet={!animate} folk={folkLook} />}
 				{poured && Array.from({ length: poured.n }, (_, i) => <CoinDrop life={4200} key={poured.id + ":" + i} quiet={!animate} scale={scale} from={SITE.treasury - 1.5} x={poured.at + (i - (poured.n - 1) / 2) * .8}
 					heroX={heroX} manual={manual} pickup={interactive ? takeProceeds : undefined} />)}
-				{!!newcomer && <Walker key={newcomer} testID="camp-newcomer" sheet={folkLook.villager} scale={scale} from={house ? SITE.tent : TENT_X - 6} to={boundary.east + 1} speed={10} quiet={!animate} onArrive={() => setNewcomer(0)} />}
+				{!!newcomer && <Walker key={newcomer} testID="camp-newcomer" sheet={folkLook.villager} scale={scale} from={house ? SITE.tent : TENT_X - 6} to={boundary.east + 1} speed={FOLK_RUN} quiet={!animate} onArrive={() => setNewcomer(0)} />}
 				{own && !!front.decay && [boundary.west, boundary.east, KEEP_X].map((x, i) => <Neglect key={i} x={x} w={i === 2 ? 10 : 3} h={i === 2 ? 10 : 6} scale={scale} amount={front.decay!} />)}
 				</View>
 				{giant && own && <View style={StyleSheet.absoluteFill} pointerEvents="none"><Colossus key={giant.id} side={giant.side} portal={portalX(front, giant.side)} gate={boundary[giant.side]} down={(giant.side === "west" ? westWear : eastWear) === 1} march={march + (wrath ? WRATH_WAKES_MS : 0)} stage={raidStage} left={giant.left}

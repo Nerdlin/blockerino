@@ -371,7 +371,7 @@ export const payTrade = (front: Front): Front => wantsTrade(front) ? { ...front,
 
 export const LOAVES_MOST = 3;
 /** From the oven until a vagrant from the far end of the island has reached the shelf. */
-export const LOAF_MS = 14000;
+export const LOAF_MS = 23000;
 const shortOf = (front: Front) => front.squads?.findIndex(s => s !== front.assault?.squad && s.archers < 4) ?? -1;
 /** Is there work for so many more people? */
 const places = (front: Front) => Math.max(0, 3 - (front.recruits?.length ?? 0)) + (front.strays?.length ?? 0)

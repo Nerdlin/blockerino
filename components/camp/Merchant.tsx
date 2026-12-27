@@ -16,8 +16,11 @@ import { CoinDrop } from "./drops";
 import { useWalk } from "./people";
 import { Spot } from "./Spot";
 
-/** Cells a second of the donkey; how long he waits by the fire for the coin of tomorrow. */
-const PACE = 14, WAIT_MS = 11000, SET_OUT_MS = 900;
+/** Cells a second of the donkey: an old man at a walk, he never hurries, and still he is home before dusk. How long he waits by the fire for the coin of tomorrow. */
+export const PACE = 3.2;
+/** cells he covers from one picture of his walk to the next */
+const STEP = .29;
+const WAIT_MS = 11000, SET_OUT_MS = 900;
 /** the middle of the cart, of the donkey in its shafts and of the man who leads it, cells from the cart (scripts/npc_sheets.py) */
 const sheetOf = (src: PeopleSheet["src"], w: number, h: number, ppc: number): PeopleSheet => ({ src, frames: 8, w, h, ppc });
 const TRAIN = [
@@ -67,7 +70,7 @@ export function Merchant({ front, day, season, pour, present, ...drops }: Omit<R
 	} });
 	useEffect(() => {
 		if (!moving || quiet) return;
-		const on = setInterval(() => emitFx({ t: "wheels", x: x.value }), 700);
+		const on = setInterval(() => emitFx({ t: "wheels", x: x.value }), 1100);
 		return () => clearInterval(on);
 	}, [moving, quiet, x]);
 	const place = useAnimatedStyle(() => ({ transform: [{ translateX: x.value * scale }] }));
@@ -76,7 +79,7 @@ export function Merchant({ front, day, season, pour, present, ...drops }: Omit<R
 		if (!quiet) breath.value = withRepeat(withTiming(7.49, { duration: 2600, easing: Easing.linear }), -1, false);
 		return () => cancelAnimation(breath);
 	}, [breath, quiet]);
-	const step = useDerivedValue(() => moving ? Math.abs(x.value / .55) % 7.49 : 0);
+	const step = useDerivedValue(() => moving ? Math.abs(x.value / STEP) % 8 - .49 : 0);
 	if (!here) return null;
 	const parked = !moving && stop === "camp";
 	return <>

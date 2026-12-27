@@ -16,6 +16,7 @@ import { Scaffold } from "./Raise";
 import { Ship } from "./Ship";
 import { Sprite, SpriteLoop } from "./Sprite";
 import { Spot } from "./Spot";
+import { FOLK_RUN } from "@/constants/Stride";
 
 type Change = (next: (front: Front) => Front) => void;
 
@@ -172,7 +173,7 @@ export function HandArt({ hand, scale, walk = false, flip = false, folk }: { han
 		const sheet = folk[hand.kind], ppc = sheet.ppc ?? 6;
 		return <View style={box}><View style={{ width: sheet.w / ppc * scale, height: sheet.h / ppc * scale }}><SheetView sheet={sheet} scale={scale} frame={still} /></View></View>;
 	}
-	return <View style={box}>{walk ? <MarchArt name={hand.kind} height={h * scale} /> : <FrontArt name={hand.kind} height={h * scale} />}</View>;
+	return <View style={box}>{walk ? <MarchArt run name={hand.kind} height={h * scale} /> : <FrontArt name={hand.kind} height={h * scale} />}</View>;
 }
 function Boarder({ hand, from, to, berth, scale, quiet, wait, folk }: { hand: Hand; from: number; to: number; /** the middle of the ship */ berth: number; scale: number; quiet: boolean; wait: number; folk: { archer: PeopleSheet; builder: PeopleSheet } }) {
 	const x = useSharedValue(quiet ? to : from);
@@ -181,11 +182,11 @@ function Boarder({ hand, from, to, berth, scale, quiet, wait, folk }: { hand: Ha
 		const go = setTimeout(() => setGoal(to), quiet ? 0 : wait);
 		return () => clearTimeout(go);
 	}, [to, wait, quiet]);
-	const { moving, dir } = useWalk(x, { to: goal, speed: 8.5, quiet });
+	const { moving, dir } = useWalk(x, { to: goal, speed: FOLK_RUN, quiet });
 	const engine = useSiegeEngineOn();
 	const down = (at: number) => { "worklet"; return engine ? deckDrop(at - berth, true) : 0; };
 	const place = useAnimatedStyle(() => ({ transform: [{ translateX: (x.value - 2) * scale }, { translateY: down(x.value) * scale }] }));
-	if (hand.kind === "archer" || hand.kind === "builder") return <Walker testID="crew" down={down} sheet={folk[hand.kind]} scale={scale} from={from} to={goal} speed={8.5} quiet={quiet} face={-1} />;
+	if (hand.kind === "archer" || hand.kind === "builder") return <Walker testID="crew" down={down} sheet={folk[hand.kind]} scale={scale} from={from} to={goal} speed={FOLK_RUN} quiet={quiet} face={-1} />;
 	return <Animated.View testID="crew" pointerEvents="none" style={[{ position: "absolute", left: 0, top: 0 }, place]}>
 		<HandArt hand={hand} scale={scale} walk={moving && !quiet} flip={moving ? dir < 0 : true} folk={folk} />
 	</Animated.View>;

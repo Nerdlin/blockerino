@@ -55,17 +55,17 @@ export function FrontArt({ name, height, scale, flip = false }: { name: PropName
 
 type March = {
 	/** the spear goes forward: the strips of the squire and the pikeman are this blow, they have none of a walk */ thrust?: boolean;
-	name: "squire" | "knight" | "spear" | "stag"; height: number; /** he stands and breathes */ still?: boolean; /** nothing moves */ quiet?: boolean; /** played once, in so many ms, and held on its last picture */ once?: number; distance?: SharedValue<number>; /** where he is, cells: his legs go with the ground he covers */ travel?: SharedValue<number>;
+	name: "squire" | "knight" | "spear" | "stag"; height: number; /** he goes at a run */ run?: boolean; /** he stands and breathes */ still?: boolean; /** nothing moves */ quiet?: boolean; /** played once, in so many ms, and held on its last picture */ once?: number; distance?: SharedValue<number>; /** where he is, cells: his legs go with the ground he covers */ travel?: SharedValue<number>;
 };
 export function MarchArt(props: March) {
-	const { name, thrust, still } = props;
+	const { name, thrust, still, run } = props;
 	// the strips named after the squire and the pikeman are the blow
 	if (name === "stag") return <Deer {...props} />;
-	return <Step {...props} sheet={GRID_FOLK[still ? "rest-" + name : thrust ? name === "knight" ? "knight-attack" : name : name + "-walk"]!} />;
+	return <Step {...props} sheet={GRID_FOLK[still ? "rest-" + name : thrust ? name === "knight" ? "knight-attack" : name : name + (run ? "-run" : "-walk")]!} />;
 }
 /** ms of a blow, of a turn of the legs where nobody says how fast he goes, and of a breath */
 const BLOW_MS = 710, TURN_MS = 670, BREATH_MS = 2600;
-function Step({ sheet, height, still = false, thrust = false, quiet = false, once, travel }: March & { sheet: PeopleSheet }) {
+function Step({ sheet, height, still = false, thrust = false, run = false, quiet = false, once, travel }: March & { sheet: PeopleSheet }) {
 	const phase = useSharedValue(0), from = useSharedValue<number | undefined>(undefined), k = pixelOf(height);
 	const follows = !!travel && !still && !thrust;
 	React.useEffect(() => {
@@ -78,7 +78,7 @@ function Step({ sheet, height, still = false, thrust = false, quiet = false, onc
 		if (!follows) return;
 		const gone = from.value === undefined ? 0 : Math.abs(travel!.value - from.value);
 		from.value = travel!.value;
-		if (gone > 0 && gone < 3) phase.value = (phase.value + gone / footStride(gone * 1000 / Math.max(8, timeSincePreviousFrame ?? 16), false) * sheet.frames) % sheet.frames;
+		if (gone > 0 && gone < 3) phase.value = (phase.value + gone / footStride(gone * 1000 / Math.max(8, timeSincePreviousFrame ?? 16), run) * sheet.frames) % sheet.frames;
 	}, follows);
 	const strip = useAnimatedStyle(() => ({ transform: [{ translateX: -Math.floor(phase.value) * sheet.w * k }] }));
 	return <Exact sheet={sheet} height={height}><Animated.Image source={sheet.src} resizeMode="stretch" style={[{ width: sheet.w * sheet.frames * k, height: sheet.h * k, imageRendering: "pixelated" } as object, strip]} /></Exact>;

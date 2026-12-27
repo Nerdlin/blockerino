@@ -194,14 +194,14 @@ export function Perch({ left, row, scale, delay, alert: called, faceLeft = false
 }
 
 /** A man at his post. A `squire` has a light shield and a short spear, a `knight` full armour; without either he is a pikeman. */
-export function Guard({ x, scale, walking = false, west = false, knight = false, squire = false, attack, quiet, travel }: {
-	/** where he is, when he goes there on his own legs */ travel?: SharedValue<number>; x: number; scale: number; walking?: boolean; west?: boolean; knight?: boolean; squire?: boolean; attack: boolean; quiet: boolean;
+export function Guard({ x, scale, walking = false, west = false, knight = false, squire = false, attack, quiet, travel, run = false }: {
+	/** where he is, when he goes there on his own legs */ travel?: SharedValue<number>; /** and in a hurry */ run?: boolean; x: number; scale: number; walking?: boolean; west?: boolean; knight?: boolean; squire?: boolean; attack: boolean; quiet: boolean;
 }) {
 	const name = squire && !knight ? "squire" : knight ? "knight" : "spear", box = GRID_FOLK["rest-" + name]!.w / GRID_PPC;
  const h = SIZE.foot;
 	const act = quiet ? "stand" : attack ? "blow" : walking ? "walk" : "stand";
 	return <View testID={knight ? "camp-knight" : squire ? "camp-squire" : "camp-pike"} style={[styles.actor, { top: (GROUND - h) * scale, left: (x - box / 2) * scale, transform: [{ scaleX: west ? -1 : 1 }] }]}>
-		<MarchArt key={act} name={name} height={scale * h} still={act === "stand"} quiet={quiet} thrust={act === "blow"} travel={travel} />
+		<MarchArt key={act} name={name} height={scale * h} still={act === "stand"} quiet={quiet} thrust={act === "blow"} run={run && act === "walk"} travel={travel} />
 	</View>;
 }
 
