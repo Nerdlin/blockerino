@@ -108,6 +108,13 @@ export const HUD_GLYPHS = {
 	bow: glyph(["..dd.....", "..c.dd...", "..c...d..", "..c....d.", "bbbbbbbdb", "..c....d.", "..c...d..", "..c.dd...", "..dd....."], "#2A1C28", "#F2F6FA", "#C9B083", "#A9662F"),
 	arrow: glyph(["....ccccc", ".....bbcc", "......dbc", ".....d.bc", "....d...c", "...d.....", "b.d......", ".d.......", ".bb......"], "#2A1C28", "#A9B8C8", "#F2F6FA", "#A9662F"),
 	crown: glyph([".........", "a...a...a", "ba.aca.ab", "bcacccacb", "bccccccca", "bcdccdcca", "bbbbbbbbb", ".ddddddd.", "........."], "#8A4B16", "#C97F22", "#F4B73B", "#A2362F"),
+	frost: glyph(["....c....", "..c.c.c..", "...bcb...", ".cb.c.bc.", "ccccccccc", ".cb.c.bc.", "...bcb...", "..c.c.c..", "....c...."], "#2A1C28", "#6FB4DC", "#E4F8FF"),
+	venom: glyph(["....a....", "...aba...", "...aba...", "..abcba..", "..acbba..", ".abcbbba.", ".abbbbba.", ".adbbbda.", "..aaaaa.."], "#2C4A1E", "#86C43E", "#DCF59A", "#5C8A34"),
+	shade: glyph(["...ccc...", "..cb.....", ".cbb.....", ".cbb.....", ".cbbb....", ".dcbbb..c", "..dbbbbc.", "...ddbb..", "........."], "#2A1C28", "#8E5AE0", "#D9BCFF", "#4A2A86"),
+	sun: glyph(["....c....", ".c.....c.", "...bbb...", "..bcccb..", "c.bcccb.c", "..bcccb..", "...bbb...", ".c.....c.", "....c...."], "#2A1C28", "#F2B63C", "#FFF0A8"),
+	firearrow: glyph(["......abb", ".....abcc", "....aabcb", "...d.aba.", "..d...a..", "ed.......".replace("e", "c"), "ccd......", ".cc......", "........."], "#E0501C", "#FF9A2E", "#FFE9A0", "#A9662F"),
+	bricks: glyph(["ccccaccca", "bbbbabbba", "aaaaaaaaa", "ccacccacc", "bbabbbabb", "aaaaaaaaa", "ccccaccca", "bbbbabbba", "aaaaaaaaa"], "#3A3440", "#8A8898", "#C9C6D2"),
+	barrel: glyph(["....c....", "...cbc...", ".aaaaaaa.", "adddbddda", "aeeeeeeea".replace(/e/g, "c"), "adddddbda", "aeeeeeeea".replace(/e/g, "c"), "adddbddda", ".aaaaaaa."], "#2A1610", "#FF9A2E", "#D9B45A", "#A84A28"),
 	dog: glyph([".........", ".a.......", "aba.....a", "cbb.....a", "ccbbbbbb.", "..bbbbbb.", "..bddddb.", "..b.b.b.b", "..a.a.a.a"], "#3A2230", "#B5773F", "#2A1C28", "#E3B978"),
 } as const;
 export type HudIconName = keyof typeof HUD_GLYPHS;

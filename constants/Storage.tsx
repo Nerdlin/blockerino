@@ -131,7 +131,7 @@ export interface SavedGameState {
     dailyKey?: string;
     secondChancesUsed?: number;
     /** A sortie of the Siege: the night it is in, a choice that waits for the player, and what it has earned so far. */
-    siege?: { state: SiegeState; offer?: SiegeOffer; haul: number; bonus: number };
+    siege?: { state: SiegeState; offer?: SiegeOffer; haul: number; bonus: number; /** big clears and long combos so far (SortieGift.ts) */ feats?: import("./SortieGift").Feats };
 }
 
 export type SiegeOffer = { night: number; perks: SiegePerk[]; stolen?: number; proceeds?: number; shot?: number };

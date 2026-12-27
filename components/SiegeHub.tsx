@@ -14,6 +14,7 @@ import { loadBestNights } from "@/constants/SiegeRecord";
 import { siegeEventAt } from "@/constants/SiegeEvent";
 import { useRunReport } from "@/constants/CampStore";
 import { track } from "@/constants/Analytics";
+import { giftWords } from "@/constants/SortieGift";
 import { soundManager, useSoundSettings } from "@/constants/Sound";
 
 const SIEGE_COLOR = "#7C8CF8";
@@ -59,7 +60,8 @@ export default function SiegeHub() {
 	const sortie = (
 		<ShopPlate testID="siege-sortie" style={styles.rules}>
 			<ShopButton testID="siege-play" text={t("camp.play")} onPress={play} />
-			<Text style={styles.earn} testID="siege-earn">{report ? t("siege.report", { n: report.coins }) : t("siege.earn")}</Text>
+			<Text style={styles.earn} testID="siege-earn">{report ? [...(report.coins ? [t("siege.report", { n: report.coins })] : []), ...(report.gift ? giftWords(report.gift, t) : [])].join(". ") : t("siege.earn")}</Text>
+			{!report && <Text style={styles.feats} testID="siege-feats">{t("siege.feats")}</Text>}
 			<View testID="siege-event">
 				<View style={styles.eventRow}>
 					<Text style={[styles.rulesTitle, { color: "#FACC15", flex: 1 }]} numberOfLines={1} adjustsFontSizeToFit>{t(`siege.event.${event.id}.name`)} · {t("siege.event.title")}</Text>
@@ -108,6 +110,7 @@ const styles = StyleSheet.create({
 	eventRow: { flexDirection: "row", alignItems: "center", gap: 8 },
 	risk: { fontFamily: "Silkscreen", fontSize: 11, lineHeight: 14, color: "#FFBD84", textAlign: "center" },
 	earn: { fontFamily: "Silkscreen", fontSize: 11, lineHeight: 14, color: "#FACC15", textAlign: "center" },
+	feats: { fontFamily: "Silkscreen", fontSize: 11, lineHeight: 14, color: "#FFB46B", textAlign: "center" },
 	rules: { paddingVertical: 9, gap: 6 },
 	rulesTitle: { fontFamily: "SilkscreenBold", fontSize: 11 },
 	rule: { fontFamily: "Silkscreen", fontSize: 11, lineHeight: 14 },

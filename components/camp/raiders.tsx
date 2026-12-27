@@ -1,7 +1,9 @@
 import { campNow, setTimeout, clearTimeout, setInterval, clearInterval } from "@/constants/CampTime";
 import { siegeTag, useSiegeEngineOn } from "@/siege-engine/tag";
 import { BREATH_BITE_MS, BREATH_BURNS, burnsAt, GLOOM_LAG, GLOOM_PACE, GLOOM_REACH, pounce, POUNCE_DAMAGE, POUNCE_REACH, small } from "@/constants/MountPowers";
-import { BOLT_DAMAGE, STONE_REACH, boltReaches, FoesContext, SweepContext } from "@/constants/CampFoes";
+import { BOLT_DAMAGE, STONE_REACH, boltReaches, FoesContext, SpellContext, SweepContext } from "@/constants/CampFoes";
+import { spellPace } from "@/constants/HeroSkill";
+import { GRID_CELL } from "@/constants/GridArt";
 import { blessing, portalX, type Attacker, type Front } from "@/constants/CampFront";
 import { hpOf, RAID_MS } from "@/constants/Raids";
 import { RAIDER_RUN, SAFE_MS, WINDUP_MS, freshHunt, grabAt, huntStep, landingFor, occupied, sees, vault, type Attack, type Hunt } from "@/constants/HeroHit";
@@ -10,7 +12,7 @@ import { HeroLoot, heroSafe } from "./HeroLoot";
 import { ACT, DEATH, FoeArt, foeBox, type FoeAct } from "./greed";
 import { clash, squadPosition } from "@/constants/Frontier";
 import React, { useEffect, useRef } from "react";
-import { StyleSheet, View } from "react-native";
+import { Image, StyleSheet, View } from "react-native";
 import { Impact } from "./Volleys";
 import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useFrameCallback, useSharedValue, withDelay, withRepeat, withSequence, withTiming, type SharedValue } from "react-native-reanimated";
 import { BREAK_MS, GUST_MS, gustLanding, MARCH_MS, RAID_RUN, leadTarget, MONSTER_SIZE } from "@/constants/CampWorld";
@@ -40,8 +42,13 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 	const recoil = useSharedValue(0);
 	/** cells the griffin's wings have thrown him from where he would be */
 	const blown = useSharedValue(0);
-	/** cells the dark of the bone horse has held him back */
+	/** cells the dark of the bone horse, or the skill of the rider, has held him back */
 	const dragged = useSharedValue(0);
+	const spell = React.useContext(SpellContext);
+	/** the skill of the rider has stopped him where he stands: he neither walks nor strikes */
+	const numb = useSharedValue(false);
+	/** the picture of him that is seen: it stays while he is stopped */
+	const seen = useSharedValue(0);
 	const chilled = mount === "bone" && small(kind);
 	const dirX = endAt > startAt ? 1 : -1;
 	const half = MONSTER_SIZE / 2;
@@ -123,7 +130,7 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 		if(fallen||leaper||laden||!strikeResident.current||(stage!=="attack"&&stage!=="walk"))return;
 		let idle=0;
 		const tick=setInterval(()=>{
-			if(fade.value<=.5)return;
+			if(fade.value<=.5||numb.value)return;
 			if(strikeResident.current?.(x.value+MONSTER_SIZE/2,false)&&kind!=="brute"){setLaden(true);return;}
 			// before the castle, and nobody within reach: the chest of the banker
 			if(stage!=="attack"||!battle.current?.down||hunt.value.mode!=="idle"||Math.abs(x.value-endAt)>1)idle=0;
@@ -171,19 +178,23 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 		ticked.value = time;
 		let h = hunt.value;
 		const open = (stage === "walk" || stage === "attack") && fade.value > .6;
-		if (hunting && open) {
+		const pace = open && !fallen ? spellPace(spell, kind, h.mode === "idle" ? x.value + half + dragged.value : h.x, time) : 1;
+		numb.value = pace === 0;
+		if (pace) seen.value = frame.value;
+		else if (h.mode !== "idle") return;
+		if (hunting && open && pace) {
 			const centre = h.mode === "idle" ? x.value + half + dragged.value : h.x;
 			const rider = heroX!.value;
 			const held = chilled && Math.abs(centre - rider) < GLOOM_REACH;
-			const seen = !away && !!manual!.value && sees({ rider, raider: centre, portal, gate, down, night, hunter: kind === "hunter" });
-			if (seen || h.mode !== "idle") {
+			const spied = !away && !!manual!.value && sees({ rider, raider: centre, portal, gate, down, night, hunter: kind === "hunter" });
+			if (spied || h.mode !== "idle") {
 				if (h.mode === "idle") {
 					cancelAnimation(x);
 					h = freshHunt(centre, face.value);
 					dragged.value = 0;
 				}
-				const step = huntStep(h, held ? dt * GLOOM_PACE : dt, {
-					seen, rider, big: kind === "brute", ready: !(theft && occupied(theft, time, rider)) && time >= heroSafe.value, hunter: kind === "hunter",
+				const step = huntStep(h, dt * pace * (held ? GLOOM_PACE : 1), {
+					seen: spied, rider, big: kind === "brute", ready: !(theft && occupied(theft, time, rider)) && time >= heroSafe.value, hunter: kind === "hunter",
 					home: endAt + half, late: Math.abs(endAt + half - h.x) > 28 && stage === "attack" ? RAID_RUN : undefined, lo: Math.min(nearPortal, farWall), hi: Math.max(nearPortal, farWall), wall: deck ? { x: gate, deck } : undefined,
 				});
 				h = step.hunt;
@@ -223,12 +234,13 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 		// in the dark of the bone horse he falls behind the clock of the raid, and runs to catch up once he is out of it
 		if (chilled && heroX && stage === "walk" && !fallen && Math.abs(x.value + half + dragged.value - heroX.value) < GLOOM_REACH)
 			dragged.value = -dirX * Math.min(GLOOM_LAG, Math.abs(dragged.value) + Math.abs(endAt - startAt) / strideTime * dt * (1 - GLOOM_PACE));
+		else if (pace < 1) { const by = x.value - after.value; if (Math.abs(by) < 2) dragged.value -= by * (1 - pace); }
 		else if (dragged.value) dragged.value = Math.sign(dragged.value) * Math.max(0, Math.abs(dragged.value) - RAID_RUN * .4 * dt / 1000);
 		// he looks where he goes; standing, he looks at the wall
 		const dx = x.value - after.value;
 		after.value = x.value;
 		if (treading.value && !quiet) {
-			if (Math.abs(dx) < 2) legs.value += Math.abs(dx) / strideAt(stride, Math.abs(dx) * 1000 / dt, TURNS.greed);
+			if (Math.abs(dx) < 2) legs.value += pace * Math.abs(dx) / strideAt(stride, Math.abs(dx) * 1000 / dt, TURNS.greed);
 			frame.value = Math.floor(legs.value % 1 * ACT);
 		}
 		if (Math.abs(dx) > .002 && Math.abs(dx) < 2) {
@@ -511,7 +523,8 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 		<>
 			<Animated.View testID={dirX === 1 ? "camp-invader-west" : "camp-invader-east"} style={[styles.actor, foeBox(scale), { top: (GROUND - MONSTER_SIZE) * scale }, style]}>
 				<View testID={"camp-"+kind}>
-					<FoeArt kind={skin} act={shown} scale={scale} frame={frame} />
+					<FoeArt kind={skin} act={shown} scale={scale} frame={fallen ? frame : seen} />
+					{spell?.kind === "frost" && !fallen && kind !== "brute" && <Ice numb={numb} scale={scale} />}
 				</View>
 			</Animated.View>
 			{exchange && !quiet && (exchange.weapon==="arrow" ?
@@ -538,6 +551,14 @@ const DAWN_RUN = 17, DAWN_MS = 1700;
 const every = (from: number, step: number, most = 99) => Array.from({ length: Math.min(most, Math.ceil((RAID_MS.blood - from) / step)) }, (_, i) => from + i * step);
 const BRUTE_THROWS = every(700, 2700), BRUTE_SPITS = every(1800, 6400, 3);
 const LIFT_MS = 420, STONE_MS = 820;
+/** The ice about the feet of one who is frozen fast: a pixel of it is a pixel of the grid. */
+const ICE = { src: require("../../assets/camp/skill-ice.png"), w: 30, h: 14 };
+function Ice({ numb, scale }: { numb: SharedValue<boolean>; scale: number }) {
+	const k = scale / GRID_CELL, style = useAnimatedStyle(() => ({ opacity: numb.value ? 1 : 0 }));
+	return <Animated.View testID="foe-ice" style={[{ position: "absolute", left: (MONSTER_SIZE * scale - ICE.w * k) / 2, top: MONSTER_SIZE * scale - ICE.h * k, width: ICE.w * k, height: ICE.h * k }, style]}>
+		<Image source={ICE.src} resizeMode="stretch" style={[{ width: ICE.w * k, height: ICE.h * k }, PIXELATED]} />
+	</Animated.View>;
+}
 /** A stone over his head, then on its way in a high arc. */
 function Stone({ x, to, row, scale }: { x: number; to: number; row: number; scale: number }) {
 	const t = useSharedValue(0);

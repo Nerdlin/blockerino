@@ -5,7 +5,9 @@ import AchievementIcon from "./AchievementIcon";
 import { useLanguage } from "@/constants/Localization";
 import { fitFontSize } from "@/constants/FitName";
 import { heroAs, type LegendState } from "@/constants/Legends";
-import { PixelFrame } from "./camp/PixelHud";
+import { skillOf } from "@/constants/HeroSkill";
+import { PixelFrame, PixelIcon } from "./camp/PixelHud";
+import { SKILL_ICON } from "./camp/SkillButton";
 import { ShopPlate } from "./camp/ShopPlate";
 
 /** The Legends of the hero: the one who is ridden as, and what every other one asks for. A deed opens it, never a coin. */
@@ -30,6 +32,10 @@ export default function CampLegends({ legends, worn, width, onChoose }: { legend
 								style={[styles.card, { width: card, borderColor: on ? "#FFD469" : open ? "#6EE79A" : "#5A4636" }]}>
 								<View style={{ height: 42 * pixel, justifyContent: "flex-end", opacity: open ? 1 : 0.42 }}><HeroPreview wear={heroAs(id)} pixel={pixel} /></View>
 								<Text style={[styles.name, { fontSize: fitFontSize(name, card - 10, 12) }]} numberOfLines={1}>{name}</Text>
+								<View testID={`camp-legend-skill-${id}`} style={styles.skill}>
+									<View style={styles.skillName}><PixelIcon name={SKILL_ICON[skillOf(id).kind]} size={18} /><Text style={styles.skillTitle} numberOfLines={2}>{t("camp.skill." + skillOf(id).kind)}</Text></View>
+									<Text style={styles.skillText}>{t("camp.skill." + skillOf(id).kind + ".about")}</Text>
+								</View>
 								{deed ? <View style={styles.deed}>
 									<AchievementIcon achievementId={deed.id} size={27} dimmed={!open} />
 									<Text style={styles.deedText} numberOfLines={6}>{t(`ach.${deed.id}.unlock`)}</Text>
@@ -56,6 +62,10 @@ const styles = StyleSheet.create({
 	row: { flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "center" },
 	card: { alignItems: "center", gap: 5, paddingTop: 6, paddingHorizontal: 4, borderWidth: 2, backgroundColor: "#14121F" },
 	name: { fontFamily: "SilkscreenBold", color: "#FFFFFF", textAlign: "center" },
+	skill: { alignSelf: "stretch", gap: 3, paddingHorizontal: 3 },
+	skillName: { flexDirection: "row", alignItems: "center", gap: 5 },
+	skillTitle: { flex: 1, fontFamily: "SilkscreenBold", fontSize: 11, lineHeight: 13, color: "#FFD469" },
+	skillText: { fontFamily: "Silkscreen", fontSize: 10, lineHeight: 13, color: "#D9CFE6" },
 	deed: { width: "100%", minHeight: 58, flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 3 },
 	deedText: { flex: 1, fontFamily: "Silkscreen", fontSize: 10, lineHeight: 13, color: "#D9CFE6" },
 	free: { flex: 0, minHeight: 58, textAlign: "center", textAlignVertical: "center", paddingTop: 16 },

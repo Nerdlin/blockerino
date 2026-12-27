@@ -6,6 +6,8 @@ import type { createStore } from "jotai";
 import { BARRELS_MOST, LOAVES_MOST, PIER_COINS, BOMB_FROM, eatLoaves, frontAtom, freshFront, lostFront, finishSword, resolveAssault, advanceExpedition, settleLaunch, SHIP_COINS, type Front } from "./CampFront";
 import { RIFT_HP, WORLD_W } from "./CampWorld";
 import { SITES } from "./Works";
+import { chargeValid } from "./HeroSkill";
+import { SUPPLIES } from "./SortieGift";
 
 type Storage = {
 	getItem(key: string): Promise<string | null>;
@@ -54,6 +56,7 @@ function sound(front: Front, marching: number | undefined): boolean {
 		if (t !== undefined && !integer(t)) return false;
 	}
 	if (front.chase && (!location(front.chase.x) || !location(front.chase.portal) || !integer(front.chase.start))) return false;
+	if (!chargeValid(front.skill) || (front.supply !== undefined && !SUPPLIES.includes(front.supply))) return false;
 	if (!lairsValid(front) || (front.wrath !== undefined && front.wrath !== "west" && front.wrath !== "east")) return false;
 	if (!validCoast(front) || !integer(front.credited ?? 0,5) || !validList(front.guides,KEEPERS) ||
 		(front.passenger !== undefined && !KEEPERS.includes(front.passenger)) ||

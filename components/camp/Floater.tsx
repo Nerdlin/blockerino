@@ -129,7 +129,7 @@ export function Floater({ stage, flank, portal, hover, delay, march = MARCH_MS, 
 		felt.current = sweep.id;
 		if (stage !== "attack" || (sweep.kind !== "gust" && sweep.kind !== "fire")) return;
 		const at = place();
-		if (sweep.kind === "gust" ? Math.abs(at.x - sweep.x) <= GUST_REACH : at.h < LOW && (at.x - sweep.x) * (at.x - sweep.to) <= 0) settle.current("shot");
+		if (sweep.kind === "gust" ? Math.abs(at.x - sweep.x) <= (sweep.reach ?? GUST_REACH) : at.h < LOW && (at.x - sweep.x) * (at.x - sweep.to) <= 0) settle.current("shot");
 	}, [sweep, stage]);
 	// the archers see it all the way; the sword reaches it only while it is down among the people
 	const foes = React.useContext(FoesContext), foeKey = React.useId();

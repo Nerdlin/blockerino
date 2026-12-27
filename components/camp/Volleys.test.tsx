@@ -1,7 +1,9 @@
 import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
-import { FoesContext, swordFinds, type Foe, type Foes } from "@/constants/CampFoes";
+import { FoesContext, SpellContext, swordFinds, type Foe, type Foes } from "@/constants/CampFoes";
 import { BOW_AIM, HP } from "@/constants/Raids";
+import { castSpell, skillOf } from "@/constants/HeroSkill";
+import { campNow } from "@/constants/CampTime";
 import { Volleys, type Blade, type Bow } from "./Volleys";
 
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
@@ -90,4 +92,32 @@ it("one swing of the rider's sword finds two of a crowd, the nearest", () => {
 	const found = swordFinds(foes, 299).map(foe => foe.at());
 	expect(found).toEqual([300, 301]);
 	expect(swordFinds(foes, 320)).toEqual([]);
+});
+
+it("the war cry quickens the archers who hear it, and nobody else", async () => {
+	const shots = async (x: number) => {
+		const { foes, hurt } = field(["brute", 256]), now = campNow(), spell = castSpell(skillOf("silver"), x, x, now);
+		let tree!: TestRenderer.ReactTestRenderer;
+		await act(async () => { tree = TestRenderer.create(<FoesContext.Provider value={foes}><SpellContext.Provider value={spell}><Volleys bows={[bow(0)]} blades={[]} random={() => .5} stage="attack" swift={false} scale={6} quiet={false} /></SpellContext.Provider></FoesContext.Provider>); });
+		await step(5400);
+		await act(async () => tree.unmount());
+		return hurt.brute0;
+	};
+	const near = await shots(266), far = await shots(320);
+	expect(far).toBeGreaterThan(0);
+	expect(near).toBeGreaterThanOrEqual(far + 2);
+});
+
+it("a burning arrow does the work of two", async () => {
+	const blows = async (fiery: boolean) => {
+		const { foes, hurt } = field(["brute", 256]);
+		let tree!: TestRenderer.ReactTestRenderer;
+		await act(async () => { tree = TestRenderer.create(<FoesContext.Provider value={foes}><Volleys bows={[bow(0)]} blades={[]} fiery={fiery} random={() => .5} stage="attack" swift={false} scale={6} quiet={false} /></FoesContext.Provider>); });
+		await step(5000);
+		await act(async () => tree.unmount());
+		return hurt.brute0;
+	};
+	const plain = await blows(false);
+	expect(plain).toBeGreaterThan(0);
+	expect(await blows(true)).toBe(2 * plain);
 });

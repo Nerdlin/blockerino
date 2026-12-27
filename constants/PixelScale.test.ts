@@ -116,6 +116,7 @@ for (const art of Object.values(CAMPAIGN)) { const k = CELL / ("cell" in art ? a
 for (const [, name, w, h, frames] of text("components/camp/CaveArt.tsx").matchAll(/assets\/camp\/([\w-]+\.png)"\), w: (\d+), h: (\d+), (?:from: \d+, rows: \d+|frames: (\d+))/g)) add(CAMP + name, Number(w) * Number(frames ?? 1) * CELL / 6, Number(h) * CELL / 6);
 for (const [, name, w, h, frames] of text("components/camp/MountPowers.tsx").matchAll(/assets\/camp\/([\w-]+\.png)"\), (\d+), (\d+), (\d+)\)/g)) add(CAMP + name, Number(w) * Number(frames), Number(h));
 for (const [, name, w, h] of text("components/camp/raiders.tsx").matchAll(/assets\/camp\/(burn-\w+\.png)"\), w: (\d+), h: (\d+) \}/g)) add(CAMP + name, Number(w) * 8, Number(h));
+add(CAMP + "skill-ice.png", ...num("components/camp/raiders.tsx", /skill-ice\.png"\), w: (\d+), h: (\d+)/) as [number, number]);
 add(CAMP + "spots.png", ...SPOT_SHEET);
 add(CAMP + "houses.png", ...HOUSE_SHEET);
 for (const season of ["spring", "summer", "autumn", "winter"]) add(`${CAMP}forest-${season}.png`, FOREST_SHEET[0] * CELL / PLANT_CELL, FOREST_SHEET[1] * CELL / PLANT_CELL);

@@ -1,6 +1,7 @@
 import { createContext } from "react";
 import { STRIKE_REACH } from "./HeroHit";
 import type { Attacker } from "./CampFront";
+import type { Spell } from "./HeroSkill";
 
 /** A raider on the field, for everybody who fights him: the sword, the archers, the wall. */
 export type Foe = {
@@ -30,10 +31,12 @@ export function foeInReach(places: Iterable<number | null>, rider: number, was: 
 }
 
 /** One blow that sweeps the road from `x` to `to`: the heavy bolt of the ballista goes through everybody in its way, a beat of the griffin's wings throws them back, the breath of the crocodile leaves the ground burning, a stone of the catapult comes down on whoever stands there (constants/MountPowers.ts). */
-export type Sweep = { id: number; kind: "bolt" | "gust" | "fire" | "stone"; x: number; to: number; /** the bolt and the fire: ms from end to end; the stone: ms until it is down at `x` */ ms: number };
+export type Sweep = { id: number; kind: "bolt" | "gust" | "fire" | "stone"; x: number; to: number; /** the bolt and the fire: ms from end to end; the stone: ms until it is down at `x` */ ms: number; /** a gust weaker than the griffin's: how far it reaches and throws */ reach?: number; cells?: number };
 /** How wide a stone of the catapult lands, cells to either side. */
 export const STONE_REACH = 3.2;
 export const SweepContext = createContext<Sweep | null>(null);
+/** The skill of the rider that is at work now (HeroSkill.ts). */
+export const SpellContext = createContext<Spell | null>(null);
 /** The blows of one bolt; it goes on through so many cells after the first man it meets. */
 export const BOLT_DAMAGE = 2, BOLT_THROUGH = 15;
 /** When a bolt gets to somebody at `x`, or null when he is not in its way. */

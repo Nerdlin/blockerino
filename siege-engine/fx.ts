@@ -1,6 +1,8 @@
 // What just happened in the scene, for everything that only shows or sounds: sparks, a shake, a hoof on stone. The rules
 // of the game never listen here, so losing an event changes nothing but the look.
 
+import type { SkillKind } from "@/constants/HeroSkill";
+
 export type HoofGait = "walk" | "trot" | "gallop";
 export type Surface = "grass" | "stone" | "wood" | "snow" | "cave";
 
@@ -43,6 +45,7 @@ export type SiegeFx =
 	/** a beast crops the grass */ | { t: "graze"; x: number }
 	/** the golden shield goes up */ | { t: "aegis"; x: number }
 	/** a jet of fire along the ground */ | { t: "breath"; x: number; toX: number; ms: number }
+	/** the skill of the rider: at `x`, the dash as far as `toX`; it goes on for `ms` */ | { t: "skill"; kind: SkillKind; x: number; toX: number; ms: number }
 	/** the wolf leaps at somebody */ | { t: "pounce"; x: number; dir: 1 | -1 }
 	/** sparks from under the hooves of the fire horse, going `dir` */ | { t: "hoofFire"; x: number; dir: 1 | -1 }
 	/** the ship's bell calls the crew */ | { t: "bell"; x: number }

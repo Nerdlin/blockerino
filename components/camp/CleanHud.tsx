@@ -35,7 +35,7 @@ export function SavingCrown({ mark, text }: { mark: string | number; text: strin
 	}, [mark, beat]);
 	const style = useAnimatedStyle(() => ({ transform: [{ translateY: Math.round(-2 * beat.value) }] }));
 	if (!on) return null;
-	return <View testID="saving-crown" pointerEvents="none" style={{ position: "absolute", right: 18, bottom: 12, alignItems: "center", opacity: .85 }}>
+	return <View testID="saving-crown" pointerEvents="none" style={{ position: "absolute", left: 18, bottom: 12, alignItems: "center", opacity: .85 }}>
 		<Animated.View style={style}><PixelIcon name="crown" size={27} /></Animated.View>
 		<Text style={{ marginTop: 2, color: "#D9B45A", fontFamily: "Silkscreen", fontSize: 9 }}>{text}</Text>
 	</View>;

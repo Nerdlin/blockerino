@@ -21,6 +21,7 @@ import { useStore } from "jotai";
 import { siegeParts } from "@/constants/SiegeLoader";
 import { payRun } from "@/constants/RunPayout";
 import { siegeState } from "@/constants/SortieExit";
+import { giftWords, type Gift } from "@/constants/SortieGift";
 import { useLanguage } from "@/constants/Localization";
 import { track } from "@/constants/Analytics";
 import { noteFinishedGame } from "@/constants/RatePrompt";
@@ -51,7 +52,7 @@ function coinsAwardedKey(n: number): string {
 	return "over.coinsAwarded";
 }
 
-export default function GameOverModal({ score, gameMode, reason, nights, newRecord, crew, haul }: { /** coins a sortie of the Siege has brought into the camp */ haul?: number; crew?: { farms: number; builders: number }; score: number, gameMode: GameModeType, reason?: GameOverReason | null, nights?: number, newRecord?: boolean }) {
+export default function GameOverModal({ score, gameMode, reason, nights, newRecord, crew, haul, gift }: { /** what the feats of a sortie have sent into the camp */ gift?: Gift; /** coins a sortie of the Siege has brought into the camp */ haul?: number; crew?: { farms: number; builders: number }; score: number, gameMode: GameModeType, reason?: GameOverReason | null, nights?: number, newRecord?: boolean }) {
     const [setAppState, appendAppState] = useSetAppState();
     const jotai = useStore();
     const { playSfx } = useSoundSettings();
@@ -266,6 +267,9 @@ export default function GameOverModal({ score, gameMode, reason, nights, newReco
             )}
             {!!haul && (
                 <Animated.Text entering={FadeIn.delay(380).duration(400)} testID="siege-stones" style={[styles.reason, { color: '#FACC15' }]}>{t("over.stones", { n: haul })}</Animated.Text>
+            )}
+            {!!gift && (
+                <Animated.Text entering={FadeIn.delay(420).duration(400)} testID="siege-gift" style={[styles.reason, { color: '#FFB46B' }]}>{giftWords(gift, t).join(". ")}</Animated.Text>
             )}
 
             {/* the score */}

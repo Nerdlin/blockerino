@@ -39,6 +39,8 @@ const UNITS = LAYERS.indexOf("units"), BUILD = LAYERS.indexOf("build");
 const STANDING = ["back", "build", "fire"].map((id) => LAYERS.indexOf(id as (typeof LAYERS)[number]));
 const snap = (v: number) => (Math.abs(v - Math.round(v)) < 0.05 ? Math.round(v) : v);
 const WHITE: [number, number, number] = [1, 1, 1];
+/** the colour of a light that shines without a picture, where it is not the gold of a lantern */
+const BARE: Partial<Record<LightKind, [number, number, number]>> = { frost: [0.5, 0.82, 1], venom: [0.6, 0.95, 0.25], blast: [1, 0.8, 0.42] };
 
 export class Mirror {
 	private nodes = new Map<Element, Node>();
@@ -269,6 +271,12 @@ export class Mirror {
 		}
 		// trees further off are darker, never see-through
 		if (ctx.forest && node.alpha < 1) ctx = { ...ctx, shade: node.alpha };
+		// a light with no picture of its own: a lantern painted on the ship, the skill of the rider; its opacity is how strong it is
+		if (node.light && node.kind === "view" && !node.children.length) {
+			const at = [m[0] * node.w / 2 + m[4], m[3] * node.h / 2 + m[5]];
+			this.lamps.push({ x: at[0], y: at[1], kind: node.light, color: BARE[node.light] ?? [1, 0.78, 0.46], seed: node.seed, size: 1, power: node.alpha });
+			return;
+		}
 		const alpha = ctx.forest || (ctx.hero && node.tag?.startsWith("hero-")) ? ctx.alpha : ctx.alpha * node.alpha;
 		if (node.fill && node.w && node.h) {
 			const box = { x: 0, y: 0, w: node.w, h: node.h };

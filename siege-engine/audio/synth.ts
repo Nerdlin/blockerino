@@ -2,6 +2,7 @@
 // kit it is given; who may play, how loud and from where is the director's business (director.ts).
 // No clicks: each envelope starts at 0, ramps, and is back at 0 before its source stops.
 
+import type { SkillKind } from "@/constants/HeroSkill";
 import type { HoofGait, Surface } from "../fx";
 
 export type Noise = { white: AudioBuffer; brown: AudioBuffer };
@@ -535,6 +536,38 @@ export function breath(k: Kit, t: number) {
 	hiss(k, { t, peak: 0.34, attack: 0.09, hold: 0.45, release: 0.7, brown: true, filters: [["lowpass", 500, 1]], to: 1500, glide: 0.4 });
 	hiss(k, { t: t + 0.05, peak: 0.07, attack: 0.1, hold: 0.4, release: 0.8, filters: [["bandpass", 1800, 0.6]] });
 	tone(k, { t, peak: 0.12, attack: 0.03, dur: 0.5, freq: 95, to: 48, type: "sawtooth" });
+}
+
+/** The skill of the rider, each with a voice of its own. */
+export function skill(k: Kit, t: number, kind: SkillKind) {
+	switch (kind) {
+		// a short call on the horn, a fifth up, and the hooves of nobody: everybody looks up
+		case "cry": {
+			const mouth = k.ctx.createBiquadFilter();
+			mouth.type = "lowpass";
+			mouth.frequency.setValueAtTime(420, t);
+			mouth.frequency.linearRampToValueAtTime(1700, t + 0.3);
+			mouth.connect(k.out);
+			for (const [at, freq, hold] of [[0, 147, 0.12], [0.2, 220, 0.5]] as const) for (const off of [1, 1.006]) tone(k, { t: t + at, peak: 0.075, attack: 0.05, hold, release: 0.22, freq: freq * off, type: "sawtooth", into: mouth });
+			tone(k, { t, peak: 0.16, dur: 0.25, freq: 90, to: 44 });
+			break;
+		}
+		case "blaze": breath(k, t); break;
+		// it creeps over the stones and rings like thin glass
+		case "frost":
+			hiss(k, { t, peak: 0.08, attack: 0.05, hold: 0.2, release: 0.6, filters: [["highpass", 3200], ["lowpass", 9000]] });
+			for (const [i, freq] of [2093, 2637, 3136, 2349, 3520].entries()) tone(k, { t: t + 0.05 + i * 0.075, peak: 0.032, attack: 0.002, dur: 0.5, freq: freq * vary(k, 0.02) });
+			tone(k, { t: t + 0.1, peak: 0.07, dur: 0.12, freq: 700, to: 240, type: "triangle" });
+			break;
+		case "venom": ooze(k, t); ooze(k, t + 0.35); hiss(k, { t, peak: 0.05, attack: 0.1, hold: 0.5, release: 0.6, filters: [["bandpass", 1500, 0.8]] }); break;
+		case "shade":
+			whoosh(k, t, 0.16, 1500, 260, 0.42);
+			for (const freq of [73.4, 110, 116.5]) tone(k, { t: t + 0.04, peak: 0.05, attack: 0.04, hold: 0.12, release: 0.5, freq, to: freq * 0.8, type: "triangle" });
+			break;
+		case "dawn":
+			for (const [i, freq] of [261.6, 329.6, 392, 523.3, 659.3].entries()) tone(k, { t: t + i * 0.05, peak: 0.055, attack: 0.05, hold: 0.3, release: 1, freq, type: i ? "sine" : "triangle" });
+			tone(k, { t: t + 0.3, peak: 0.03, attack: 0.002, dur: 0.9, freq: 1568 });
+	}
 }
 
 /** The wolf: a short snarl and the thud of his landing. */

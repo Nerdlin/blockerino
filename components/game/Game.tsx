@@ -24,7 +24,8 @@ import { GameModeType, activeComboAtom, nightDepthAtom, useAppStateValue, useSet
 import { nightDepth } from '@/constants/NightSky';
 import { applyPerk, buyPerk, initialSiegeState, perkPrice, pickPerkOffer, siegeLines, siegeAfterMove, siegeDifficulty, type SiegePerk, type SiegeState } from '@/constants/Siege';
 import { recordNights } from '@/constants/SiegeRecord';
-import { frontAtom } from '@/constants/CampFront';
+import { bringGift, countFeats, giftOf, NO_FEATS, type Feats, type Gift } from '@/constants/SortieGift';
+import { frontAtom, manned } from '@/constants/CampFront';
 import { bankRun, closeRun, loadCamp, nightPay } from '@/constants/CampStore';
 import { leaveSortieAtom, siegeState } from '@/constants/SortieExit';
 import { payRun } from '@/constants/RunPayout';
@@ -263,6 +264,9 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 	const [siegeStrike, setSiegeStrike] = useState<Strike>();
 	/** every coin this run has brought into the camp's purse, and the part that was the bonus of the day */
 	const siegeHaul = useRef({ coins: savedSiege?.haul ?? 0, bonus: savedSiege?.bonus ?? 0 });
+	/** big clears and long combos of this run, and what they have sent into the camp once it is over */
+	const siegeFeats = useRef<Feats>(savedSiege?.feats ?? NO_FEATS);
+	const [siegeGift, setSiegeGift] = useState<Gift | undefined>();
 	const jotai = useStore();
 	// goes up by one every time a night falls: the camp strip storms the wall and flashes on it
 	const [siegeSurge, setSiegeSurge] = useState(0);
@@ -299,6 +303,7 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 			void bankRun(gain, stolen);
 		}
 		siegeNow.current = state;
+		siegeFeats.current = countFeats(siegeFeats.current, lines, comboNow);
 		if (!isMountedRef.current) return;
 		setSiegeView(state);
 		if (lines > 0) setSiegeStrike((last) => ({ id: (last?.id ?? 0) + 1, lines, combo: comboNow, coins: gain }));
@@ -489,7 +494,7 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 			handCount: handCount.value,
 			dailyKey,
 			secondChancesUsed: nextSecondChancesUsed,
-			...(isSiege ? { siege: { state: siegeNow.current, offer: siegeOfferRef.current ?? undefined, haul: siegeHaul.current.coins, bonus: siegeHaul.current.bonus } } : {}),
+			...(isSiege ? { siege: { state: siegeNow.current, offer: siegeOfferRef.current ?? undefined, haul: siegeHaul.current.coins, bonus: siegeHaul.current.bonus, feats: siegeFeats.current } } : {}),
 		}, { immediate });
 	};
 
@@ -511,8 +516,12 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 				if (isMountedRef.current) setSiegeRecord(isRecord);
 				return syncSiegeNights();
 			});
-			// however a sortie ends, the camp and its islands stay as they are: the crown is lost only in the camp itself
-			closeRun({ nights: survived, coins: siegeHaul.current.coins, bonus: siegeHaul.current.bonus });
+			// however a sortie ends, the camp and its islands stay as they are: the crown is lost only in the camp itself.
+			// What it has earned besides coins is laid down there at once: the hero's skill sooner, and a supply for the night
+			const gift = giftOf(siegeFeats.current, manned(jotai.get(frontAtom)));
+			if (gift.haste) jotai.set(frontAtom, bringGift(jotai.get(frontAtom), gift));
+			setSiegeGift(gift.haste ? gift : undefined);
+			closeRun({ nights: survived, coins: siegeHaul.current.coins, bonus: siegeHaul.current.bonus, ...(gift.haste ? { gift } : {}) });
 			track("siege_over", { nights: survived, score: Math.floor(score.value), reason: quietly ? "left" : reason ?? null });
 		}
 		recordSeasonPassGame(sourceForGameMode(gameMode), { score: Math.floor(score.value), durationMs: Date.now() - gameStartedAtRef.current });
@@ -989,7 +998,7 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 						<LevelResultModal level={level} won={levelResult.won} stars={levelResult.stars} score={Math.floor(score.value)} />
 					)}
 					{isGameOver && !level && (
-						<GameOverModal score={Math.floor(score.value)} gameMode={gameMode} reason={gameOverReason} nights={isSiege ? siege.value.nights : undefined} crew={isSiege ? siegeView : undefined} haul={isSiege ? siegeHaul.current.coins : undefined} newRecord={isSiege && siegeRecord} />
+						<GameOverModal score={Math.floor(score.value)} gameMode={gameMode} reason={gameOverReason} nights={isSiege ? siege.value.nights : undefined} crew={isSiege ? siegeView : undefined} haul={isSiege ? siegeHaul.current.coins : undefined} gift={siegeGift} newRecord={isSiege && siegeRecord} />
 					)}
 					{siegeUi && siegeIntro && !isGameOver && <siegeUi.SiegeIntroModal onDone={finishSiegeIntro} />}
 					{siegeUi && siegeOffer && siegeOfferShown && !siegeIntro && !isGameOver && (

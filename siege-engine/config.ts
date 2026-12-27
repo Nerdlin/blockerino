@@ -85,6 +85,9 @@ export const SIEGE_CONFIG = {
 			/** carved stones: a slow blue-gold breathing */
 			rune: { radius: 6, power: 0.24, flicker: 0.5, halo: 0.2 },
 			cave: { radius: 17, power: 1.35, flicker: 0.12, halo: 0.12 },
+			/** the skills of the Frost and of the Toxic knight lie on the road */
+			frost: { radius: 17, power: 1.1, flicker: 0.04, halo: 0.22 },
+			venom: { radius: 10, power: 0.9, flicker: 0.12, halo: 0.26 },
 			blast: { radius: 30, power: 2, flicker: 0.2, halo: 0.4 },
 			/** the crown in the air and in the grass: small, soft, round and yellow */
 			crown: { radius: 4.5, power: 0.7, flicker: 0.05, halo: 0.6 },

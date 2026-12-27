@@ -47,6 +47,8 @@ export type Front = {
 	/** which of the two celebrations have been shown: 1 the last cave, 2 all five */ hailed?: number;
 	/** the merchant of the first two islands: the day he was last given a coin for tomorrow, and the day his goods were poured out */ trade?: number; traded?: number;
 	/** the loaves on the shelf of the bakery: when each was put there. The smell brings a vagrant to every one of them */ loaves?: number[];
+	/** the wait for the skill of the rider (HeroSkill.ts) */ skill?: import("./HeroSkill").Charge;
+	/** what a strong sortie over the board has sent for the next night (SortieGift.ts) */ supply?: import("./SortieGift").Supply;
 	/** how far the bomb has been rolled, cells of the world */ convoy?: number;
 	/** the pier of this shore lies broken: coins its repair still asks for */ pier?: number;
 

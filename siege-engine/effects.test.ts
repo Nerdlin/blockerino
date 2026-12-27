@@ -28,6 +28,7 @@ const EVENTS: SiegeFx[] = [
 	{ t: "graze", x: 40 },
 	{ t: "aegis", x: 40 },
 	{ t: "breath", x: 40, toX: 20, ms: 500 },
+	...(["cry", "blaze", "frost", "venom", "shade", "dawn"] as const).map((kind) => ({ t: "skill" as const, kind, x: 40, toX: kind === "shade" ? 27 : 40, ms: 5000 })),
 	{ t: "pounce", x: 40, dir: 1 },
 	{ t: "hoofFire", x: 40, dir: -1 },
 	{ t: "wallBlow", x: 40, breach: false, wood: true, out: -1 },

@@ -307,13 +307,13 @@ export function onGrass(x: number, glades: readonly { x: number; half: number; o
 export const GUST_REACH = 18, GUST_CELLS = 11, GUST_MS = 420, GUST_REST_MS = 6000;
 /** What it takes out of him. */
 export const GUST_STAMINA = .3;
-export type Gust = { at: number; x: number };
+export type Gust = { at: number; x: number; /** a weaker one than the griffin's */ reach?: number; cells?: number };
 /** Where a raider at `x` lands, or null when it does not reach him. He is never thrown behind his own portal. */
-export function gustLanding(x: number, gust: Pick<Gust, "x">, portal: number): number | null {
+export function gustLanding(x: number, gust: Pick<Gust, "x" | "reach" | "cells">, portal: number): number | null {
 	"worklet";
-	const d = x - gust.x;
-	if (Math.abs(d) > GUST_REACH) return null;
-	const to = x + (d < 0 || (d === 0 && portal < x) ? -1 : 1) * GUST_CELLS * (1.25 - .5 * Math.abs(d) / GUST_REACH);
+	const d = x - gust.x, reach = gust.reach ?? GUST_REACH;
+	if (Math.abs(d) > reach) return null;
+	const to = x + (d < 0 || (d === 0 && portal < x) ? -1 : 1) * (gust.cells ?? GUST_CELLS) * (1.25 - .5 * Math.abs(d) / reach);
 	return portal < gust.x ? Math.max(portal, to) : Math.min(portal, to);
 }
 

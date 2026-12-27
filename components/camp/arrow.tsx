@@ -4,6 +4,7 @@ import Svg, { Path } from "react-native-svg";
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from "react-native-reanimated";
 import { arrowFlight } from "@/constants/CampWorld";
 import { emitFx } from "@/siege-engine/fx";
+import { siegeTag } from "@/siege-engine/tag";
 import { GROUND, styles } from "./parts";
 
 const REST_MS = 1500;
@@ -12,7 +13,7 @@ const REST_MS = 1500;
  * An arrow on its way to `target` (cells): once, or over and over. It tells the world when it leaves the bow and when it lands;
  * `heard` "hit" keeps the release quiet for a caller that sounds it himself, false keeps both (places that are not cells of the world).
  */
-export function Arrow({ targetRow = GROUND - 2, fromX, row, scale, delay, dir = -1, target, once = false, flight = 650, heard = true, over = 0 }: { /** the top of the wall it is shot across, cells over the bow */ over?: number; targetRow?: number; target?: number; fromX: number; row: number; scale: number; delay: number; dir?: number; once?: boolean; flight?: number; heard?: boolean | "hit" }) {
+export function Arrow({ targetRow = GROUND - 2, fromX, row, scale, delay, dir = -1, target, once = false, flight = 650, heard = true, over = 0, fire = false }: { /** its head burns */ fire?: boolean; /** the top of the wall it is shot across, cells over the bow */ over?: number; targetRow?: number; target?: number; fromX: number; row: number; scale: number; delay: number; dir?: number; once?: boolean; flight?: number; heard?: boolean | "hit" }) {
 	const t = useSharedValue(0);
 	const shot = useRef({ fromX, to: target ?? fromX + dir * 34, heard });
 	shot.current = { fromX, to: target ?? fromX + dir * 34, heard };
@@ -51,12 +52,13 @@ export function Arrow({ targetRow = GROUND - 2, fromX, row, scale, delay, dir = 
 		};
 	});
 	return (
-		<Animated.View testID="siege-arrow" style={[styles.actor, { top: row * scale, width: 1.5 * scale, height: scale / 2 }, style]}>
+		<Animated.View testID="siege-arrow" {...(fire ? siegeTag({ siegeLight: "blaze" }) : null)} style={[styles.actor, { top: row * scale, width: 1.5 * scale, height: scale / 2 }, style]}>
 			{/* a pixel of the art to a pixel: a shaft as thick as a bowstring, half a man long */}
 			<Svg width={1.5 * scale} height={scale / 2} viewBox="0 0 9 3">
 				<Path fill="#c99350" d="M2 1h5v1H2z" />
 				<Path fill="#f4efe0" d="M0 0h1v1h1v1H1v1H0V2h1V1H0zM7 1h2v1H7z" />
-				<Path fill="#a9b0bd" d="M6 0h1v1H6zM6 2h1v1H6z" />
+				{fire ? <><Path fill="#ff8a2a" d="M4 0h4v1H4zM4 2h4v1H4zM3 1h1v1H3z" /><Path fill="#ffe08a" d="M5 0h3v1H5zM6 1h3v1H6zM6 2h1v1H6z" /></>
+					: <Path fill="#a9b0bd" d="M6 0h1v1H6zM6 2h1v1H6z" />}
 			</Svg>
 		</Animated.View>
 	);

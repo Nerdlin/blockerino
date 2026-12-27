@@ -1,4 +1,5 @@
 import type { ArtId } from "./brush";
+import { SKILLS, type SkillKind } from "@/constants/HeroSkill";
 import type { SiegeFx } from "./fx";
 import type { Speck } from "./particles";
 import type { Season } from "./scenery";
@@ -47,6 +48,9 @@ const SLIME = [0x6a3cc8, 0x8e62f0, 0x42248a, 0xbc98ff];
 const WATERDROP = [0xcfe6f6, 0x9cc4e2, 0xf2fbff];
 const GOLD = [0xfff6d0, 0xffe08a, 0xf2b63c];
 const FLAME = [0xfff0b0, 0xffc24a, 0xff8a2a, 0xe2521c];
+const FROST = [0xf4fcff, 0xc4e6f8, 0x8cc4e4], VENOM = [0xb6e04e, 0x7fb83a, 0x4f8a34], SHADE = [0xc9a0ff, 0x8e5ae0, 0x4a2a86], CRY = [0xfff0b8, 0xffd469, 0xe0a13c];
+/** ms between two breaths of a skill that goes on */
+const SPELL_EVERY = 0.07;
 const LEAF: Record<Season, readonly number[]> = { spring: [0xf6c6d8, 0x9cc46a, 0xfbe4ec], summer: [0x7fae4a, 0xa8c65a, 0x5d8c3e], autumn: [0xd9822b, 0xb9502a, 0xe0b040], winter: [0xf2f7ff, 0xc9d8ea] };
 
 export class Effects {
@@ -64,6 +68,8 @@ export class Effects {
 	/** every chimney that smokes: its place in the world and the wait for its next puff */
 	private stacks = Array.from({ length: EFFECT_POOLS.chimneys }, () => ({ x: 0, y: 0, wait: 0, seen: false, used: false }));
 	private gust = { x: 0, dir: 0, age: 9, power: 0 };
+	/** the skill of the rider that goes on: where, its own ground, and for how long */
+	private spell: { kind: SkillKind; x: number; ground: number; left: number; owed: number } | null = null;
 	private owed = 0;
 	private splashOwed = 0;
 	private at = { dust: 0, glow: 0, leap: 0, ring: 0, splash: 0 };
@@ -281,6 +287,7 @@ export class Effects {
 				}
 				return 1.6;
 			}
+			case "skill": return this.cast(e, ground, earth);
 			case "pounce": {
 				const x = e.x * 6;
 				for (let i = 0; i < 8; i++) {
@@ -301,6 +308,76 @@ export class Effects {
 				return 0;
 			}
 			default: return 0;
+		}
+	}
+
+	/** The skill of the rider breaks out: what is seen of it at once. What goes on after that is in `linger`. */
+	private cast(e: Extract<SiegeFx, { t: "skill" }>, ground: number, earth: number): number {
+		const x = e.x * 6, both = [-1, 1] as const;
+		this.spell = { kind: e.kind, x, ground, left: e.ms / 1000, owed: 0 };
+		switch (e.kind) {
+			case "cry":
+				// his voice runs out over the road to both sides and throws up the dust
+				for (const way of both) {
+					for (const [i, [art, up, far]] of ([["gust24", 26, 10], ["gust36", 17, 18], ["gust24", 36, 22], ["gust36", 8, 30]] as const).entries())
+						this.draw("glow", art, x + way * far, ground - up, way * this.span(120, 150), 0, 0.6, { color: CRY[i % 2], drag: 1.3, delay: i * 0.05, flip: way < 0 });
+					for (let i = 0; i < 9; i++) this.scuff(x + way * (6 + i * 5), ground, way * this.span(80, 170), this.span(0.45, 0.8), i % 2 ? 11 : 7, earth, i * 0.035);
+				}
+				this.gust.x = x; this.gust.dir = 1; this.gust.age = 0; this.gust.power = 2;
+				return 2;
+			case "blaze": {
+				const reach = SKILLS.fire.reach * 6;
+				for (const way of both) for (let i = 0; i < 9; i++) {
+					const far = 6 + i * (reach - 6) / 8, art = i % 3 === 1 ? "lick32" : "lick20";
+					this.draw("glow", art, x + way * far, ground, way * 14, 0, this.span(0.5, 0.75), { delay: far / reach * 0.9, flip: way < 0 });
+					if (i % 2) this.draw("glow", "gout30", x + way * far, ground - 6, way * 90, 0, 0.38, { drag: 2, delay: far / reach * 0.9, flip: way < 0 });
+					for (let n = 0; n < 4; n++) this.spark(x + way * far, ground - this.span(3, 14), way * this.span(10, 70), -this.span(25, 90), this.span(0.5, 1.1), 1, this.pick(FLAME), 130, ground - 1, 0.2, 0.4, far / reach * 0.9);
+					if (i % 3 === 2) this.draw("dust", "soot16", x + way * far, ground - 18, way * 6, -18, 1.3, { drag: 0.5, delay: far / reach * 0.9 + 0.35, flip: way < 0 });
+				}
+				return 1.6;
+			}
+			case "frost":
+				for (const way of both) for (let i = 0; i < 12; i++) this.scuff(x + way * (4 + i * 7), ground, way * this.span(30, 90), this.span(0.5, 0.9), i % 2 ? 13 : 8, FROST[1], i * 0.03);
+				for (let i = 0; i < 26; i++) this.draw("glow", i % 3 ? "glint2" : "glint4", x + this.span(-90, 90), ground - this.span(2, 34), 0, this.span(4, 14), this.span(0.5, 1.1), { color: this.pick(FROST), delay: this.random() * 0.35 });
+				return 1;
+			case "venom":
+				for (let i = 0; i < 9; i++) this.draw("dust", i % 2 ? "wisp16" : "wisp11", x + this.span(-34, 34), ground - this.span(6, 16), this.span(-8, 8), -this.span(3, 9), this.span(1.2, 2), { color: VENOM[i % 2], delay: i * 0.04, flip: i % 2 > 0 });
+				return 0.6;
+			case "shade": {
+				const long = (e.toX - e.x) * 6, way = Math.sign(long) || 1;
+				for (let i = 0; i < 10; i++) {
+					const u = (i + 0.5) / 10;
+					this.draw("dust", i % 2 ? "soot30" : "soot16", x + long * u, ground - this.span(10, 26), way * this.span(4, 22), -this.span(2, 10), this.span(0.6, 1.2), { drag: 0.8, delay: u * 0.24, flip: way < 0 });
+					if (i % 3 === 0) this.draw("glow", "gust36", x + long * u, ground - 12 - i * 2, way * 90, 0, 0.5, { color: SHADE[i ? 1 : 0], drag: 1.6, delay: u * 0.22, flip: way < 0 });
+				}
+				for (let i = 0; i < 34; i++) { const u = this.random(); this.spark(x + long * u, ground - this.span(2, 34), way * this.span(-10, 40), -this.span(4, 26), this.span(0.5, 1.3), 1, this.pick(SHADE), 20, ground - 1, 0, 0.9, u * 0.24); }
+				return 1.2;
+			}
+			case "dawn":
+				// strokes of light that rise from him and lean outward, no star
+				for (const way of both) for (let i = 0; i < 4; i++) this.draw("glow", i % 2 ? "gust24" : "gust36", x + way * (8 + i * 12), ground - 30 - i * 7, way * 100, -14, 0.6, { color: GOLD[i % 3], drag: 1.6, delay: i * 0.05, flip: way < 0 });
+				for (let i = 0; i < 40; i++) {
+					const turn = this.random() * Math.PI, far = this.span(16, 84);
+					this.draw("glow", i % 4 ? "glint2" : "glint4", x + Math.cos(turn) * far, ground - Math.sin(turn) * far * 0.6, Math.cos(turn) * 26, this.span(-6, 12), this.span(0.6, 1.4), { color: this.pick(GOLD), drag: 0.8, delay: far / 260 });
+				}
+				return 1;
+		}
+	}
+	/** A skill that goes on: the archers are roused, the frost lies on the road, the cloud hangs where he left it. */
+	private linger(dt: number) {
+		const s = this.spell;
+		if (!s) return;
+		if ((s.left -= dt) <= 0) { this.spell = null; return; }
+		for (s.owed += dt; s.owed >= SPELL_EVERY; s.owed -= SPELL_EVERY) {
+			const { x, ground } = s;
+			if (s.kind === "cry") { if (this.random() < 0.6) this.draw("glow", "glint2", x + this.span(-200, 200), ground - this.span(8, 40), 0, -this.span(8, 18), this.span(0.5, 0.9), { color: this.pick(CRY) }); }
+			else if (s.kind === "frost") {
+				this.draw("glow", "glint2", x + this.span(-94, 94), ground - this.span(0, 5), 0, 0, this.span(0.4, 0.8), { color: this.pick(FROST) });
+				this.dirt(x + this.span(-94, 94), ground - this.span(18, 44), this.span(-5, 5), this.span(8, 16), 2.2, 1, this.pick(FROST), 0, ground - 1, -1);
+			} else if (s.kind === "venom") {
+				if (s.left > 0.7 && this.random() < 0.5) this.draw("dust", this.random() < 0.6 ? "wisp16" : "wisp11", x + this.span(-40, 40), ground - this.span(4, 14), this.span(-5, 5), -this.span(2, 7), this.span(1.1, 1.9), { color: this.pick(VENOM), flip: this.random() < 0.5 });
+				if (this.random() < 0.7) this.spark(x + this.span(-40, 40), ground - this.span(1, 5), this.span(-3, 3), -this.span(8, 24), this.span(0.5, 1), this.random() < 0.3 ? 2 : 1, VENOM[0], 0, 1e9, 0, 0.6);
+			} else if (s.kind === "dawn") this.draw("glow", "glint2", x + this.span(-84, 84), ground - this.span(2, 46), 0, this.span(4, 12), this.span(0.6, 1.1), { color: this.pick(GOLD) });
 		}
 	}
 
@@ -331,6 +408,7 @@ export class Effects {
 		for (const c of this.stacks) c.used = false;
 		this.flashed = 99;
 		this.gust.power = 0;
+		this.spell = null;
 		for (let c = 0; c < Math.min(count, EFFECT_POOLS.chimneys); c++)
 			for (let i = 0; i < 3; i++) this.blob(c * EFFECT_POOLS.puffs + i, chimneys[c].x + left + [0, 1, 3][i], chimneys[c].y - 3 - i * 5, 0.4, i ? "wisp11" : "wisp7", 0xc9c6c0);
 	}
@@ -359,6 +437,7 @@ export class Effects {
 		this.gust.age += i.dt;
 		if (this.gust.age > 1.6) this.gust.power = 0;
 		this.flashed += i.dt;
+		this.linger(i.dt);
 		this.rain(i);
 		this.smoulder(i);
 	}

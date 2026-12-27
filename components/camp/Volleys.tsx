@@ -2,7 +2,9 @@ import { campNow, setTimeout, clearTimeout, setInterval, clearInterval } from "@
 import React, { useContext, useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import Svg, { Path } from "react-native-svg";
-import { FoesContext, type Foe } from "@/constants/CampFoes";
+import { FoesContext, SpellContext, type Foe } from "@/constants/CampFoes";
+import { RALLY, rallied } from "@/constants/HeroSkill";
+import { FIRE_ARROW } from "@/constants/SortieGift";
 import { BLADE_MS, BLADE_REACH, BOW_AIM, BOW_RELOAD_MS } from "@/constants/Raids";
 import { KEEP_X } from "@/constants/CampWorld";
 import { Arrow } from "./arrow";
@@ -27,10 +29,10 @@ const sideOf = (x: number) => (x < KEEP_X ? "west" : "east");
  * else kills from the walls, so a camp with two bows is a camp with two bows. Kept apart from the raid itself: an arrow in
  * the air must not draw the raiders anew.
  */
-export function Volleys({ bows, blades, stage, swift, scale, quiet, random = Math.random }: { bows: Bow[]; blades: Blade[]; stage: GreedStage; /** the blessing of the archers */ swift: boolean; scale: number; quiet: boolean; random?: () => number }) {
-	const foes = useContext(FoesContext);
-	const now = useRef({ bows, blades, swift, random });
-	now.current = { bows, blades, swift, random };
+export function Volleys({ bows, blades, stage, swift, fiery = false, scale, quiet, random = Math.random }: { bows: Bow[]; blades: Blade[]; stage: GreedStage; /** the blessing of the archers */ swift: boolean; /** their arrows burn tonight */ fiery?: boolean; scale: number; quiet: boolean; random?: () => number }) {
+	const foes = useContext(FoesContext), spell = useContext(SpellContext);
+	const now = useRef({ bows, blades, swift, fiery, spell, random });
+	now.current = { bows, blades, swift, fiery, spell, random };
 	const [shots, setShots] = useState<Shot[]>([]);
 	const [cuts, setCuts] = useState<Cut[]>([]);
 	const fighting = stage === "walk" || stage === "attack";
@@ -42,7 +44,7 @@ export function Volleys({ bows, blades, stage, swift, scale, quiet, random = Mat
 		let n = 0;
 		const place = (foe: Foe) => { const air = foe.air?.(); if (air) return air; const x = foe.at(); return x === null ? null : { x, h: 0 }; };
 		const look = () => {
-			const { bows: archers, blades: men, swift: fast, random: roll } = now.current, time = campNow();
+			const { bows: archers, blades: men, swift: fast, fiery: burns, spell: cry, random: roll } = now.current, time = campNow();
 			const field = [...foes].flatMap(([key, foe]) => {
 				const at = place(foe);
 				if (!at) return [];
@@ -53,11 +55,14 @@ export function Volleys({ bows, blades, stage, swift, scale, quiet, random = Mat
 			for (const bow of archers) {
 				// they do not all draw at once
 				if (!due.has(bow.id)) due.set(bow.id, time + roll() * 900);
+				// whoever hears the cry of the rider does not wait out the old pause
+				const hot = rallied(cry, bow.x, time) ? RALLY.bow : 1;
+				if (hot < 1) due.set(bow.id, Math.min(due.get(bow.id)!, time + BOW_RELOAD_MS * hot));
 				if (due.get(bow.id)! > time) continue;
 				const mark = field.filter(({ key, foe, x }) => sideOf(x) === bow.side && Math.abs(x - bow.x) <= bow.reach && (coming.get(key) ?? 0) < foe.left())
 					.sort((a, b) => Number(!!b.foe.urgent?.()) - Number(!!a.foe.urgent?.()) || Math.abs(a.x - bow.x) - Math.abs(b.x - bow.x))[0];
 				if (!mark) continue;
-				due.set(bow.id, time + BOW_RELOAD_MS * (fast ? .75 : 1) * (.85 + roll() * .3));
+				due.set(bow.id, time + BOW_RELOAD_MS * (fast ? .75 : 1) * hot * (.85 + roll() * .3));
 				const ms = Math.round(Math.max(FLIGHT[0], Math.min(FLIGHT[1], 220 + Math.abs(mark.x - bow.x) * 13)));
 				const hit = roll() < BOW_AIM, stray = hit ? 0 : (roll() < .5 ? -1 : 1) * (1.6 + roll() * 2.4);
 				const key = ++n;
@@ -67,7 +72,7 @@ export function Volleys({ bows, blades, stage, swift, scale, quiet, random = Mat
 					setShots(list => list.filter(s => s.key !== key));
 					if (!hit) return;
 					coming.set(mark.key, (coming.get(mark.key) ?? 1) - 1);
-					foes.get(mark.key)?.hurt(1);
+					foes.get(mark.key)?.hurt(burns ? FIRE_ARROW : 1);
 				});
 			}
 			for (const man of men) {
@@ -87,7 +92,7 @@ export function Volleys({ bows, blades, stage, swift, scale, quiet, random = Mat
 		return () => { clearInterval(watch); timers.forEach(clearTimeout); setShots([]); setCuts([]); };
 	}, [foes, fighting, quiet]);
 	return <>
-		{shots.map(s => <Arrow key={s.key} once flight={s.ms} fromX={s.from} target={s.x} row={s.row} over={s.over} targetRow={s.to} dir={s.x > s.from ? 1 : -1} scale={scale} delay={0} />)}
+		{shots.map(s => <Arrow key={s.key} once fire={fiery} flight={s.ms} fromX={s.from} target={s.x} row={s.row} over={s.over} targetRow={s.to} dir={s.x > s.from ? 1 : -1} scale={scale} delay={0} />)}
 		{cuts.map(c => <View key={"cut" + c.key} testID="melee-impact" style={[styles.actor, { left: (c.x - 1) * scale, top: 21 * scale }]}><Impact scale={scale} /></View>)}
 	</>;
 }
