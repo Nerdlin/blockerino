@@ -1,6 +1,6 @@
 import { campNow, setInterval, clearInterval } from "@/constants/CampTime";
-import React, { useEffect } from "react";
-import { Pressable, Text, View } from "react-native";
+import React, { useEffect, useRef } from "react";
+import { Platform, Pressable, Text, View } from "react-native";
 import type { SharedValue } from "react-native-reanimated";
 import { FORT_CELL, WALL_DECK, WALL_FOOT, WALL_WIDE } from "@/constants/BuildingArt";
 import { GRID_CELL } from "@/constants/GridArt";
@@ -85,7 +85,14 @@ export function ShardPurse({ shards, style }: { shards?: Shards; style: object }
 
 /** What he can set into the building before him: one tap on the shard. R does the first of them on a keyboard. */
 export function RuneOffer({ runes, title, about, onPick, style }: { runes: readonly Rune[]; title: string; about: (rune: Rune) => string; onPick: (rune: Rune) => void; style: object }) {
-	const { t } = useLanguage();
+	const { t } = useLanguage(), first = useRef(() => {});
+	first.current = () => onPick(runes[0]);
+	useEffect(() => {
+		if (Platform.OS !== "web" || typeof window === "undefined" || !window.addEventListener) return;
+		const key = (e: KeyboardEvent) => { if (e.code === "KeyR" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target as HTMLElement)?.closest?.("input, textarea, [contenteditable=true]")) first.current(); };
+		window.addEventListener("keydown", key);
+		return () => window.removeEventListener("keydown", key);
+	}, []);
 	return <View testID="rune-offer" pointerEvents="box-none" style={[{ position: "absolute", alignItems: "center", gap: 5 }, style]}>
 		<View style={{ flexDirection: "row", gap: 8 }}>
 			{runes.map((rune, i) => <Pressable key={rune} testID={"rune-set-" + rune} accessibilityRole="button" accessibilityLabel={`${title}: ${t("camp.rune." + rune)}. ${about(rune)}`} {...AT_ONCE} hitSlop={4} onPress={() => onPick(rune)}>

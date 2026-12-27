@@ -405,6 +405,16 @@ export function CampWorldLife({ heights: built, bowsHeld, hammersHeld, mill = 0,
 	const warrens = workshop ? WARRENS.slice(0, 1) : WARRENS;
 	const spots = [...open, ...warrens];
 	const catches = 2 + open.length + Math.min(2, heights.tower), bag = catches + masterExtra(front, catches, today);
+	// the light gift of the altar: the hares and the deer are back in the wood the same day (constants/Isles.ts)
+	const renewed = front.renewed;
+	useEffect(() => {
+		if (renewed === undefined || renewed !== today) return;
+		setHunt({ day: today, n: 0 });
+		setBag({ day: today, at: [] });
+		setMarked(undefined);
+		setSpent(undefined);
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- once for one gift
+	}, [renewed]);
 	/** when every place has given its hare, he goes round them again */
 	const quarry = (shot: number) => spots[shot % spots.length];
 	const hunting = archers > 0 && !winter && !asleep && stage === "away" && threat <= .45 && shot < bag;

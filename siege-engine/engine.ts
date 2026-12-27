@@ -243,7 +243,7 @@ export class SiegeEngine {
 			sky: new Pass("siege-sky", SKY, { uTop: v3(), uMid: v3(), uLow: v3(), uHaze: v3(), uSun: v3(), uAmbient: v3(), uDisc: v4(), uTime: f(), uStars: f(), uHorizon: f(180), uDay: f(1), uScroll: v4(), uShore: v4(), uWater: v3(), uCloud: v4(), uCloudTone: v4(), uGlow: v3(), uAir: v4(), uLift: v4(), uGrove: v4(), uShade: f(1), uWall: v4() }, { uColumns: this.columns, uMountains: this.ridges.art.texture, uForest: Texture.EMPTY }),
 			light: new Pass("siege-light", LIGHT, { uAmbient: v3(), uLamps: v4(L.max), uColors: v4(L.max), uCount: f(), uRelief: f(L.relief), uGround: f(), uShadow: f(L.contactShadow), uDusk: v4(), uShaft: v3(), uTime: f(), uCamera: f() }, { uSky: this.targets.sky, uWorld: this.targets.world, uColumns: this.columns }),
 			water: new Pass("siege-water", WATER, { uDeep: v3(), uGlint: v3(), uTime: f(), uLine: f(), uBottom: f(VH), uCamera: f(), uShore: f(), uMirror: v4(), uDash: v4(), uMix: v4(), uTorch: v4() }, { uScene: this.targets.lit, uColumns: this.columns }),
-			air: new Pass("siege-atmosphere", ATMOSPHERE, { uHaze: v3(), uTint: v3(), uFog: v4(), uFogMove: v4(), uDusk: v4(), uTime: f(), uCamera: f(), uGround: f(), uLine: f(), uVignette: f(), uBottom: f(VH), uWidth: f(VW), uGlare: f() }, { uScene: this.targets.wet, uColumns: this.columns }),
+			air: new Pass("siege-atmosphere", ATMOSPHERE, { uHaze: v3(), uTint: v3(), uFog: v4(), uFogMove: v4(), uDusk: v4(), uTime: f(), uCamera: f(), uGround: f(), uLine: f(), uVignette: f(), uBottom: f(VH), uWidth: f(VW), uGlare: f(), uMurk: v4(), uMurkTint: v3() }, { uScene: this.targets.wet, uColumns: this.columns }),
 			// the hall and the water under the eastern portal
 			caveBack: new Pass("siege-cave-back", CAVE_BACK, { uTime: f(), uCamera: f(), uGround: f(), uLamps: v4(CAVE_LAMPS), uColors: v4(CAVE_LAMPS), uCount: f() }, { uFar: Texture.EMPTY, uMid: Texture.EMPTY, uNear: Texture.EMPTY }),
 			caveWater: new Pass("siege-cave-water", CAVE_WATER, { uTime: f(), uLine: f(), uBottom: f(VH), uCamera: f(), uLamps: v4(CAVE_LAMPS), uColors: v4(CAVE_LAMPS), uCount: f() }, { uScene: this.targets.lit }),
@@ -795,11 +795,22 @@ export class SiegeEngine {
 
 		// 5. fog and one colour for everything, onto the canvas
 		const F = C.fog;
+		const murk = this.murk(look);
 		this.passes.air.set({
+			uMurk: murk.at, uMurkTint: murk.tint,
 			uDusk: dusk, uHaze: look.haze, uTint: look.tint, uFog: [F.ground, F.water, F.groundHeight, F.waterHeight], uFogMove: [F.speed, F.scale, F.steps, look.fog * (s.weather === "clear" ? 1 : 1.3)],
 			uTime: this.time, uCamera: left, uGround: ground, uLine: line, uVignette: F.vignette + (F.seaVignette - F.vignette) * this.sea, uBottom: s.height, uWidth: s.width, uGlare: this.glare(),
 		});
 		this.renderer.render({ container: this.passes.air.mesh, clear: true });
+	}
+	/** how deep he is in the air of the cursed place, 0..1: his torch is lit there at noon as well */
+	private curse = 0;
+	/** The fog of a land and the air of a cursed place: whichever is thicker here. */
+	private murk(look: Look): { at: [number, number, number, number]; tint: readonly number[] } {
+		const s = this.state, { fog, curse } = SIEGE_CONFIG.murk, lantern = this.torch.lit ? this.torch.x : VW / 2;
+		const night = s.foggy && !s.day.cave ? Math.max(0, Math.min(1, (0.6 - look.day) / 0.35)) * fog.most : 0, doom = this.curse * curse.most;
+		if (doom >= night) return { at: [doom, lantern, curse.clear * CELL, curse.lost * CELL], tint: curse.tint };
+		return { at: [night, lantern, fog.clear * CELL, fog.lost * CELL], tint: look.haze.map((c) => c * 0.8) };
 	}
 	/** how far the edges of the picture have gone dark for the open sea, 0..1 */
 	private sea = 0;
@@ -875,7 +886,9 @@ export class SiegeEngine {
 		// the deep wood is as dark at noon as at night: he lights it there too, and puts it out at the edge
 		const here = [-1, -0.5, 0, 0.5, 1].reduce((sum, k) => sum + this.thick(VW / 2 + k * SIEGE_CONFIG.woods.gloom) / 5, 0);
 		this.gloom = Math.max(0, Math.min(1, (here - 0.55) / 0.3));
-		t.lit = s.day.cave || s.watch || sails || !this.mirror.mounted ? 0 : Math.max(this.gloom, Math.min(1, (0.55 - look.day) / 0.25));
+		const { near, far } = SIEGE_CONFIG.murk.curse;
+		this.curse = s.cursed === undefined || s.day.cave || s.watch ? 0 : Math.max(0, Math.min(1, (far - Math.abs(heroX - s.cursed)) / (far - near)));
+		t.lit = s.day.cave || s.watch || sails || !this.mirror.mounted ? 0 : Math.max(this.gloom, this.curse, Math.min(1, (0.55 - look.day) / 0.25));
 		if (!t.lit) return;
 		const h = this.hero, gait = s.still ? "idle" : h.gait;
 		// the arm gives a little with the gait, half a step behind the body

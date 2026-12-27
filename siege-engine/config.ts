@@ -103,6 +103,9 @@ export const SIEGE_CONFIG = {
 
 	fog: { ground: 0.3, water: 0.34, groundHeight: px(26), waterHeight: px(20), speed: 5 * PIX, scale: 46 * PIX, steps: 5, vignette: 0.2, /** and on the open sea */ seaVignette: 0.72, /** air between the near forest and the village */ veil: 0.5 },
 
+	/** The fog of the second island and the air round a cursed crypt (constants/Isles.ts): how thick at most, and in cells how far the lantern shows everything and where it is lost. */
+	murk: { fog: { most: 0.86, clear: 9, lost: 25 }, curse: { most: 0.78, clear: 7, lost: 21, /** from the place itself: fully here, not at all there */ near: 15, far: 34, tint: [0.105, 0.06, 0.15] } },
+
 	/** The look of each time of day. `ambient` multiplies the world, `haze` colours the distance and the fog. */
 	phases: {
 		dawn: { top: 0x46588f, mid: 0xb98fab, low: 0xffd8a2, ambient: 0xdcc8c6, haze: 0xd9b3b0, tint: 0xfff0e6, stars: 0.12, fog: 1.35, sun: 0xffd98c, water: 0x3c4a6a },

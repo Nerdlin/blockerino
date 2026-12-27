@@ -30,7 +30,7 @@ export function addShards(front: Front, won: readonly Rune[]): Front {
 	for (const rune of won) shards[rune] = Math.min(SHARDS_MOST, (shards[rune] ?? 0) + 1);
 	return { ...front, shards };
 }
-function takeShard(front: Front, rune: Rune): Front {
+export function takeShard(front: Front, rune: Rune): Front {
 	const { [rune]: n = 0, ...rest } = front.shards ?? {};
 	if (n < 1) return front;
 	const shards = n > 1 ? { ...rest, [rune]: n - 1 } : rest;

@@ -50,6 +50,8 @@ export type Raid = {
 	ordered?:number; going?:boolean;
 	/** where the incubators stand and the Overmind; absent in old saves */
 	nests?:number[]; heart?:number;
+	/** what is left of the strength of its incubators */
+	weak?:number;
 	/** when the incubator was broken, on the fight's clock */
 	broke?:number;
 	/** how long the fuse has been held */
@@ -62,12 +64,13 @@ export type Raid = {
 export const nestsOf=(r:Raid)=>r.nests??NESTS;
 export const heartOf=(r:Raid)=>r.heart??HEART;
 /** hit points an incubator has when the convoy reaches it */
-export const hpOf=(r:Raid,nest:number)=>r.nests?HP[nest]??HP[2]:5+nest;
+export const hpOf=(r:Raid,nest:number)=>Math.round((r.nests?HP[nest]??HP[2]:5+nest)*(r.weak??1));
 const broodCap=(nest:number)=>3+nest;
 
-export function enterTunnel(island?:number):Raid {
+/** `weak`: the monolith of the fourth island has taken so much out of it (Isles.ts, caveStrength). */
+export function enterTunnel(island?:number, weak=1):Raid {
 	const layout=island===undefined?undefined:caveLayout(island);
-	return {phase:"advance", x:8, nest:0, hp:layout?HP[0]:5, time:0, spawned:0, cooldown:0,
+	return {phase:"advance", x:8, nest:0, hp:Math.round((layout?HP[0]:5)*weak), ...(weak<1?{weak}:{}), time:0, spawned:0, cooldown:0,
 		enemies:[], ride:{held:0,speed:0,stamina:1,tired:false}, blast:(layout?.heart??HEART)+BEHIND, ...layout};
 }
 /** A raid that has not moved yet takes the halls of its island; one already under way keeps the hall it was saved in. */
@@ -83,7 +86,7 @@ export function raidValid(r:Raid) {
 		&& Number.isFinite(r.x) && (r.phase!=="fight"||r.nest<count)
 		&& r.x>=0 && r.x<=heartOf(r) && !!r.ride && [r.cooldown,r.hp,r.time,r.spawned,r.blast,r.ride.stamina,r.ride.held,r.ride.speed].every(Number.isFinite)
 		&& (r.shot===undefined || Number.isFinite(r.shot?.at))
-		&& [r.broke,r.lit,r.ordered,r.pace].every(v=>v===undefined||Number.isFinite(v))
+		&& [r.weak,r.broke,r.lit,r.ordered,r.pace].every(v=>v===undefined||Number.isFinite(v))
 		&& Array.isArray(r.enemies) && r.enemies.length<=12
 		&& r.enemies.every(e=>e&&["raider","mask","brute"].includes(e.kind)&&Number.isFinite(e.x)&&Number.isFinite(e.hp)&&e.hp>=0&&(e.hp>0||Number.isFinite(e.death)));
 }

@@ -7,6 +7,8 @@ uniform vec3 uHaze, uTint;
 uniform vec4 uFog;       // at the ground, over the water, height at the ground, height over the water
 uniform vec4 uFogMove;   // speed, size, steps, amount for this time of day
 uniform float uTime, uCamera, uGround, uLine, uVignette, uBottom, uWidth;
+uniform vec4 uMurk;      // how thick, the column of the lantern, how far it reaches clearly and where nothing is seen any more
+uniform vec3 uMurkTint;
 uniform float uGlare;    // how far the picture is burnt out by the flash, 1 is white
 uniform vec4 uDusk;      // darkness of the sky and of the road there, mist
 uniform sampler2D uColumns; // for every column of the screen: how deep in the wood it is
@@ -28,6 +30,15 @@ void main() {
 	vec3 mist = uHaze * 1.12 + c * 0.25;
 	c = mix(c, mist, fog);
 
+	// a thick air that only the lantern and the fires get through: it closes in steps, its edge drifts
+	if (uMurk.x > 0.0) {
+		vec2 to = vec2(p.x - uMurk.y, (p.y - uGround) * 1.2);
+		float drift = fbm(vec2(x * 0.7 + uTime * uFogMove.x * 0.8, p.y * 1.6 - uTime * uFogMove.x * 0.3) / uFogMove.y);
+		float veil = smoothstep(uMurk.z, uMurk.w, length(to) * (0.72 + 0.56 * drift));
+		veil = floor(veil * 7.0 + hash(floor(vec2(x, p.y))) * 0.5) / 7.0;
+		veil *= 1.0 - 0.72 * smoothstep(0.34, 0.78, dot(c, vec3(0.34, 0.5, 0.16)));
+		c = mix(c, uMurkTint * (0.72 + 0.56 * drift), min(1.0, veil) * uMurk.x);
+	}
 	c *= uTint;
 	float grey = dot(c, vec3(0.3, 0.55, 0.15));
 	c = mix(vec3(grey), c, 1.08);

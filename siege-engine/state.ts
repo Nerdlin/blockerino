@@ -26,6 +26,10 @@ export type SiegeWorld = {
 	shore?: number;
 	/** the cell where the road runs out at the foot of the rock: no grass grows on that */
 	rock?: number;
+	/** the fog of the second island lies on the land at night */
+	foggy?: boolean;
+	/** the cell of a cursed place: the air is violet and thick round it, day and night */
+	cursed?: number;
 	/** the closed wood: a roof of boughs, a dark wall behind the trunks, dusk under it and light falling through */
 	stands?: readonly Stand[];
 	/** where the wood behind the road opens on the far land. Both lists keep their order: a change of one entry is shown slowly */

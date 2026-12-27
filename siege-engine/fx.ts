@@ -54,6 +54,7 @@ export type SiegeFx =
 	/** lightning goes from one to the next along the road */ | { t: "arc"; x: number; toX: number }
 	/** a wall flares up and blinds whoever stands at its gate */ | { t: "flare"; x: number }
 	/** a stroke of lightning comes down at `x`; without it only the clouds light up */ | { t: "thunder"; x?: number }
+	/** something stirs in a cursed place, `row` cells over the road; `loud` when a nest breaks */ | { t: "curse"; x: number; up: number; loud?: boolean }
 	/** the wolf leaps at somebody */ | { t: "pounce"; x: number; dir: 1 | -1 }
 	/** sparks from under the hooves of the fire horse, going `dir` */ | { t: "hoofFire"; x: number; dir: 1 | -1 }
 	/** the ship's bell calls the crew */ | { t: "bell"; x: number }

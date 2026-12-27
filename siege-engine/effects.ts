@@ -292,6 +292,12 @@ export class Effects {
 			}
 			case "skill": return this.cast(e, ground, earth);
 			case "rune": return this.rune(e.kind, e.x * 6, ground - (e.up ?? 2) * 6, ground, !!e.set);
+			case "curse": {
+				const x = e.x * 6, y = ground - e.up * 6;
+				for (let i = 0; i < (e.loud ? 30 : 4); i++) this.spark(x + this.span(-14, 14), y + this.span(-8, 8), this.span(-10, 10) * (e.loud ? 5 : 1), -this.span(4, 18) * (e.loud ? 3 : 1), this.span(0.7, 1.8), i % 5 ? 1 : 2, this.pick(SHADE), e.loud ? 60 : -4, ground - 1, 0, 0.8, this.random() * 0.3);
+				if (e.loud) for (let i = 0; i < 6; i++) this.draw("dust", i % 2 ? "soot30" : "soot16", x + this.span(-10, 10), y, this.span(-20, 20), -this.span(6, 18), this.span(0.7, 1.3), { drag: 0.7, flip: i % 2 > 0 });
+				return e.loud ? 1.2 : 0;
+			}
 			case "arc": {
 				this.zigzag(e.x * 6, ground - 11, e.toX * 6, ground - 11, 0.2);
 				for (let i = 0; i < 8; i++) this.spark(e.toX * 6 + this.span(-5, 5), ground - this.span(3, 16), this.span(-40, 40), -this.span(10, 60), this.span(0.2, 0.5), 1, this.pick(BOLT), 130, ground - 1, 0.3);

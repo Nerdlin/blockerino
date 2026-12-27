@@ -14,7 +14,7 @@ export const cutSinks = (cut: Cut | null, height: number) => (cut?.held ? Math.r
 const glide = (what: string, ms: number) => ({ transitionProperty: what, transitionDuration: ms + "ms", transitionTimingFunction: "ease-out" }) as object;
 
 /** Plays a scene over the picture (constants/Cutscene.ts). It goes by the frames that are really drawn, so behind another app it waits. */
-export function Cutscene({ cut, words, height, big, done }: { cut: Cut; words: string; height: number; big: boolean; done: (skipped: boolean) => void }) {
+export function Cutscene({ cut, words, detail, height, big, done }: { cut: Cut; words: string; /** a quieter line below them */ detail?: string; height: number; big: boolean; done: (skipped: boolean) => void }) {
 	const [look, setLook] = useState({ open: false, dark: false, words: false });
 	const finish = useRef(done), ended = useRef(false);
 	finish.current = done;
@@ -60,6 +60,7 @@ export function Cutscene({ cut, words, height, big, done }: { cut: Cut; words: s
 		<View pointerEvents="none" style={[{ position: "absolute", left: 0, right: 0, bottom: 0, height: look.open ? bar : 0, backgroundColor: "#07060C" }, glide("height", 260)]} />
 		<View pointerEvents="none" style={[{ position: "absolute", left: 24, right: 24, bottom: bar + Math.round(height * .055), alignItems: "center", opacity: look.words ? 1 : 0 }, glide("opacity", 320)]}>
 			<Text testID="cut-words" numberOfLines={1} adjustsFontSizeToFit style={{ color: "#FFE6A8", fontFamily: "SilkscreenBold", fontSize: big ? 30 : 17, lineHeight: big ? 38 : 22, letterSpacing: 2, textAlign: "center", textShadowColor: "#0B0912", textShadowOffset: { width: 0, height: 3 }, textShadowRadius: 0 }}>{words}</Text>
+			{!!detail && <Text testID="cut-detail" numberOfLines={1} adjustsFontSizeToFit style={{ color: "#E9E2D2", fontFamily: "Silkscreen", fontSize: big ? 16 : 11, lineHeight: big ? 22 : 15, textAlign: "center", textShadowColor: "#0B0912", textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 0 }}>{detail}</Text>}
 		</View>
 	</Pressable>;
 }

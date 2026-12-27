@@ -1,7 +1,7 @@
 import { islandNumber, spentSquad, wears, type Attacker, type Front } from "./CampFront";
 import type { Flank } from "./CampWorld";
 import type { Skill } from "./HeroSkill";
-import { addShards, shardCount, spendAnyShard } from "./Runes";
+import { addShards, shardCount, shardsOf, spendAnyShard, takeShard, type Rune } from "./Runes";
 
 // What makes each of the five islands its own, beside its length and its portals: 2 lies in fog and builds in good stone, over 3
 // the storms help the rider, on 4 stands the monolith of the runes, 5 is the end of the road (Colossus.ts). From the second on the
@@ -18,6 +18,20 @@ export const cliffStone = (front: Pick<Front, "island">) => (foggy(front) ? 1.2 
 export const STORM_REST = .75;
 export const isleSkill = (front: Pick<Front, "island">, skill: Skill): Skill => stormy(front) ? { ...skill, rest: Math.round(skill.rest * STORM_REST) } : skill;
 
+/** Where they stand, cells: the altar in the western wood behind the stocks, the crypt far in the east before the last portals (on the
+ * fourth island past the mine), the monolith beyond the eastern outer wall, the healer in its shelter. CampLayout.test.ts measures them. */
+export const altarX = 73, monolithX = 477.6, healerX = 454.2;
+export const cryptX = (island?: number) => (islandNumber(island) === 4 ? 567 : 554);
+/** half of each, cells */
+export const HALF = { altar: 9, crypt: 11.25, monolith: 5.25, healer: 5.5 } as const;
+export type Place = "altar" | "crypt" | "monolith";
+/** What of it there is on an island, and how near he has to stop to mean it. */
+export const placesOn = (front: Pick<Front, "island">): { id: Place; x: number; reach: number }[] => [
+	...(altarHere(front) ? [{ id: "altar" as const, x: altarX, reach: 8 }] : []), ...(cryptHere(front) ? [{ id: "crypt" as const, x: cryptX(front.island), reach: 13.5 }] : []),
+	...(monolithHere(front) ? [{ id: "monolith" as const, x: monolithX, reach: 4 }] : [])];
+/** No tree of the front row grows over them. */
+export const hidesPlace = (front: Pick<Front, "island">, x: number, tall: boolean) => placesOn(front).some((it) => Math.abs(x - it.x) < HALF[it.id] + (tall ? 5 : 1));
+
 // ---- the monolith of the fourth island -------------------------------------------------------------------------------------------
 
 /** Three signs to fill, each by one shard of any element or by so many coins. */
@@ -25,10 +39,10 @@ export const SIGNS = 3, SIGN_COINS = 6;
 export const monolithHere = (front: Pick<Front, "island">) => islandNumber(front.island) === 4;
 export const charged = (front: Pick<Front, "island" | "monolith">) => monolithHere(front) && (front.monolith ?? 0) >= SIGNS;
 export const wantsSign = (front: Front) => monolithHere(front) && (front.monolith ?? 0) < SIGNS;
-/** `by` a shard, or by coins that somebody has already taken out of the purse. */
-export function fillSign(front: Front, by: "shard" | "coins"): Front {
-	if (!wantsSign(front) || (by === "shard" && !shardCount(front))) return front;
-	return { ...(by === "shard" ? spendAnyShard(front) : front), monolith: (front.monolith ?? 0) + 1 };
+/** `by` a shard of whatever he has, by one of that element, or by coins that somebody has already taken out of the purse. */
+export function fillSign(front: Front, by: Rune | "shard" | "coins"): Front {
+	if (!wantsSign(front) || (by === "shard" ? !shardCount(front) : by !== "coins" && !shardsOf(front, by))) return front;
+	return { ...(by === "shard" ? spendAnyShard(front) : by === "coins" ? front : takeShard(front, by)), monolith: (front.monolith ?? 0) + 1 };
 }
 /** Its volley: so many strokes in a night, so long after the wave has reached the wall and between two of them; each falls on so many of them. */
 export const VOLLEY = { strokes: 3, first: 3500, gap: 6500, most: 4, blow: 2 } as const;
@@ -89,6 +103,14 @@ export function strikeNest(front: Front, blow = 1): Front {
 	if (!left) return front;
 	const crypt = Math.max(0, left - blow);
 	return { ...front, crypt, ...(crypt ? {} : { quelled: QUELLED_NIGHTS }) };
+}
+/** The first blow has woken it: a squad with a knight that is at home rides out after him and is there ten seconds later. It hews at the nests as well. */
+export function sendToCrypt(front: Front, now: number): Front {
+	const squad = front.squads?.filter((s) => s.knight).sort((a, b) => b.armour - a.armour)[0];
+	if (!squad || front.assault || front.forging || !cursed(front)) return front;
+	const x = cryptX(front.island);
+	// they have been on their way for a while when they come into sight
+	return { ...front, assault: { side: "east", origin: x - 110, target: x + 1, squad, start: now - 14000, hits: 0, crypt: true } };
 }
 /** Those who come out of the crypt by day when its first nest is struck: a short fight for a rider with a squad behind him. */
 export const ambush = (front: Pick<Front, "island">): Attacker[] => {

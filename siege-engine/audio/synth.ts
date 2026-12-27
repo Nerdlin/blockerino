@@ -778,6 +778,12 @@ export function rune(k: Kit, t: number, kind: Rune, set: boolean) {
 	else if (kind === "bolt") for (let i = 0; i < 4; i++) hiss(k, { t: t + i * 0.035 + k.random() * 0.02, peak: 0.1 * loud, attack: 0.001, dur: 0.03, filters: [["highpass", 2600 + k.random() * 1800]] });
 	else for (const [i, freq] of [1568, 2093, 2637].entries()) tone(k, { t: t + 0.02 + i * 0.05, peak: 0.032 * loud, attack: 0.002, dur: 0.3, freq });
 }
+/** A cursed place breathes: two low notes that do not agree, and something wet that moves. `loud`: one of its nests bursts. */
+export function curse(k: Kit, t: number, loud: boolean) {
+	for (const [i, freq] of [73.4, 77.8, 110].entries()) tone(k, { t: t + i * 0.12, peak: loud ? 0.09 : 0.05, attack: 0.5, hold: 0.5, release: 1.2, freq, to: freq * 0.97, glide: 1.6, type: "triangle" });
+	hiss(k, { t: t + 0.3, peak: loud ? 0.2 : 0.05, attack: loud ? 0.01 : 0.2, dur: loud ? 0.4 : 0.7, brown: true, filters: [["bandpass", 330, 1.4]] });
+	if (loud) { tone(k, { t, peak: 0.12, dur: 0.35, freq: 420, to: 90, type: "triangle", sway: { hz: 19, cents: 140 } }); hiss(k, { t, peak: 0.16, dur: 0.09, filters: [["bandpass", 1300, 1]] }); }
+}
 /** Thunder: near it cracks first, far off it only rolls. */
 export function thunder(k: Kit, t: number, near: boolean) {
 	if (near) { hiss(k, { t, peak: 0.3, attack: 0.002, dur: 0.12, filters: [["highpass", 1100]] }); tone(k, { t, peak: 0.2, dur: 0.3, freq: 120, to: 40 }); }

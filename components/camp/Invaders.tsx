@@ -130,7 +130,7 @@ export function Invaders({ cover, season, front, tier, keep, stations, assault, 
 	return <>
 		<HeroLoot chase={front.chase} bows={bows} {...drops} />
 		<Volleys {...{ bows, blades, stage, swift, scale, quiet }} fiery={!wrath && front.supply === "arrows"} rhythm={holds(front, "rhythm") ? heroX : undefined} blow={front.dark ? DARK.bows : 1} bounty={bounty} />
-		{assault && stage === "away" && <RiftGuards portal={assault.target ?? portalX(front, assault.side)} dir={assault.side === "west" ? 1 : -1} n={riftGuards(front.island)} hits={assault.hits} scale={scale} quiet={quiet} />}
+		{assault && !assault.crypt && stage === "away" && <RiftGuards portal={assault.target ?? portalX(front, assault.side)} dir={assault.side === "west" ? 1 : -1} n={riftGuards(front.island)} hits={assault.hits} scale={scale} quiet={quiet} />}
 		{burning && <View testID="camp-fire-line" style={[styles.actor, { width: FIRE_REACH * scale, height: 3.5 * scale, left: (leftWall - FIRE_REACH) * scale, top: (GROUND - 3.5) * scale }]}>
 			{Array.from({ length: 11 }, (_, i) => <BurnPatch key={i} scale={scale} quiet={quiet} index={i} />)}
 		</View>}

@@ -5,7 +5,7 @@ import { remembered } from "./Cutscene";
 import { merchantGone } from "./MerchantWood";
 import { isWinter } from "./CampCalendar";
 import { ageRunes } from "./Runes";
-import { cliffStone, isleDawn } from "./Isles";
+import { cliffStone, isleDawn, strikeNest } from "./Isles";
 import { colossusRests } from "./Colossus";
 import { STARTER_CHEST, WORLD_W, CORE_X, RIFT_EAST, RIFT_WEST, RIFT_HP, hitRift, type Flank, type RiftHealth, type Stand } from "./CampWorld";
 
@@ -25,7 +25,7 @@ export const SHIELDS = 2;
 export const wears = (team: Pick<Squad, "knight">) => (team.knight ? 4 : 3);
 /** Somebody of the camp who was robbed twice: first of his tool, then of his last coin. He sits where it happened until he is given one. */
 export type Stray = { key: string; tool: Stand; x: number };
-export type Assault = { charge?: boolean; lastHit?: number; origin?: number; target?: number; squad?: Squad; side: Flank; start: number; hits: number };
+export type Assault = { /** it goes to the cursed crypt and not to a portal (Isles.ts) */ crypt?: boolean; charge?: boolean; lastHit?: number; origin?: number; target?: number; squad?: Squad; side: Flank; start: number; hits: number };
 export type Guide="watch"|"guard"|"baker"|"groom";
 export type Blessing="harvest"|"speed"|"shield"|"charge";
 type Coast={regrowth?:number[];land?:Front["land"];heights?:Front["heights"];beacon?:number;chests?:number;gates?:number;engine?:boolean;barrels?:number;day:number;
@@ -145,6 +145,7 @@ export function resolveAssault(front: Front, now: number): Front {
 	if (hits <= order.hits && age < ASSAULT_MS * 2 + 6000) return front;
 	let next = front;
 	for (let i = order.hits; i < hits; i++) {
+		if (order.crypt) { next = strikeNest(next, order.squad?.knight ? 2 : 1); continue; }
 		next = strikeBack(next, i);
 		// nobody of them is left to go on: the portal closes its wounds by the next time (healed below)
 		if (!next.assault) return next;

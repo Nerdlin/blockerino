@@ -6,6 +6,7 @@ import { DISTRICT_X } from "./DistrictArt";
 import { borders, engineAt, ENGINE_WIDE, keepFor, KEEPS, KEEP_X, SCAFFOLD, constructionSites, STANDS, TENT_X, WORLD_PROPS } from "./CampWorld";
 import { frontier, plots } from "./Frontier";
 import { ISLANDS, landmark, posts, riftSites, stationAt } from "./CampFront";
+import { altarX, cryptX, HALF, healerX, monolithX, placesOn } from "./Isles";
 import { SPOTS } from "./SpotArt";
 import { GRID, GRID_CELL } from "./GridArt";
 import { SIZE } from "./SceneScale";
@@ -192,4 +193,18 @@ it("puts the house for hire where the tent stood, clear of its neighbours", () =
 	const half = SPOTS.house[2] / SPOTS.house[5] / 2;
 	expect(SITE.tent - half).toBeGreaterThan(SITE.outerEastWall + 16);
 	expect(SITE.tent + half).toBeLessThan(DOG_X);
+});
+
+it("finds free ground for the altar, the crypt, the monolith and the tent of the healer on every island that has them", () => {
+	for (const island of [2, 3, 4, 5]) {
+		const rifts = riftSites({ island, hp: { west: 3, east: 3 } }).map(({ x, side }) => around("portal " + side + x, x, 12));
+		const own = placesOn({ island }).map(({ id, x }) => around(id, x, HALF[id] * 2)).concat(around("healer", healerX, HALF.healer * 2));
+		for (let wall = 1; wall <= 6; wall++) for (const ring of [0, 63]) {
+			const things = footprints({ wall, built: 24, district: 3, engine: wall >= 3, ring }).filter((t) => (t.name !== "mine" || island === 2 || island === 4) && (t.name !== "first chest" || island <= 3));
+			expect(overlaps([...things, ...rifts, ...own].sort((a, b) => a.from - b.from), 1)).toEqual([]);
+		}
+	}
+	expect([altarX, monolithX, cryptX(3)]).toEqual([73, 477.6, 554]);
+	// the pictures are as wide as it is told here
+	for (const [name, id] of [["altar", "altar"], ["crypt", "crypt"], ["monolith", "monolith"]] as const) expect(GRID[name]!.w / GRID_CELL).toBeCloseTo(HALF[id] * 2, 1);
 });
