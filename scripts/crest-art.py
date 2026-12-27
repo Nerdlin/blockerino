@@ -447,7 +447,7 @@ def flags():
 def pennants():
     for look in LOOKS:
         im = Image.open(CAMP / f"flag-{look}-0.png").convert("RGBA")
-        red = {(x, y) for x in range(17, im.width) for y in range(0, 40) if im.getpixel((x, y))[3] > 200 and hsl(im.getpixel((x, y)))[2] > .13}
+        red = {(x, y) for x in range(12, im.width) for y in range(0, 27) if im.getpixel((x, y))[3] > 200 and hsl(im.getpixel((x, y)))[2] > .13}
         add(f"flag-{look}-0", im, red)
     im = Image.open(CAMP / "keep-5.png").convert("RGBA")
     red = {(x, y) for x in range(im.width) for y in range(0, 14) if im.getpixel((x, y))[3] > 200 and near(hsl(im.getpixel((x, y)))[0], 350, 30) and hsl(im.getpixel((x, y)))[1] > .2 and hsl(im.getpixel((x, y)))[2] > .13}

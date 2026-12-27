@@ -19,7 +19,7 @@ import {FOLK} from "@/constants/CampFolk";
 import {folkLookFor,useFolkLook} from "@/constants/CampFolkStore";
 import {Guard,Perch,Arrow,Rider,SheetView} from "./CampLife";
 import {inBox} from "./camp/parts";
-import {GRID_CELL} from "@/constants/GridArt";
+import {GRID,GRID_CELL} from "@/constants/GridArt";
 import {ACT,DEATH,FoeArt} from "./camp/greed";
 import {FrontArt} from "./FrontArt";
 import {SiegeStage} from "@/siege-engine/SiegeStage";
@@ -27,19 +27,21 @@ import {siegeTag,useSiegeEngineOn} from "@/siege-engine/tag";
 import {MONSTER_SIZE,WORLD_W} from "@/constants/CampWorld";
 import {strideOf} from "@/constants/Stride";
 
+/** the fire of the torch he holds */
+const TORCH=GRID["flame-cave"]!;
 const abs={position:"absolute"} as const;
 /** No keys to name: a phone, the page inside the app, or a browser worked with a finger. */
 const pixel=Platform.OS==="web"?{imageRendering:"pixelated"} as any:{};
 function Torch({x,s,time,quiet}:{x:number;s:number;time:number;quiet:boolean}){
  const frame=quiet?0:Math.floor(time*10)%8;
- const px=s/12;
+ const px=s/12,u=s/GRID_CELL;
  const engine=useSiegeEngineOn();
  return <View pointerEvents="none" {...siegeTag({siege:"held"})} style={{...abs,left:Math.round(x*s),top:Math.round(19.35*s)}}>
   {!engine&&<Image source={require("../assets/camp/torch-light.png")} style={[abs,{left:-8*s,top:-8.5*s,width:16*s,height:16*s,opacity:quiet?1:.88+.12*Math.sin(time*9)}]}/>}
   <Image source={require("../assets/camp/torch-grip.png")} style={[abs,pixel,{left:-4.5*px,width:9*px,height:15*px}]}/>
-  <View {...siegeTag({siegeLight:"cave"})} style={{...abs,left:-21*px,top:-47*px,width:42*px,height:48*px,overflow:"hidden"}}>
-   <Image source={require("../assets/camp/flame-classic-1.png")} resizeMode="stretch"
-    style={[abs,pixel,{left:-frame*42*px,width:336*px,height:54*px}]}/>
+  <View {...siegeTag({siegeLight:"cave"})} style={{...abs,left:-14*u,top:-31*u,width:TORCH.w*u,height:32*u,overflow:"hidden"}}>
+   <Image source={TORCH.src} resizeMode="stretch"
+    style={[abs,pixel,{left:-frame*TORCH.w*u,width:TORCH.w*TORCH.frames*u,height:TORCH.h*u}]}/>
   </View>
  </View>;
 }

@@ -461,9 +461,602 @@
   ],
   "frames": 4
  },
- "ship-hull": {"cell": [196, 125], "frames": 1, "lanterns": [[9, 87], [182, 53]]},
- "ship-sail-roll": {"cell": [196, 125], "frames": 1},
- "ship-sail-map": {"cell": [196, 125], "frames": 1},
- "prop-blossom-1": {"cell": [128, 108], "frames": 1},
- "prop-blossom-2": {"cell": [112, 106], "frames": 1}
+ "ship-hull": {
+  "cell": [
+   196,
+   125
+  ],
+  "frames": 1,
+  "lanterns": [
+   [
+    9,
+    87
+   ],
+   [
+    182,
+    53
+   ]
+  ]
+ },
+ "ship-sail-roll": {
+  "cell": [
+   196,
+   125
+  ],
+  "frames": 1
+ },
+ "ship-sail-map": {
+  "cell": [
+   196,
+   125
+  ],
+  "frames": 1
+ },
+ "prop-blossom-1": {
+  "cell": [
+   128,
+   108
+  ],
+  "frames": 1
+ },
+ "prop-blossom-2": {
+  "cell": [
+   112,
+   106
+  ],
+  "frames": 1
+ },
+ "prop-tent": {
+  "cell": [
+   78,
+   52
+  ],
+  "frames": 1
+ },
+ "prop-farm-flag": {
+  "cell": [
+   27,
+   54
+  ],
+  "frames": 1
+ },
+ "prop-target": {
+  "cell": [
+   28,
+   33
+  ],
+  "frames": 1
+ },
+ "stag": {
+  "cell": [
+   54,
+   54
+  ],
+  "frames": 8
+ },
+ "dog": {
+  "cell": [
+   20,
+   14
+  ],
+  "frames": 16
+ },
+ "hearth-classic-1": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 1
+ },
+ "flame-classic-1": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 8
+ },
+ "hearth-classic-2": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 1
+ },
+ "flame-classic-2": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 8
+ },
+ "hearth-classic-3": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 1
+ },
+ "flame-classic-3": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 8
+ },
+ "hearth-classic-4": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 1
+ },
+ "flame-classic-4": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 8
+ },
+ "hearth-classic-5": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 1
+ },
+ "flame-classic-5": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 8
+ },
+ "hearth-classic-6": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 1
+ },
+ "flame-classic-6": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 8
+ },
+ "hearth-ember-1": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 1
+ },
+ "flame-ember-1": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 8
+ },
+ "hearth-ember-2": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 1
+ },
+ "flame-ember-2": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 8
+ },
+ "hearth-ember-3": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 1
+ },
+ "flame-ember-3": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 8
+ },
+ "hearth-ember-4": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 1
+ },
+ "flame-ember-4": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 8
+ },
+ "hearth-ember-5": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 1
+ },
+ "flame-ember-5": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 8
+ },
+ "hearth-ember-6": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 1
+ },
+ "flame-ember-6": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 8
+ },
+ "hearth-jade-1": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 1
+ },
+ "flame-jade-1": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 8
+ },
+ "hearth-jade-2": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 1
+ },
+ "flame-jade-2": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 8
+ },
+ "hearth-jade-3": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 1
+ },
+ "flame-jade-3": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 8
+ },
+ "hearth-jade-4": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 1
+ },
+ "flame-jade-4": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 8
+ },
+ "hearth-jade-5": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 1
+ },
+ "flame-jade-5": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 8
+ },
+ "hearth-jade-6": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 1
+ },
+ "flame-jade-6": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 8
+ },
+ "hearth-bone-1": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 1
+ },
+ "flame-bone-1": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 8
+ },
+ "hearth-bone-2": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 1
+ },
+ "flame-bone-2": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 8
+ },
+ "hearth-bone-3": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 1
+ },
+ "flame-bone-3": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 8
+ },
+ "hearth-bone-4": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 1
+ },
+ "flame-bone-4": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 8
+ },
+ "hearth-bone-5": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 1
+ },
+ "flame-bone-5": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 8
+ },
+ "hearth-bone-6": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 1
+ },
+ "flame-bone-6": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 8
+ },
+ "hearth-royal-1": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 1
+ },
+ "flame-royal-1": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 8
+ },
+ "hearth-royal-2": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 1
+ },
+ "flame-royal-2": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 8
+ },
+ "hearth-royal-3": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 1
+ },
+ "flame-royal-3": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 8
+ },
+ "hearth-royal-4": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 1
+ },
+ "flame-royal-4": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 8
+ },
+ "hearth-royal-5": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 1
+ },
+ "flame-royal-5": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 8
+ },
+ "hearth-royal-6": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 1
+ },
+ "flame-royal-6": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 8
+ },
+ "hearth-crystal-1": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 1
+ },
+ "flame-crystal-1": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 8
+ },
+ "hearth-crystal-2": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 1
+ },
+ "flame-crystal-2": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 8
+ },
+ "hearth-crystal-3": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 1
+ },
+ "flame-crystal-3": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 8
+ },
+ "hearth-crystal-4": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 1
+ },
+ "flame-crystal-4": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 8
+ },
+ "hearth-crystal-5": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 1
+ },
+ "flame-crystal-5": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 8
+ },
+ "hearth-crystal-6": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 1
+ },
+ "flame-crystal-6": {
+  "cell": [
+   42,
+   54
+  ],
+  "frames": 8
+ },
+ "flame-torch": {
+  "cell": [
+   22,
+   29
+  ],
+  "frames": 8
+ },
+ "flame-cave": {
+  "cell": [
+   28,
+   36
+  ],
+  "frames": 8
+ }
 }

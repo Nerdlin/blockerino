@@ -88,9 +88,8 @@ export function Standing({ name, height, quiet, once, flip }: { name: string; he
 	return <View style={{ transform: [{ scaleX: flip ? -1 : 1 }] }}><Step name="spear" sheet={GRID_FOLK[name]!} height={height} still quiet={quiet} once={once} /></View>;
 }
 function Deer({ height, distance }: March) {
-	// one drawn one to one is asked for as six cells high, and is as high as it is
-	const [old, side, stands] = [require("../assets/camp/front-stag.png"), 54, 46];
-	const drawn = GRID.stag ?? { src: old, w: side, h: side }, visible = GRID.stag ? 6 * GRID_CELL : stands;
+	// drawn one to one: asked for as six cells high, and as high as he is
+	const drawn = GRID.stag!, visible = 6 * GRID_CELL;
 	const size = drawn.w / visible * height, tall = drawn.h / visible * height;
 	const phase = useSharedValue(0);
 	React.useEffect(() => {

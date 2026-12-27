@@ -374,5 +374,25 @@
   {
     "label": "still: ghost of the king",
     "asset_id": "238db842-f409-4e5d-b0e8-69e3803f2b28"
+  },
+  {
+    "label": "narrow/oak-1.png",
+    "asset_id": "daf1f3a1-09cb-4ecd-962f-32e502eb88fb",
+    "sha12": "2c4a5a935f80"
+  },
+  {
+    "label": "narrow/oak-2.png",
+    "asset_id": "843fc50d-997e-4c34-8c6e-02969dcf3d27",
+    "sha12": "b5b455a24517"
+  },
+  {
+    "label": "narrow/night-2.png",
+    "asset_id": "35a24087-727a-4d97-a8f9-f5b1877fcc93",
+    "sha12": "84b203decfca"
+  },
+  {
+    "label": "narrow/tent-2.png",
+    "asset_id": "55e8e616-6638-4875-a8ed-191e15e4af0b",
+    "sha12": "5888b4840a34"
   }
 ]

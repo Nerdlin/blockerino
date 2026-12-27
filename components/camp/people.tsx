@@ -675,8 +675,8 @@ export function Meadow({x,since,scale,season,hare=false,prey,dens=[-5.6,5.6]}:{x
 /** The boar of the winter wood: a meal for the whole village. He has to be led to the archers at the eastern wall. */
 const BOAR_COINS=6;
 const BARK_MS=6000;
-/** scripts/npc_sheets.py: a frame, and how much of it is the standing dog */
-const DOG={src:require("../../assets/camp/dog.png"),w:118,h:84,stands:72};
+/** drawn one to one: eight frames of his run, then eight of his bark */
+const DOG=GRID.dog!;
 /** Mice in the snow under the beak of the griffin: that is what he eats in winter. */
 function Mice({heroX,scale,quiet}:{heroX:SharedValue<number>;scale:number;quiet:boolean}){
  const [at]=React.useState(()=>heroX.value);
@@ -748,12 +748,12 @@ export function Wildlife({eating,front,day,stage,side,winter,gate,mount,gallop,a
   else if(warning){face.value=flank;barking.value+=dt;}
   stride.value=quiet||!moving?0:stride.value+Math.abs(travel)*.75;
  },!!front.dog);
- const unit=SIZE.dog*scale/DOG.stands;
+ const unit=scale/GRID_CELL;
  const follower=useAnimatedStyle(()=>({left:(dog.value*scale-DOG.w/2*unit),top:24*scale-unit*DOG.h,width:DOG.w*unit,height:DOG.h*unit,transformOrigin:"50% 100%",transform:[{scaleX:face.value},{scaleY:quiet||still.value<1500?1:1+.04*Math.sin(still.value/350)}]}));
- // he runs on the first row; on the second he stands, and barks three times towards the raid
+ // he runs in the first eight frames; in the others he stands, and barks three times towards the raid
  const dogFrame=useAnimatedStyle(()=>{
    const pose=Math.floor(stride.value)%8,runs=stride.value>0,barks=warning&&!quiet&&barking.value>0&&barking.value<2700;
-   return {left:-(runs?pose:barks?Math.floor(barking.value/112)%8:0)*DOG.w*unit,top:-(runs?0:DOG.h)*unit};
+   return {left:-(runs?pose:8+(barks?Math.floor(barking.value/112)%8:0))*DOG.w*unit,top:0};
  });
  const flame=useAnimatedStyle(()=>({opacity:gallop.value?1:0,left:((heroX?.value??0)-2)*scale}));
  useEffect(()=>{
@@ -786,7 +786,7 @@ export function Wildlife({eating,front,day,stage,side,winter,gate,mount,gallop,a
  return <>
  {front.dog&&!front.sailing&&<Animated.View testID="camp-dog" style={[styles.actor,follower]}>
  <View style={{overflow:"hidden",width:DOG.w*unit,height:DOG.h*unit}}>
- <Animated.Image source={DOG.src} resizeMode="stretch" style={[styles.actor,{width:DOG.w*8*unit,height:DOG.h*2*unit},PIXELATED,dogFrame]}/>
+ <Animated.Image source={DOG.src} resizeMode="stretch" style={[styles.actor,{width:DOG.w*DOG.frames*unit,height:DOG.h*unit},PIXELATED,dogFrame]}/>
  </View></Animated.View>}
   {mount==="fire"&&<Animated.View style={[styles.actor,{top:24*scale},flame]}>{[0,1,2,3].map(i=><BurnPatch key={i} scale={scale*.61} quiet={quiet} index={i}/>)}</Animated.View>}
   {front.dog&&!front.sailing&&warning&&<Animated.View testID="dog-bark" pointerEvents="none" style={[styles.actor,mark]}><SpotArt name="barkmark" k={scale/6} ms={quiet?0:160}/></Animated.View>}

@@ -4,7 +4,7 @@ import { Image, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
 import { STYLE_IDS, type StyleId } from "@/constants/Camp";
-import { campFlame } from "@/constants/CampFlames";
+import { GRID, GRID_CELL } from "@/constants/GridArt";
 import { FORT_CELL, WALL_DECK, WALL_FOOT, WALL_ROWS, WALL_WIDE } from "@/constants/BuildingArt";
 import { wallDepth } from "@/constants/SceneScale";
 import { emitFx } from "@/siege-engine/fx";
@@ -163,7 +163,7 @@ export function Rampart({ damage = 0, level, look, scale, left, right = false, a
 	const w = TILE_W * a, h = TILE_H * a;
 	const base = right ? (left + 16) * scale - w : left * scale;
 	const impact = useAnimatedStyle(() => ({ left: base + tremor.value * scale }));
-	const torch = campFlame("classic", 1);
+	const torch = GRID["flame-torch"]!;
 	if (!level) return null;
 	const colors = PALETTE[look][level <= 2 ? 0 : 1];
 	const stage = wallStage(damage);
@@ -188,7 +188,7 @@ export function Rampart({ damage = 0, level, look, scale, left, right = false, a
 					{stage < 3 && <Svg width={w} height={h} viewBox={`0 0 ${TILE_W} ${TILE_H}`}><Path fill={CRACK[level <= 2 ? 0 : 1]} d={crackPath(level, stage)} /></Svg>}
 				</View>}
 				{stage === 5 && rubble(level).map((b, i) => block(b, i, i ? "rampart-rubble" : "rampart-impact"))}
-				{stage < 3 && torch && level >= 4 && <Flame torch animate={animate} scale={scale} sheet={{ ...torch, x: (x1 - 8.5) / FORT_CELL - 1.43, y: 18 - (WALL_ROWS[level] + 7) / FORT_CELL - 3.2, w: 2.8, h: 3.6 }} />}
+				{stage < 3 && level >= 4 && <Flame torch animate={animate} scale={scale} sheet={{ src: torch.src, frames: torch.frames, x: (x1 - 8.5) / FORT_CELL - 1.41, y: 18 - (WALL_ROWS[level] + 7) / FORT_CELL - 3.2, w: torch.w / GRID_CELL, h: torch.h / GRID_CELL }} />}
 			</Animated.View>
 			{animate && !engine && blow.n > 0 && <Chips key={"chips" + blow.n} x={edge} out={right ? 1 : -1} scale={scale} colors={colors} />}
 			{animate && !engine && blow.fell > 0 && stage === 5 && <Dust key={"fall" + blow.fell} x={edge + (right ? -1 : 1) * rampartWidth(level) / 2} y={GROUND - 1} wide={rampartWidth(level)} scale={scale} color={colors[2]} ms={800} />}

@@ -70,7 +70,7 @@ export type WorldProp = { /** a stall of the tools (components/camp/GridArt.tsx)
 // art pixels per cell
 const P = 6;
 const K = (n: string): ImageSourcePropType =>
-	({ portal: require("../assets/camp/forest-rift.png"), farm: require("../assets/camp/field.png"), flag: require("../assets/kingdom/flag1.png"), shed: require("../assets/kingdom/shed.png"), target: require("../assets/kingdom/target.png"), scaffold: require("../assets/kingdom/scaffold.png"), hall2: require("../assets/kingdom/hall2.png"), hall3: require("../assets/kingdom/hall3.png") } as Record<string, ImageSourcePropType>)[n];
+	({ portal: require("../assets/camp/forest-rift.png"), farm: require("../assets/camp/field.png"), shed: require("../assets/kingdom/shed.png"), scaffold: require("../assets/kingdom/scaffold.png"), hall2: require("../assets/kingdom/hall2.png"), hall3: require("../assets/kingdom/hall3.png") } as Record<string, ImageSourcePropType>)[n];
 
 /** So far the east of the yard has moved out: the face of the castle stands free, with the stalls of the shields beside it and not before it. The west wall keeps its place, for the fire of the engine must not reach the farm. */
 export const YARD = 13.9;
@@ -80,7 +80,7 @@ export const HAMMER_X = CORE_X - 6.72, BOW_X = CORE_X + 31.95, SCYTHE_X = FARM_X
 export const TOWER_X = CORE_X + 52.5 + YARD, BANNER_X = CORE_X + 59 + YARD;
 /** Back to front. `w` and `h` are in cells. */
 // Height in cells and proportions of the picture (width / height in its own pixels): the width always follows from them.
-export const KEEPS = [[56 / 6, 74 / 56], [9.8, 124 / 69], [12.6, 111 / 88], [121 / 8, 107 / 121], [16.4, 118 / 109], [21, 120 / 188]] as const;
+export const KEEPS = [[75 / 8, 99 / 75], [78 / 8, 141 / 78], [101 / 8, 127 / 101], [121 / 8, 107 / 121], [131 / 8, 142 / 131], [168 / 8, 107 / 168]] as const;
 /** The middle of the keep. */
 export const KEEP_X = CORE_X + 12.5;
 /** The camp of the first day (scripts/camp-start.py): the king's tent and a hearth, `fire` cells from its left edge. */
@@ -124,12 +124,10 @@ const wood = (plant: Plant, x: number, flip?: boolean): WorldProp => {
 	return { plant, src: 0, x: x - w / 2, w, h, flip, motion: "wind" };
 };
 
-/** the flag of the farm, cells high */
-export const FARM_FLAG = SIZE.rider * 1.296;
-/** A thing that has been drawn one to one, if it has. */
-const drawn = (name: string, x: number, more: Partial<WorldProp> = {}): WorldProp | undefined => {
-	const art = GRID[name];
-	return art && { src: art.src, x: x - art.w / GRID_CELL / 2, w: art.w / GRID_CELL, h: art.h / GRID_CELL, ...more };
+/** A thing drawn one to one, as large as it is drawn. */
+const drawn = (name: string, x: number, more: Partial<WorldProp> = {}): WorldProp => {
+	const art = GRID[name]!;
+	return { src: art.src, x: x - art.w / GRID_CELL / 2, w: art.w / GRID_CELL, h: art.h / GRID_CELL, ...more };
 };
 /** A stall as wide and as high as it is drawn, its middle at `x`. */
 const stall = (tool: NonNullable<WorldProp["stall"]>, x: number, more: Partial<WorldProp> = {}): WorldProp => {
@@ -144,15 +142,15 @@ export const WORLD_PROPS: readonly WorldProp[] = [
 	// the left side
 	// Nothing is ploughed until somebody has paid for the farm by the brook (the mill, CampLayout.ts): its field and its scythes
 	// come with it. The target grows into the range.
-	{ src: K("farm"), with: "mill", motion: "field", x: FARM_X + 12, w: 19, h: 40 / P },
+	{ src: K("farm"), with: "mill", motion: "field", x: FARM_X + 12, w: 152 / 8, h: 53 / 8 },
 	stall("scythe", SCYTHE_X, { with: "mill" }),
-	drawn("prop-farm-flag", FARM_X - 2.7, { motion: "wind" }) ?? { src: K("flag"), motion: "wind", x: FARM_X - 2.7-0.25*FARM_FLAG, w: 32/64*FARM_FLAG, h: FARM_FLAG },
+	drawn("prop-farm-flag", FARM_X - 2.7, { motion: "wind" }),
 	wood("bush-berry", FARM_X + 39.7),
 	// the two stalls of the tools stand on either side of the fire, before the castle: twelve or thirteen cells from it, as there
 	stall("hammer", HAMMER_X),
 	stall("bow", BOW_X),
 	wood("bush-box", VILLAGE_OFFSET + 168.7, true),
-	drawn("prop-target", VILLAGE_OFFSET + 180, { until: "range" }) ?? { src: K("target"), until: "range", x: VILLAGE_OFFSET + 176+4-0.42857142857142855*SIZE.target, w: 48/56*SIZE.target, h: SIZE.target },
+	drawn("prop-target", VILLAGE_OFFSET + 180, { until: "range" }),
 ];
 
 export const SCAFFOLD = { src: K("scaffold"), w: 107 / 8, h: 149 / 8 };

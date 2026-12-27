@@ -24,8 +24,8 @@ import {GRID_FOLK} from "@/constants/GridFolk";
 
 // (u, v, width, height); the height ends on the last painted row, so a picture stands on the ground and not above it
 // the beacon, the gate, the dog, the boar; 0 to 3 are the hermits, who have sheets of their own (scripts/grid_folk.py)
-const art:Record<number,readonly [number,number,number,number]>={4:[8,47,37,81],5:[49,70,53,58],6:[8,96,102,72],7:[152,95,47,33]};
-const COAST={src:require("../scripts/art/siege/coast.png"),w:200,h:200},DOGS={src:require("../assets/camp/dog.png"),w:944,h:168};
+const art:Record<number,readonly [number,number,number,number]>={4:[8,47,37,81],5:[49,70,53,58],7:[152,95,47,33]};
+const COAST={src:require("../scripts/art/siege/coast.png"),w:200,h:200};
 const pos={position:"absolute"} as const;
 export const guideIds:Guide[]=["watch","baker","groom","guard"];
 export function CoastArt({id,h,x=0,y=0,flip=false}:{id:number;h:number;x?:number;y?:number;flip?:boolean}){
@@ -42,7 +42,7 @@ export function CoastArt({id,h,x=0,y=0,flip=false}:{id:number;h:number;x?:number
   const {w,h:rows}=GRID[drawn]!,k=h/(id===6?SIZE.dog:3.2)/GRID_CELL;
   return <View style={{...pos,left:x-w*k/2,top:y-rows*k}}><GridArt name={drawn} k={k} flip={flip}/></View>;
  }
- const [u,v,w,height]=art[id],k=h/height,from=id===6?DOGS:COAST;
+ const [u,v,w,height]=art[id],k=h/height,from=COAST;
  return <View {...siegeTag(id===4?{siege:"back",siegeLight:"beacon"}:{})} style={{...pos,top:y-h,left:x-w*k/2,width:w*k,height:h,overflow:"hidden",transform:[{scaleX:flip?-1:1}]}}>
   <Image source={from.src} resizeMode="stretch"
    style={[{...pos,left:-u*k,top:-v*k,width:from.w*k,height:from.h*k},{imageRendering:"pixelated"} as object]}/>

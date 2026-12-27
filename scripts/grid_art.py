@@ -214,22 +214,14 @@ def catapult():
 
 # ---- everything that is taken as it is -----------------------------------------------------------------------------------------
 # name -> frames. The size is that of the drawing; what the scene expects of it is told in the report of the sheet.
-AS_IS = {"donkey": 8, "cart": 8, "dog": 16, "stag": 8,
-         **{f"mill-{n}": 1 for n in (2, 3)}, **{f"mill-{n}-sails": 8 for n in (2, 3)},
-         **{f"forge-{n}": 1 for n in (1, 2, 3)}, **{f"forge-{n}-fire": 6 for n in (1, 2, 3)}, **{f"range-{n}": 1 for n in (1, 2, 3)}, **{f"range-{n}-cloth": 6 for n in (2, 3)}}
+AS_IS = {"donkey": 8, "cart": 8, "dog": 16, "stag": 8}
 PROPS = {"swallow": 3}  # those with more than one frame
-def dressed(p, like):
-    """in the colours of a bought look: the tones of its picture of old, dark for dark and light for light"""
-    old = np.array(Image.open(CAMP / like).convert("RGBA")); old = old[old[..., 3] > 200][:, :3]
-    old = old[np.argsort(lum(old.astype(float)))]; ramp = [tuple(int(v) for v in np.median(part, 0)) for part in np.array_split(old, 9)]
-    return ramped(p, p[..., 3] > 0, ramp)
 def hearths():
+    """the ring of stones and the fire over it, of every look and level, on one canvas; and the flames of the torches"""
     for look in LOOKS:
         for n in range(1, 7):
-            if there(f"hearth-{n}"):
-                p = load(f"hearth-{n}"); save(f"hearth-{look}-{n}", p if look == "classic" else dressed(p, f"fire-{look}-{n}.png"))
-        if there("hearth-flame"):
-            f = cut("hearth-flame", 8); save(f"flame-{look}", f if look == "classic" else np.split(dressed(np.concatenate(f, 1), f"flame-{look}-1.png"), 8, 1), f"grid-flame-{look}")
+            save(f"hearth-{look}-{n}", load(f"hearth-{look}-{n}")); save(f"flame-{look}-{n}", cut(f"flame-{look}-{n}", 8), f"grid-flame-{look}-{n}")
+    for name in ("torch", "cave"): save("flame-" + name, cut("flame-" + name, 8), "grid-flame-" + name)
 def plain():
     for name, n in AS_IS.items():
         # the shipped name has a prefix of its own: the pictures drawn before stay until every use of them is gone

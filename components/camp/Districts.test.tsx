@@ -2,6 +2,7 @@ import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
 import fs from "fs";
 import path from "path";
+import { GRID_CELL } from "@/constants/GridArt";
 import { SIZE } from "@/constants/SceneScale";
 import { District, districtWidth } from "./Districts";
 
@@ -38,8 +39,9 @@ it("draws all nine with the proportions of their art, standing on the ground row
 		expect(style.top + style.height).toBeCloseTo(24 * SCALE);
 		expect(style.left).toBe(5 * SCALE);
 		expect(districtWidth(id, level) * SCALE).toBeCloseTo(style.width);
-		// no part of a house is smaller than its size, only sails and smoke add to it
-		expect(style.height).toBeGreaterThanOrEqual(SIZE.house(level) * SCALE - 0.01);
+		// a house is as high as its size, to half a pixel of the grid; only sails and smoke add to it
+		expect(style.height).toBeGreaterThanOrEqual((SIZE.house(level) - 1 / 16) * SCALE);
+		expect(style.width).toBeCloseTo(art.w / GRID_CELL * SCALE);
 		act(() => tree.unmount());
 	}
 });

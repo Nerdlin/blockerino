@@ -135,8 +135,8 @@ const DRAW_ORDER: readonly BuildingId[] = ["wall", "fire", "tower", "flag"];
 
 /** The buildings as built so far, back to front, each its baked sprite (constants/CampSprites.ts) on the scene grid. */
 const SKY = require("../assets/images/camp-sky.png");
-const SKY_TILE_CELLS = 320 / 6; // the width of the seamless sky strip, in cells
-const SKY_ROWS = 112 / 6;
+const SKY_TILE_CELLS = 424 / 8; // the width of the seamless sky strip, in cells
+const SKY_ROWS = 96 / 8;
 
 /** The clouds of the backdrop drifting sideways: the sky strip repeats, so its loop has no seam. */
 function SkyDrift({ skyRows = 0, scale, animate, tiles = 3 }: { skyRows?: number; scale: number; animate: boolean; tiles?: number }) {
@@ -194,21 +194,20 @@ function CampFlame({ x, size, lift, scale, animate, near }: { near?: boolean; x:
 		<Flame near={near} sheet={sheet} scale={scale * size} animate={animate} dx={x / size - sheet.x - 43 / 6} />
 	</View> : null;
 }
-/** A ring of stones with its fire, drawn one to one: the flame stands so many cells over the ground. */
-const EMBERS = 2 / 3;
-function Hearth({ level, look, x, scale, animate, near }: { level: number; look: StyleId; x: number; scale: number; animate: boolean; near?: boolean }) {
-	const flame = GRID["flame-" + look] ? "flame-" + look : "flame-classic";
+/** The camp fire of the world, drawn one to one: a ring of stones and its flame, on one canvas. */
+function Hearth({ level, look, x, scale, animate }: { level: number; look: StyleId; x: number; scale: number; animate: boolean }) {
 	return <>
 		<GridThing name={`hearth-${look}-${level}`} x={x} scale={scale} />
-		{GRID[flame] && <GridThing name={flame} x={x} floor={GROUND_Y - EMBERS} scale={scale} ms={animate ? 100 : 0} tag={siegeTag({ siege: near ? "front" : "fire", siegeLight: "fire" })} />}
+		<GridThing name={`flame-${look}-${level}`} x={x} scale={scale} ms={animate ? 100 : 0} tag={siegeTag({ siege: "fire", siegeLight: "fire" })} />
 	</>;
 }
-/** A small fire on the bare ground, nearer than the road: whoever rides by passes behind it. The ring of stones of the first level, `size` of what stands in the camp. */
-function Campfire({ x, size, scale, animate }: { x: number; size: number; scale: number; animate: boolean }) {
+/** The size at which the ring of the first level and its flame (84 x 108, fourteen cells) are drawn a pixel to a pixel. */
+const OPEN_FIRE = .75;
+/** A fire on the bare ground, nearer than the road: whoever rides by passes behind it. */
+function Campfire({ x, scale, animate }: { x: number; scale: number; animate: boolean }) {
 	return <View style={StyleSheet.absoluteFill} pointerEvents="none" {...siegeTag({ siege: "front" })}>
-		{GRID["hearth-classic-1"] ? <Hearth near level={1} look="classic" x={x} scale={scale} animate={animate} /> : <>
-		<BuildingImage id="fire" look="classic" level={1} k={scale * size} x={x * scale} ground={GROUND_Y * scale} />
-		<CampFlame near x={x} size={size * 1.25} lift={size * 1.5} scale={scale} animate={animate} /></>}
+		<BuildingImage id="fire" look="classic" level={1} k={scale * OPEN_FIRE} x={x * scale} ground={GROUND_Y * scale} />
+		<CampFlame near x={x} size={OPEN_FIRE} lift={1.125} scale={scale} animate={animate} />
 	</View>;
 }
 /** rows of the pikemen's stall above its counter */
@@ -247,7 +246,7 @@ function Buildings({ onTower, levels, styles, scale, animate = true, wide = fals
 			{DRAW_ORDER.filter((id) => !(wide && (id === "wall" || (id === "tower" && !levels.tower) || (id==="fire" && levels.wall+levels.tower+levels.fire+levels.flag>4)))).map((id) => {
 				const sprite = campSprite(id, styles?.[id] ?? "classic", levels[id]);
 				const flame = id === "fire" ? campFlame(styles?.fire ?? "classic", levels.fire) : undefined;
-				if (flame && wide && GRID[`hearth-${styles?.fire ?? "classic"}-${levels.fire}`]) return <Hearth key={id} level={levels.fire} look={styles?.fire ?? "classic"} x={(sprite.x + fireDx + sprite.w / 2) * factor} scale={scale} animate={animate} />;
+				if (flame && wide) return <Hearth key={id} level={levels.fire} look={styles?.fire ?? "classic"} x={(sprite.x + fireDx + sprite.w / 2) * factor} scale={scale} animate={animate} />;
 				if (flame) return (
 					<View key={id} style={{ position: "absolute", top: GROUND_Y * (1 - factor) * scale, left: 0 }}>
 						<BuildingImage id={id} look={styles?.fire??"classic"} level={levels.fire} k={scale*factor} ground={24*scale*factor} x={(sprite.x+fireDx+sprite.w/2)*scale*factor}/>
@@ -2357,9 +2356,9 @@ const WorldSides = React.memo(function WorldSides({ bowsLeft, hammersLeft, kept,
 				<Fence inner={inner} line={{ west, east }} fallen={{ west: !!((land.fallen ?? 0) & RING.west), east: !!((land.fallen ?? 0) & RING.east) }} stone={levels.wall >= STONE} scale={scale} season={season} quiet={!animate} live={live} />
 			)}
 			{/* the tent is a vagrants' camp now, out beyond the wall: the keep alone stands in the middle of the camp */}
-			{!campGone(land) ? <>{GRID["prop-tent"] ? <GridThing name="prop-tent" x={SITE.tent} scale={scale} /> : <Image source={CAMP_TENTS[1].src} resizeMode="stretch" style={[{ position: "absolute", left: (SITE.tent - CAMP_TENTS[1].w * .325) * scale, top: (24 - CAMP_TENTS[1].h*.65) * scale, width: CAMP_TENTS[1].w * scale*.65, height: CAMP_TENTS[1].h * scale*.65 }, PIXELATED]} />}
+			{!campGone(land) ? <><GridThing name="prop-tent" x={SITE.tent} scale={scale} />
 			{/* the vagrants' fire beside the tent: the same hearth and flame as the camp fire, set down out beyond the stands */}
-			<Campfire x={SITE.hearth} size={.7} scale={scale} animate={animate && live} /></>
+			<Campfire x={SITE.hearth} scale={scale} animate={animate && live} /></>
 				: <Spot name="stump" x={SITE.hearth} season={season} scale={scale} tag={siegeTag({ siege: "back" })} />}
 			{WORLD_PROPS.filter((p) => {
 				if ((p.from ?? 0)>earned || (p.with && !districts?.[p.with])) return false;
@@ -2470,7 +2469,7 @@ const WorldSides = React.memo(function WorldSides({ bowsLeft, hammersLeft, kept,
 			{/* the castle grows along with its wall: it has its own scaffold then */}
 			{keepWas && rise!.id !== "fire" && <Scaffold testID="keep-scaffold" {...keepBox(levels)} start={rise!.start} ms={rise!.ms} scale={scale} />}
 			{/* the hearth before the tent is cold until the first coins light it */}
-			{keep.src === START.src && !own && <CampFlame x={HEARTH_X} size={.8} lift={1.1} scale={scale} animate={animate && live} />}
+			{keep.src === START.src && !own && <CampFlame x={HEARTH_X} size={OPEN_FIRE} lift={1.125} scale={scale} animate={animate && live} />}
 			{walls.map(({ key, site, level, side, x, damage }) => {
 				const i = side === "east";
 				const wall = <Rampart key={key} damage={damage} level={level} look={wallLook} scale={scale} left={i ? x - 16 : x} right={i} animate={animate && live} heard={live} />;

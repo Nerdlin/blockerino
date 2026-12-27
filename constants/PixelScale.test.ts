@@ -6,7 +6,7 @@ import { CAMPAIGN } from "./CampaignArt";
 import { FOLK, FOLK_LOOKS, FOLK_POSES, FOLK_ROLES, SQUAD_ART } from "./CampFolk";
 import { PEOPLE, type PeopleSheet } from "./CampPeople";
 import { campSprite } from "./CampSprites";
-import { FARM_FLAG, KEEPS, SCAFFOLD, START } from "./CampWorld";
+import { KEEPS, SCAFFOLD, START, WORLD_PROPS } from "./CampWorld";
 import { BANNER_ROWS, GRID } from "./GridArt";
 import { GRID_FOLK } from "./GridFolk";
 import { H, SIZE, buildingCell, riderPpc } from "./SceneScale";
@@ -74,20 +74,15 @@ for (const look of FOLK_LOOKS) for (const role of FOLK_ROLES) figure(FOLK[look][
 for (const look of FOLK_LOOKS) Object.values(FOLK_POSES[look]).forEach(figure);
 Object.values(SQUAD_ART).forEach(figure);
 for (const sheet of Object.values(GRID_FOLK)) if (sheet) figure(sheet);
-/** An older figure that is still shown where nothing newer has come: measured for as long as its component names it. */
-const older = (name: string, file: string, says: RegExp, tall: number) => { const rows = says.exec(text(file))?.[1]; if (rows) dense(name, Number(rows) / (tall * CELL)); };
-older(CAMP + "front-stag.png", "components/FrontArt.tsx", /front-stag\.png"\), \d+, (\d+)/, num("components/camp/people.tsx", /MarchArt name="stag" height=\{([\d.]+) \* scale\}/)[0]);
-older(CAMP + "dog.png", "components/camp/people.tsx", /dog\.png.*stands:(\d+)/, SIZE.dog);
-// in the wide camp the hearth burns in the gate of the keep, smaller than on the card of the menu
-const [hearth] = num("components/CampScene.tsx", /const factor = wide \? ([\d.]+) : 1/);
 for (const look of STYLE_IDS) for (let level = 0; level < 7; level++) for (const id of BUILDING_IDS) {
 	// the walls of the world are cut from ramparts.png; of these only the first is seen, on its card
 	if (id === "wall" && level) continue;
 	if (id === "flag" && BANNER_ROWS[level]) continue;
+	// and the hearths of the world are in the table of the grid; these burn on the cards
+	if (id === "fire" && level) continue;
 	const { src, w, h } = campSprite(id, look, level), rows = level ? BUILDING_ROWS[id][look][level - 1] : 0;
-	const k = !level ? 1 : id === "fire" ? hearth : (id === "flag" || id === "tower") ? buildingCell(id) * (id === "flag" ? SIZE.banner(level) : SIZE.tower(level)) / rows : 1;
+	const k = !level ? 1 : (id === "flag" || id === "tower") ? buildingCell(id) * (id === "flag" ? SIZE.banner(level) : SIZE.tower(level)) / rows : 1;
 	add(fileOf(src), w * CELL * k, h * CELL * k);
-	if (id === "fire" && level) dense(`${CAMP}flame-${look}-${level}.png`, 1 / hearth);
 }
 const [tileW, tileH] = num("components/camp/Rampart.tsx", /TILE_W = (\d+), TILE_H = (\d+)/);
 dense(CAMP + "ramparts.png", FORT_CELL / CELL);
@@ -95,25 +90,29 @@ it("cuts the walls out of a sheet of six by eighteen", () => expect(sizeOf(CAMP 
 KEEPS.forEach(([h, aspect], i) => add(`${CAMP}keep-${i + 1}.png`, h * aspect * CELL, h * CELL));
 add(fileOf(START.src), START.w * CELL, START.h * CELL);
 add(fileOf(SCAFFOLD.src), SCAFFOLD.w * CELL, SCAFFOLD.h * CELL);
-const [tentW, tentH] = num("constants/CampTents.ts", /tent-main\.png"\).*w: (\d+), h: (\d+)/), [tent] = num("components/CampScene.tsx", /CAMP_TENTS\[1\]\.w \* scale\*([\d.]+)/);
-add(CAMP + "tent-main.png", tentW * tent * CELL, tentH * tent * CELL);
-dense(KINGDOM + "target.png", 56 / (SIZE.target * CELL));
-dense(KINGDOM + "flag1.png", 64 / (FARM_FLAG * CELL));
+// the fire of the vagrants burns in the open, larger than any hearth
+const [open] = num("components/CampScene.tsx", /const OPEN_FIRE = ([\d.]+);/);
+add(CAMP + "fire-classic-1.png", 14 * open * CELL, 18 * open * CELL);
+add(CAMP + "flame-classic-1.png", 8 * 14 * open * CELL, 18 * open * CELL);
 
 const districts = text("components/camp/Districts.tsx");
 for (const id of ["mill", "forge", "range"]) {
-	const levels = [...districts.split(`\t${id}: [`)[1].split("\n\t],")[0].matchAll(/rows: (\d+)/g)].map(m => Number(m[1]));
-	if (levels.length !== 3) throw new Error("the rows of the " + id + " are not where they were");
-	for (const name of fs.readdirSync(CAMP)) {
-		const level = Number(new RegExp(`^${id}-(\\d)[-.]`).exec(name)?.[1]);
-		if (level) dense(CAMP + name, levels[level - 1] / (SIZE.house(level) * CELL));
-		if (id === "forge" && level === 2) add(CAMP + "forge-lamp.png", 8 * SIZE.house(2) * CELL / levels[1], 8 * SIZE.house(2) * CELL / levels[1]);
-	}
+	const levels = districts.split(`\t${id}: [`)[1].split("\n\t],")[0].split(/\{ w: (?=\d+, h: \d+[, ])/).slice(1);
+	if (levels.length !== 3) throw new Error("the levels of the " + id + " are not where they were");
+	levels.forEach((said, i) => {
+		const [w, h] = /^(\d+), h: (\d+)/.exec(said)!.slice(1).map(Number);
+		add(`${CAMP}${id}-${i + 1}.png`, w, h);
+		for (const [, name] of said.matchAll(/frames: require\("[^"]*\/([\w-]+\.png)"/g)) add(CAMP + name, 6 * w, h);
+		for (const [, name] of said.matchAll(/body: require\("[^"]*\/([\w-]+\.png)"/g)) add(CAMP + name, w, h);
+		for (const [, what, name, bw, bh] of said.matchAll(/(src|strip): require\("[^"]*\/([\w-]+\.png)"\), box: \[-?\d+, -?\d+, (\d+), (\d+)\]/g)) add(CAMP + name, Number(bw) * (what === "strip" ? 8 : 1), Number(bh));
+	});
 }
+const [lampW, lampH] = num("components/camp/Districts.tsx", /art\.hearth\[1\] - \d, (\d+), (\d+)\]/);
+add(CAMP + "forge-lamp.png", lampW, lampH);
 
 // so many pixels of theirs make a cell; six where a sheet does not say
 for (const art of Object.values(CAMPAIGN)) { const k = CELL / ("cell" in art ? art.cell : 6); add(fileOf(art.src), art.w * art.frames * k, art.h * k); }
-for (const [, name, w, h, frames] of text("components/camp/CaveArt.tsx").matchAll(/assets\/camp\/([\w-]+\.png)"\), w: (\d+), h: (\d+), (?:from: \d+, rows: \d+|frames: (\d+))/g)) add(CAMP + name, Number(w) * Number(frames ?? 1) * CELL / 6, Number(h) * CELL / 6);
+for (const [, name, w, h, frames] of text("components/camp/CaveArt.tsx").matchAll(/assets\/camp\/([\w-]+\.png)"\), w: (\d+), h: (\d+), (?:from: \d+, rows: \d+|frames: (\d+))/g)) add(CAMP + name, Number(w) * Number(frames ?? 1), Number(h));
 for (const [, name, w, h, frames] of text("components/camp/MountPowers.tsx").matchAll(/assets\/camp\/([\w-]+\.png)"\), (\d+), (\d+), (\d+)\)/g)) add(CAMP + name, Number(w) * Number(frames), Number(h));
 for (const [, name, w, h] of text("components/camp/raiders.tsx").matchAll(/assets\/camp\/(burn-\w+\.png)"\), w: (\d+), h: (\d+) \}/g)) add(CAMP + name, Number(w) * 8, Number(h));
 add(CAMP + "skill-ice.png", ...num("components/camp/raiders.tsx", /skill-ice\.png"\), w: (\d+), h: (\d+)/) as [number, number]);
@@ -135,8 +134,8 @@ const [bank] = num("components/Shore.tsx", /strip\(west,east,(\d+),require\("\.\
 add(CAMP + "bank.png", bank * CELL, (27 - top) * CELL);
 const [pier, deck] = num("components/Shore.tsx", /strip\(pier-9,.*,(\d+),require\("\.\.\/assets\/camp\/jetty\.png"\),(\d+)\)/);
 add(CAMP + "jetty.png", pier * CELL, (27 - deck) * CELL);
-const [field] = num("constants/CampWorld.ts", /K\("farm"\).*w: (\d+)/);
-dense(CAMP + "field.png", 144 / (field * CELL));
+const field = WORLD_PROPS.find(p => p.motion === "field")!;
+add(CAMP + "field.png", field.w * CELL, field.h * CELL);
 const [small] = num("components/camp/drops.tsx", /const DROP = (\d+) \/ 8/), [large] = num("components/camp/drops.tsx", /const BIG = (\d+) \/ 8/);
 add(CAMP + "purse-small.png", 4 * small * CELL / 8, small * CELL / 8);
 add(CAMP + "coin-big.png", 4 * large * CELL / 8, large * CELL / 8);
@@ -149,27 +148,17 @@ const RIFT = CAMP + "forest-rift.png";
 const OFF_GRID = /^(purse-(shadow|back-\d|front-\d|gem|coin)|campaign-(map|islands|marks|trophy|finale)|cave-card|disc-\w+|haze-\w+|rainfall|snowfall|torch-light|laurel|crest-\w+)\.png$/;
 /** Nobody sees them: no code asks for them, or only the old narrow scene and a fallback. */
 /** The pictures of before the grid, shown only where a new one is missing. */
-const BEFORE = /^(front-stag|merchant-(cart|donkey)|dog)\.png$/;
-const UNSEEN = /^(coin-tiny|cave-portal|daylight|loam|people-hero_legend_silver_run|sign-\w+|vault-chip|wallstrip|wall-\w+-[1-6]|tree-[ab]|tent-(back|left|right))\.png$/;
+const BEFORE = /^merchant-(cart|donkey)\.png$/;
+/** The fires on the cards of the menu, where nothing goes by the grid. */
+const CARDS = /^(fire|flame)-[a-z]+-[1-6]\.png$/;
+const UNSEEN = /^(coin-tiny|cave-portal|daylight|loam|people-hero_legend_silver_run|sign-\w+|vault-chip|wallstrip|wall-\w+-[1-6]|tree-[ab]|tent-(back|main|left|right))\.png$/;
 for (const file of [...drawn.keys()]) if (OFF_GRID.test(path.basename(file))) drawn.delete(file);
 
 /**
  * What is still drawn at another density. This list only gets shorter: whoever draws one of them to size takes its name out, and
  * nothing is added to it. (It was written anew when the grid went from six pixels a cell to eight.)
  */
-const each = (names: string, ends: string) => names.split(" ").flatMap(name => ends.split(" ").map(end => name + end));
-const LOOKS = "classic ember jade bone royal crystal";
-const OFFENDERS: readonly string[] = [
-	// set by hand for six pixels a cell, or cut from a picture that is no bigger: to be painted again
-	...each(LOOKS, "-0").flatMap(look => ["wall-", "tower-", "fire-", "flag-"].map(id => id + look)),
-	"cave-incubator", "cave-incubator-1", "cave-incubator-2", "cave-core", "cave-core-1", "cave-core-2", "cave-curtain", "cave-curtain-1", "cave-curtain-2",
-	"cave-dome", "cave-node", "cave-sea", "cave-ledge", "cave-stone-0", "cave-stone-1", "cave-stone-2",
-	// painted at a density of their own
-	"keep-1", "keep-2", "keep-3", "keep-5", "keep-6", "tent-main", "target", "flag1", "field", "front-stag", "dog",
-	...LOOKS.split(" ").flatMap(look => each(`fire-${look} flame-${look}`, "-1 -2 -3 -4 -5 -6")),
-	"mill-1", "mill-1-glow", "mill-2", "mill-2-body", "mill-2-sails", "mill-2-glow", "mill-3", "mill-3-body", "mill-3-sails", "mill-3-window",
-	"forge-1", "forge-1-fire", "forge-2", "forge-2-fire", "forge-3", "forge-3-fire", "forge-lamp", "range-1", "range-2", "range-2-cloth", "range-3", "range-3-cloth",
-];
+const OFFENDERS: readonly string[] = [];
 
 const [riftW] = (() => {
 	for (const file of ["constants/CampLayout.ts", "constants/CampWorld.ts"]) { const m = /RIFT_WIDTH\s*=\s*([\d.]+)/.exec(text(file)); if (m) return [Number(m[1])]; }
@@ -201,7 +190,7 @@ it("keeps nobody on the waiting list who has been drawn to size, and nobody who 
 
 it("knows how large every picture of the camp is drawn", () => {
 	const files = [...fs.readdirSync(CAMP), ...["grid"].flatMap(d => fs.existsSync(CAMP + d) ? fs.readdirSync(CAMP + d).map(f => d + "/" + f) : [])].filter(f => f.endsWith(".png"));
-	const strange = files.filter(f => !drawn.has(CAMP + f) && ![AS_DRAWN, OFF_GRID, UNSEEN, BEFORE].some(list => list.test(f)));
+	const strange = files.filter(f => !drawn.has(CAMP + f) && ![AS_DRAWN, OFF_GRID, UNSEEN, BEFORE, CARDS].some(list => list.test(f)));
 	expect(strange).toEqual([]);
 });
 

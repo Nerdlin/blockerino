@@ -11,23 +11,23 @@ const abs = { position: "absolute" } as const;
 const pixel = Platform.OS === "web" ? { imageRendering: "pixelated" } as any : {};
 
 const ART = {
-	incubator: { src: require("../../assets/camp/cave-incubator.png"), w: 128, h: 104, frames: 11 },
-	core: { src: require("../../assets/camp/cave-core.png"), w: 30, h: 30, frames: 4 },
+	incubator: { src: require("../../assets/camp/cave-incubator.png"), w: 171, h: 139, frames: 11 },
+	core: { src: require("../../assets/camp/cave-core.png"), w: 40, h: 40, frames: 4 },
 	// the second and the third nest of an island are of another kind (scripts/cave_nests.py)
-	incubator1: { src: require("../../assets/camp/cave-incubator-1.png"), w: 128, h: 104, frames: 11 },
-	core1: { src: require("../../assets/camp/cave-core-1.png"), w: 30, h: 30, frames: 4 },
-	curtain1: { src: require("../../assets/camp/cave-curtain-1.png"), w: 40, h: 56, frames: 4 },
-	incubator2: { src: require("../../assets/camp/cave-incubator-2.png"), w: 128, h: 104, frames: 11 },
-	core2: { src: require("../../assets/camp/cave-core-2.png"), w: 30, h: 30, frames: 4 },
-	curtain2: { src: require("../../assets/camp/cave-curtain-2.png"), w: 40, h: 56, frames: 4 },
-	curtain: { src: require("../../assets/camp/cave-curtain.png"), w: 40, h: 56, frames: 4 },
-	dome: { src: require("../../assets/camp/cave-dome.png"), w: 180, h: 74, frames: 7 },
-	node: { src: require("../../assets/camp/cave-node.png"), w: 46, h: 24, frames: 4 },
-	sea: { src: require("../../assets/camp/cave-sea.png"), w: 108, h: 46, frames: 6 },
-	ledge: { src: require("../../assets/camp/cave-ledge.png"), w: 384, h: 28, frames: 1 },
-	stone0: { src: require("../../assets/camp/cave-stone-0.png"), w: 9, h: 8, frames: 2 },
-	stone1: { src: require("../../assets/camp/cave-stone-1.png"), w: 14, h: 13, frames: 2 },
-	stone2: { src: require("../../assets/camp/cave-stone-2.png"), w: 21, h: 20, frames: 2 },
+	incubator1: { src: require("../../assets/camp/cave-incubator-1.png"), w: 171, h: 139, frames: 11 },
+	core1: { src: require("../../assets/camp/cave-core-1.png"), w: 40, h: 40, frames: 4 },
+	curtain1: { src: require("../../assets/camp/cave-curtain-1.png"), w: 53, h: 75, frames: 4 },
+	incubator2: { src: require("../../assets/camp/cave-incubator-2.png"), w: 171, h: 139, frames: 11 },
+	core2: { src: require("../../assets/camp/cave-core-2.png"), w: 40, h: 40, frames: 4 },
+	curtain2: { src: require("../../assets/camp/cave-curtain-2.png"), w: 53, h: 75, frames: 4 },
+	curtain: { src: require("../../assets/camp/cave-curtain.png"), w: 53, h: 75, frames: 4 },
+	dome: { src: require("../../assets/camp/cave-dome.png"), w: 240, h: 99, frames: 7 },
+	node: { src: require("../../assets/camp/cave-node.png"), w: 61, h: 32, frames: 4 },
+	sea: { src: require("../../assets/camp/cave-sea.png"), w: 144, h: 61, frames: 6 },
+	ledge: { src: require("../../assets/camp/cave-ledge.png"), w: 512, h: 37, frames: 1 },
+	stone0: { src: require("../../assets/camp/cave-stone-0.png"), w: 12, h: 11, frames: 2 },
+	stone1: { src: require("../../assets/camp/cave-stone-1.png"), w: 19, h: 17, frames: 2 },
+	stone2: { src: require("../../assets/camp/cave-stone-2.png"), w: 28, h: 27, frames: 2 },
 };
 // the back planes: `from`, `rows` cut the part out of a picture; `sink` puts its foot under the ground, null hangs it from the top
 const NEAR = require("../../assets/camp/cave-back-near.png");
@@ -44,13 +44,13 @@ const uri = (source: ImageSourcePropType) => typeof source === "string" ? source
 export const cavePlates = () => PLATES.slice(0, 3).map(p => uri(p.src)) as [string, string, string];
 
 /**
- * One frame of a picture, its foot at (`x`, `foot`) in cells. A picture is drawn six of its pixels to a cell.
+ * One frame of a picture, its foot at (`x`, `foot`) in cells. A picture is drawn a pixel to a pixel of the grid.
  * The window cuts it out, so the renderer and the plain screen read the same thing.
  */
 export function Sprite({ art, x, foot, scale, frame = 0, light, flip, opacity, testID }: {
 	art: keyof typeof ART; x: number; foot: number; scale: number; frame?: number; light?: LightKind; flip?: boolean; opacity?: number; testID?: string;
 }) {
-	const a = ART[art], u = scale / 6, f = Math.max(0, Math.min(a.frames - 1, Math.floor(frame)));
+	const a = ART[art], u = scale / GRID_CELL, f = Math.max(0, Math.min(a.frames - 1, Math.floor(frame)));
 	return <View testID={testID} pointerEvents="none" {...(light ? siegeTag({ siegeLight: light }) : {})}
 		style={{ ...abs, left: x * scale - a.w * u / 2, top: foot * scale - a.h * u, width: a.w * u, height: a.h * u, overflow: "hidden", opacity, transform: flip ? [{ scaleX: -1 }] : undefined }}>
 		<Image source={a.src} resizeMode="stretch" style={[abs, pixel, { left: -f * a.w * u, width: a.w * a.frames * u, height: a.h * u }]} />
@@ -132,7 +132,7 @@ const GRAVITY = 58;
  * or goes into the water. Thicker near the fire. Everything follows from the clock of the raid, so nothing is kept.
  */
 export function FallingStones({ r, camera, cells, vault, scale }: { r: Raid; camera: number; cells: number; /** the row of the top of the picture */ vault: number; scale: number }) {
-	const STEP = 4.5, px = scale / 6;
+	const STEP = 4.5, px = scale / GRID_CELL;
 	const out: React.ReactNode[] = [];
 	for (let c = Math.floor(camera / STEP); c * STEP < camera + cells; c++) {
 		const phase = hash(c, 1), period = 1.5 + phase * 1.3;
