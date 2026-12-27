@@ -460,5 +460,10 @@
    32
   ],
   "frames": 4
- }
+ },
+ "ship-hull": {"cell": [196, 125], "frames": 1, "lanterns": [[9, 87], [182, 53]]},
+ "ship-sail-roll": {"cell": [196, 125], "frames": 1},
+ "ship-sail-map": {"cell": [196, 125], "frames": 1},
+ "prop-blossom-1": {"cell": [128, 108], "frames": 1},
+ "prop-blossom-2": {"cell": [112, 106], "frames": 1}
 }

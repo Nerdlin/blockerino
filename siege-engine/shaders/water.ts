@@ -24,7 +24,8 @@ void main() {
 	// each row waits for its own moment, so the slips never run down the picture as a wave
 	float beat = floor(uTime * uMirror.y * (0.6 + 0.8 * hash(vec2(k, 1.0))) + hash(vec2(k, 2.0)) * 9.0);
 	float shift = step(1.0 - uMirror.x * (0.7 + 0.6 * depth), hash(vec2(k, beat))) * sign(hash(vec2(beat, k + 31.0)) - 0.5);
-	vec2 q = vec2(clamp(p.x + shift, 0.0, SIZE.x - 1.0), max(0.0, uLine - floor(k * uMirror.z) - 1.0));
+	// where the water is deeper than the sky is high the picture turns back, or its first row would run down in smears
+	vec2 q = vec2(clamp(p.x + shift, 0.0, SIZE.x - 1.0), abs(uLine - floor(k * uMirror.z) - 1.0));
 	vec3 mirror = at(uScene, q).rgb;
 	// no sky gets down to the water under the roof of the wood
 	float roof = texture(uColumns, vec2((p.x + 0.5) / SIZE.x, 0.25)).r;

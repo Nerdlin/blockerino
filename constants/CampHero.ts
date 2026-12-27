@@ -1,5 +1,5 @@
 // The hero of the camp: a rider on a mount who rides along the bank when the village is shown full screen. The hero is
-// dressed from four slots, each a layer of sprite sheet (scripts/bake-people.js, "hero_<slot>_<item>" in CampPeople.ts).
+// dressed from four slots, each a layer of sprite sheet (scripts/rider_grid.py, "hero_<slot>_<item>" in CampPeople.ts).
 // The first item of a slot is free; the others are bought with stones, like the looks of the buildings. The server keeps
 // the same table (hero_item_cost in the migration 20261210100000_camp_hero.sql); a jest test compares both.
 export const HERO_SLOTS = ["legend", "mount", "cape", "body", "outfit", "weapon"] as const;

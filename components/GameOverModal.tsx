@@ -17,14 +17,10 @@ import { recordSeasonScore } from "@/constants/SeasonScores";
 import { recordChallengeResult } from "@/constants/ChallengeProgress";
 import { useShopState } from "@/constants/Shop";
 import { GameOverReason, hasGlobalBoard } from "@/constants/GameModes";
-import { campPayout } from "@/constants/Camp";
-import { bonusCamp } from "@/constants/Works";
-import { frontAtom } from "@/constants/CampFront";
 import { useStore } from "jotai";
-import { SIEGE_ENABLED } from "@/constants/SiegeFlag";
 import { siegeParts } from "@/constants/SiegeLoader";
-import { claimFirstGameOfDay, loadCamp } from "@/constants/CampStore";
-import { calculateCoinsForScore } from "@/constants/Shop";
+import { payRun } from "@/constants/RunPayout";
+import { siegeState } from "@/constants/SortieExit";
 import { useLanguage } from "@/constants/Localization";
 import { track } from "@/constants/Analytics";
 import { noteFinishedGame } from "@/constants/RatePrompt";
@@ -131,17 +127,7 @@ export default function GameOverModal({ score, gameMode, reason, nights, newReco
     useEffect(() => {
         if (coinsAwardedRef.current) return;
         coinsAwardedRef.current = true;
-        // the run's medal pays its coins on top of the usual ones
-        // the camp adds to the coins of every solo game: the campfire a share of the score coins, the tower a share of the
-        // medal coins, the wall a sum on the first game of the day (the rating and the score are not touched)
-        const medalCoins = getMedalForScore(gameMode, score)?.coins ?? 0;
-        void (async () => {
-            if (!SIEGE_ENABLED) return awardCoins(score, medalCoins);
-            const camp = await loadCamp();
-            // a wall or a tower that lags behind the others holds its bonus down (constants/Works.ts)
-            const payout = campPayout(bonusCamp(camp, jotai.get(frontAtom)), calculateCoinsForScore(score), medalCoins, score > 0 && (await claimFirstGameOfDay()));
-            return awardCoins(score, medalCoins + payout.extra);
-        })().then(setCoinsAwarded);
+        void payRun(awardCoins, gameMode, score, jotai).then(setCoinsAwarded);
     }, [awardCoins, score]);
 
     const doSubmit = React.useCallback(async (nameToSubmit: string) => {
@@ -224,7 +210,8 @@ export default function GameOverModal({ score, gameMode, reason, nights, newReco
             doSubmit(playerName);
         }
         playSfx('menuClick');
-        setAppState(MenuStateType.MENU);
+        // a sortie leads back to the camp it was sent from
+        setAppState(gameMode === GameModeType.Siege ? siegeState() : MenuStateType.MENU);
     };
 
     const modeTitle = t(`mode.${gameMode}`);
@@ -327,7 +314,7 @@ export default function GameOverModal({ score, gameMode, reason, nights, newReco
                 />
                 <View style={styles.secondaryRow}>
                     <StylizedButton
-                        text={t("over.mainMenu")}
+                        text={t(gameMode === GameModeType.Siege ? "siege.toCamp" : "over.mainMenu")}
                         onClick={handleMainMenu}
                         backgroundColor="rgba(255,255,255,0.08)"
                         borderColor="rgba(255,255,255,0.14)"

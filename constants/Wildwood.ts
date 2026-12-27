@@ -73,6 +73,11 @@ const KIN: Record<number, Kin> = {
 		"sapling-oak": "sapling-fir",
 	},
 };
+/**
+ * The great weeping blossoms of the last island, each alone: in a glade of either thicket, where the western wood gives way to the
+ * meadow, and past the east wall of the camp, on ground where nothing is ever built. Cells; `look`: which of the two drawings.
+ */
+export const BLOSSOMS: readonly { x: number; look: 1 | 2; flip?: boolean }[] = [{ x: 71, look: 2 }, { x: 254, look: 1 }, { x: 391, look: 2, flip: true }, { x: 556, look: 1, flip: true }];
 /** Where the trunk is, in sixths of a cell from the middle of the picture, for the trees that lean: the axe, the mark and the fall go by the trunk. */
 const TRUNK: Partial<Record<Plant, number>> = { leaning: -13, birch: -3, "birch-b": 2.5, "maple-slim": -3, "pine-old-b": 5, "oak-gnarled": 2, "oak-gnarled-b": -3, "snag-b": 4, "fir-lean": -4, "fir-tall-b": 1, "sapling-birch": -2 };
 /** how far to move a tree so that its trunk stands on its place, cells */

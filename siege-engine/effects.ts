@@ -295,6 +295,11 @@ export class Effects {
 				if (this.random() < 0.55) this.draw("glow", this.random() < 0.6 ? "lick12" : "lick20", x - e.dir * this.span(4, 14), ground, -e.dir * 14, 0, this.span(0.25, 0.45), { flip: e.dir > 0 });
 				return 0;
 			}
+			case "crownSpark": {
+				// it hangs where the crown has been and sinks slowly
+				this.spark(e.x * 6 + this.span(-5, 5), ground - e.h * 6 + this.span(-4, 4), this.span(-2.5, 2.5), this.span(-1, 3), this.span(1.6, 2.6), 1, this.pick(GOLD), 5, ground - 1, 0, 0.6);
+				return 0;
+			}
 			default: return 0;
 		}
 	}

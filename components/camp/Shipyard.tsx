@@ -13,6 +13,7 @@ import { FrontArt, MarchArt } from "../FrontArt";
 import { Knocker, useWalk, Walker } from "./people";
 import { GROUND, inBox, PIXELATED, SheetView } from "./parts";
 import { Scaffold } from "./Raise";
+import { Ship } from "./Ship";
 import { Sprite, SpriteLoop } from "./Sprite";
 import { Spot } from "./Spot";
 
@@ -38,6 +39,9 @@ export function useShipyard(front: Front, change: Change, on: boolean) {
 	return { busy, ready, stage: shipStage(front, now) };
 }
 
+/** How far under the grass of the bank her keel lies once she floats, cells. */
+const AFLOAT = 3.4;
+
 /** The ship in the wood: the wreck, her stages with the builders at work, and her way down to the water. */
 export function Shipyard({ front, stage, busy, scale, quiet, builder }: { front: Front; stage: number; busy: boolean; scale: number; quiet: boolean; builder: PeopleSheet }) {
 	const inset = islandOf(front).inset;
@@ -55,7 +59,8 @@ export function Shipyard({ front, stage, busy, scale, quiet, builder }: { front:
 		const x = launchX(roll.value, inset);
 		// over the shore her bow goes down, then she floats
 		const wet = Math.max(0, Math.min(1, (SITE.pier + inset + 22 - x) / 16));
-		return { transform: [{ translateX: (x - 12.5) * scale }, { translateY: wet * 1.6 * scale }, { rotate: (Math.sin(wet * Math.PI) * -5 + (quiet ? 0 : Math.sin(roll.value * 90) * .5 * (1 - wet))) + "deg" }] };
+		// off the stocks she sinks to her waterline, on an even keel
+		return { transform: [{ translateX: (x - 12.5) * scale }, { translateY: wet * AFLOAT * scale }] };
 	});
 	// a stage is finished; the last of them sets her free
 	const worked = React.useRef(busy);
@@ -68,8 +73,9 @@ export function Shipyard({ front, stage, busy, scale, quiet, builder }: { front:
 	// being raised their hammers ring; between two coins they look her over
 	const men = front.launch || !front.ship ? [] : [{ x: SITE.stocks - 11.5, up: 0, flip: false }, { x: SITE.stocks + 9, up: 0, flip: true }, { x: SITE.stocks + 1.5, up: 4, flip: false }];
 	return <>
-		<Animated.View testID={"stocks-" + stage} pointerEvents="none" {...siegeTag({ siege: "back", siegeGlow: "yes" })} style={[{ position: "absolute", left: 0, top: (GROUND - 15) * scale, transformOrigin: "50% 100%" }, way]}>
-			<Sprite name="ship" frame={stage} k={scale / 6} />
+		<Animated.View testID={"stocks-" + stage} pointerEvents="none" {...siegeTag({ siege: "back", siegeGlow: "yes" })} style={[{ position: "absolute", left: 0, top: (GROUND - 15) * scale }, way]}>
+			{/* the last stage is the ship herself, as she will lie at the pier */}
+			{stage < 4 ? <Sprite name="ship" frame={stage} k={scale / 6} /> : <Ship x={12.5} floor={15} water={15} set={false} under={false} quiet scale={scale} />}
 		</Animated.View>
 		{front.launch && !quiet ? <Pushers way={roll} inset={inset} scale={scale} sheet={builder} /> : null}
 		{busy && <Scaffold x={SITE.stocks} w={24} h={12} scale={scale} />}
@@ -152,8 +158,8 @@ export function crewOf(front: Front, levels: { wall: number; tower: number }): H
 	];
 	return hands.slice(0, 8);
 }
-/** The place of hand `i` on the deck, cells from the middle of the ship. */
-export const deckSpot = (i: number) => -6.6 + (i % 8) * 1.75;
+/** The place of hand `i` on the deck, cells from the middle of the ship: forward of the rider. */
+export const deckSpot = (i: number) => -7 + (i % 8) * 1.35;
 
 /** One of the crew in a box four cells wide, his feet at its lower edge, looking west with `flip`. */
 export function HandArt({ hand, scale, walk = false, flip = false, folk }: { hand: Hand; scale: number; walk?: boolean; flip?: boolean; folk: { archer: PeopleSheet; builder: PeopleSheet } }) {

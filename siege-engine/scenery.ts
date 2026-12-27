@@ -33,9 +33,17 @@ type Rock = (typeof SIEGE_CONFIG.biomes.list)[number]["rock"];
 /** One row of far land as a mask of pixels: 1 where there is rock (or wood, or wall). Everything wraps round at the ends. */
 function carve(random: () => number) {
 	const mask = new Uint8Array(WIDE * HIGH);
+	/** what a shape says of its own light, 1 lit, 2 middle, 3 shade, 4 the second colour, 5 a joint, 6 the second colour in shade, 7 in the light, 8 its joints; 0 where the land lights itself */
+	const paint = new Uint8Array(WIDE * HIGH);
 	const put = (x: number, up: number, value = 1) => {
 		const row = Math.floor(up * PIX + 1e-6);
 		if (row >= 0 && row < HIGH) mask[(HIGH - 1 - row) * WIDE + (((Math.round(x * PIX) % WIDE) + WIDE) % WIDE)] = value;
+	};
+	/** the same, and says which tone it has */
+	const dab = (x: number, up: number, tone: number) => {
+		put(x, up);
+		const row = Math.floor(up * PIX + 1e-6);
+		if (row >= 0 && row < HIGH) paint[(HIGH - 1 - row) * WIDE + (((Math.round(x * PIX) % WIDE) + WIDE) % WIDE)] = tone;
 	};
 	/** every pixel from `a` to `b`, both ends in, in sixths */
 	const run = (a: number, b: number, at: (v: number) => void) => { for (let k = 0, n = Math.floor((b - a) * PIX + 1e-6); k <= n; k++) at(a + k * STEP); };
@@ -47,9 +55,6 @@ function carve(random: () => number) {
 	/** places spread evenly along the strip, each a little out of step */
 	const spread = (count: number) => Array.from({ length: count }, (_, i) => ((i + random() * 0.8) * W) / count);
 	const tallest = <T,>(things: T[], of: (thing: T, x: number) => number) => (x: number) => things.reduce((most, t) => Math.max(most, of(t, x)), 0);
-	const ellipse = (at: number, up: number, rx: number, ry: number, value: number, half = false) => {
-		run(half ? 0 : -ry, ry, (dy) => run(-rx, rx, (dx) => { if ((dx / rx) ** 2 + (dy / ry) ** 2 <= 1) put(at + dx, up + dy, value); }));
-	};
 	/** a leafless tree: a trunk and a few boughs going up and out */
 	const snag = (at: number, up: number, h: number) => {
 		for (let y = -3; y < h; y += STEP) { put(at, up + y); if (y < h * 0.45) put(at + STEP, up + y); if (y < h * 0.2) put(at - STEP, up + y); }
@@ -58,175 +63,259 @@ function carve(random: () => number) {
 			for (let k = STEP; k <= reach; k += STEP) { put(at + side * k, up + root + k * 0.8); if (k < 3) put(at + side * k, up + root + k * 0.8 - STEP); }
 		}
 	};
-	/** a fir: a point on stepped skirts */
-	const fir = (at: number, up: number, h: number) => {
-		for (let y = -4; y < h; y += STEP) {
-			const half = y < 0 ? 1 : Math.floor((((h - y) / h) * h * 0.26 + ((h - y) % 4) * 0.5) * PIX) / PIX;
-			run(-half, half, (dx) => put(at + dx, up + y));
-		}
-	};
 	/** the hills lie low here, so what stands behind them is seen over the camp */
 	const valley = (x: number) => 1 - 0.62 * Math.max(0, 1 - (away(x, 842) / 120) ** 2) ** 1.4 - 0.4 * Math.max(0, 1 - (away(x, 300) / 90) ** 2) ** 1.4;
-	/** a blunt lintel the weather has left on two uneven legs; the opening is squarer at the top than a bridge made by hand */
-	const arch = (at: number, wide: number, high: number, facet: (x: number) => number) => {
-		const inner = wide * 0.6, open = high - 34;
-		run(-wide, wide, (dx) => {
-			// worn smooth, a little lower on the side the weather comes from
-			const crown = high - ((Math.abs(dx) / wide) ** 3.2 * 26 + facet(at + dx) * 0.28 + Math.max(0, Math.min(5, dx * 0.3)));
-			const hole = Math.abs(dx - 4) < inner ? open * (1 - (Math.abs(dx - 4) / inner) ** 4 * 0.4) + facet(at - dx) * 0.4 - 4 : 0;
-			for (let up = 0; up < ROW; up += STEP) if (up < crown) put(at + dx, up, up >= 16 && up < hole ? 0 : 1);
-			for (let up = crown; up < high + 8; up += STEP) put(at + dx, up, 0);
-		});
-	};
-	/** a crag: sheer on one side (`way`), falling away in broken steps on the other */
-	const cliff = (at: number, half: number, high: number, facet: (x: number) => number, way = 1) => {
-		run(-Math.ceil(half * 0.6), half * 2.6, (dx) => {
-			const down = dx < 0 ? (-dx / (half * 0.6)) ** 1.6 * 0.85 : (dx / (half * 2.6)) ** 0.8;
-			// a step every so often, and a chip out of the crown
-			const height = high * (1 - down) - facet(at + dx) * 0.8 - (dx > half * 0.35 && dx < half * 0.7 ? 5 : 0);
-			column(at + dx * way, height);
-		});
-	};
-	/** slabs lying one on another, each a little out of place, narrower towards the top: what the rain leaves of a mountain */
-	const stack = (at: number, half: number, high: number) => {
-		let up = 0, x = at, wide = half;
-		while (up < high) {
-			const thick = Math.min(high - up + 2, Math.round(between(6, 15))), out = wide * between(0.82, 1.12), round = Math.min(4, thick * 0.4);
-			for (let y = 0; y < thick; y += STEP) {
-				const cut = y < round ? round - y : y > thick - 1 - round ? y - (thick - 1 - round) : 0;
-				run(cut - out, out - cut * 1.3, (dx) => put(x + dx, up + y));
+	/**
+	 * A boulder with round shoulders, lit from the upper left in broad quiet patches. `up` is the height of its middle; `flat` presses
+	 * its foot straight, `dark` moves its whole light a tone down.
+	 */
+	const boulder = (at: number, up: number, rx: number, ry: number, { lean = 0, kind = 0, soft = 1, joint = false, grey = false }: { lean?: number; /** 4: all in the second colour */ kind?: number; soft?: number; /** a thin dark line where it lies against the next */ joint?: boolean; /** its three tones are those of the second colour: stone on a green hill */ grey?: boolean } = {}) => {
+		const wave = [random() * 6.28, random() * 6.28, random() * 6.28], patch = [random() * 6.28, random() * 6.28], c = Math.cos(lean), s = Math.sin(lean), far = Math.hypot(rx, ry) * 1.15;
+		run(-far, far, (dy) => run(-far, far, (dx) => {
+			const x = (dx * c + dy * s) / rx, y = (dy * c - dx * s) / ry, a = Math.atan2(y, x);
+			const edge = 1 + soft * (0.05 * Math.sin(a * 3 + wave[0]) + 0.035 * Math.sin(a * 5 + wave[1]) + 0.02 * Math.sin(a * 11 + wave[2]));
+			const d = (Math.abs(x) ** 2.7 + Math.abs(y) ** 2.7) ** (1 / 2.7);
+			if (d > edge || up + dy < 0) return;
+			const light = 0.95 * y - 0.6 * x + 0.16 * Math.sin(x * 4.1 + y * 1.7 + patch[0]) + 0.12 * Math.sin(y * 6.3 - x * 2.2 + patch[1]);
+			put(at + dx, up + dy);
+			const row = Math.floor((up + dy) * PIX + 1e-6);
+			if (row < HIGH) {
+				const tone = kind === 4 && soft < 1 ? (light < -0.25 || d > edge - 1.2 / ry ? 6 : 4) : kind || (joint && d > edge - 1.05 / Math.min(rx, ry) / PIX * 1.3 && 0.5 * y - x < 0.75 ? 5 : light > 0.62 ? 1 : light < -0.6 || d > edge - 1.3 / rx && light < 0.1 ? 3 : 2);
+				paint[(HIGH - 1 - row) * WIDE + (((Math.round((at + dx) * PIX) % WIDE) + WIDE) % WIDE)] = grey ? [0, 7, 4, 6, 4, 8, 6][tone] : tone;
 			}
-			up += thick - 1;
-			x += between(-0.16, 0.16) * wide;
-			wide = Math.max(4, half * (1 - 0.55 * (up / high) ** 1.4));
+		}));
+	};
+	/** a slim stack of a few flat slabs with round edges, each a little out of place, the widest near its foot and one broad one high up */
+	const slabs = (at: number, half: number, high: number) => {
+		const count = Math.max(4, Math.min(6, Math.round(high / 11))), each = high / count;
+		for (let i = 0, x = at; i < count; i++) {
+			const k = i / (count - 1), wide = half * (1.2 - 0.6 * k + (i === count - 2 ? 0.3 : 0)) * between(0.88, 1.1);
+			boulder(x, i * each + each * 0.5, wide, each * 0.6, { kind: 4, lean: between(-0.07, 0.07), soft: 0.6 });
+			x = at + between(-0.22, 0.22) * half;
 		}
 	};
-	/** a sword as tall as a mountain, driven into the land by somebody long gone and leaning since */
+	/** Large soft planes for the face of a landmark: which of the three near tones a place has; `side` is how far east of its middle, -1..1. */
+	const planes = (at: number, wide: number, high: number, count: number) => {
+		const seeds = Array.from({ length: count }, () => ({ x: at + between(-wide, wide), up: between(-0.05, 1.05) * high, tone: random(), long: between(0.6, 1.4), lean: between(-0.8, 0.8) }));
+		const bend = [ridge(random, [[46, 12], [131, 5]]), ridge(random, [[53, 12], [149, 5]])];
+		return (x: number, up: number, side: number) => {
+			const u0 = x + bend[0](up * 1.1 + x * 0.4) - 8.5, v0 = up + bend[1](x * 1.1 + up * 0.3) - 8.5;
+			let best = 1e9, tone = 0.5;
+			for (const p of seeds) {
+				const ex = u0 - p.x, ey = v0 - p.up, u = ex * Math.cos(p.lean) + ey * Math.sin(p.lean), v = ey * Math.cos(p.lean) - ex * Math.sin(p.lean), d = (u / p.long) ** 2 + (v * p.long) ** 2;
+				if (d < best) { best = d; tone = p.tone; }
+			}
+			// the light comes from the west
+			tone -= side * 0.3;
+			return tone > 0.72 ? 1 : tone < 0.32 ? 3 : 2;
+		};
+	};
+	/** `of`: how far a shape goes to one side at each tenth of its height */
+	const profile = (of: readonly number[], k: number) => { const v = Math.max(0, Math.min(of.length - 1.001, k * (of.length - 1))), i = Math.floor(v); return of[i] + (of[i + 1] - of[i]) * (v - i); };
+	/** one mountain standing alone: broad below, cut away under its western brow, and broken into teeth along the top */
+	const crag = (at: number, high: number) => {
+		const face = planes(at, 62, high, 26), west = ridge(random, [[80, 6], [190, 3]]), east = ridge(random, [[74, 6], [170, 3]]);
+		run(0, high, (up) => {
+			const k = up / high, brow = k < 0.66 ? profile([64, 50, 41, 36, 35, 39, 46, 54], k / 0.66) : profile([20, 17, 14, 13], (k - 0.66) / 0.34), back = profile([68, 57, 48, 42, 37, 33, 30, 27, 25, 23, 21], k);
+			const x0 = -brow + west(up) - 4.5, x1 = back - east(up) + 4.5;
+			run(x0, x1, (dx) => {
+				// the teeth: three of them, none as high as the next, with narrow clefts between
+				if ((dx < -4 && k > 0.87) || (k > 0.79 && Math.abs(dx + 4 - k * 3) < 1.6) || (k > 0.86 && Math.abs(dx - 9 + k * 2) < 1.2) || (dx > 8 && k > 0.94 + 0.02 * Math.sin(dx))) return;
+				// deep shade in the hollow under the brow
+				dab(at + dx, up, k > 0.28 && k < 0.56 && dx < x0 + 5 + 12 * Math.sin(((k - 0.28) / 0.28) * Math.PI) ? 3 : face(at + dx, up, (dx - (x0 + x1) / 2) / 60));
+			});
+		});
+		// a block that has slid half off the brow
+		boulder(at - 36, high * 0.71, 10, 5, { lean: -0.2 });
+	};
+	/** a sword as tall as a mountain, driven into the land by somebody long gone: leaning, notched, one arm of the guard broken short */
 	const blade = (at: number, high: number, lean: number) => {
-		for (let up = 0; up < high; up += STEP) {
-			const x = at + lean * up, k = up / high, half = k < 0.66 ? 4.2 : k < 0.72 ? 17 - Math.abs(k - 0.69) * 90 : k < 0.93 ? 2.2 : 4.4 - Math.abs(k - 0.965) * 60;
-			// the edge is notched, and one arm of the guard has broken off
-			const bite = k < 0.66 && (Math.floor(up) * 7) % 23 < 3 ? 2 : 0, short = k >= 0.66 && k < 0.72 ? 8 : 0;
-			run(-half, half - bite - short, (dx) => put(x + dx, up));
+		const worn = ridge(random, [[90, 3], [230, 2]]);
+		run(0, high, (up) => {
+			const k = up / high, x = at + lean * up, bite = worn(up) - 2.2;
+			if (k < 0.64) {
+				// the blade: a pale edge, a dark groove down the middle, the far half in shade
+				const half = 8.6 - k * 1.4, notch = (Math.floor(up / 3) * 7) % 11 === 3 ? 2.6 : 0;
+				run(-half + Math.max(0, bite) * 0.5, half - Math.max(0, -bite) * 0.5 - notch, (dx) => dab(x + dx, up, Math.abs(dx) < 1.3 && k < 0.58 ? 3 : dx < -half * 0.45 ? 1 : dx > half * 0.5 ? 3 : 2));
+			} else if (k < 0.71) {
+				const droop = Math.abs(k - 0.675) * 60;
+				run(-25 + droop, 15 - droop * 0.6 - Math.max(0, bite), (dx) => dab(x + dx, up - Math.abs(dx) * 0.05, k > 0.688 ? 1 : k < 0.655 ? 3 : 2));
+			} else if (k < 0.92) run(-4, 4, (dx) => dab(x + dx, up, Math.floor((up + dx * 0.8) / 4) % 2 ? 3 : dx < 0 ? 1 : 2));
+			else { const r = 7.4, y = (k - 0.96) * high, w = Math.sqrt(Math.max(0, r * r - y * y * 1.6)); run(-w, w, (dx) => dab(x + dx, up, dx + y * -0.8 < -1.5 ? 1 : dx - y > 4 ? 3 : 2)); }
+		});
+	};
+	/** a steep mountain that rises in steps, broad at its foot, up to a thin needle: every step juts out a little, its edges broken */
+	const spire = (at: number, half: number, high: number) => {
+		const ragged = ridge(random, [[110, 5], [270, 3]]), fine = ridge(random, [[520, 2.4]]), fold = ridge(random, [[50, 14], [130, 6]]);
+		/** one step, `from` its foot, `wide` to each side of `middle` */
+		const step = (middle: number, from: number, tall: number, west: number, east: number) => run(0, tall, (y) => {
+			const batter = (tall - y) * 0.3, rough = (v: number) => (ragged(v) - 4) * 0.55 + fine(v) - 1.2;
+			run(-west - batter + rough(from + y * 1.5), east + batter - rough(from * 2 + y * 1.5), (dx) => {
+				const fall = (fold(from * 1.2 + y) - 10) * Math.min(1, (west + east) / 44);
+				// the ledge catches the light on the west and throws a shade on the east
+				dab(middle + dx, from + y, y > tall - 1.4 ? (dx < fall ? 1 : 2) : dx > fall + west * 0.18 ? 3 : dx < fall - west * 0.45 ? 1 : 2);
+			});
+		});
+		for (let up = 0, tier = between(9, 14); up < high; tier = between(6, 14) * (1.15 - 0.6 * (up / high))) {
+			// a tier is as wide as the mountain is at its middle: a ledge above, a short sheer face below it
+			const k = (up + tier / 2) / high, wide = k > 0.9 ? 1.8 : half * (1 - k / 0.93) ** 1.35 + 2.6, tall = Math.min(tier, high - up);
+			step(at, up, tall, wide * between(0.82, 1.2), wide * between(0.82, 1.2));
+			// a lesser tooth stands up from a ledge now and then
+			if (k > 0.2 && k < 0.66 && random() < 0.55) {
+				const side = random() < 0.5 ? -1 : 1, x = at + side * wide * between(0.66, 0.86), teeth = between(9, 17);
+				for (let y = 0, w = between(3, 4.6); y < teeth; y += 4, w *= 0.74) step(x, up + tall - 2 + y, Math.min(4, teeth - y), w, w);
+			}
+			up += tier;
 		}
 	};
-	return { mask, put, run, stack, blade, column, between, land, away, spread, tallest, ellipse, snag, fir, valley, arch, cliff };
+	/** a length of a high old bridge, broken off at both ends: round arches on slim piers, `from`..`to`, its road at `high` */
+	const arcade = (from: number, to: number, high: number, bay: number) => {
+		const worn = ridge(random, [[120, 4], [260, 3]]), bays = Math.round((to - from) / bay), pier = 6.5;
+		run(from - 13, to + 13, (x) => {
+			const out = Math.max(from - pier - x, x - to - pier, 0), k = (((x - from) % bay) + bay) % bay, near = Math.min(k, bay - k), open = bay / 2 - pier;
+			// the road breaks off in the air, and a parapet stone is missing here and there
+			const top = high + (Math.floor((x - from) / 7) % 5 === 2 ? -2.5 : 0) - out * 0.35, foot = out > 0 ? high - 9 + out * 0.7 + worn(x) * 0.5 : near <= pier ? 0 : high - 9 - open + Math.sqrt(Math.max(0, open * open - (bay / 2 - near) ** 2));
+			run(foot, top, (up) => dab(x, up, up > high - 6.5 && up < high - 4.5 ? 3 : up > high - 4.5 ? (up > top - 1.2 ? 1 : 2) : near <= pier && k < bay / 2 && k > pier * 0.35 ? 3 : 2));
+		});
+		// the piers stand on broader feet, with a ledge where the arch springs
+		for (let i = 0; i <= bays; i++) {
+			const x = from + i * bay;
+			run(-pier - 1.5, pier + 1.5, (dx) => { run(high - 11 - bay / 2 + pier, high - 9 - bay / 2 + pier, (up) => dab(x + dx, up, dx < 0 ? 1 : 3)); });
+			run(-pier - 3, pier + 3, (dx) => run(0, 26 - worn(x + dx) * 0.8, (up) => dab(x + dx, up, dx > pier * 0.3 ? 3 : 2)));
+		}
+	};
+	/** a stone set on end by hands: one block, its corners worn, `lean` out of the plumb; `up` off the ground */
+	const block = (at: number, half: number, high: number, { lean = 0, up = 0 }: { lean?: number; up?: number } = {}) => {
+		const west = ridge(random, [[90, 3], [210, 2]]), east = ridge(random, [[100, 3], [230, 2]]), brow = ridge(random, [[120, 5]]), fold = ridge(random, [[60, 6]]);
+		run(0, high, (y) => {
+			const k = y / high, round = Math.max(0, 3 - (high - y)) + (up ? Math.max(0, 2.5 - y) : 0), wide = half * (1.06 - 0.16 * k);
+			run(-wide + west(up + y) - 2.5 + round, wide - east(up + y) + 2.5 - round, (dx) => {
+				if (y > high - brow(at + dx) * 0.6) return;
+				dab(at + lean * y + dx, up + y, dx > wide * 0.35 + fold(y) - 3 ? 3 : dx < -wide * 0.62 || y > high - 3.5 ? 1 : 2);
+			});
+		});
+	};
+	/** heaps of round boulders with light tops: as high as a man on a horse, and between two of them the land behind is seen */
+	const heaps = (count: number, foot: (x: number) => number, grey = false) => {
+		const roll = ridge(random, [[7, 1], [19, 0.6]]);
+		for (const x of spread(count)) {
+			const size = (0.72 + 0.36 * roll(x)) * (grey ? 0.8 : 1), wide = between(24, 38) * size;
+			for (const [row, across] of [[2, 2], [1, 3], [0, 5]] as const) for (let k = 0; k < across; k++) {
+				const u = (k / (across - 1)) * 2 - 1, r = between(8, 12.5) * size, at = x + u * wide * (1 - row * 0.32) + between(-3, 3);
+				boulder(at, foot(at) + 2 + row * 9.5 * size, r * between(1.15, 1.5), r, { joint: true, lean: between(-0.2, 0.2), grey });
+			}
+		}
+	};
+	/** round bushes in the second colour */
+	const bushes = (count: number, up: number, size = 1, kind = 4) => {
+		for (const x of spread(count)) for (let k = 0; k < 4; k++) boulder(x + k * between(4, 7) * size, up + (k % 3) * 2 * size, between(5, 8) * size, between(4, 6.5) * size, { kind, soft: 2.8 });
+	};
+	return { mask, paint, put, dab, run, column, between, land, away, spread, tallest, boulder, slabs, crag, blade, spire, arcade, block, heaps, bushes, snag, valley };
 }
 type Carver = ReturnType<typeof carve>;
 
-// the five lands: the far mountains, then the nearer hills
+/**
+ * Where the one great landmark of an island stands on the far strip: behind the camp, between the hall and the smithy, so that neither
+ * the hall of any level nor the banner and the tower hide it from whoever stands at the door.
+ */
+const LANDMARK = 470;
+// the five lands: the far mountains with the landmark, then the nearer hills. Everything round the landmark is low and quiet.
 const SHAPES: ((c: Carver, random: () => number) => void)[][] = [
-	[ // green shore: old grey cliffs and an arch over broad hills, and lower ones with the crowns of a wood along them
+	[ // green shore: long soft hills with round trees on them, and a great sword nobody remembers
 		(c, random) => {
-			// old worn mountains with stacks of slabs along them, and one great sword nobody remembers
-			const domes = c.spread(7).map((x) => ({ x, h: c.between(34, 62), r: c.between(90, 160) })), rough = ridge(random, [[31, 9], [90, 5], [230, 2]]);
-			const top = c.tallest(domes, (d, x) => d.h * (1 - Math.min(1, c.away(x, d.x) / d.r) ** 2) ** 1.3);
-			c.land((x) => 12 + top(x) + rough(x));
-			for (const [at, half, high] of [[70, 17, 84], [104, 11, 62], [214, 24, 96], [252, 13, 70], [372, 15, 74], [452, 27, 104], [494, 15, 80], [612, 12, 66], [700, 22, 92], [738, 12, 68], [902, 25, 100], [946, 13, 72]] as const) c.stack(at, half, high);
-			c.blade(330, 112, 0.14);
-			c.blade(820, 96, -0.1);
+			const domes = c.spread(8).map((x) => ({ x, h: c.between(26, 50), r: c.between(110, 190) })), rough = ridge(random, [[17, 6], [61, 2]]);
+			const top = c.tallest(domes, (d, x) => d.h * (0.5 + 0.5 * Math.cos(Math.PI * Math.min(1, c.away(x, d.x) / d.r))));
+			c.land((x) => 14 + top(x) + rough(x));
+			c.blade(LANDMARK - 8, 126, 0.12);
+			// the ground has risen round it since
+			c.boulder(LANDMARK, 16, 34, 26, { kind: 0 });
 		},
 		(c, random) => {
-			const domes = c.spread(13).map((x) => ({ x, h: c.between(22, 46), r: c.between(45, 80) }));
-			const crest = c.tallest(domes, (d, x) => d.h * (1 - Math.min(1, c.away(x, d.x) / d.r) ** 2)), top = (x: number) => crest(x) * c.valley(x);
+			const domes = c.spread(12).map((x) => ({ x, h: c.between(18, 42), r: c.between(60, 110) }));
+			const crest = c.tallest(domes, (d, x) => d.h * (0.5 + 0.5 * Math.cos(Math.PI * Math.min(1, c.away(x, d.x) / d.r)))), top = (x: number) => crest(x) * c.valley(x);
 			c.land((x) => 12 + top(x));
-			for (const x of c.spread(11)) c.stack(x, c.between(5, 13), 14 + top(x) + c.between(3, 16));
-			for (let x = 0; x < W; x += 3 + Math.floor(random() * 4)) { const r = Math.floor(c.between(2, 5)); c.ellipse(x, 10 + top(x), r, r, 1); }
+			// the wood stands in groups, with bare grass between them; the crowns behind are the darker ones
+			const grown = ridge(random, [[13, 1], [37, 0.5]]);
+			for (const back of [true, false]) for (let x = 0; x < W; x += back ? 6 : 9) if (grown(x) > (back ? 0.62 : 0.78)) {
+				const r = c.between(4.5, 8.5);
+				c.boulder(x + c.between(-3, 3), 10 + top(x) + r * (back ? 1.2 : 0.4), r, r * c.between(0.85, 1.05), { kind: back ? 3 : 0, soft: 2 });
+			}
+			c.heaps(4, (x) => 6 + top(x) * 0.7, true);
 		},
 	],
-	[ // quarry hills: flat-topped mountains cut into benches, and two arches the weather has left
+	[ // quarry hills: one great leaning crag, slim stacks of slabs round it, and heaps of blue boulders in front
 		(c, random) => {
-			const mesas = c.spread(6).map((x) => ({ x, h: c.between(42, 90), flat: c.between(16, 48), slope: c.between(1.1, 2.4) }));
-			const mass = c.tallest(mesas, (m, x) => Math.min(m.h, m.h - (c.away(x, m.x) - m.flat) * m.slope));
-			// the land is low round the arches, so they stand against the sky
-			const top = (x: number) => Math.min(mass(x), 34 + Math.max(0, Math.min(c.away(x, 262), c.away(x, 748)) - 58) * 1.6);
-			const rough = ridge(random, [[57, 4], [170, 2]]);
-			// benches: flat shelves with a short steep face between them
-			const facet = ridge(random, [[140, 9], [61, 7]]);
-			c.land((x) => { const h = top(x), bench = Math.floor(h / 13); return 12 + bench * 13 + Math.min(1, (h / 13 - bench) * 2.6) * 13 + rough(x) * 0.6; });
-			for (const [at, half, high] of [[236, 20, 88], [262, 13, 104], [290, 9, 60], [730, 15, 96], [760, 22, 74], [560, 11, 82]] as const) c.stack(at, half, high);
+			const low = ridge(random, [[9, 9], [31, 5]]);
+			c.crag(LANDMARK, 116);
+			for (const [at, half, high] of [[92, 18, 58], [146, 13, 38], [262, 17, 62], [306, 12, 36], [374, 14, 46], [572, 13, 42], [640, 18, 60], [742, 20, 66], [790, 13, 38], [900, 17, 54], [1000, 15, 46]] as const) c.slabs(at, half, high);
+			// the foot of it all is one low swell of the same stone as the slabs
+			for (let x = 0; x < W; x += 9) c.boulder(x, low(x) * 0.7, c.between(9, 16), 9 + low(x) * 0.9, { kind: 6, soft: 0.8 });
 		},
-		(c, random) => {
-			const mesas = c.spread(9).map((x) => ({ x, h: c.between(18, 46), flat: c.between(18, 46), slope: c.between(0.9, 1.8) }));
-			const crest = c.tallest(mesas, (m, x) => Math.min(m.h, m.h - (c.away(x, m.x) - m.flat) * m.slope)), top = (x: number) => crest(x) * c.valley(x);
-			c.land((x) => 12 + Math.floor(top(x) / 7) * 7);
-			// boulders lying on the benches
-			for (const x of c.spread(34)) { const r = Math.floor(c.between(2, 7)); c.ellipse(x, 11 + Math.floor(top(x) / 7) * 7, r + Math.floor(random() * 3), r, 1); }
+		(c) => {
+			c.land(() => 9);
+			c.bushes(12, 14);
+			c.heaps(12, () => 9);
+			for (const x of c.spread(16)) c.boulder(x, 9, c.between(5, 9), c.between(4, 6), { joint: true });
+			c.bushes(6, 9);
 		},
 	],
-	[ // pine ridge: sharp high peaks, and a ridge bristling with firs
+	[ // pine ridge: a few steep mountains in steps, far apart, each with a needle on its top; round bushes at their feet
 		(c, random) => {
-			const tent = (h: number) => (x: number) => ({ x, h, left: c.between(0.9, 1.7), right: c.between(0.9, 1.7) });
-			// great peaks, and shoulders between them
-			const peaks = [...c.spread(7).map((x) => tent(c.between(62, 108))(x)), ...c.spread(13).map((x) => tent(c.between(36, 66))(x))];
-			const top = c.tallest(peaks, (t, x) => t.h - c.away(x, t.x) * ((((x - t.x + W) % W) < W / 2) ? t.right : t.left));
-			const rough = ridge(random, [[37, 11], [101, 8], [211, 4]]);
-			c.land((x) => 10 + top(x) + rough(x));
+			const low = ridge(random, [[7, 12], [23, 5]]);
+			c.spire(LANDMARK, 90, 124);
+			c.spire(LANDMARK - 190, 66, 88);
+			c.spire(LANDMARK + 208, 76, 102);
+			c.spire(20, 62, 78);
+			c.spire(880, 70, 90);
+			c.land((x) => 8 + low(x));
+			for (let x = 0; x < W; x += 11) c.boulder(x, low(x) * 0.8, c.between(10, 17), 10 + low(x) * 0.8, { kind: 4, soft: 1.6 });
 		},
-		(c, random) => {
-			const roll = ridge(random, [[9, 30], [27, 8]]), swell = (x: number) => roll(x) * c.valley(x);
-			c.land((x) => 8 + swell(x));
-			for (let x = 0; x < W; x += 4 + Math.floor(random() * 6)) c.fir(x, 7 + swell(x), Math.floor(c.between(9, random() < 0.15 ? 30 : 19)));
-		},
-	],
-	[ // iron thicket: jagged crags, and a ridge of dead wood
-		(c, random) => {
-			const crags = c.spread(19).map((x, i) => ({ x, h: i % 3 === 0 ? c.between(68, 104) : c.between(28, 66), left: c.between(1.4, 4), right: c.between(1.4, 4) }));
-			const top = c.tallest(crags, (t, x) => t.h - c.away(x, t.x) * ((((x - t.x + W) % W) < W / 2) ? t.right : t.left));
-			const teeth = ridge(random, [[93, 11], [257, 7]]);
-			c.land((x) => 12 + Math.max(top(x), 14) + teeth(x) - 6);
-			// the tallest are cloven: a narrow cleft splits the summit in two uneven teeth
-			for (const t of crags.filter((_, i) => i % 3 === 0)) for (let k = 0; k < 22; k += STEP) {
-				const up = top(t.x) + 8 - k;
-				c.run(-(22 - k) / 7, (22 - k) / 9, (dx) => c.put(t.x + 3 + dx + k * 0.12, up, 0));
-			}
-		},
-		(c, random) => {
-			const jag = ridge(random, [[19, 20], [67, 10], [181, 5]]), teeth = (x: number) => jag(x) * c.valley(x);
-			c.land((x) => 8 + teeth(x));
-			for (let x = 3; x < W; x += 9 + Math.floor(random() * 16)) c.snag(x, 6 + teeth(x), Math.floor(c.between(11, 27)));
+		(c) => {
+			c.land(() => 9);
+			c.bushes(16, 13, 1.15);
+			c.heaps(8, () => 9);
+			c.bushes(9, 9);
 		},
 	],
-	[ // last crown: needles of rock and the broken towers of an old kingdom
+	[ // iron thicket: what is left of a high old bridge, two lengths of it with a gap between, stacks and boulders low before it
 		(c, random) => {
-			const rough = ridge(random, [[23, 14], [80, 6]]);
-			c.land((x) => 14 + rough(x));
-			for (const x of c.spread(9)) {
-				const h = c.between(48, 100), half = c.between(5, 10);
-				c.run(-half * 2, half * 2, (dx) => c.column(x + dx, h * Math.max(0, 1 - Math.abs(dx) / (half * 2)) ** 1.9 + 16));
-			}
-			/** a tower with a broken crown, a collar and dark windows */
-			const tower = (at: number, half: number, h: number) => {
-				const broken = Array.from({ length: half * 2 + 1 }, () => Math.floor(random() * 4) * 3);
-				c.run(-half, half, (dx) => c.column(at + dx, h - broken[Math.floor(dx + half)] - (dx > 0 ? dx : 0)));
-				c.run(-half - 2, half + 2, (dx) => c.run(h - 20, h - 17, (up) => c.put(at + dx, up)));
-				for (let up = h - 32; up > 30; up -= 17) c.run(0, 5.5, (y) => c.run(-2, -1, (dx) => c.put(at + dx, up + y, 0)));
-			};
-			tower(150, 8, 108);
-			tower(214, 6, 80);
-			tower(520, 10, 98);
-			tower(668, 5, 112);
-			tower(890, 9, 88);
-			// what is left of a bridge between two of them
-			c.run(156, 213, (x) => c.run(56, 63, (up) => { if (x < 186 || x > 197 || up > 61 + (Math.floor(x) % 3)) c.put(x, up); }));
-			c.run(156, 209, (x) => c.put(x, 64));
+			const low = ridge(random, [[11, 9], [37, 5]]);
+			c.arcade(LANDMARK - 214, LANDMARK - 76, 92, 46);
+			c.arcade(LANDMARK - 6, LANDMARK + 178, 92, 46);
+			c.arcade(906, 998, 78, 46);
+			for (const [at, half, high] of [[30, 14, 40], [120, 16, 48], [LANDMARK - 40, 14, 44], [LANDMARK + 226, 17, 52], [LANDMARK + 270, 12, 32], [846, 14, 42]] as const) c.slabs(at, half, high);
+			for (let x = 0; x < W; x += 10) c.boulder(x, low(x) * 0.8, c.between(10, 17), 11 + low(x), { kind: 6, soft: 1.4 });
 		},
 		(c, random) => {
-			const heap = ridge(random, [[17, 18], [71, 6]]), rough = (x: number) => heap(x) * c.valley(x);
-			c.land((x) => 10 + rough(x));
-			// broken walls with their teeth
-			for (const x of c.spread(7)) {
-				const long = Math.floor(c.between(18, 46)), h = c.between(26, 40);
-				for (let dx = 0; dx < long; dx += STEP) c.column(x + dx, h - (dx % 6 < 3 ? 0 : 3) - (dx > long * 0.6 ? (dx - long * 0.6) * 0.9 : 0));
-				for (let dx = 5; dx < long * 0.6; dx += 9) c.run(h - 13, h - 9, (up) => { c.put(x + dx, up, 0); if (up < h - 10) c.put(x + dx + STEP, up, 0); });
-			}
-			for (const x of c.spread(5)) {
-				const h = c.between(44, 60);
-				const broken = Array.from({ length: 9 }, () => Math.floor(random() * 3) * 3);
-				c.run(-4, 4, (dx) => c.column(x + 60 + dx, h - broken[Math.floor(dx + 4)]));
-				c.run(h - 15, h - 10, (up) => { c.put(x + 60, up, 0); c.put(x + 60 + STEP, up, 0); });
-			}
-			for (let x = 9; x < W; x += 24 + Math.floor(random() * 40)) c.snag(x, 8 + rough(x), Math.floor(c.between(14, 26)));
+			c.land(() => 9);
+			c.bushes(9, 12);
+			c.heaps(10, () => 9);
+			for (let x = 40; x < W; x += 90 + Math.floor(random() * 90)) c.snag(x, 14, Math.floor(c.between(16, 26)));
+			c.bushes(4, 9);
+		},
+	],
+	[ // last crown: stones set on end long ago, one of them leaning, and a gate of two with a slab across
+		(c, random) => {
+			const low = ridge(random, [[9, 9], [29, 5]]);
+			c.block(LANDMARK - 24, 11, 84);
+			c.block(LANDMARK + 25, 12.5, 82);
+			c.block(LANDMARK + 2, 47, 17, { up: 80, lean: 0.04 });
+			c.block(LANDMARK - 176, 13, 88);
+			c.block(LANDMARK - 134, 10, 58);
+			c.block(LANDMARK + 128, 11, 86, { lean: 0.26 });
+			c.block(LANDMARK + 238, 14, 64);
+			c.block(60, 12, 72);
+			c.block(108, 9, 44, { lean: -0.16 });
+			c.block(868, 13, 80);
+			c.block(930, 10, 52);
+			for (let x = 0; x < W; x += 12) c.boulder(x, low(x) * 0.7, c.between(12, 20), 9 + low(x) * 0.8, { kind: 4, soft: 1.2 });
+		},
+		(c) => {
+			c.land(() => 9);
+			c.bushes(8, 11);
+			c.heaps(8, () => 9);
+			for (const x of c.spread(12)) c.boulder(x, 9, c.between(5, 9), c.between(4, 6), { joint: true });
+			c.bushes(6, 9);
 		},
 	],
 ];
@@ -234,8 +323,8 @@ const SHAPES: ((c: Carver, random: () => number) => void)[][] = [
 const channels = (n: number) => [n >> 16, (n >> 8) & 255, n & 255];
 /** What a season does to the rock of an island: the colour its lit, middle and shaded faces go to, and how far on the far mountains and on the hills. */
 const TURN: Partial<Record<Season, { to: readonly [number, number, number, number]; /** by island */ far: readonly number[]; near: readonly number[] }>> = {
-	spring: { to: [0x9cc46a, 0x74a65c, 0x4f8156, 0xb4d67c], far: [0.12, 0.05, 0.05, 0, 0], near: [0.4, 0.16, 0.12, 0.05, 0] },
-	autumn: { to: [0xd09a50, 0xa8743e, 0x74503c, 0xe0b25e], far: [0.22, 0.15, 0.12, 0.1, 0.05], near: [0.78, 0.4, 0.34, 0.3, 0.16] },
+	spring: { to: [0x9cc46a, 0x74a65c, 0x4f8156, 0xb4d67c], far: [0.12, 0.02, 0.05, 0, 0], near: [0.4, 0.06, 0.05, 0.05, 0.03] },
+	autumn: { to: [0xd09a50, 0xa8743e, 0x74503c, 0xe0b25e], far: [0.22, 0.03, 0.03, 0.05, 0.03], near: [0.78, 0.1, 0.1, 0.12, 0.08] },
 	winter: { to: [0xe9f1f9, 0xb7c8db, 0x7d92ae, 0xffffff], far: [0.6, 0.5, 0.55, 0.42, 0.3], near: [0.86, 0.78, 0.78, 0.62, 0.42] },
 };
 /** The four colours of a row of far land in a season: lit, middle, shade, second. */
@@ -245,15 +334,16 @@ export function rockTones(island: number, season: Season, near: boolean): number
 	const by = turn ? (near ? turn.near : turn.far)[n - 1] : 0;
 	return own.map((c, i) => {
 		const a = channels(c);
-		if (!turn || !by) return a;
+		// the grey stones on the green hills know no season but the snow
+		if (!turn || !by || (n === 1 && near && i === 3 && season !== "winter")) return a;
 		// snow makes things lighter, leaves only change their colour
 		const b = season === "winter" ? channels(turn.to[i]) : hueTowards(rgb(c), turn.to[i], 1).map((v) => v * 255);
 		return a.map((v, k) => Math.round(v + (b[k] - v) * by));
 	});
 }
 /**
- * The mountains of an island as raw pixels, two rows: the far ones and the nearer hills. A face turned to the left
- * catches the light; the second colour of the island is its snow, its strata, its rust or its lit stone.
+ * The far land of an island as raw pixels, two rows: the far one with its landmark and the nearer hills. Flat shapes in three near tones;
+ * the second colour of the island is its bushes, its slabs or its snow.
  */
 export function mountainPixels(island: number, season: Season = "summer"): Uint8ClampedArray {
 	const n = biomeIndex(island);
@@ -262,55 +352,15 @@ export function mountainPixels(island: number, season: Season = "summer"): Uint8
 		const random = seeded(41 + row * 56 + n * 977);
 		const c = carve(random);
 		SHAPES[n - 1][row](c, random);
-		const { mask } = c;
-		const [...tones] = rockTones(n, season, row === 1), second = tones.pop()!;
-		// whole pixels here; what is measured on the land is told in sixths again
-		const solid = (x: number, y: number) => y >= 0 && mask[y * WIDE + ((x + WIDE) % WIDE)] === 1;
-		const tops = Array.from({ length: WIDE }, (_, x) => { let y = 0; while (y < HIGH - 1 && !solid(x, y)) y++; return (HIGH - y) * STEP; }), reach = px(7);
-		// the lie of the land, without the bushes and stones on it: the light goes by this, or the faces comb into stripes
-		const lie = tops.map((_, x) => { let sum = 0; for (let k = -reach; k <= reach; k++) sum += tops[(x + k + WIDE) % WIDE]; return sum / (reach * 2 + 1); });
-		const top = (x: number) => lie[((x % WIDE) + WIDE) % WIDE];
-		const facet = ridge(random, [[128, 7], [57, 9]]);
-		// the rock is broken into blocks: each has a lit shoulder, a shaded foot, and here and there a crack between two of them
-		const across = row ? 88 : 64, down_ = row ? 13 : 9, bw = W / across, bh = ROW / down_;
-		const blocks = Array.from({ length: across * (down_ + 2) }, () => ({ x: random(), y: random(), own: random(), crack: random() }));
-		const block = (cx: number, cy: number) => blocks[(cy + 1) * across + (((cx % across) + across) % across)];
+		const { mask, paint } = c, [lit, middle, shade, second] = rockTones(n, season, row === 1), darker = (tone: number[], by: number) => tone.map((v) => Math.round(v * by));
+		const by = [middle, lit, middle, shade, second, darker(shade, 0.74), darker(second, 0.86), darker(second, 1.12).map((v) => Math.min(255, v)), darker(second, 0.62)];
 		for (let col = 0; col < WIDE; col++) for (let line = 0, down = 0; line < HIGH; line++) {
-			if (!solid(col, line)) { down = 0; continue; }
-			const x = col * STEP, y = line * STEP, up = (HIGH - 1 - line) * STEP;
-			// which way this side of the land is turned
-			const slope = top(col + px(6)) - top(col - px(6));
-			const cut = facet(x + down * 0.9) - 8 + Math.max(-14, Math.min(14, slope)) * 0.8;
-			const cx = Math.floor(x / bw), cy = Math.floor(y / bh);
-			let first = 1e9, second_ = 1e9, own = block(cx, cy), dx = 0, dy = 0;
-			for (let j = Math.max(-1, cy - 1); j <= Math.min(down_, cy + 1); j++) for (let i = cx - 1; i <= cx + 1; i++) {
-				const k = block(i, j), ex = x - (i + 0.15 + 0.7 * k.x) * bw, ey = (y - (j + 0.15 + 0.7 * k.y) * bh) * 1.25, d = Math.hypot(ex, ey);
-				if (d < first) { second_ = first; first = d; own = k; dx = ex; dy = ey; } else if (d < second_) second_ = d;
-			}
-			const lit = -0.62 * dx - 0.78 * dy, shoulder = lit > bw * 0.2, foot = lit < -bw * 0.3;
-			let tone = shoulder ? 0 : foot ? 2 : 1;
-			if (cut < -2.5 + own.own * 4) tone = Math.min(2, tone + 1);
-			else if (cut > 5 && tone === 1 && own.own > 0.45) tone = 0;
-			if (second_ - first < 1.15 && own.crack > 0.45) tone = 2;
-			// the edge of a wall or a stack against the sky
-			if (!solid(col - 1, line)) tone = 0;
-			else if (!solid(col + 1, line) || !solid(col + 2, line)) tone = 2;
-			// the last rows are drawn again and again below the strip: one flat tone, or they comb into stripes
-			if (up < 4) tone = 1;
-			let colour = tones[tone];
-			const h = tops[col];
-			if (up < 4) colour = tones[1];
-			else if (n === 1 && down < 2 && tone < 2) colour = second;
-			// benches: bands of another stone, and a lit lip on every shelf
-			else if (n === 2 && (down < 2 || (up + Math.floor(facet(x) * 0.3)) % 19 < 4)) colour = down < 2 ? tones[0] : second;
-			// snow on the heights, ragged below
-			else if (n === 3 && !row && h > 56 && down < (h - 52) * 0.55 + facet(x * 3) * 1.1 - 6) colour = tone === 2 ? channels(0xa4bcdc) : second;
-			else if (n === 3 && row && down < 2 && tone === 0) colour = second;
-			// rust runs down the crags in streaks
-			else if (n === 4 && !row && season !== "winter" && tone < 2 && down < 26 && facet(x * 2.1 + up * 0.35) + facet(x * 0.9 - up * 0.6) > 20) colour = second;
-			// the last light on the western faces
-			else if (n === 5 && tone === 0 && down < 14 + facet(x * 2) && !solid(col - px(2), line)) colour = second;
-			pixels.set([colour[0], colour[1], colour[2], 255], ((line + row * HIGH) * WIDE + col) * 4);
+			const at = line * WIDE + col;
+			if (!mask[at]) { down = 0; continue; }
+			// bare land is paler along its crest and nowhere else; the last rows are drawn again and again below the strip: one tone
+			const own = paint[at], crest = n === 1 ? 4 + 3 * Math.sin(col * STEP * 0.05) : 2;
+			const colour = (HIGH - 1 - line) * STEP < 4 ? middle : own || down >= crest ? by[own] : lit;
+			pixels.set([colour[0], colour[1], colour[2], 255], (at + row * HIGH * WIDE) * 4);
 			down += STEP;
 		}
 	}

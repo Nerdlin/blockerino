@@ -86,6 +86,8 @@ export const SIEGE_CONFIG = {
 			rune: { radius: 6, power: 0.24, flicker: 0.5, halo: 0.2 },
 			cave: { radius: 17, power: 1.35, flicker: 0.12, halo: 0.12 },
 			blast: { radius: 30, power: 2, flicker: 0.2, halo: 0.4 },
+			/** the crown in the air and in the grass: small, soft, round and yellow */
+			crown: { radius: 4.5, power: 0.7, flicker: 0.05, halo: 0.6 },
 			/** the light on what the rider can pay for */
 			glow: { radius: 7, power: 0.75, flicker: 0, halo: 0.1 },
 		},
@@ -96,13 +98,15 @@ export const SIEGE_CONFIG = {
 		contactShadow: 0.32,
 	},
 
-	fog: { ground: 0.3, water: 0.34, groundHeight: px(26), waterHeight: px(20), speed: 5 * PIX, scale: 46 * PIX, steps: 5, vignette: 0.2, /** air between the near forest and the village */ veil: 0.5 },
+	fog: { ground: 0.3, water: 0.34, groundHeight: px(26), waterHeight: px(20), speed: 5 * PIX, scale: 46 * PIX, steps: 5, vignette: 0.2, /** and on the open sea */ seaVignette: 0.72, /** air between the near forest and the village */ veil: 0.5 },
 
 	/** The look of each time of day. `ambient` multiplies the world, `haze` colours the distance and the fog. */
 	phases: {
 		dawn: { top: 0x46588f, mid: 0xb98fab, low: 0xffd8a2, ambient: 0xdcc8c6, haze: 0xd9b3b0, tint: 0xfff0e6, stars: 0.12, fog: 1.35, sun: 0xffd98c, water: 0x3c4a6a },
 		day: { top: 0x4f86c0, mid: 0x93bdd8, low: 0xe9e4c8, ambient: 0xfffaf0, haze: 0xb2cbd2, tint: 0xffffff, stars: 0, fog: 0.5, sun: 0xfff3c4, water: 0x2e5672 },
 		dusk: { top: 0x3b3a72, mid: 0xb3597c, low: 0xffb257, ambient: 0xf0b48c, haze: 0xc98679, tint: 0xfff0dc, stars: 0.1, fog: 0.9, sun: 0xffc06a, water: 0x43385e },
+		/** the evening before the red moon: the sun itself is a dull red disc in a broad red glow, the sky goes grey-mauve */
+		omen: { top: 0x3d3a50, mid: 0x5f5672, low: 0x80708c, ambient: 0xb09aa8, haze: 0x766a84, tint: 0xf8ecf0, stars: 0.35, fog: 1, sun: 0xc85a4a, water: 0x2e2a3e },
 		night: { top: 0x080c22, mid: 0x171d42, low: 0x3a3b68, ambient: 0x64719f, haze: 0x323b66, tint: 0xeef2ff, stars: 1, fog: 1.1, sun: 0xdfe9ff, water: 0x0f1734 },
 		blood: { top: 0x16030d, mid: 0x460d20, low: 0x94293a, ambient: 0x8d4a56, haze: 0x51182a, tint: 0xffe2dc, stars: 0.35, fog: 1.3, sun: 0xff6a5a, water: 0x2a0a1c },
 		/** the revenge for a portal: no moon and no stars, the air itself is dark wine, and red mist creeps over the water */
@@ -113,6 +117,8 @@ export const SIEGE_CONFIG = {
 	phaseSpeed: { hours: 0.09, night: 0.2, sudden: 0.85, /** a few seconds after the portal falls it is dark */ wrath: 0.45 },
 	/** red mist on the water: how much of it, at each of the red hours */
 	redMist: { blood: 0.4, wrath: 1 },
+	/** the broad red glow round the sun and the moon of such a day */
+	redGlow: { omen: 1, blood: 0.75 },
 	/** Seconds of the daytime spent on the sunrise and, before the raid, on the golden sunset. */
 	dawnSeconds: 9, duskFrom: (DAY_MS - GOLDEN_MS) / 1000, duskIntoNight: 2,
 	/** Seconds from morning to the march and from the march to the first blow: the way of the sun and of the moon. */
@@ -132,11 +138,12 @@ export const SIEGE_CONFIG = {
 	 *  how bright above, how solid        lift: sixths of a cell the far mountains and the hills are raised
 	 *  air: share of the haze on mountains, hills, far forest, middle forest     sink: sixths of a cell the two far forests stand lower
 	 *  wood: [colour, amount, brightness] of the far forests     leaf, grass: multiply the near trees and the grass
-	 *  rock: the three tones (lit, middle, shade) of the far mountains and of the hills, and the second colour of each
+	 *  rock: three near tones (lit, middle, shade) of the far land and of the nearer row, and the second colour of each
+	 *  the colour of a day is the day's own: a land gives it a light touch; `night`: what it gives the dark hours, where that is more
 	 */
 	biomes: {
 		/** how much of a biome shows at each hour: the blood moon stays red, the night stays blue */
-		strength: { dawn: 0.8, day: 1, dusk: 0.75, night: 0.6, blood: 0.3, wrath: 0.25, cave: 0 },
+		strength: { dawn: 0.8, day: 1, dusk: 0.75, omen: 0.25, night: 0.6, blood: 0.3, wrath: 0.25, cave: 0 },
 		list: [
 			{ // 1. the green shore
 				sky: { top: [0x4f8ab8, 0.3, 1], mid: [0x97c4c0, 0.35, 1], low: [0xffe2a0, 0.55, 1.02], haze: [0xc2d2a4, 0.5, 1], water: [0x2e6668, 0.3, 1] },
@@ -144,39 +151,43 @@ export const SIEGE_CONFIG = {
 				clouds: { cover: 0, height: 0.42, spread: 0.36, stretch: 1, dark: 1, bright: 1, alpha: 1 },
 				lift: [20, 24], air: [0.4, 0.34, 0.58, 0.38], sink: [34, 14], wood: [0x8aa84a, 0.14, 1],
 				leaf: 0xffffff, grass: 0xffffff,
-				rock: { far: [0xa3b8b0, 0x7b989c, 0x567484], farSecond: 0xc2d0b0, near: [0x7ea261, 0x628a56, 0x4a7050], nearSecond: 0x95b56a },
+				rock: { far: [0x9cb6ae, 0x8faba6, 0x7f9d9c], farSecond: 0xc2d0b0, near: [0x7fa263, 0x6f955c, 0x5c8455], nearSecond: 0x9aa39c },
 			},
 			{ // 2. the quarry hills
-				sky: { top: [0x6b86a6, 0.6, 0.97], mid: [0xbcaa92, 0.65, 0.98], low: [0xf0c478, 0.7, 0.98], haze: [0xc69c6c, 0.72, 0.94], water: [0x5a5a52, 0.45, 1] },
-				ambient: 0xfff4e4, sun: 0xffe6b4, grade: 0xfff6e8, fog: 1,
-				clouds: { cover: -0.07, height: 0.34, spread: 0.45, stretch: 0.8, dark: 0.96, bright: 1, alpha: 0.8 },
-				lift: [18, 28], air: [0.3, 0.22, 0.56, 0.4], sink: [56, 36], wood: [0x8c8240, 0.34, 0.86],
-				leaf: 0xfff0d4, grass: 0xf0dcae,
-				rock: { far: [0xd8a05c, 0xad7a50, 0x715a58], farSecond: 0x7c8294, near: [0xb48c60, 0x8c6e58, 0x605356], nearSecond: 0x7e7c80 },
+				/** blue above and lilac low down by day, pale sand low in the morning */ sky: { top: [0x6b9ade, 0.6, 1], mid: [0x9fb0ea, 0.75, 1], low: [0xbcbcf0, 0.85, 1], haze: [0xa8add6, 0.8, 0.98], water: [0x48587c, 0.5, 1] },
+				dawn: { low: [0xcdb99a, 0.82, 0.96], mid: [0xaaa196, 0.7, 0.98], haze: [0xb3a998, 0.74, 0.97] },
+				ambient: 0xf6f6fa, sun: 0xfff0d8, grade: 0xf8f8fc, fog: 1.2,
+				clouds: { cover: 0.05, height: 0.34, spread: 0.45, stretch: 0.8, dark: 0.98, bright: 1, alpha: 1 }, /** small clouds go by before the far land: how many of them */ puffs: 0.2,
+				lift: [18, 28], air: [0.3, 0.22, 0.56, 0.4], sink: [56, 36], wood: [0x5a6e62, 0.4, 0.9],
+				leaf: 0xf0f4ec, grass: 0xe6e8d2,
+				rock: { far: [0x93a1bd, 0x7c8aa8, 0x6b7796], farSecond: 0x77778f, near: [0xa9b7d0, 0x8b9ab8, 0x6f7d9e], nearSecond: 0x6f8a86 },
 			},
 			{ // 3. the pine ridge
-				sky: { top: [0x2f6484, 0.75, 0.9], mid: [0x6fa4b4, 0.75, 0.94], low: [0xcfe8ea, 0.8, 1], haze: [0x8ab4bc, 0.8, 0.98], water: [0x1f5060, 0.55, 0.95] },
-				ambient: 0xe8f6ff, sun: 0xeaf6ff, grade: 0xeef9ff, fog: 1.55,
-				clouds: { cover: 0.04, height: 0.48, spread: 0.34, stretch: 0.85, dark: 0.96, bright: 1.02, alpha: 1 },
-				lift: [16, 36], air: [0.36, 0.3, 0.64, 0.42], sink: [46, 26], wood: [0x2f6a68, 0.55, 0.94],
-				leaf: 0xd2ecea, grass: 0xc4ded2,
-				rock: { far: [0x7f9cb8, 0x5d7a9c, 0x435c80], farSecond: 0xeef6fc, near: [0x3d6a6a, 0x2c5358, 0x213f48], nearSecond: 0xc4dce2 },
+				sky: { top: [0x5f92d6, 0.25, 1], mid: [0x9db8ec, 0.3, 0.96], low: [0xcfd6f6, 0.35, 1], haze: [0xb2bee4, 0.45, 1], water: [0x3c5a7a, 0.3, 1] },
+				night: { sky: { top: [0x2f6484, 0.75, 0.9], mid: [0x6fa4b4, 0.75, 0.94], low: [0xcfe8ea, 0.8, 1], haze: [0x8ab4bc, 0.8, 0.98], water: [0x1f5060, 0.55, 0.95] }, ambient: 0xe8f6ff, sun: 0xeaf6ff, grade: 0xeef9ff, fog: 1.55 },
+				ambient: 0xf6faff, sun: 0xfaf8f0, grade: 0xf8fcff, fog: 1.25,
+				clouds: { cover: 0.02, height: 0.44, spread: 0.34, stretch: 0.85, dark: 0.98, bright: 1.02, alpha: 1 },
+				lift: [18, 28], air: [0.44, 0.24, 0.6, 0.4], sink: [46, 26], wood: [0x4f7f80, 0.2, 1],
+				leaf: 0xeef6f4, grass: 0xeaf2ea,
+				rock: { far: [0x96a4d4, 0x8492c4, 0x7583b4], farSecond: 0x8a9cb4, near: [0xb2bfdc, 0x95a4c6, 0x7a89ac], nearSecond: 0x7f9a8c },
 			},
 			{ // 4. the iron thicket
-				sky: { top: [0x3e4454, 0.88, 0.66], mid: [0x6e6a72, 0.88, 0.74], low: [0xc08a68, 0.82, 0.84], haze: [0x7e6c6c, 0.82, 0.78], water: [0x3a3236, 0.6, 0.85] },
-				ambient: 0xeee2dc, sun: 0xe8c8a8, grade: 0xfaf0ea, fog: 1.25,
-				clouds: { cover: 0.17, height: 0.3, spread: 0.3, stretch: 0.7, dark: 0.62, bright: 0.8, alpha: 1.45 },
-				lift: [22, 42], air: [0.26, 0.2, 0.56, 0.38], sink: [58, 34], wood: [0x6e5448, 0.62, 0.84],
-				leaf: 0xdcc6b8, grass: 0xd4b496,
-				rock: { far: [0xa06048, 0x6a5460, 0x444254], farSecond: 0xc0764a, near: [0x5e4a4a, 0x443a42, 0x2e2a34], nearSecond: 0x8a5a40 },
+				sky: { top: [0x7f8c9c, 0.2, 1], mid: [0xc4b68c, 0.25, 1], low: [0xf2dc96, 0.4, 1], haze: [0xb8b49c, 0.4, 1], water: [0x4a4e48, 0.3, 1] },
+				night: { sky: { top: [0x3e4454, 0.88, 0.66], mid: [0x6e6a72, 0.88, 0.74], low: [0xc08a68, 0.82, 0.84], haze: [0x7e6c6c, 0.82, 0.78], water: [0x3a3236, 0.6, 0.85] }, ambient: 0xeee2dc, sun: 0xe8c8a8, grade: 0xfaf0ea, fog: 1.25 },
+				ambient: 0xfaf6f0, sun: 0xffeec4, grade: 0xfcf8f2, fog: 1.1,
+				clouds: { cover: 0.03, height: 0.36, spread: 0.36, stretch: 0.85, dark: 0.94, bright: 1, alpha: 1 },
+				lift: [18, 28], air: [0.3, 0.22, 0.56, 0.38], sink: [58, 34], wood: [0x7a6e58, 0.2, 0.96],
+				leaf: 0xf6eee2, grass: 0xf2e8d8,
+				rock: { far: [0x858a88, 0x737977, 0x646a69], farSecond: 0x6f7468, near: [0xa9a898, 0x8a897c, 0x6e6d63], nearSecond: 0x7d7f60 },
 			},
 			{ // 5. the last crown
-				sky: { top: [0x2c2c50, 0.85, 0.56], mid: [0x5a4c62, 0.8, 0.68], low: [0xd8a26a, 0.8, 0.9], haze: [0x564660, 0.8, 0.64], water: [0x2a2040, 0.7, 0.8] },
-				ambient: 0xf0e2f0, sun: 0xffc05a, grade: 0xfff2f4, fog: 0.62,
-				clouds: { cover: 0.03, height: 0.5, spread: 0.42, stretch: 0.45, dark: 0.66, bright: 1.05, alpha: 1.3 },
-				lift: [20, 44], air: [0.16, 0.1, 0.46, 0.3], sink: [62, 40], wood: [0x3c2a5c, 0.7, 0.62],
-				leaf: 0xd2bcdc, grass: 0xbc9cb4,
-				rock: { far: [0x6a3668, 0x42224e, 0x2a1638], farSecond: 0xe08a50, near: [0x34183a, 0x261030, 0x1a0a24], nearSecond: 0x8c4448 },
+				sky: { top: [0x8f95a2, 0.3, 1], mid: [0xbabcc4, 0.3, 1], low: [0xdcdce2, 0.4, 1], haze: [0xbfc0c8, 0.45, 1], water: [0x4c5058, 0.3, 1] },
+				night: { sky: { top: [0x2c2c50, 0.85, 0.56], mid: [0x5a4c62, 0.8, 0.68], low: [0xd8a26a, 0.8, 0.9], haze: [0x564660, 0.8, 0.64], water: [0x2a2040, 0.7, 0.8] }, ambient: 0xf0e2f0, sun: 0xffc05a, grade: 0xfff2f4, fog: 0.62 },
+				ambient: 0xf8f6fa, sun: 0xfff0d8, grade: 0xfaf8fc, fog: 1.6,
+				clouds: { cover: 0.08, height: 0.4, spread: 0.42, stretch: 0.75, dark: 0.95, bright: 1.02, alpha: 1 },
+				lift: [18, 28], air: [0.42, 0.26, 0.56, 0.38], sink: [62, 40], wood: [0x5f6a70, 0.25, 0.94],
+				leaf: 0xf2eef4, grass: 0xeeeaec,
+				rock: { far: [0x9a9ba4, 0x86888f, 0x75777f], farSecond: 0x8a8c90, near: [0xb0b2b7, 0x94969c, 0x7a7c84], nearSecond: 0x7f8878 },
 			},
 		],
 	},

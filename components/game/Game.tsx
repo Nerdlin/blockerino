@@ -20,12 +20,18 @@ import { createRandomHand, createRandomHandWorklet, createSeededHand, getDailyPu
 import { movedBeyondDropTarget, useWebDragRelease } from '@/hooks/useWebDragRelease';
 import { useReportDragging } from '@/hooks/useReportDragging';
 import HandPieces from '@/components/game/HandPieces';
-import { GameModeType, activeComboAtom, nightDepthAtom, useAppStateValue } from '@/hooks/useAppState';
+import { GameModeType, activeComboAtom, nightDepthAtom, useAppStateValue, useSetAppState } from '@/hooks/useAppState';
 import { nightDepth } from '@/constants/NightSky';
 import { applyPerk, buyPerk, initialSiegeState, perkPrice, pickPerkOffer, siegeLines, siegeAfterMove, siegeDifficulty, type SiegePerk, type SiegeState } from '@/constants/Siege';
 import { recordNights } from '@/constants/SiegeRecord';
 import { frontAtom } from '@/constants/CampFront';
 import { bankRun, closeRun, loadCamp, nightPay } from '@/constants/CampStore';
+import { leaveSortieAtom, siegeState } from '@/constants/SortieExit';
+import { payRun } from '@/constants/RunPayout';
+import { gameAlert } from '@/constants/GameDialog';
+import { reportWinterGame } from '@/constants/WinterEvent';
+import { recordChallengeResult } from '@/constants/ChallengeProgress';
+import { useShopState } from '@/constants/Shop';
 import { NIGHT_MS, type Strike } from '../camp/BoardBattle';
 import { syncSiegeNights } from '@/constants/SiegeSync';
 import { bonusCamp, toolsOf } from '@/constants/Works';
@@ -39,7 +45,7 @@ import GameOverModal from '../GameOverModal';
 import { ScorePopup } from './ScorePopup';
 import { useAtom, useSetAtom, useStore } from 'jotai';
 import FirstRunCoach from './FirstRunCoach';
-import { firstRunCoachAtom, markFirstRunDone } from '@/constants/FirstRun';
+import { firstRunCoachAtom, markFirstRunDone, markGameFinished } from '@/constants/FirstRun';
 import { track } from '@/constants/Analytics';
 import { useDiscordGamePresence } from '@/hooks/useDiscordGamePresence';
 import SecondChanceModal from '../SecondChanceModal';
@@ -487,14 +493,17 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 		}, { immediate });
 	};
 
-	const finishGame = (reason?: GameOverReason) => {
+	/** `quietly`: the player leaves by himself, so the run is counted and paid without the window of the end */
+	const finishGame = (reason?: GameOverReason, quietly = false) => {
 		if (isGameOverRef.current) return;
 		isGameOverRef.current = true;
 		setActiveCombo(0);
 		secondChanceDecisionLockedRef.current = true;
 		setSecondChanceReason(null);
-		setGameOverReason(reason ?? null);
-		setIsGameOver(true);
+		if (!quietly) {
+			setGameOverReason(reason ?? null);
+			setIsGameOver(true);
+		}
 		recordAchievementProgress({ soloGamesFinished: 1 });
 		if (isSiege) {
 			const survived = siege.value.nights;
@@ -504,7 +513,7 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 			});
 			// however a sortie ends, the camp and its islands stay as they are: the crown is lost only in the camp itself
 			closeRun({ nights: survived, coins: siegeHaul.current.coins, bonus: siegeHaul.current.bonus });
-			track("siege_over", { nights: survived, score: Math.floor(score.value), reason: reason ?? null });
+			track("siege_over", { nights: survived, score: Math.floor(score.value), reason: quietly ? "left" : reason ?? null });
 		}
 		recordSeasonPassGame(sourceForGameMode(gameMode), { score: Math.floor(score.value), durationMs: Date.now() - gameStartedAtRef.current });
 		if (gameMode === GameModeType.Rescue) recordQuestProgress('rescue');
@@ -518,6 +527,36 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 		}
 		clearActiveGame();
 	};
+
+	const [setAppState] = useSetAppState();
+	const { awardCoins } = useShopState();
+	/** Out of the sortie and straight back into the Siege: the coins of its nights are in the camp's purse already, the rest is paid here. */
+	const leaveSortie = () => {
+		if (!isGameOverRef.current) {
+			const points = Math.floor(score.value);
+			if (points > 0 || siegeNow.current.nights > 0) {
+				finishGame(undefined, true);
+				void reportWinterGame();
+				void markGameFinished();
+				void recordChallengeResult(gameMode, points);
+				void payRun(awardCoins, gameMode, points, jotai);
+			} else clearActiveGame(); // not a move made: nothing to count
+		}
+		setAppState(siegeState());
+	};
+	const askToLeave = () => gameAlert(t("siege.leaveTitle"), t("siege.leaveText"), [
+		{ text: t("siege.stay"), style: "cancel" },
+		{ text: t("siege.leave"), style: "destructive", onPress: () => leaveRef.current() },
+	]);
+	// the settings lie over the game and call the same way out
+	const leaveRef = useRef(leaveSortie);
+	useEffect(() => { leaveRef.current = leaveSortie; });
+	const offerExit = useSetAtom(leaveSortieAtom);
+	useEffect(() => {
+		if (!isSiege) return;
+		offerExit({ leave: () => leaveRef.current() });
+		return () => offerExit(null);
+	}, [isSiege, offerExit]);
 
 	// a level ends won (the goal is met) or lost (no limit left, no room for a piece)
 	const finishLevel = (won: boolean, left: number) => {
@@ -898,7 +937,7 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 		<SafeAreaView style={[styles.root, { backgroundColor: 'transparent' }]}>
 			<GestureHandlerRootView style={styles.root}>
 				<View style={styles.root}>
-					<StickyGameHud gameMode={gameMode} score={score}></StickyGameHud>
+					<StickyGameHud gameMode={gameMode} score={score} onLeave={isSiege && !isGameOver ? askToLeave : undefined}></StickyGameHud>
 					<DndProvider disabled={covered} dragGain={dragGain} shouldDropWorklet={pieceOverlapsRectangle} springConfig={SPRING_CONFIG_MISSED_DRAG} onBegin={handleBegin} onFinalize={handleFinalize} onDragEnd={handleDragEnd} onUpdate={handleUpdate}>
 						<StatsGameHud score={score} combo={combo} lastBrokenLine={lastBrokenLine} handSize={handSize} gameMode={gameMode} timeRemaining={timeRemaining} movesRemaining={movesRemaining} />
 						{level && <LevelHud level={level} score={score} lines={levelLines} bestCombo={levelBestCombo} gemsLeft={levelGems} movesRemaining={movesRemaining} timeRemaining={timeRemaining} width={GRID_BLOCK_SIZE * boardLength + 6} />}

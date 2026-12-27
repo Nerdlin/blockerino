@@ -101,16 +101,16 @@ export function phaseFor(d: DayInput): PhaseId {
 	if (d.cave) return "cave";
 	// it takes the place of the hour, and the hour is there again after it
 	if (d.wrath) return d.stage === "walk" || d.stage === "attack" ? "wrath" : "day";
-	const night = d.blood ? "blood" : "night";
-	if (d.threat !== undefined) return d.dark ? night : d.threat > 0.2 ? "dusk" : "day";
+	const night = d.blood ? "blood" : "night", dusk = d.blood ? "omen" : "dusk";
+	if (d.threat !== undefined) return d.dark ? night : d.threat > 0.2 ? dusk : "day";
 	// a quiet night without a raid stays a day, as the rules have it
-	if (!d.dark) return d.stage === "die" || (d.stage === "away" && d.age < C.dawnSeconds) ? "dawn" : d.stage === "away" && d.age > C.duskFrom ? "dusk" : "day";
-	if (d.stage === "walk") return d.age < C.duskIntoNight ? "dusk" : night;
+	if (!d.dark) return d.stage === "die" || (d.stage === "away" && d.age < C.dawnSeconds) ? "dawn" : d.stage === "away" && d.age > C.duskFrom ? dusk : "day";
+	if (d.stage === "walk") return d.age < C.duskIntoNight ? dusk : night;
 	return d.stage === "die" ? "dawn" : night;
 }
 
-export type Look = Record<"top" | "mid" | "low" | "ambient" | "haze" | "tint" | "sun" | "water", [number, number, number]> & { stars: number; fog: number; /** red mist on the water, 0..1 */ mist: number; /** 1 by day, 0 at night */ day: number; /** 0..1 how warm the light of the hour is, whatever the season */ warm: number; /** the clouds: more or fewer, below, above, how solid */ cover: number; dark: number; bright: number; solid: number; /** how much more of the far land is lost in the air, 0..1 */ veil: number };
-const DAY: Record<PhaseId, number> = { dawn: 0.6, day: 1, dusk: 0.45, night: 0, blood: 0, wrath: 0, cave: 0 };
+export type Look = Record<"top" | "mid" | "low" | "ambient" | "haze" | "tint" | "sun" | "water", [number, number, number]> & { stars: number; fog: number; /** red mist on the water, 0..1 */ mist: number; /** the red glow round the disc, 0..1 */ glow: number; /** 1 by day, 0 at night */ day: number; /** 0..1 how warm the light of the hour is, whatever the season */ warm: number; /** the clouds: more or fewer, below, above, how solid */ cover: number; dark: number; bright: number; solid: number; /** how much more of the far land is lost in the air, 0..1 */ veil: number };
+const DAY: Record<PhaseId, number> = { dawn: 0.6, day: 1, dusk: 0.45, omen: 0.42, night: 0, blood: 0, wrath: 0, cave: 0 };
 export const rgb = (n: number): [number, number, number] => [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
 
 const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
@@ -133,9 +133,9 @@ export function lookOf(id: PhaseId, season?: Season, island?: number, sky?: DayS
 	// underground there is no season
 	const tone = season && id !== "cave" ? SIEGE_CONFIG.seasons[season] : undefined;
 	if (tone) for (let i = 0; i < 3; i++) { ambient[i] *= tone[i]; haze[i] *= tone[i]; }
-	const look: Look = { top: rgb(p.top), mid: rgb(p.mid), low: rgb(p.low), ambient, haze, tint: rgb(p.tint), sun: rgb(p.sun), water: rgb(p.water), stars: p.stars, fog: p.fog, mist: id === "blood" || id === "wrath" ? SIEGE_CONFIG.redMist[id] : 0, day: DAY[id], warm, cover: 0, dark: 1, bright: 1, solid: 1, veil: 0 };
+	const look: Look = { top: rgb(p.top), mid: rgb(p.mid), low: rgb(p.low), ambient, haze, tint: rgb(p.tint), sun: rgb(p.sun), water: rgb(p.water), stars: p.stars, fog: p.fog, mist: id === "blood" || id === "wrath" ? SIEGE_CONFIG.redMist[id] : 0, glow: id === "blood" || id === "omen" ? SIEGE_CONFIG.redGlow[id] : 0, day: DAY[id], warm, cover: 0, dark: 1, bright: 1, solid: 1, veil: 0 };
 	if (id === "cave") return look;
-	const land = biomeLook(look, SIEGE_CONFIG.biomes.strength[id], biomeOf(island));
+	const land = biomeLook(look, SIEGE_CONFIG.biomes.strength[id], biomeOf(island), id);
 	if (!sky) return land;
 	const share = SIEGE_CONFIG.skies.share[biomeIndex(island) - 1];
 	return blendLook(skyLook(land, id, sky.own, share), skyLook(land, id, sky.other, share), sky.lean);
@@ -179,9 +179,13 @@ function skyLook(look: Look, phase: PhaseId, id: SkyId, share: number): Look {
 	out.stars = look.stars * (1 + (hour.stars - 1) * share);
 	return out;
 }
-function biomeLook(look: Look, strength: number, biome: (typeof SIEGE_CONFIG.biomes.list)[number]): Look {
+type Tone = readonly [color: number, amount: number, gain: number];
+function biomeLook(look: Look, strength: number, land: (typeof SIEGE_CONFIG.biomes.list)[number], id: PhaseId): Look {
+	const biome = "night" in land && (id === "night" || id === "blood" || id === "wrath") ? { ...land, ...land.night } : land;
+	// some lands have a morning of their own
+	const early: Partial<Record<"top" | "mid" | "low" | "haze" | "water", Tone>> = id === "dawn" && "dawn" in land ? land.dawn : {};
 	for (const key of ["top", "mid", "low", "haze", "water"] as const) {
-		const [to, amount, gain] = biome.sky[key];
+		const [to, amount, gain] = early[key] ?? biome.sky[key];
 		// darker or lighter only while there is daylight to take from
 		look[key] = hueTowards(look[key], to, amount * strength, 1 + (gain - 1) * look.day);
 	}

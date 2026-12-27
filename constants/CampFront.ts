@@ -67,6 +67,8 @@ export type Front = {
 	mounted?: boolean;
 	chase?: Chase;
 	defeated?: boolean;
+	/** how many days the crown was his, kept for the plate of a lost reign */
+	held?: number;
 
 	squads?: Squad[];
 	/** fire barrels in the stack by the workshop, one for a shot */
@@ -166,7 +168,7 @@ export function landmark(x: number, inset = 0, afloat = false): Landmark | null 
 	if (Math.abs(x - SITE.stocks) < 9) return "stocks";
 	if (Math.abs(x - SITE.mine) < 7) return "mine";
 	if (Math.abs(x - SITE.bell - inset) < 4) return "bell";
-	if (Math.abs(x - (afloat ? SITE.keeper + inset : CORE_X + 18)) < 3) return "vault";
+	if (Math.abs(x - (afloat ? SITE.keeper + inset : SITE.gems)) < 3) return "vault";
 	if (Math.abs(x - HERMIT_X) < 4) return "sage";
 	if (Math.abs(x - SHRINE_X) < 5) return "shrine";
 	if (Math.abs(x - PIER_X - inset) < 10) return "boat";
@@ -584,7 +586,7 @@ export function chasePosition(chase: Chase, now: number) {
 	return { x: thiefAt(chase, ms).x, carrying: carrying(chase, ms), escaped: !chase.slain && now >= chaseEnd(chase) };
 }
 /** Nothing is left but what the old king has taught. */
-export const lostFront = (front: Front): Front => ({ ...freshFront, ...(front.taught ? { taught: true } : {}), defeated: true });
+export const lostFront = (front: Front): Front => ({ ...freshFront, ...(front.taught ? { taught: true } : {}), ...(front.defeated ? (front.held ? { held: front.held } : {}) : { held: (front.days ?? 0) + 1 }), defeated: true });
 /** Ends a chase that has run its time; with `strikeAt` the rider swings there and may cut the thief down first. */
 export function resolveChase(front: Front, now: number, strikeAt?: number): Front {
 	const { chase } = front;

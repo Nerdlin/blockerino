@@ -240,7 +240,7 @@ export class SiegeEngine {
 		this.snow = state.season === "winter" ? 1 : 0;
 		this.ridges = { island, season: state.season, art: new Turning(null, mountains(island, state.season), ...this.ridgeSize) };
 		this.passes = {
-			sky: new Pass("siege-sky", SKY, { uTop: v3(), uMid: v3(), uLow: v3(), uHaze: v3(), uSun: v3(), uAmbient: v3(), uDisc: v4(), uTime: f(), uStars: f(), uHorizon: f(180), uDay: f(1), uScroll: v4(), uShore: v4(), uWater: v3(), uCloud: v4(), uCloudTone: v4(), uAir: v4(), uLift: v4(), uGrove: v4(), uShade: f(1), uWall: v4() }, { uColumns: this.columns, uMountains: this.ridges.art.texture, uForest: Texture.EMPTY }),
+			sky: new Pass("siege-sky", SKY, { uTop: v3(), uMid: v3(), uLow: v3(), uHaze: v3(), uSun: v3(), uAmbient: v3(), uDisc: v4(), uTime: f(), uStars: f(), uHorizon: f(180), uDay: f(1), uScroll: v4(), uShore: v4(), uWater: v3(), uCloud: v4(), uCloudTone: v4(), uGlow: v3(), uAir: v4(), uLift: v4(), uGrove: v4(), uShade: f(1), uWall: v4() }, { uColumns: this.columns, uMountains: this.ridges.art.texture, uForest: Texture.EMPTY }),
 			light: new Pass("siege-light", LIGHT, { uAmbient: v3(), uLamps: v4(L.max), uColors: v4(L.max), uCount: f(), uRelief: f(L.relief), uGround: f(), uShadow: f(L.contactShadow), uDusk: v4(), uShaft: v3(), uTime: f(), uCamera: f() }, { uSky: this.targets.sky, uWorld: this.targets.world, uColumns: this.columns }),
 			water: new Pass("siege-water", WATER, { uDeep: v3(), uGlint: v3(), uTime: f(), uLine: f(), uBottom: f(VH), uCamera: f(), uShore: f(), uMirror: v4(), uDash: v4(), uMix: v4(), uTorch: v4() }, { uScene: this.targets.lit, uColumns: this.columns }),
 			air: new Pass("siege-atmosphere", ATMOSPHERE, { uHaze: v3(), uTint: v3(), uFog: v4(), uFogMove: v4(), uDusk: v4(), uTime: f(), uCamera: f(), uGround: f(), uLine: f(), uVignette: f(), uBottom: f(VH), uWidth: f(VW), uGlare: f() }, { uScene: this.targets.wet, uColumns: this.columns }),
@@ -414,7 +414,12 @@ export class SiegeEngine {
 	private follow(dt: number, snapped: boolean) {
 		const s = this.state, C = SIEGE_CONFIG.camera, view = s.width / CELL;
 		this.cameraWas = this.camera.x;
-		if (s.watch) {
+		const gaze = s.gaze?.value ?? -1;
+		if (gaze >= 0) {
+			// an easy spring, so that the eye turns and does not jump; let go, the lead brings it back to the rider the same way
+			this.camera = springStep(this.camera, clampCamera(gaze, view, s.bounds[0], s.bounds[1]), 16, 8, dt);
+			this.lead = { x: this.camera.x - this.hero.x, v: 0 };
+		} else if (s.watch) {
 			const aim = this.aim();
 			if (Math.abs(aim - this.camera.x) > 45) this.camera = { x: aim, v: 0 };
 			else this.camera = springStep(this.camera, aim, C.stiffness, C.damping, dt);
@@ -492,6 +497,9 @@ export class SiegeEngine {
 		const rode = this.hero.turns;
 		this.hero = heroStep(this.hero, s.hero.value, dt, C.hero, this.mirror.layered ? C.hero.bobLayered : C.hero.bobGallop, s.legs);
 		// aboard, the ship carries him: he stands on her deck, facing the bow
+		// the edges of the picture go dark while she is out at sea, and light up slowly off the new shore
+		const out = s.castOff !== undefined && campNow() >= s.castOff ? 1 : 0;
+		this.sea = s.still ? out : this.sea + Math.max(-dt * 0.4, Math.min(dt * 0.6, out - this.sea));
 		if (s.castOff !== undefined && campNow() >= s.castOff - 500) this.hero = { ...heroAt(s.hero.value), ridden: this.hero.ridden, turns: this.hero.turns, way: -1 };
 		const snapped = Math.abs(this.hero.x - this.heroWas) > 3;
 		if (snapped) this.heroWas = this.hero.x;
@@ -639,11 +647,11 @@ export class SiegeEngine {
 		if (!s.day.cave) {
 			this.passes.sky.set({
 				uTop: look.top, uMid: look.mid, uLow: look.low, uHaze: look.haze, uSun: look.sun, uAmbient: look.ambient, uTime: this.time, uStars: look.stars, uHorizon: horizon, uDay: look.day,
-				uDisc: [VW / 2 + Math.round(this.disc.x), Math.round(this.disc.y), (this.disc.moon ? 11 : 13) * PIX, 1],
+				uDisc: [VW / 2 + Math.round(this.disc.x), Math.round(this.disc.y), (this.disc.moon ? 11 : 13) * PIX, 1 - this.cloudy],
 				uScroll: [Math.floor(left * par.clouds), Math.floor(left * par.hills), Math.floor(left * par.farForest), Math.floor(left * par.midForest)],
 				uShore: shore === undefined ? [-100000, -100000, px(120), 0] : [forestEdge(shore, middle, par.farForest), forestEdge(shore, middle, par.midForest), px(120), 1],
 				uWater: look.water,
-				uCloud: [cloud.cover + look.cover, cloud.height, cloud.spread, cloud.stretch], uCloudTone: [cloud.dark * look.dark, cloud.bright * look.bright, cloud.alpha * look.solid, 0],
+				uCloud: [cloud.cover + look.cover, cloud.height, cloud.spread, cloud.stretch], uCloudTone: [cloud.dark * look.dark, cloud.bright * look.bright, cloud.alpha * look.solid, this.cloudy], uGlow: [look.glow, "puffs" in biome ? biome.puffs : 0, 0],
 				uAir: biome.air.map((a, i) => a + (1 - a) * look.veil * (i < 2 ? 1 : 0.5)), uLift: [...biome.lift, ...biome.sink].map(px), uGrove: [...rgb(biome.wood[0]), biome.wood[1] * (WOODEN[this.turn.was] + (WOODEN[this.turn.now] - WOODEN[this.turn.was]) * this.turn.t)], uShade: biome.wood[2],
 				uWall: [...this.wallTone(biome.leaf).map((c) => c * (0.5 + 0.5 * biome.wood[2])), Math.floor(left * par.wall)],
 			});
@@ -778,10 +786,12 @@ export class SiegeEngine {
 		const F = C.fog;
 		this.passes.air.set({
 			uDusk: dusk, uHaze: look.haze, uTint: look.tint, uFog: [F.ground, F.water, F.groundHeight, F.waterHeight], uFogMove: [F.speed, F.scale, F.steps, look.fog * (s.weather === "clear" ? 1 : 1.3)],
-			uTime: this.time, uCamera: left, uGround: ground, uLine: line, uVignette: F.vignette, uBottom: s.height, uWidth: s.width, uGlare: this.glare(),
+			uTime: this.time, uCamera: left, uGround: ground, uLine: line, uVignette: F.vignette + (F.seaVignette - F.vignette) * this.sea, uBottom: s.height, uWidth: s.width, uGlare: this.glare(),
 		});
 		this.renderer.render({ container: this.passes.air.mesh, clear: true });
 	}
+	/** how far the edges of the picture have gone dark for the open sea, 0..1 */
+	private sea = 0;
 	/** How far the picture is burnt out, 1 is white: at the way out of the cave, and as the day comes back outside. */
 	private glare(): number {
 		const s = this.state;
@@ -1020,7 +1030,7 @@ export class SiegeEngine {
 			const flick = s.still ? 1 : 1 - kind.flicker * waver;
 			// a small flame gives a small light
 			const size = lamp.kind === "torch" || lamp.kind === "fire" ? Math.max(0.6, Math.min(1.25, 0.55 + lamp.size / px(34))) : 1;
-			spots.set([lamp.x, lamp.y, kind.radius * CELL * size * (0.94 + 0.06 * flick), kind.power * flick * night * (lamp.power ?? 1)], i * 4);
+			spots.set([lamp.x, lamp.y, kind.radius * CELL * size * (0.94 + 0.06 * flick), kind.power * flick * (lamp.kind === "crown" ? Math.max(night, 0.8) : night) * (lamp.power ?? 1)], i * 4);
 			const warm = s.still ? 0.5 : 0.5 + 0.5 * Math.sin(this.time * 0.45 + lamp.seed * 0.3);
 			if (rune) colors.set([0.45 + 0.55 * warm, 0.62 + 0.2 * warm, 1 - 0.58 * warm, kind.halo], i * 4);
 			else colors.set([...lamp.color, kind.halo], i * 4);

@@ -522,6 +522,14 @@ def ship():
     pennant = {(x, y) for x in range(1358, 1406) for y in range(3, 21) if at(x, y)[3] > 200 and hsl(at(x, y))[2] > .2 and near(hsl(at(x, y))[0], 15, 32) and hsl(at(x, y))[1] > .6}
     add("campaign-ship", im, pennant, pair=lambda q: 1 if near(hsl(at(*q))[0], 42, 12) else 0)
 
+def sails():
+    """The ship's own sail (scripts/grid_art.py): dark stripes take the first colour of the field and light ones the second; the whole
+    sail bears the sign. What is rolled up is plain canvas."""
+    im = Image.open(CAMP / "ship-sail.png").convert("RGBA"); frames, marks = grid_art.sail_frames(); W = frames[0].shape[1]
+    for f, mark in enumerate(marks):
+        side = {(f * W + int(x), int(y)): int(mark[y, x, 0]) - 1 for y, x in zip(*mark[..., 3].nonzero())}
+        if side: add("ship-sail", im, set(side), pair=side.__getitem__, plain=5 if f > 2 else 0)
+
 def write_cloth():
     W, x, y, high = 512, 0, 0, 0
     spots_, place = {}, []
@@ -544,5 +552,5 @@ def write_cloth():
 if __name__ == "__main__":
     if "--marks" in sys.argv: write_sheet()
     write_symbols()
-    flags(); pennants(); spots(); shields(); ship()
+    flags(); pennants(); spots(); shields(); ship(); sails()
     write_cloth()

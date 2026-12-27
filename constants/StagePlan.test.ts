@@ -15,7 +15,7 @@ test("lays the island on its side over a phone held upright, edge to edge", () =
 	}
 });
 
-test("can be turned back, and leaves a window that is wide already alone", () => {
+test("turns nothing itself where the system turns the screen, and leaves a window that is wide already alone", () => {
 	expect(stagePlan(360, 780, true)).toMatchObject({ tall: true, turned: false, width: 360 });
 	expect(stagePlan(1280, 720)).toMatchObject({ tall: false, turned: false });
 	expect(stagePlan(780, 360)).toMatchObject({ tall: false, turned: false, rows: 36, width: 780 });

@@ -2,7 +2,7 @@ import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
 import { createStore, Provider, useAtomValue } from "jotai";
 import { freshFront, frontAtom } from "@/constants/CampFront";
-import { chaseEnd, grabAt, type Chase } from "@/constants/HeroHit";
+import { CROWN_FLIGHT_MS, chaseEnd, grabAt, type Chase } from "@/constants/HeroHit";
 import { HeroLoot } from "./HeroLoot";
 
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
@@ -48,14 +48,17 @@ it("gives the coin back once to the rider who reaches it, as his own", async () 
 	}
 });
 
-it("puts the crown back on without paying a coin, and warns while it lies", async () => {
+it("puts the crown back on without paying a coin, once it is down, with no mark over it", async () => {
 	const pickup = jest.fn();
 	const s = await scene(hit(true), 100, pickup);
 	try {
 		await step(300);
-		expect(count(s.tree, "crown-warning")).toBe(1);
+		expect(count(s.tree, "crown-warning")).toBe(0);
 		s.heroX.value = 105;
 		await step(700);
+		// still in the air
+		expect(s.chase()).toBeDefined();
+		await step(CROWN_FLIGHT_MS);
 		expect(s.chase()).toBeUndefined();
 		expect(pickup).not.toHaveBeenCalled();
 	} finally {

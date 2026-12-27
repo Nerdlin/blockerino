@@ -5,7 +5,7 @@ import { FoesContext, type Foes } from "@/constants/CampFoes";
 import { BREAK_MS, FOLK_RUN, borders, engineAt, pursuitMs } from "@/constants/CampWorld";
 import { SITE } from "@/constants/CampLayout";
 import type { Party } from "@/constants/Raids";
-import { PEOPLE } from "@/constants/CampPeople";
+import { FOLK } from "@/constants/CampFolk";
 import { CampWorldLife } from "../CampLife";
 import { Catapult } from "./Catapult";
 import { Fence } from "./Fence";
@@ -97,7 +97,7 @@ describe("the people outside the walls", () => {
 
 it("sends the wave on from a lost wall to the next one, and to the castle once there is none", async () => {
 	const props = { season: "summer" as const, front: { ...freshFront, land: { cleared: 7, built: 7 } } as Front, tier: 4, leftWall: 115, rightWall: 376, night: 7, burning: false, daylight: false, party: { west: ["raider", "mask", "brute"], east: [], level: 12 } as Party,
-		stage: "attack" as const, heroX: { value: 310 } as any, gallop: { value: 0 } as any, scale: 6, quiet: false, folk: () => PEOPLE.v0 as any, aim: () => {}, disarm: () => {}, alert: false, bows: [] };
+		stage: "attack" as const, heroX: { value: 310 } as any, gallop: { value: 0 } as any, scale: 6, quiet: false, folk: () => FOLK.classic.builder as any, aim: () => {}, disarm: () => {}, alert: false, bows: [] };
 	const goals = (tree: Tree) => tree.root.findAll(n => n.props?.combat && n.props.endAt !== undefined).map(n => n.props.endAt as number);
 	const tree = await draw(<Invaders {...props} />);
 	expect(goals(tree)).toHaveLength(3);
@@ -113,7 +113,7 @@ it("sends the wave on from a lost wall to the next one, and to the castle once t
 describe("the engine", () => {
 	const grown: Front = { ...freshFront, land: { cleared: 7, built: 7 } };
 	const ready = { current: false };
-	const engine = (front: Front, props = {}) => <Catapult front={front} line={115} shelter={128} battle={false} asleep={false} shot={0} incendiary={false} scale={6} quiet={false} sheet={PEOPLE.v0 as any} season="summer" gone={{}} back={() => undefined} ready={ready} {...props} />;
+	const engine = (front: Front, props = {}) => <Catapult front={front} line={115} shelter={128} battle={false} asleep={false} shot={0} incendiary={false} scale={6} quiet={false} sheet={FOLK.classic.builder as any} season="summer" gone={{}} back={() => undefined} ready={ready} {...props} />;
 	const men = (tree: Tree) => tree.root.findAll(n => n.props?.testID === "siege-operator" && n.props.to !== undefined).map(n => n.props.to as number);
 
 	it("is fetched from the workshop by two builders, who roll it to the outermost wall", async () => {

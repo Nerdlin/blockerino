@@ -8,10 +8,19 @@ export const TAKE_AFTER = 700;
 export const TAKE_REACH = 1.6;
 /** the rider starts from a standstill: long enough to ride the few cells back */
 export const COIN_GRAB_MS = 2400;
-/** never shorter: the time the rider always has to take his crown back */
-export const CROWN_GRAB_MS = 2400;
-/** the thief is seen holding the crown before the game is lost */
-export const LOSS_BEAT = 700;
+/** the crown flies in one high arc: nobody lays a hand on it before it is down */
+export const CROWN_FLIGHT_MS = 2000;
+/** how high that arc goes over the ground, cells */
+export const CROWN_ARC = 11;
+/** after it has landed the rider has no less than he had when it bounced away at once */
+export const CROWN_GRAB_MS = CROWN_FLIGHT_MS + 2400 - TAKE_AFTER;
+/** The loss, told after the grab: the thief is watched on his way for no less and no more than this, */
+export const THIEF_SEEN_LEAST = 2500;
+export const THIEF_SEEN_MOST = 8000;
+/** then the eye goes back to the rider, one line is said over him, and the plate of the reign comes up. */
+export const CAMERA_BACK_MS = 1500;
+export const LOSS_WORDS_MS = 4500;
+export const LOSS_PLATE_MS = 3500;
 /** blinking and safe after a blow */
 export const SAFE_MS = 3000;
 export const STRIKE_REACH = 7;
@@ -133,6 +142,10 @@ export function lootAt(chase: Chase, ms: number): LootPose {
 	const land = chase.land ?? chase.x;
 	if (chase.slain && chase.slain.dropped) return { x: chase.slain.x, h: coinHeight(ms - chase.slain.ms), held: false };
 	if (carrying(chase, ms)) return { x: thiefAt(chase, ms).x, h: 2.5, held: true };
+	if (chase.crown) {
+		const u = Math.max(0, Math.min(1, ms / CROWN_FLIGHT_MS));
+		return { x: chase.x + (land - chase.x) * u, h: 4 * (1 - u) + 4 * CROWN_ARC * u * (1 - u), held: false };
+	}
 	const u = Math.max(0, Math.min(1, ms / FLIGHT_MS));
 	const x = chase.x + (land - chase.x) * u;
 	if (ms >= 450) return { x, h: coinHeight(ms), held: false };
@@ -143,7 +156,7 @@ export function lootAt(chase: Chase, ms: number): LootPose {
 
 export function canTake(chase: Chase, ms: number, rider: number) {
 	"worklet";
-	if (chase.paused !== undefined || ms < TAKE_AFTER || carrying(chase, ms)) return false;
+	if (chase.paused !== undefined || ms < (chase.crown ? CROWN_FLIGHT_MS : TAKE_AFTER) || carrying(chase, ms)) return false;
 	if (chase.slain && ms - chase.slain.ms < 300) return false;
 	return Math.abs(rider - lootAt(chase, ms).x) <= TAKE_REACH;
 }
@@ -158,10 +171,33 @@ export function strikeThief(chase: Chase, ms: number, rider: number): Chase {
 	return Math.abs(thiefAt(chase, ms).x - rider) <= STRIKE_REACH ? killThief(chase, ms) : chase;
 }
 
+/** When each part of the loss of the crown begins, ms after the blow. */
+export function lossOf(chase: Chase) {
+	"worklet";
+	const grab = grabAt(chase);
+	// as long as it takes him to reach the portal, and a moment to step into it
+	const way = Math.abs(chase.portal - (chase.land ?? chase.x)) / FLEE_SPEED * 1000 + 400;
+	const back = grab + Math.max(THIEF_SEEN_LEAST, Math.min(THIEF_SEEN_MOST, way));
+	const words = back + CAMERA_BACK_MS, plate = words + LOSS_WORDS_MS;
+	return { grab, back, words, plate, end: plate + LOSS_PLATE_MS };
+}
+
+/**
+ * The cell the camera looks at instead of the rider, or -1 for the rider: it goes with the crown, and with whoever carries it
+ * off, then turns to the man who has none. Once the crown is his again, or the thief lies dead, it is the rider's.
+ */
+export function gazeAt(chase: Chase, ms: number, rider: number) {
+	"worklet";
+	if (!chase.crown || chase.slain) return -1;
+	const at = lossOf(chase);
+	if (ms < at.back) return lootAt(chase, ms).x;
+	return ms < at.words ? rider : -1;
+}
+
 /** The moment the chase is over by itself. */
 export function chaseEnd(chase: Chase) {
 	if (chase.slain) return chase.start + chase.slain.ms + LIE_MS;
-	if (chase.crown) return chase.start + grabAt(chase) + LOSS_BEAT;
+	if (chase.crown) return chase.start + lossOf(chase).end;
 	return chase.start + grabAt(chase) + Math.abs(chase.portal - (chase.land ?? chase.x)) / FLEE_SPEED * 1000;
 }
 

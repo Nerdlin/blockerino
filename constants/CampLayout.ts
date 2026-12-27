@@ -35,6 +35,7 @@ export const SITE = {
 	tower: CORE_X + 52.5,
 	banner: CORE_X + 59,
 	bakery: CORE_X + 67,
+	/** the keeper of the gems while there is no ship: the first ground from the castle on which nothing ever stands, in the shelter of the east wall */ gems: CORE_X + 73.2,
 	// past the east gate: the range, the caravan and the second ring
 	range: VILLAGE_OFFSET + 182.4,
 	caravan: VILLAGE_OFFSET + 194.8,
@@ -80,12 +81,14 @@ export const VOYAGE_MS = 10500;
 const VOYAGE_CELLS = 118, LANDFALL_CELLS = 72;
 /** While she is under way the camera goes with her, so many cells further out: the shore slides away and the sea rolls by. */
 export const OPEN_SEA = VOYAGE_CELLS + 20;
+/** Where the rider sits on her deck, cells east of her middle: between the mast and the watch platform at the stern. */
+export const ABOARD = 3.5;
 /** Where the rider stands, `age` ms after the order to sail. The ship moves by the same amount. */
 export function voyageX(age: number, inset = 0) {
 	"worklet";
 	const u = Math.max(0, Math.min(1, (age - BOARD_MS) / (VOYAGE_MS - BOARD_MS)));
 	// slowly at first, gathering way
-	return SITE.pier + 7 + inset - VOYAGE_CELLS * u * u;
+	return SITE.pier + ABOARD + inset - VOYAGE_CELLS * u * u;
 }
 
 /** She comes in from the west, lies to, and the rider goes ashore. */
@@ -98,7 +101,7 @@ export function landingX(age: number, inset = 0) {
 	"worklet";
 	const u = 1 - Math.max(0, Math.min(1, age / DOCK_MS));
 	// slower and slower, the last cells on the rope
-	return SITE.pier + 7 + inset - LANDFALL_CELLS * u * u;
+	return SITE.pier + ABOARD + inset - LANDFALL_CELLS * u * u;
 }
 /** The way of the finished ship from the stocks to the pier, 0..1: a heavy start, then the slope takes her. */
 export function launchX(u: number, inset = 0) {

@@ -1,5 +1,5 @@
 import {
-	CROWN_GRAB_MS, COIN_GRAB_MS, LIE_MS, TAKE_AFTER, WINDUP_MS, canTake, carrying, chaseEnd, chaseLoses, freshHunt, grabAt, handful, huntStep, killThief,
+	CAMERA_BACK_MS, CROWN_ARC, CROWN_FLIGHT_MS, CROWN_GRAB_MS, COIN_GRAB_MS, LOSS_PLATE_MS, LOSS_WORDS_MS, THIEF_SEEN_LEAST, THIEF_SEEN_MOST, gazeAt, lossOf, LIE_MS, TAKE_AFTER, WINDUP_MS, canTake, carrying, chaseEnd, chaseLoses, freshHunt, grabAt, handful, huntStep, killThief,
 	landingFor, lootAt, newChase, occupied, pauseChase, replayChase, resumeChase, sees, strikeThief, thiefAt, type Chase, type Hunt, type HuntInput,
 } from "./HeroHit";
 import { freshFront, resolveChase } from "./CampFront";
@@ -92,7 +92,7 @@ describe("the thief", () => {
 	it("leaves the loot where it lies when killed before the grab", () => {
 		const dead = killThief(hit(true), 900);
 		expect(dead.slain?.dropped).toBe(false);
-		expect(lootAt(dead, 1500).x).toBe(104.5);
+		expect(lootAt(dead, CROWN_FLIGHT_MS + 200).x).toBe(104.5);
 		expect(chaseLoses(dead)).toBe(false);
 		expect(resolveChase(front(dead), chaseEnd(dead)).defeated).toBeFalsy();
 	});
@@ -103,7 +103,45 @@ describe("the crown", () => {
 		const c = hit(true);
 		expect(grabAt(c)).toBeGreaterThanOrEqual(CROWN_GRAB_MS);
 		expect(grabAt(hit(true, { from: 100, land: 100 }))).toBe(CROWN_GRAB_MS);
-		expect(canTake(c, 1500, 104.5)).toBe(true);
+		expect(canTake(c, CROWN_FLIGHT_MS, 104.5)).toBe(true);
+	});
+	it("flies in one high arc of two seconds, and is taken only once it is down", () => {
+		const c = hit(true);
+		expect(lootAt(c, 0)).toMatchObject({ x: 100, h: 4, held: false });
+		expect(lootAt(c, CROWN_FLIGHT_MS / 2).h).toBeGreaterThan(CROWN_ARC);
+		let turns = 0, up = true;
+		for (let ms = 50; ms <= CROWN_FLIGHT_MS; ms += 50) {
+			const rising = lootAt(c, ms).h > lootAt(c, ms - 50).h;
+			if (rising !== up) { turns++; up = rising; }
+		}
+		// up once and down once: no bounce
+		expect(turns).toBe(1);
+		expect(lootAt(c, CROWN_FLIGHT_MS)).toMatchObject({ x: 104.5, h: 0 });
+		expect(canTake(c, CROWN_FLIGHT_MS - 1, lootAt(c, CROWN_FLIGHT_MS - 1).x)).toBe(false);
+		// on the ground there is at least as long as there was: 2.4 s less the 0.7 s before it could be taken
+		expect(grabAt(c) - CROWN_FLIGHT_MS).toBeGreaterThanOrEqual(1700);
+	});
+	it("tells the loss in turn: the thief, the rider, the line, the plate", () => {
+		const c = hit(true), at = lossOf(c);
+		expect(at.grab).toBe(grabAt(c));
+		// the portal is far: he is left to it
+		expect(at.back - at.grab).toBe(THIEF_SEEN_MOST);
+		expect([at.words - at.back, at.plate - at.words, at.end - at.plate]).toEqual([CAMERA_BACK_MS, LOSS_WORDS_MS, LOSS_PLATE_MS]);
+		expect(chaseEnd(c)).toBe(c.start + at.end);
+		// a portal a step away: the thief is still seen with it for a while
+		const near = lossOf(hit(true, { portal: 106 }));
+		expect(near.back - near.grab).toBe(THIEF_SEEN_LEAST);
+	});
+	it("takes the eye with the crown and the thief, then back to the rider", () => {
+		const c = hit(true), at = lossOf(c);
+		expect(gazeAt(c, 0, 100)).toBe(100);
+		expect(gazeAt(c, CROWN_FLIGHT_MS, 90)).toBe(104.5);
+		expect(gazeAt(c, at.grab + 1000, 90)).toBeCloseTo(thiefAt(c, at.grab + 1000).x);
+		expect(gazeAt(c, at.back, 90)).toBe(90);
+		expect(gazeAt(c, at.words, 90)).toBe(-1);
+		// cut down in time, or a mere coin: the eye stays with the rider
+		expect(gazeAt(killThief(c, 900), 1000, 90)).toBe(-1);
+		expect(gazeAt(hit(false), 100, 90)).toBe(-1);
 	});
 	it("is lost a beat after the grab, and no blade saves it then", () => {
 		const c = hit(true);

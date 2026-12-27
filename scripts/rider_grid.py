@@ -1,6 +1,6 @@
 """Everything the hero rides and wears, brought to the grid of the scene: a pixel of the picture is a pixel of the canvas.
 
-    python scripts/rider_grid.py [name ..]     from scripts/art/siege/riders/*.png into assets/camp/people-hero_*.png
+    python scripts/rider_grid.py               from scripts/art/siege/riders/*.png into assets/camp/people-hero_*.png
 
 The sources are the painted sheets (rider_sheets.py, mounts_sheets.py, mount_pop.py, bake-hero-legends.py), twelve and more of
 their pixels to a cell. All the layers of a rider are cut by one and the same lattice, so that they still meet: the mount, the
@@ -10,13 +10,13 @@ of a frame first, and put back in whole pixels. Below the hip the legs give, and
 Writes the sizes into constants/CampPeople.ts as well.
 """
 import re
-import sys
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
+from scipy import ndimage
 
-from mounts_sheets import BASE, BOB, RUN_BOB, heights
+from mounts_sheets import BASE, BOB, MOUNTS, RUN_BOB, heights
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC, OUT = ROOT / "scripts/art/siege/riders", ROOT / "assets/camp"
@@ -159,16 +159,78 @@ def sheet(name):
     return out
 
 
+LEGS = {"": 8, "_run": 5}
+SLOTS = ("cape", "body", "outfit", "weapon")
+GAP = 6                 # pixels: a greater hole is one that was painted, between legs or under a tail
+
+
+def drop(mount):
+    """How far a rider sits lower than on the chestnut: in source pixels, and in those of the grid (MOUNT_BACK in constants/CampHero.ts)."""
+    source = heights()["chestnut"] - heights()[mount]
+    return source, int(source / ratio("mount_" + mount) + .5)
+
+
+def lowered(a, d):
+    out = np.zeros_like(a)
+    out[d:] = a[:len(a) - d]
+    return out
+
+
+def close(made):
+    """Two layers may each cover less than half of a pixel that both of them together fill, and then the sky shows through a rider. Every
+    mount is tried on with everything that is worn; in a hole of up to GAP pixels such a pixel is given to the lowest layer that already
+    touches it on two sides."""
+    r, n, xs, ys = edges("mount_chestnut", 80)
+    near = ((-1, 0), (1, 0), (0, -1), (0, 1))
+    worn = {slot: sorted({p.stem.removesuffix("_run") for p in SRC.glob(slot + "_*.png")}) for slot in SLOTS}
+    # every cape with every outfit, and the heads and the weapons in turn
+    suits = [(cape, worn["body"][(i + j) % len(worn["body"])], outfit, worn["weapon"][(i * turn + j + turn) % len(worn["weapon"])]) for turn in (1, 2, 4) for i, cape in enumerate(worn["cape"]) for j, outfit in enumerate(worn["outfit"])]
+    source = {name: [f[:, :, 3] > 110 for f in frames_of(name)] for name in made if name.startswith(tuple(s + "_" for s in ("mount", *SLOTS))) and "flap" not in name}
+    given = 0
+    for mount in MOUNTS:
+        low, down = drop(mount)
+        for run, count in LEGS.items():
+            for suit in suits:
+                names = ["mount_" + mount + run, *(s + run for s in suit)]
+                for k in range(count):
+                    shifts = [0] + [down] * 4
+                    for _ in range(3):
+                        layers = [lowered(made[name][k], d) if d else made[name][k] for name, d in zip(names, shifts)]
+                        on = np.any([a[:, :, 3] > 0 for a in layers], 0)
+                        holes, _ = ndimage.label(ndimage.binary_fill_holes(on) & ~on)
+                        small = (holes > 0) & (np.bincount(holes.ravel())[holes] <= GAP)
+                        spots = [(y, x) for y, x in zip(*np.nonzero(small)) if y < n - 1]
+                        if not spots:
+                            break
+                        whole = np.any([source[names[0]][k]] + [lowered(source[name][k], low) for name in names[1:]], 0)
+                        changed = False
+                        for y, x in spots:
+                            v0, u0 = max(0, int(ys[y])), max(0, int(xs[x]))
+                            if whole[v0:int(np.ceil(ys[y + 1])) + 1, u0:int(np.ceil(xs[x + 1])) + 1].mean() < .5:
+                                continue        # there the sky is seen in the painting too
+                            touch = [[(y + dy, x + dx) for dy, dx in near if a[y + dy, x + dx, 3]] for a in layers]
+                            best = next((i for i, t in enumerate(touch) if len(t) >= 2), max(range(5), key=lambda i: len(touch[i])))
+                            if not touch[best]:
+                                continue        # the middle of a hole: its rim is filled first
+                            tone = min((layers[best][q] for q in touch[best]), key=lambda c: c[:3] @ LIGHT)
+                            made[names[best]][k][y - shifts[best], x] = tone
+                            changed, given = True, given + 1
+                        if not changed:
+                            break
+    print("closed", given)
+
+
 def main():
-    names = sys.argv[1:] or sorted(p.stem for p in SRC.glob("*.png"))
+    names = sorted(p.stem for p in SRC.glob("*.png"))
+    made = {name: sheet(name) for name in names}
+    close(made)
     table = ROOT / "constants/CampPeople.ts"
     text = table.read_bytes().decode("utf8")
     for name in names:
-        cells = sheet(name)
+        cells = made[name]
         side = cells[0].shape[0]
         Image.fromarray(np.concatenate(cells, 1)).save(OUT / f"people-hero_{name}.png", optimize=True)
         text = re.sub(rf"(\thero_{name}: .*?)w: \d+, h: \d+, ppc: \d+", rf"\g<1>w: {cells[0].shape[1]}, h: {side}, ppc: {CELL}", text)
-        print(name, len(cells), side)
     table.write_bytes(text.replace("../assets/kingdom/monarch-run.png", "../assets/camp/people-hero_legend_silver_run.png").encode("utf8"))
 
 

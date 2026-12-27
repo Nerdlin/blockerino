@@ -13,7 +13,8 @@ uniform vec4 uShore;     // where the far and the middle forest begin, over how 
 uniform vec3 uWater;
 // the island (SIEGE_CONFIG.biomes)
 uniform vec4 uCloud;     // more or fewer, height in the sky, how fast they thin out, how long
-uniform vec4 uCloudTone; // below, above, how solid, unused
+uniform vec4 uCloudTone; // below, above, how solid, how wet the day is: then there is no disc, only a gap in the clouds
+uniform vec3 uGlow;      // the red glow round the disc of an evil day; how many small clouds go by before the far land
 uniform vec4 uAir;       // haze on mountains, hills, far forest, middle forest
 uniform vec4 uLift;      // mountains up, hills up, far forest down, middle forest down
 uniform vec4 uGrove;     // colour of the far forests and how much of it
@@ -84,7 +85,7 @@ vec3 openSea(vec2 p, float horizon) {
  * A row of clouds as a painter lays them: a flat foot, heaps of round tops over it, the light on the crowns and a cool belly.
  * row: height in the sky (0 top, 1 horizon), size, how fast it drifts.
  */
-vec3 clouds(vec3 c, vec2 p, vec3 row, vec3 bright, vec3 shade, float h, float seed) {
+vec3 clouds(vec3 c, vec2 p, vec3 row, vec3 bright, vec3 shade, float h, float seed, float more) {
 	// measured in sixths of a cell, drawn on the pixels of the grid: the edges are as fine as it is
 	float horizon = uHorizon / PIX;
 	float room = 118.0 * row.y / max(0.4, uCloud.w), x = (p.x + floor(uScroll.x * (0.6 + row.z) + uTime * (0.7 + 1.5 * row.z) * PIX)) / PIX;
@@ -92,7 +93,7 @@ vec3 clouds(vec3 c, vec2 p, vec3 row, vec3 bright, vec3 shade, float h, float se
 	for (float k = -1.0; k <= 1.0; k += 1.0) {
 		float id = cell + k, own = hash(vec2(id, seed));
 		// as a day grows cloudier or clearer a cloud comes and goes by degrees
-		float here = clamp((0.62 + uCloud.x * 2.2 - own) / 0.1, 0.0, 1.0);
+		float here = clamp((0.62 + uCloud.x * 2.2 + more - own) / 0.1, 0.0, 1.0);
 		if (here <= 0.0) continue;
 		float foot = floor(horizon * (row.x + 0.17 * (hash(vec2(id, seed + 1.0)) - 0.5)) + 14.0 * row.y);
 		float half_ = room * (0.34 + 0.34 * hash(vec2(id, seed + 2.0))), from = (id + 0.5 + 0.4 * (own - 0.3)) * room;
@@ -114,6 +115,8 @@ vec3 clouds(vec3 c, vec2 p, vec3 row, vec3 bright, vec3 shade, float h, float se
 	}
 	if (light < -0.5) return c;
 	vec3 body = mix(shade, bright, light > 0.62 ? 1.0 : light > 0.26 ? 0.66 : light > -0.05 ? 0.34 : 0.1);
+	// the sun and the moon shine through what goes before them: a puff smaller than the disc leaves no ring round itself
+	if (distance(p + 0.5, uDisc.xy) < uDisc.z) there *= 1.0 - 0.62 * uDisc.w;
 	return mix(c, body, there * min(0.94, (0.62 + 0.12 * uDay) * uCloudTone.z) * (1.0 - 0.45 * smoothstep(0.55, 0.95, h)));
 }
 void main() {
@@ -130,6 +133,7 @@ void main() {
 	float d = distance(p + 0.5, uDisc.xy);
 	float halo = pow(max(0.0, 1.0 - d / (uDisc.z * 7.5)), 2.0);
 	c += uSun * (0.26 * halo + 0.07 * step(d, uDisc.z * 1.9)) * uDisc.w;
+	if (uGlow.x > 0.0) c = mix(c, uSun * vec3(0.95, 0.72, 0.78), 0.72 * uGlow.x * uDisc.w * pow(max(0.0, 1.0 - d / (uDisc.z * 6.0)), 1.5));
 	if (d < uDisc.z) {
 		// two seas on the moon, drawn with a hard edge
 		float spot = step(0.56, noise(p / PIX * 0.17 + 4.0));
@@ -139,9 +143,17 @@ void main() {
 	// three rows of clouds: the far ones small and low, the near ones great and slow to pass
 	vec3 bright = mix(uLow, vec3(1.0), 0.5 * uDay) * (1.02 + 0.02 * uDay) * uCloudTone.y;
 	vec3 shade = mix(mix(uMid, uTop, 0.25), uHaze, 0.45 + 0.35 * (1.0 - uDay)) * uCloudTone.x;
-	c = clouds(c, p, vec3(0.62 + 0.10 * uCloud.y, 0.9, 0.55), bright, shade, h, 3.0);
-	c = clouds(c, p, vec3(0.34 + 0.10 * uCloud.y, 1.5, 0.95), bright, shade, h, 11.0);
-	c = clouds(c, p, vec3(0.02 + 0.10 * uCloud.y, 2.3, 1.5), bright, shade, h, 23.0);
+	c = clouds(c, p, vec3(0.62 + 0.10 * uCloud.y, 0.9, 0.55), bright, shade, h, 3.0, 0.0);
+	c = clouds(c, p, vec3(0.34 + 0.10 * uCloud.y, 1.5, 0.95), bright, shade, h, 11.0, 0.0);
+	c = clouds(c, p, vec3(0.02 + 0.10 * uCloud.y, 2.3, 1.5), bright, shade, h, 23.0, 0.0);
+	// a wet day has no sun to look at: where it would be the clouds are torn, one ragged bright gap in flat steps
+	if (uCloudTone.w > 0.0) {
+		vec2 g = (p - uDisc.xy) / PIX;
+		g.x += floor(uTime * 0.6);
+		float torn = length((p - uDisc.xy) / (uDisc.z * vec2(4.6, 1.7))) + (noise(g / vec2(13.0, 5.0) + 2.0) - 0.5) * 1.1 + (noise(floor(g) / vec2(5.0, 2.4) + 9.0) - 0.5) * 0.45;
+		float lets = torn < 0.42 ? 0.85 : torn < 0.62 ? 0.55 : torn < 0.86 ? 0.24 : 0.0;
+		c = mix(c, mix(uLow, vec3(1.0), 0.45 * uDay) * mix(vec3(1.0), uSun / max(0.2, max(uSun.r, max(uSun.g, uSun.b))), 0.35) * (0.72 + 0.42 * uDay), lets * uCloudTone.w);
+	}
 
 	vec3 dim = uAmbient;
 	vec4 m = strip(uMountains, p.x + uScroll.x * 2.0, p.y, uHorizon + 4.0 * PIX - uLift.x, 0.0, 1.0);
@@ -150,6 +162,7 @@ void main() {
 	// by night dark rock is lost against a dark sky: it takes more of the air
 	vec2 air = mix(max(uAir.xy, vec2(0.74, 0.56)), uAir.xy, uDay);
 	c = mix(c, mix(m.rgb * dim, uHaze, floor((air.x + foot) * 28.0 + 0.5) / 28.0), m.a);
+	if (uGlow.y > 0.0 && h > 0.3 && h < 0.75) c = clouds(c, p, vec3(0.52, 0.62, 0.8), bright, shade, h, 41.0, uGlow.y);
 	m = strip(uMountains, p.x + uScroll.y + 400.0, p.y, uHorizon + 12.0 * PIX - uLift.y, 1.0, 1.0);
 	c = mix(c, mix(m.rgb * dim, uHaze, floor((air.y + foot) * 28.0 + 0.5) / 28.0), m.a);
 	float sea = 0.0;

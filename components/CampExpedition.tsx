@@ -15,7 +15,9 @@ import { PIXELATED } from "./camp/parts";
 import Svg, { Path } from "react-native-svg";
 import { chestCoins, gemsInChest, islandOf, HERMIT_X, SHRINE_X, PIER_X, type Front } from "@/constants/CampFront";
 import { CORE_X } from "@/constants/CampWorld";
-import { DOCK_MS, GUIDE_HOME, SITE, VOYAGE_MS, landingX, voyageX } from "@/constants/CampLayout";
+import { BOARD_MS, DOCK_MS, GUIDE_HOME, SITE, VOYAGE_MS, landingX, voyageX } from "@/constants/CampLayout";
+import { WATER_TOP } from "@/constants/CampArt";
+import { SAIL_MS, Ship } from "./camp/Ship";
 import { deckSpot, HandArt, type Hand } from "./camp/Shipyard";
 import { Spot } from "./camp/Spot";
 import type { Season } from "@/siege-engine/scenery";
@@ -63,21 +65,26 @@ export default function CampExpedition({ walls, season = "summer", dark = false,
   // rider with the same voyageX.
   const boat=useAnimatedStyle(()=>({transform:[
     {translateX:scale*(voyageX(sailing.value*VOYAGE_MS)-voyageX(0)+landingX(arrival.value*DOCK_MS)-landingX(DOCK_MS))},
-    {translateY:scale*((sailing.value>.4?.24:.14)*Math.sin(tide.value*6.283)+9*sinking.value)},
-    {rotate:-11*sinking.value+"deg"}
+    // she rides the swell by whole pixels, and goes down on an even keel
+    {translateY:Math.round(GRID_CELL*((sailing.value>.4?.24:.14)*Math.sin(tide.value*6.283)+9*sinking.value))*scale/GRID_CELL}
   ],opacity:1-Math.max(0,sinking.value-.7)/.3}));
-  // she rolls with the swell, and her canvas fills: harder once she is under way
+  // the sail falls as soon as the course is laid; the water stands up under her bow once the lines are off
   const under=!!front.sailing;
-  const sail=useAnimatedStyle(()=>({transform:[{rotate:(quiet?0:Math.sin(tide.value*6.283+1.3)*(under?2.2:.9))+"deg"}]}));
-  const canvas=useAnimatedStyle(()=>({transform:[{scaleX:quiet?1:1+(under?.07:.02)*(1+Math.sin(tide.value*18.85))/2+(under&&sailing.value>.4?.05:0)}]}));
-  const wake=useAnimatedStyle(()=>({opacity:Math.max(Math.min(1,Math.max(0,(sailing.value-.4)*5)),Math.min(1,(1-arrival.value)*3))*(.55+.3*Math.sin(tide.value*37.7))}));
+  const [moving,setMoving]=React.useState(false);
+  React.useEffect(()=>{
+    if(!front.sailing){setMoving(false);return;}
+    const age=campNow()-front.sailing;
+    if(age<SAIL_MS)emitFx({t:"sailFalls",x:PIER_X+islandOf(front).inset});
+    const off=setTimeout(()=>setMoving(true),Math.max(0,BOARD_MS-age));
+    return ()=>clearTimeout(off);
+  },[front.sailing]);
 const guide=islandOf(front).sage;
  const settled = trained(front,guide), home = sageHome(front);
  // he comes to the door of his hut to meet whoever rides by; later he stands at his work in the village
 	return <>
 		<CoastalSites front={front} scale={scale} season={season} quiet={quiet} walls={walls}/>
   {[SITE.forestChest, SITE.gemChest, SITE.firstChest].map((x, i) => (i < 2 || (front.island??1) === 1) && <Treasure key={(front.island??1)+":"+x} x={x} index={i} open={!!((front.chests??0)&(1<<i))} hoard={hoard(front.island, i)} scale={scale} quiet={quiet} heroX={heroX}/>)}
-    <View testID="gem-keeper" {...siegeTag({ siege: "units", siegeLike: "build", siegeGlow: "yes" })} style={{ position: "absolute", left: (front.boat ? SITE.keeper + islandOf(front).inset - 1.5 : CORE_X + 15) * scale, top: (24-SIZE.foot) * scale }}>
+    <View testID="gem-keeper" {...siegeTag({ siege: "units", siegeLike: "build", siegeGlow: "yes" })} style={{ position: "absolute", left: ((front.boat ? SITE.keeper + islandOf(front).inset : SITE.gems) - 1.5) * scale, top: (24-SIZE.foot) * scale }}>
 			<Keeper kept={front.vault ?? 0} scale={scale} quiet={quiet} />
 			{/* a small gem over his chest says that he keeps something of yours */}
 			{!!front.vault && <View testID="gem-kept" style={{ position: "absolute", left: .5 * scale, top: -.9 * scale }}>
@@ -95,20 +102,9 @@ const guide=islandOf(front).sage;
     </View>
     {/* the runes cut in its stone burn for as long as its blessing holds */}
     {blessing(front,islandOf(front).shrine) && <Spot name="runes" testID="statue-runes" x={SHRINE_X} floor={24-8.6+52/6} ms={quiet?0:260} scale={scale} tag={siegeTag({siegeLight:"rune",siegeGlow:"yes"})}/>}
-    {(front.boat || !!front.sailing || landing) && <Animated.View testID="island-boat" style={[{ position: "absolute", left: (PIER_X + islandOf(front).inset - 12) * scale, top: 14.4 * scale, width: 24 * scale, height: 13 * scale, transformOrigin: "50% 100%" }, boat]}>
-			{<Animated.View style={[{position:"absolute",width:24*scale,height:14.6*scale,transformOrigin:"50% 100%"},sail]}>
-        <IslandArt id={0} x={12} h={15.6} floor={13} scale={scale}/>
-        {/* the sail again, over itself, swelling from the mast */}
-        <Animated.View testID="boat-sail" style={[{position:"absolute",left:7.6*scale,top:-1.04*scale,width:8.8*scale,height:8.8*scale,overflow:"hidden"},canvas]}>
-          <View style={{position:"absolute",left:-7.6*scale,top:1.04*scale}}><IslandArt id={0} x={12} h={15.6} floor={13} scale={scale}/></View>
-        </Animated.View>
-      </Animated.View>}
-      {(!!front.sailing || !docked) && !quiet && <Animated.View testID="boat-wake" style={[{position:"absolute",left:0,top:11.9*scale},wake]}>
-        {/* foam thrown up at the bow, and the wake trailing from the stern */}
-        {[0,1].map(i=><View key={"bow"+i} style={{position:"absolute",left:(.6+i*1.3)*scale,top:(.35-i*.3)*scale,width:(1.2-i*.4)*scale,height:.35*scale,backgroundColor:"#eaf8ff"}}/>)}
-        {[0,1,2,3].map(i=><View key={i} style={{position:"absolute",left:(21.5+i*2.4)*scale,top:(.25+(i%2)*.25)*scale,width:(2-i*.35)*scale,height:.3*scale,backgroundColor:"#d6f1ff",opacity:1-i*.2}}/>)}
-      </Animated.View>}
-      {/* the crew stands between the dragon's neck and the stern, the feet behind the shields; the rider is drawn by the scene */}
+    {(front.boat || !!front.sailing || landing) && <Animated.View testID="island-boat" style={[{ position: "absolute", left: (PIER_X + islandOf(front).inset - 12) * scale, top: 14.4 * scale, width: 24 * scale, height: 13 * scale }, boat]}>
+			<Ship x={12} floor={13} water={WATER_TOP - 14.4} set={under || !docked} under={under ? moving : !docked} quiet={quiet} scale={scale} />
+      {/* the crew stands along her deck between the bow and the watch platform, on the gunwale; the rider is drawn by the scene */}
       {(!!front.sailing || !docked) && <View testID="boarding" {...siegeTag({ siege: "units" })} style={{ position: "absolute", left: 12 * scale, top: -14.4 * scale - DECK * scale }}>
         {hands.map((hand, i) => <View key={i} style={{ position: "absolute", left: (deckSpot(i) - 2) * scale, top: 0 }}><HandArt hand={hand} scale={scale} flip folk={folk} /></View>)}
       </View>}
@@ -131,7 +127,9 @@ function Keeper({ kept, scale, quiet }: { kept: number; scale: number; quiet: bo
 	}, [kept, quiet]);
 	const w = GRID_FOLK["hermit-gems"]!.w / GRID_CELL;
 	return <View style={{ position: "absolute", left: (1.5 - w / 2) * scale, top: 0 }}>
-		{shown ? <Standing key={"show" + shown} name="hermit-gems-show" height={SIZE.foot * scale} once={SHOW_MS} flip /> : <Standing key="rest" name="hermit-gems" height={SIZE.foot * scale} quiet={quiet} flip />}
+		{/* he goes on breathing out of sight while the chest is shown: mounted anew, he would be missing for a frame */}
+		<View style={{ opacity: shown ? 0 : 1 }}><Standing name="hermit-gems" height={SIZE.foot * scale} quiet={quiet} flip /></View>
+		{!!shown && <View key={"show" + shown} style={{ position: "absolute", left: 0, top: 0 }}><Standing name="hermit-gems-show" height={SIZE.foot * scale} once={SHOW_MS} flip /></View>}
 	</View>;
 }
 
@@ -164,7 +162,7 @@ export function HermitHut({ guide, home, dark, season, scale }: { guide: Guide; 
 
 const CHEST_MS = 2600;
 /** The deck lies this much above the bank. */
-const DECK = .35;
+const DECK = .1;
 /** What leaps out of a chest, true for a gem: exactly what the rider gets (CampScene pays the coins, CampFront counts the gem). */
 export function hoard(island: number | undefined, index: number): boolean[] {
  return Array.from({length:chestCoins(island,index)},()=>false).concat(index===1&&gemsInChest(island)?[true]:[]);

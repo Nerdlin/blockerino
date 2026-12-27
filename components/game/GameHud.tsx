@@ -188,7 +188,7 @@ export const StatsGameHud = memo(function StatsGameHud({ score, combo, lastBroke
 					}),
 					alignSelf: 'center'
 				}, scoreStyle]}>{scoreText}</Animated.Text>
-				<Animated.Text pointerEvents="none" style={[styles.recordLabel, labelStyle]}>{t("hud.newRecord")}</Animated.Text>
+				<Animated.Text pointerEvents="none" style={[styles.recordLabel, headed && styles.recordNarrow, labelStyle]}>{t("hud.newRecord")}</Animated.Text>
 			</View>
 			
 			{moveLimit !== undefined && movesRemaining ? (
@@ -277,7 +277,8 @@ const ComboBar = memo(function ComboBar({ lastBrokenLine, handSize, gridWidth }:
 	);
 });
 
-export function StickyGameHud({gameMode, score}: {gameMode: GameModeType, score: SharedValue<number>}) {
+export function StickyGameHud({gameMode, score, onLeave}: {gameMode: GameModeType, score: SharedValue<number>, /** a sortie of the Siege can be left from here */ onLeave?: () => void}) {
+	const { t } = useLanguage();
 	const highestScore = useBestScore(gameMode);
 	const [ scoreState, setScoreState ] = useState(score.value);
 	const { width, height } = useWindowDimensions();
@@ -297,6 +298,9 @@ export function StickyGameHud({gameMode, score}: {gameMode: GameModeType, score:
 				{Math.max(scoreState, highestScore)}
 			</Text>
 		</View>}
+		{onLeave && <Pressable testID="sortie-leave" accessibilityRole="button" accessibilityLabel={t("siege.leave")} hitSlop={6} onPress={onLeave} style={({ pressed }) => [styles.leaveButton, isMobile && styles.leaveMobile, pressed && { opacity: 0.6 }]}>
+			<Text style={styles.leaveText} numberOfLines={2} maxFontSizeMultiplier={1}>{t("siege.leave")}</Text>
+		</Pressable>}
 		<SettingsButton isMobile={isMobile}></SettingsButton>
 	</>
 }
@@ -329,6 +333,21 @@ const styles = StyleSheet.create({
 		top: 50,
 		right: 50
 	},
+	leaveButton: {
+		position: 'absolute',
+		top: 50,
+		right: 112,
+		width: 92,
+		height: 50,
+		borderRadius: 18,
+		paddingHorizontal: 6,
+		backgroundColor: 'rgba(20, 20, 20, 0.8)',
+		justifyContent: 'center',
+		alignItems: 'center',
+		zIndex: 1000,
+	},
+	leaveMobile: { top: 15, right: 61, width: 70, height: 40, borderRadius: 12, paddingHorizontal: 3 },
+	leaveText: { fontFamily: 'Silkscreen', fontSize: 9, lineHeight: 12, color: '#D7D7D7', textAlign: 'center' },
 	highScoreLabel: {
 		position: 'absolute',
 		top: 50,
@@ -350,6 +369,8 @@ const styles = StyleSheet.create({
 		alignItems: 'center',
 	},
 	headed: { height: 100, justifyContent: 'flex-start', alignSelf: 'center' },
+	/** the way out of a sortie stands to the right of it */
+	recordNarrow: { fontSize: 9, letterSpacing: 0 },
 	recordLabel: {
 		position: 'absolute',
 		top: -12,

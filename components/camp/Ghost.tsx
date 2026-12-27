@@ -86,7 +86,8 @@ function Word({ text, order, size, clock }: { text: string; order: number; size:
  * What he says stands in the sky itself, over the place he means: thin letters that sway and glimmer, and under them a small
  * sign: a coin where something is to be paid, an arrow where there is a way to go. No box, and nothing behind it is hidden.
  */
-export function GhostWords({ text, big, step, heroX, width, scale, top, quiet }: {
+export function GhostWords({ text, big, step, heroX, width, scale, top, quiet, small = false, mirrored = false }: {
+	/** a quiet line in small letters */ small?: boolean; /** its picture in the water */ mirrored?: boolean;
 	text: string; big: boolean; step: Lesson | "bye"; heroX: SharedValue<number>; width: number; scale: number; /** from the top of the scene, pixels */ top: number; quiet: boolean;
 }) {
 	const target = step === "bye" ? undefined : LESSON_X[step];
@@ -104,7 +105,7 @@ export function GhostWords({ text, big, step, heroX, width, scale, top, quiet }:
 	}, [target]);
 	// over the target when it is in view, leaning toward it when it is not
 	const room = Math.max(0, width * (big ? .24 : .1));
-	const over = useAnimatedStyle(() => ({ transform: [{ translateX: target === undefined ? 0 : Math.round(Math.max(-room, Math.min(room, (target - heroX.value) * scale))) }] }));
+	const over = useAnimatedStyle(() => ({ transform: [{ translateX: target === undefined ? 0 : Math.round(Math.max(-room, Math.min(room, (target - heroX.value) * scale))) }, { scaleY: mirrored ? -1 : 1 }] }));
 	const seen = useSharedValue(quiet ? 1 : 0);
 	useEffect(() => {
 		if (quiet) { seen.value = 1; return; }
@@ -112,8 +113,8 @@ export function GhostWords({ text, big, step, heroX, width, scale, top, quiet }:
 		seen.value = withTiming(1, { duration: 900 });
 	}, [text, quiet, seen]);
 	const fade = useAnimatedStyle(() => ({ opacity: seen.value }));
-	const size = big ? 20 : 12, dot = big ? 3 : 2;
-	return <Animated.View testID="ghost-words" pointerEvents="none" accessible accessibilityLabel={text} style={[{ position: "absolute", top, alignSelf: "center", maxWidth: big ? 560 : width * .62, alignItems: "center" }, over]}>
+	const size = small ? (big ? 15 : 11) : big ? 20 : 12, dot = big ? 3 : 2;
+	return <Animated.View testID={mirrored ? "ghost-words-water" : "ghost-words"} pointerEvents="none" accessible={!mirrored} accessibilityLabel={mirrored ? undefined : text} style={[{ position: "absolute", top, alignSelf: "center", maxWidth: big ? 560 : width * .62, alignItems: "center" }, mirrored && { opacity: .3 }, over]}>
 		<Animated.View style={[{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", columnGap: size * .5 }, fade]}>
 			{text.split(" ").map((word, i) => <Word key={i + word} text={word} order={i} size={size} clock={clock} />)}
 		</Animated.View>

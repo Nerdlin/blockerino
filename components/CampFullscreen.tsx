@@ -13,9 +13,12 @@ import type { BuildingId, CampStyles } from "@/constants/Camp";
 import { defaultHero, type HeroWear } from "@/constants/CampHero";
 import { COVER_MS, screenCoveredAtom } from "@/constants/ScreenCover";
 import { stagePlan } from "@/constants/StagePlan";
+import { lieDown, standUp, systemTurns } from "@/constants/ScreenTurn";
 
 type Props = { shop?: React.ComponentProps<typeof CampScene>["shop"]; onVisibility?: (open: boolean) => void; levels: Record<BuildingId, number>; earned: number; styles?: CampStyles; hero?: HeroWear; /** gets the way to open it, for a button that stands somewhere else */ opener?: React.MutableRefObject<(() => void) | null> };
 
+/** ms the system has to turn the screen; if it will not (a split window, a large tablet), the camp opens as it is */
+const TURN_MS = 1200;
 const NO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
 
 /** Fingers on glass: big buttons under both thumbs. */
@@ -39,7 +42,6 @@ export default function CampFullscreen({ levels, earned, styles: looks, hero, sh
 	const [paused, pause] = useState(false);
 	// from the hub the shield leads straight to the coat of arms: the camp opens paused behind it
 	const [arms, setArms] = useState(false);
-	const [upright, setUpright] = useState(false);
 	const cover = useSetAtom(screenCoveredAtom);
 	useEffect(() => {
 		if (!open) return;
@@ -51,15 +53,34 @@ export default function CampFullscreen({ levels, earned, styles: looks, hero, sh
 	// The small window and this one are two scenes, on a phone even two pages. Whichever goes tells all it knows first, and the
 	// other opens the very same camp. A purchase that is still on its way is waited for as well.
 	const moving = useRef(false);
+	const [box, setBox] = useState<{ width: number; height: number } | null>(null);
+	const tall = useRef(true);
+	// The screen lies down with the camp and stands up before the camp goes, so no other screen is ever seen on its side.
+	const [settled, settle] = useState(!systemTurns);
+	useEffect(() => {
+		if (!open || !systemTurns) return;
+		void lieDown();
+		const timer = setTimeout(() => settle(true), TURN_MS);
+		return () => { clearTimeout(timer); settle(false); void standUp(); };
+	}, [open]);
+	const [leaving, leave] = useState(false);
+	const upright = async () => {
+		if (!systemTurns) return;
+		leave(true);
+		await standUp();
+		for (let waited = 0; !tall.current && waited < TURN_MS; waited += 40) await new Promise(done => setTimeout(done, 40));
+	};
 	const setOpen = async (value: boolean, crest = false) => {
 		if (moving.current) return;
 		moving.current = true;
 		try {
 			if (!value && phoneCampBusy()) await phoneCampIdle();
 			await settleCamp();
+			if (!value) await upright();
 		} finally {
 			moving.current = false;
 			apply(value, crest);
+			leave(false);
 		}
 	};
 	useEffect(() => {
@@ -67,11 +88,12 @@ export default function CampFullscreen({ levels, earned, styles: looks, hero, sh
 	});
 	const screen = useWindowDimensions();
 	// the window the system really gives: with or without its bars
-	const [box, setBox] = useState<{ width: number; height: number } | null>(null);
-	const measure = (e: LayoutChangeEvent) => { const { width, height } = e.nativeEvent.layout; setBox(old => old?.width === width && old.height === height ? old : { width, height }); };
+	const measure = (e: LayoutChangeEvent) => { const { width, height } = e.nativeEvent.layout; tall.current = height > width; setBox(old => old?.width === width && old.height === height ? old : { width, height }); };
 	const { width, height } = box ?? screen;
-	const plan = stagePlan(width, height, upright);
+	const plan = stagePlan(width, height, systemTurns);
 	const pad = touch() && plan.w > plan.h;
+	// while the screen turns there is only the dark
+	const shown = !leaving && (settled || !plan.tall);
 	// lying on its side, the phone's camera looks out of the left edge
 	const edge = plan.turned ? { top: 12, left: 14 + insets.top } : { top: 12 + insets.top, left: 14 + insets.left };
 	return (
@@ -81,13 +103,13 @@ export default function CampFullscreen({ levels, earned, styles: looks, hero, sh
 			<Modal visible={open} transparent={false} animationType="fade" onRequestClose={() => { setArms(false); pause(value => !value); }} statusBarTranslucent navigationBarTranslucent>
 				{open && Platform.OS !== "web" && <StatusBar hidden />}
 				<View style={styles.stage} testID="camp-fullscreen" onLayout={measure}>
-					<View style={[styles.middle, plan.turned ? { position: "absolute", width: plan.w, height: plan.h, left: (width - plan.w) / 2, top: (height - plan.h) / 2, transform: [{ rotate: "90deg" }] } : StyleSheet.absoluteFill]}>
+					{shown && <View style={[styles.middle, plan.turned ? { position: "absolute", width: plan.w, height: plan.h, left: (width - plan.w) / 2, top: (height - plan.h) / 2, transform: [{ rotate: "90deg" }] } : StyleSheet.absoluteFill]}>
 						<CampScene levels={levels} earned={earned} styles={looks} width={plan.width} worldScale={plan.scale} rows={plan.h / plan.scale} hero={hero ?? defaultHero()} wide shop={shop} pad={pad} held={paused} />
-						{paused ? <PauseMenu arms={arms} resume={() => { setArms(false); pause(false); }} leave={() => void setOpen(false)} turn={plan.tall ? () => setUpright(value => !value) : undefined} />
+						{paused ? <PauseMenu arms={arms} resume={() => { setArms(false); pause(false); }} leave={() => void setOpen(false)} />
 							: <Pressable testID="camp-fullscreen-close" accessibilityRole="button" accessibilityLabel={t("camp.fullscreenClose")} hitSlop={10} onPress={() => pause(true)} style={[styles.close, edge]}>
 								{({ pressed }) => <View style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center", opacity: pressed ? 1 : .42 }}><PixelIcon name="close" size={27} /></View>}
 							</Pressable>}
-					</View>
+					</View>}
 				</View>
 			</Modal>
 		</>

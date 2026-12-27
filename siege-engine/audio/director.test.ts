@@ -289,8 +289,8 @@ const RECIPES: Record<string, (k: synth.Kit, t: number) => void> = {
 	hammer: (k, t) => synth.hammer(k, t, "build"), chop: (k, t) => synth.hammer(k, t, "chop"), chest: synth.chest,
 	horn: synth.horn, bloodAlarm: synth.bloodAlarm, cricket: synth.cricket, owl: synth.owl, drip: synth.drip,
 	crackle: (k, t) => synth.crackle(k, t, false), pop: (k, t) => synth.crackle(k, t, true), raindrop: synth.raindrop,
-	shipBell: synth.shipBell, castOff: synth.castOff, catapult: (k, t) => synth.catapult(k, t, 0.9), fireBurst: synth.fireBurst, hoofFire: synth.hoofFire,
-	snort: synth.snort, neigh: synth.neigh, bird: synth.bird, gull: synth.gull,
+	shipBell: synth.shipBell, castOff: synth.castOff, sailFalls: synth.sailFalls, catapult: (k, t) => synth.catapult(k, t, 0.9), fireBurst: synth.fireBurst, hoofFire: synth.hoofFire,
+	snort: synth.snort, neigh: synth.neigh, bird: synth.bird, gull: synth.gull, crownSpark: synth.crownSpark,
 };
 
 test.each(Object.keys(RECIPES))("no click: %s starts from 0, is back at 0 and stops its sources after that", (name) => {
@@ -363,7 +363,7 @@ test("every blow and beast of the scene has its sound", () => {
 		{ t: "stoneThrow", x: 0, toX: 8, flightMs: 700 }, { t: "stoneHit", x: 0 }, { t: "spit", x: 0 }, { t: "grab", x: 0, row: 18 }, { t: "wingBeat", x: 0, dir: 1 },
 		{ t: "horn", x: 200 }, { t: "splash", x: 0 }, { t: "spearBreak", x: 0 }, { t: "bolt", x: 0, toX: 20, flightMs: 600 }, { t: "caveBlast", x: 200, dir: -1 }, { t: "collapse", x: 0, w: 8 }, { t: "graze", x: 0 },
 		{ t: "aegis", x: 0 }, { t: "breath", x: 0, toX: 20, ms: 500 }, { t: "pounce", x: 0, dir: 1 },
-		{ t: "bell", x: 200 }, { t: "castOff", x: 0 }, { t: "catapult", x: 0, toX: 20, flightMs: 900 }, { t: "fireBurst", x: 0 }, { t: "hoofFire", x: 0, dir: 1 }, { t: "snort", x: 0 }, { t: "neigh", x: 0 },
+		{ t: "bell", x: 200 }, { t: "castOff", x: 0 }, { t: "sailFalls", x: 0 }, { t: "catapult", x: 0, toX: 20, flightMs: 900 }, { t: "fireBurst", x: 0 }, { t: "hoofFire", x: 0, dir: 1 }, { t: "snort", x: 0 }, { t: "neigh", x: 0 },
 	];
 	const warn = jest.spyOn(console, "warn");
 	for (const e of events) {
@@ -423,8 +423,8 @@ const EVERY: Record<SiegeFx["t"], SiegeFx> = {
 	wallBlow: { t: "wallBlow", x: 0, breach: false }, shake: { t: "shake", px: 2 }, rumble: { t: "rumble", level: 0.2 }, hammer: { t: "hammer", x: 0, kind: "build" }, spark: { t: "spark", x: 0 }, raise: { t: "raise", x: 0, w: 6 }, treeFall: { t: "treeFall", x: 0, h: 12, way: 1 }, chest: { t: "chest", x: 0, row: 20 },
 	nightFalls: { t: "nightFalls", night: 3, blood: false }, duskBell: { t: "duskBell" }, wrath: { t: "wrath" }, caveOpen: { t: "caveOpen", x: 0 }, caveBreak: { t: "caveBreak", x: 0 }, ooze: { t: "ooze", x: 0 }, stoneThrow: { t: "stoneThrow", x: 0, toX: 5, flightMs: 500 }, stoneHit: { t: "stoneHit", x: 0 },
 	spit: { t: "spit", x: 0 }, grab: { t: "grab", x: 0, row: 12 }, wingBeat: { t: "wingBeat", x: 0, dir: 1 }, horn: { t: "horn", x: 0 }, splash: { t: "splash", x: 0 }, spearBreak: { t: "spearBreak", x: 0 }, bolt: { t: "bolt", x: 0, toX: 5, flightMs: 400 }, caveBlast: { t: "caveBlast", x: 0, dir: 1 }, collapse: { t: "collapse", x: 0, w: 9 },
-	graze: { t: "graze", x: 0 }, aegis: { t: "aegis", x: 0 }, breath: { t: "breath", x: 0, toX: 9, ms: 500 }, pounce: { t: "pounce", x: 0, dir: 1 }, hoofFire: { t: "hoofFire", x: 0, dir: 1 }, bell: { t: "bell", x: 0 }, castOff: { t: "castOff", x: 0 }, catapult: { t: "catapult", x: 0, toX: 5, flightMs: 800 }, fireBurst: { t: "fireBurst", x: 0 },
-	snort: { t: "snort", x: 0 }, neigh: { t: "neigh", x: 0 }, growl: { t: "growl", x: 0 }, built: { t: "built", x: 0 }, crownFall: { t: "crownFall", x: 0 }, crownUp: { t: "crownUp", x: 0 }, seat: { t: "seat", x: 0 }, fuse: { t: "fuse", x: 0 }, wheels: { t: "wheels", x: 0 }, riftHit: { t: "riftHit", x: 0 }, denied: { t: "denied", x: 0 },
+	graze: { t: "graze", x: 0 }, sailFalls: { t: "sailFalls", x: 0 }, aegis: { t: "aegis", x: 0 }, breath: { t: "breath", x: 0, toX: 9, ms: 500 }, pounce: { t: "pounce", x: 0, dir: 1 }, hoofFire: { t: "hoofFire", x: 0, dir: 1 }, bell: { t: "bell", x: 0 }, castOff: { t: "castOff", x: 0 }, catapult: { t: "catapult", x: 0, toX: 5, flightMs: 800 }, fireBurst: { t: "fireBurst", x: 0 },
+	snort: { t: "snort", x: 0 }, neigh: { t: "neigh", x: 0 }, growl: { t: "growl", x: 0 }, built: { t: "built", x: 0 }, crownFall: { t: "crownFall", x: 0 }, crownUp: { t: "crownUp", x: 0 }, crownSpark: { t: "crownSpark", x: 0, h: 6 }, seat: { t: "seat", x: 0 }, fuse: { t: "fuse", x: 0 }, wheels: { t: "wheels", x: 0 }, riftHit: { t: "riftHit", x: 0 }, denied: { t: "denied", x: 0 },
 	foeDown: { t: "foeDown", x: 0, big: true }, teleport: { t: "teleport", x: 0 }, bless: { t: "bless", x: 0 }, clash: { t: "clash", x: 0, by: "blade" }, snarl: { t: "snarl", x: 0 }, bolting: { t: "bolting", x: 0 }, toolFall: { t: "toolFall", x: 0 }, victory: { t: "victory" }, defeat: { t: "defeat" },
 };
 test.each(Object.keys(EVERY) as SiegeFx["t"][])("%s is not silent", (id) => {

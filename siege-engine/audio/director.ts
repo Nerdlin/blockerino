@@ -40,9 +40,9 @@ function page(): AudioHost {
 const MAX_VOICES = 24;
 const PER_ID = 4;
 /** fewer of these at once */
-const CAPS: Partial<Record<SiegeFx["t"], number>> = { hammer: 3, treeFall: 2, raise: 2, chest: 2, nightFalls: 1, caveOpen: 1, caveBreak: 2, ooze: 2, stoneThrow: 2, stoneHit: 3, spit: 2, grab: 2, wingBeat: 2, horn: 1, splash: 2, spearBreak: 2, bolt: 2, caveBlast: 1, collapse: 1, graze: 2, aegis: 1, breath: 2, pounce: 2, bell: 1, castOff: 1, catapult: 2, fireBurst: 2, hoofFire: 3, snort: 1, neigh: 1, duskBell: 1, wrath: 1, growl: 1, built: 2, crownFall: 1, crownUp: 1, seat: 1, fuse: 2, wheels: 2, denied: 1, riftHit: 2, foeDown: 3, teleport: 1, bless: 1, clash: 3, snarl: 2, bolting: 2, toolFall: 2 };
+const CAPS: Partial<Record<SiegeFx["t"], number>> = { hammer: 3, treeFall: 2, raise: 2, chest: 2, nightFalls: 1, caveOpen: 1, caveBreak: 2, ooze: 2, stoneThrow: 2, stoneHit: 3, spit: 2, grab: 2, wingBeat: 2, horn: 1, splash: 2, spearBreak: 2, bolt: 2, caveBlast: 1, collapse: 1, graze: 2, aegis: 1, breath: 2, pounce: 2, bell: 1, castOff: 1, catapult: 2, fireBurst: 2, hoofFire: 3, snort: 1, neigh: 1, duskBell: 1, wrath: 1, growl: 1, built: 2, crownFall: 1, crownUp: 1, crownSpark: 2, seat: 1, fuse: 2, wheels: 2, denied: 1, riftHit: 2, foeDown: 3, teleport: 1, bless: 1, clash: 3, snarl: 2, bolting: 2, toolFall: 2 };
 /** seconds that must pass before the same kind sounds again */
-const GAPS: Partial<Record<SiegeFx["t"], number>> = { coinBounce: 0.04, coinSlot: 0.04, coinPick: 0.04, purse: 0.05, arrowLoose: 0.09, arrowHit: 0.09, hammer: 0.06, spark: 0.1, raise: 0.2, treeFall: 0.3, wallBlow: 0.08, shake: 0.12, chest: 0.3, caveOpen: 0.5, caveBreak: 0.3, ooze: 0.5, stoneThrow: 0.15, stoneHit: 0.1, spit: 0.3, grab: 0.2, wingBeat: 0.25, horn: 2.5, splash: 0.4, spearBreak: 0.12, bolt: 0.15, caveBlast: 0.8, collapse: 0.8, graze: 0.35, aegis: 0.5, breath: 0.5, pounce: 0.3, bell: 1, castOff: 2, catapult: 0.2, fireBurst: 0.2, hoofFire: 0.12, snort: 2.5, neigh: 1.5, duskBell: 6, wrath: 6, growl: 1, built: 0.4, crownFall: 0.6, crownUp: 0.6, seat: 0.4, fuse: 0.24, wheels: 0.5, denied: 0.35, riftHit: 0.15, foeDown: 0.12, teleport: 0.6, bless: 1, clash: 0.11, snarl: 0.5, bolting: 0.12, toolFall: 0.1 };
+const GAPS: Partial<Record<SiegeFx["t"], number>> = { coinBounce: 0.04, coinSlot: 0.04, coinPick: 0.04, purse: 0.05, arrowLoose: 0.09, arrowHit: 0.09, hammer: 0.06, spark: 0.1, raise: 0.2, treeFall: 0.3, wallBlow: 0.08, shake: 0.12, chest: 0.3, caveOpen: 0.5, caveBreak: 0.3, ooze: 0.5, stoneThrow: 0.15, stoneHit: 0.1, spit: 0.3, grab: 0.2, wingBeat: 0.25, horn: 2.5, splash: 0.4, spearBreak: 0.12, bolt: 0.15, caveBlast: 0.8, collapse: 0.8, graze: 0.35, aegis: 0.5, breath: 0.5, pounce: 0.3, bell: 1, castOff: 2, catapult: 0.2, fireBurst: 0.2, hoofFire: 0.12, snort: 2.5, neigh: 1.5, duskBell: 6, wrath: 6, growl: 1, built: 0.4, crownFall: 0.6, crownUp: 0.6, crownSpark: 0.22, seat: 0.4, fuse: 0.24, wheels: 0.5, denied: 0.35, riftHit: 0.15, foeDown: 0.12, teleport: 0.6, bless: 1, clash: 0.11, snarl: 0.5, bolting: 0.12, toolFall: 0.1 };
 const UNLOCK = ["pointerdown", "keydown", "touchend"];
 const AMBIENCE_BUS = 0.95;
 /** The recipes are written soft: this brings them up to the recorded cues of the app and over the music. */
@@ -473,6 +473,7 @@ export function createDirector(host?: AudioHost) {
 			case "graze": play(e.t, place(e.x), synth.graze); break;
 			// a bell and a ship are heard from afar
 			case "bell": play(e.t, { level: Math.max(0.4, distanceGain(e.x - camera)), pan: panOf(e.x - camera) }, synth.shipBell); break;
+			case "sailFalls": play(e.t, { level: Math.max(0.5, distanceGain(e.x - camera)), pan: panOf(e.x - camera) }, synth.sailFalls); break;
 			case "castOff": play(e.t, { level: Math.max(0.5, distanceGain(e.x - camera)), pan: panOf(e.x - camera) }, synth.castOff); break;
 			case "catapult": {
 				const flight = Math.max(0.3, Math.min(1.2, e.flightMs / 1000));
@@ -487,6 +488,7 @@ export function createDirector(host?: AudioHost) {
 			case "built": play(e.t, place(e.x), synth.built); break;
 			case "crownFall": play(e.t, place(e.x), synth.crownFall); break;
 			case "crownUp": play(e.t, place(e.x), synth.crownUp); break;
+			case "crownSpark": play(e.t, place(e.x), synth.crownSpark); break;
 			case "seat": play(e.t, place(e.x), synth.seat); break;
 			case "fuse": play(e.t, place(e.x), synth.fuse); break;
 			case "wheels": play(e.t, place(e.x), synth.wheels); break;

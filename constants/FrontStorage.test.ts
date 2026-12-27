@@ -112,7 +112,7 @@ it("keeps a lost crown terminal after restart and drops the army and island", ()
 	const army = purchaseAt(freshFront, "eastShield", 6, 6, 100, 311);
 	const chase = {x: 25, portal: 18, crown: true, start: 10};
 	const lost = resolveChase({...army, island: 2, proceeds: 10, chase}, 60000);
-	expect(restoreFront(encodeFront(lost), 60001)).toEqual({...freshFront, defeated: true});
+	expect(restoreFront(encodeFront(lost), 60001)).toEqual({...freshFront, defeated: true, held: 1});
 });
 
 it("mends a save piece by piece: one wrong island, squad or thief never costs the campaign", () => {

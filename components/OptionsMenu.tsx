@@ -16,6 +16,8 @@ import { ThemeType, opaqueColor, useTheme } from "@/constants/Theme";
 import { LANGUAGE_LABELS, SUPPORTED_LANGUAGES, useLanguage, type Language } from "@/constants/Localization";
 import Slider from "@react-native-community/slider";
 import { clearActiveGame } from "@/constants/Storage";
+import { leaveSortieAtom } from "@/constants/SortieExit";
+import { useAtomValue } from "jotai";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import { isAnalyticsEnabled, setAnalyticsEnabled } from "@/constants/Analytics";
 import { useRouter, type Href } from "expo-router";
@@ -84,6 +86,7 @@ export default function OptionsMenu() {
 
 	useEscapeKey(handleButtonPress);
 
+	const sortie = useAtomValue(leaveSortieAtom);
 	const [confirmQuit, setConfirmQuit] = useState(false);
 	const handleQuitPress = () => {
 		playSfx('menuClick');
@@ -93,6 +96,8 @@ export default function OptionsMenu() {
 			setTimeout(() => setConfirmQuit(false), 3000);
 			return;
 		}
+		// a sortie keeps what it has earned and leads back to the Siege
+		if (sortie) return sortie.leave();
 		clearActiveGame();
 		setAppState(MenuStateType.MENU);
 	};
@@ -198,7 +203,7 @@ export default function OptionsMenu() {
 					)}
 					<StylizedButton
 						onClick={handleQuitPress}
-						text={confirmQuit ? t("settings.endGameSure") : t("settings.endGame")}
+						text={sortie ? t(confirmQuit ? "siege.leaveSure" : "siege.leave") : t(confirmQuit ? "settings.endGameSure" : "settings.endGame")}
 						backgroundColor={currentTheme.id === ThemeType.BLUE ? 'rgb(204, 51, 0)' : currentTheme.buttonPrimary}
 						style={isMobile && styles.mobileBottomButton}
 						textStyle={isMobile && styles.mobileBottomButtonText}

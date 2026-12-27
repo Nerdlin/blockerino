@@ -65,6 +65,21 @@ def stalls():
             frames.append(f)
         save(name, frames)
 
+def crumbs(on, least=8):
+    """pixels that hang together, fewer than `least` of them: each as a mask"""
+    seen = ~on
+    for y, x in zip(*np.nonzero(on)):
+        if seen[y, x]: continue
+        seen[y, x] = True
+        todo, piece = [(y, x)], []
+        while todo:
+            v, u = todo.pop(); piece.append((v, u))
+            for j in range(max(0, v - 1), min(on.shape[0], v + 2)):
+                for i in range(max(0, u - 1), min(on.shape[1], u + 2)):
+                    if not seen[j, i]: seen[j, i] = True; todo.append((j, i))
+        if len(piece) < least:
+            ys, xs = zip(*piece); yield np.array(ys), np.array(xs)
+
 def dropped():
     """the tools by themselves, cut out of the stalls by their own pixels: upright as they hung, and as they lie on the road"""
     def rect(l, t, r, b): return lambda y, x: l <= x <= r and t <= y <= b
@@ -79,6 +94,8 @@ def dropped():
         for y in range(h):
             for x in range(w):
                 if not any(part(y, x) for part in parts): q[y, x] = 0
+        # a crumb of the stall caught by a box is no part of the tool
+        for bit in crumbs(q[..., 3] > 0): q[bit] = 0
         ys, xs = np.nonzero(q[..., 3]); q = q[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
         side = max(q.shape[:2]); frames = []
         for f in (q, np.rot90(q, -1)):
@@ -220,6 +237,69 @@ def plain():
     for file in sorted(GRID.glob("prop-*.png")):
         name = file.stem; save(name, cut(name, PROPS.get(name[5:], 1)), "grid-" + name)
 
+# ---- the ship: the hull with her bare mast, the sail falling open, the foam she throws up -----------------------------------------
+# ship-hull, ship-sail-roll (the canvas rolled up under the yard) and ship-sail-map (the whole sail: red 255 a light stripe, 128 a dark
+# one, green the fold's light, 200 the plain cloth) are drawn on one canvas, so that the layers meet without being told where.
+lanterns = []
+DARK_STRIPE, LIGHT_STRIPE = (150, 40, 44), (222, 206, 170)   # the colours she has before anyone's arms are on her
+ROLL_AT = 38          # the row of the roll as it hangs on the yard
+FALLING = (52, 68)    # how far down the cloth is in the two pictures of its fall
+
+def sail_frames():
+    """The pictures of the sail: furled, two of the fall, whole, and four of the wind in it. With each, which stripe every pixel of
+    cloth is (red 1 dark, 2 light), for scripts/crest-art.py to dye."""
+    roll, told = load("ship-sail-roll"), load("ship-sail-map")
+    side = np.where(told[..., 3] > 0, np.where(told[..., 0] > 191, 2, 1), 0)
+    whole = np.zeros_like(told)
+    for n, colour in ((1, DARK_STRIPE), (2, LIGHT_STRIPE)):
+        m = side == n; whole[m, :3] = np.clip(np.array(colour) * (told[m, 1:2] / 200), 0, 255).astype(np.uint8); whole[m, 3] = 255
+    def marked(s):
+        q = np.zeros_like(told); q[..., 0] = s; q[..., 3] = np.where(s > 0, 255, 0); return q
+    def falling(to):
+        """the cloth down to `to`, and what is still rolled up along its foot"""
+        sail, s = whole.copy(), side.copy(); sail[to + 1:] = 0; s[to + 1:] = 0
+        low = np.roll(roll, to - ROLL_AT, 0); m = low[..., 3] > 0; sail[m] = low[m]; s[m] = 0
+        return sail, marked(s)
+    frames = [(roll, marked(side * 0))] + [falling(to) for to in FALLING] + [(whole, marked(side))]
+    sails, marks = [f for f, _ in frames], [m for _, m in frames]
+    return sails + swell(sails[-1]), marks + swell(marks[-1])
+
+def swell(sail):
+    """the wind in the whole sail: its rows go to and fro by a pixel, more at the foot than at the yard"""
+    on = np.nonzero(sail[..., 3].any(1))[0]; top, long = on.min(), on.max() - on.min() + 1; out = []
+    for f in range(4):
+        q = np.zeros_like(sail)
+        for y in on: q[y] = np.roll(sail[y], round(1.1 * min(1, (y - top) / long * 1.8) * math.sin(f / 4 * math.tau - (y - top) / long * 5)), 0)
+        out.append(q)
+    return out
+
+# white water, a pixel a sign: the crests that slide along her side, and what stands up under her bow
+CRESTS = ["..##...", ".#..##.", "#.....#"], ["...##....", ".##..#...", "#.....##."], [".##..", "#..#."], ["....##.....", "..##..##...", ".#......##."]
+BOW = ["....#.....", "..###..#..", ".#####.##.", "##########"], ["...##.....", ".####.#...", ".########.", "##########"], ["..#....#..", ".###..##..", "#######.#.", "##########"]
+def foam(hull, frames=8, every=32):
+    """in a full turn a crest goes as far as to the next one: they slide by for as long as she sails; along the hull where it meets the water"""
+    WHITE, PALE = (232, 240, 244, 255), (168, 186, 200, 255); h, out = 9, []
+    w = hull.shape[1]; foot = np.nonzero(hull[..., 3].any(1))[0].max() + 1
+    at = np.nonzero(hull[foot - 7, :, 3])[0]; bow, stern = int(at.min()), int(at.max())
+    for f in range(frames):
+        q = np.zeros((h, w, 4), np.uint8)
+        def lay(rows, x, y):
+            for j, line in enumerate(rows):
+                for i, c in enumerate(line):
+                    if c == "#" and 0 <= x + i < w and y + j < h: q[y + j, x + i] = WHITE if j < len(rows) - 1 else PALE
+        for n in range(-1, w // every + 1):
+            x = n * every + f * every // frames
+            for shape, dx, dy in ((0, 0, 1), (2, 14, 5), (1, 22, 3)):
+                if bow + 4 < x + dx < stern - 8: lay(CRESTS[shape], x + dx, dy)
+        lay(BOW[(0, 1, 2, 1)[f // 2 % 4]], bow - 6, 0); lay(CRESTS[2], bow - 10 if f % 4 < 2 else bow - 9, 5); lay(CRESTS[3], stern - 4, 2 + f // 2 % 2)
+        out.append(q)
+    return out
+
+def ship():
+    hull = load("ship-hull")
+    lanterns.extend(SHEETS["ship-hull"].get("lanterns", []))
+    save("ship-hull", hull); save("ship-sail", sail_frames()[0]); save("ship-foam", foam(hull))
+
 def table():
     lines = ["// Made by scripts/grid_art.py from scripts/art/siege/grid: pictures drawn one to one, a pixel of theirs is a pixel of the grid.",
              'import type { ImageSourcePropType } from "react-native";', 'import { CELL } from "@/siege-engine/grid";', "",
@@ -230,10 +310,12 @@ def table():
     lines += ["};", "/** pixels of the grid to a cell: the one density of the renderer */", "export const GRID_CELL = CELL;",
              "/** The engine: the cup at the top of its swing, from its left edge and over the ground, and how wide it is; cells. */",
              "export const ENGINE_ART: { x: number; up: number; wide: number } | undefined = " + (f"{{ x: {cup[0]}, up: {cup[1]}, wide: {cup[2]} }}" if cup else "undefined") + ";",
+             "/** The lanterns of the ship: across her hull and down, pixels. */",
+             "export const SHIP_LANTERNS: readonly (readonly [number, number])[] = " + json.dumps(lanterns) + ";",
              "/** The height of the banner of each level that has been drawn, rows. */",
               "export const BANNER_ROWS: Readonly<Record<number, number | undefined>> = { " + ", ".join(f"{n}: {done[f'flag-classic-{n}'][2]}" for n in range(1, 7) if f"flag-classic-{n}" in done) + " };"]
     (ROOT / "constants/GridArt.ts").write_text("\n".join(lines) + "\n", encoding="utf8", newline="\n")
 
 if __name__ == "__main__":
-    stalls(); dropped(); banners(); catapult(); hearths(); plain(); table()
+    stalls(); dropped(); banners(); catapult(); hearths(); plain(); ship(); table()
     print(len(done), "pictures:", ", ".join(f"{n} {w}x{h}x{k}" for n, (_, w, h, k) in sorted(done.items())))

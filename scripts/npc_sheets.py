@@ -1,6 +1,6 @@
 # Those who are met on the road, cut out of the SpriteCook sheets in scripts/art/siege: the dog (dog-run, dog-bark), and the
 # merchant with his donkey and cart (merchant-walk). Writes assets/camp/dog.png, two rows of eight (running, barking), and
-# assets/camp/merchant-man.png, -donkey.png, -cart.png, eight steps each. The hermits (keepers.png) are used as they are.
+# assets/camp/merchant-donkey.png, -cart.png, eight steps each. The hermits (keepers.png) are used as they are.
 #   python scripts/npc_sheets.py
 import colorsys
 import numpy as np
@@ -38,14 +38,13 @@ def main():
 			# the leap leaves the ground: every frame keeps the ground line of the sheet
 			dog.paste(Image.fromarray(ginger(clean(f))[118 - 84:]), (i * 118, row * 84))
 	dog.save(OUT / "dog.png", optimize=True)
-	man, donkey, cart = [], [], []
+	donkey, cart = [], []
 	for f in sheet("merchant-walk"):
 		a = clean(f, 12); cols = (a[:, :, 3] > 0).sum(0)
 		part = min(range(46, 62), key=lambda x: (cols[x], abs(x - 54)))
-		for to, x0, x1 in ((man, 0, part), (donkey, part, 137), (cart, 137, 244)):
+		# the man at the left of the sheet is drawn anew by scripts/grid_folk.py
+		for to, x0, x1 in ((donkey, part, 137), (cart, 137, 244)):
 			b = np.zeros_like(a); b[:, x0:x1] = a[:, x0:x1]; to.append(clean(Image.fromarray(b), 12))
-	hips = [np.nonzero(a[-44:-28, :, 3])[1].mean() for a in man]
-	strip(man, 64, 92, "merchant-man", hips)
 	strip(donkey, 92, 80, "merchant-donkey", [np.nonzero(a[-50:-36, :, 3])[1].mean() for a in donkey])
 	strip(cart, 112, 84, "merchant-cart", [191] * 8)
 

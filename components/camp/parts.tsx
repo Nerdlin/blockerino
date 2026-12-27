@@ -107,7 +107,7 @@ export function SheetView({ sheet, scale, frame, full = false }: { full?: boolea
 export function Mover({ sprite, scale, from, to, speed, delay, stride = STRIDE_CELLS, sheet: own }: { sprite?: string | string[]; scale: number; from: number; to: number; speed: number; delay: number; stride?: number; sheet?: PeopleSheet }) {
 	const layers = own ? [own] : Array.isArray(sprite)
   ? sprite.map(name=>({...PEOPLE[name],ppc:riderPpc(sprite[0])}))
-  : [PEOPLE[sprite ?? "v0"]];
+  : [PEOPLE[sprite!]];
 	const sheet = layers[0]; // the layers share one size and one number of frames
 	const resting = RESTING.get(sheet);
 	const span = Math.abs(to - from), inset = own ? inBox(own) : 0;
@@ -145,7 +145,7 @@ const ROUSED_MS = 2600;
 /** An archer on the tower, breathing. When monsters are about he stands with the bow drawn, and lets go with the arrow that leaves it. */
 const PERCH_SIZE = 1;
 
-export function Perch({ left, row, scale, delay, alert: called, faceLeft = false, sheet = PEOPLE.archer }: { faceLeft?: boolean; left: number; row: number; scale: number; delay: number; alert: boolean; sheet?: PeopleSheet }) {
+export function Perch({ left, row, scale, delay, alert: called, faceLeft = false, sheet }: { faceLeft?: boolean; left: number; row: number; scale: number; delay: number; alert: boolean; sheet: PeopleSheet }) {
 	const bow = SHOOTING.get(sheet), drawn = !!bow;
 	const middle = left + 1.5;
 	// his arrow may be the first thing anybody hears of the raid: then he has the bow up from that moment on

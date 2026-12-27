@@ -208,7 +208,11 @@ export class Mirror {
 	}
 
 	private walk(node: Node, parent: M, from: Ctx, shot: Shot) {
-		if (node.tag === "skip" || node.alpha <= 0.004 && !node.tag?.startsWith("hero-")) return;
+		if (node.tag === "skip" || node.alpha <= 0.004 && !node.tag?.startsWith("hero-")) {
+			// a picture that is held ready is fetched now: asked for in the frame it is needed, it would be missing from that frame
+			if (node.url && node.tag !== "skip") this.baker.source(node.url);
+			return;
+		}
 		let ctx = from;
 		let m = mul(parent, node.m);
 		if (node.tag === "rider") this.mounted = true;
@@ -460,7 +464,7 @@ export class Mirror {
 	private lamp(ctx: Ctx, node: Node, url: string, x: number, y: number, size: number) {
 		if (!ctx.light || ctx.light.done) return;
 		ctx.light.done = true;
-		const color = ctx.light.kind === "cave" || ctx.light.kind === "beacon" || ctx.light.kind === "door" || ctx.light.kind === "lantern" ? [1, 0.78, 0.46] as [number, number, number] : this.baker.color(url) ?? WHITE;
+		const color = ctx.light.kind === "crown" ? [1, 0.82, 0.3] as [number, number, number] : ctx.light.kind === "cave" || ctx.light.kind === "beacon" || ctx.light.kind === "door" || ctx.light.kind === "lantern" ? [1, 0.78, 0.46] as [number, number, number] : this.baker.color(url) ?? WHITE;
 		this.lamps.push({ x, y, kind: ctx.light.kind, color, seed: node.seed, size });
 	}
 

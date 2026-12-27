@@ -5,7 +5,7 @@ import { DISTRICTS } from "./Camp";
 import { DISTRICT_X } from "./DistrictArt";
 import { borders, engineAt, ENGINE_WIDE, keepFor, KEEPS, KEEP_X, SCAFFOLD, constructionSites, STANDS, TENT_X, WORLD_PROPS } from "./CampWorld";
 import { frontier, plots } from "./Frontier";
-import { ISLANDS, posts, riftSites, stationAt } from "./CampFront";
+import { ISLANDS, landmark, posts, riftSites, stationAt } from "./CampFront";
 import { SPOTS } from "./SpotArt";
 import { GRID, GRID_CELL } from "./GridArt";
 import { SIZE } from "./SceneScale";
@@ -70,6 +70,25 @@ it("keeps the door of the keep free between the stalls of the shields, and each 
 	expect(SITE.eastShield + STALL / 2).toBeLessThan(STANDS.bow.x - STALL / 2 + .1);
 	expect(SITE.eastShield - SITE.westShield - STALL).toBeGreaterThan(3);
 	expect(Math.abs((SITE.eastShield + SITE.westShield) / 2 - KEEP_X)).toBeLessThan(.2);
+});
+
+it("gives the keeper of the gems a place of his own on every level and island, and takes his gems where he stands", () => {
+	const man = around("keeper", SITE.gems, 1.7), covers = (t: Foot) => t.to > man.from && t.from < man.to;
+	for (let wall = 0; wall <= 6; wall++) for (const built of [0, 1, 5, 9, 13, 17, 24]) for (let district = 0; district <= 3; district++) for (const engine of [false, true]) for (const ring of [0, 63]) {
+		const things = [...footprints({ wall, built, district, engine, ring }), around("west shields", SITE.westShield, STALL), around("east shields", SITE.eastShield, STALL)];
+		expect(things.filter(covers).map((t) => t.name)).toEqual([]);
+	}
+	for (const { inset } of ISLANDS) {
+		expect(landmark(SITE.gems, inset, false)).toBe("vault");
+		expect(landmark(SITE.gems + 3.1, inset, false)).not.toBe("vault");
+		// once the ship lies at the pier: between the lighthouse and the western portal
+		expect(landmark(SITE.keeper + inset, inset, true)).toBe("vault");
+		expect(landmark(SITE.gems, inset, true)).not.toBe("vault");
+		expect(SITE.keeper - .85).toBeGreaterThan(SITE.beacon + 3.2);
+	}
+	// no station of the yard is within reach of him, and bread is still asked for before the door of the bakery
+	expect(SITE.gems - 3).toBeGreaterThan(SITE.bakery + 3);
+	for (let wall = 1; wall <= 6; wall++) { const { west, east } = borders(wall); expect(stationAt(SITE.gems, posts(west, east))).toBeNull(); }
 });
 
 it("puts the hut of the hermit deep in the wood, clear of the dog, the chest, the mine and every portal", () => {

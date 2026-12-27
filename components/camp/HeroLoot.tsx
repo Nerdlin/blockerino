@@ -6,26 +6,30 @@ import Animated, { Easing, cancelAnimation, makeMutable, runOnJS, useAnimatedSty
 import { useSetAtom } from "jotai";
 import { frontAtom } from "@/constants/CampFront";
 import {
-	FLEE_SPEED, FLIGHT_MS, SAFE_MS, canTake, grabAt, killThief, lootAt, pauseChase, replayChase, resumeChase, thiefAt, type Chase, type ThiefPose,
+	CROWN_FLIGHT_MS, FLEE_SPEED, FLIGHT_MS, SAFE_MS, canTake, gazeAt, grabAt, killThief, lootAt, pauseChase, replayChase, resumeChase, thiefAt, type Chase, type ThiefPose,
 } from "@/constants/HeroHit";
 import { MONSTER_SIZE } from "@/constants/CampWorld";
+import { CELL } from "@/siege-engine/grid";
 import { emitFx } from "@/siege-engine/fx";
 import { siegeTag } from "@/siege-engine/tag";
 import { GREED_STRIDE, strideAt, TURNS } from "@/constants/Stride";
 import { Arrow } from "./arrow";
 import { CoinArt } from "./drops";
 import { GROUND, SheetView, styles } from "./parts";
-import { ACT, DEATH, FoeArt, foeBox } from "./greed";
+import { ACT, DEATH, FoeArt, HEAD_AT, foeBox } from "./greed";
 
 // What the blow looks like on the rider (camp/rider.tsx reads these): until when he cannot be struck, his blink, his jolt in cells.
 export const heroSafe = makeMutable(0);
 export const heroBlink = makeMutable(1);
 export const heroKnock = makeMutable(0);
+/** the cell the camera looks at instead of the rider while the crown is away from him, or -1 (constants/HeroHit.ts, gazeAt) */
+export const lootGaze = makeMutable(-1);
 
 /** an archer this close to where the coin fell shoots the man who picks it up */
 const ARCHER_SAVES = 10;
 
-// The crown, drawn coarse: the scene has about five of its pixels to a cell, and anything finer turns to mud.
+// The crown, one of its pixels to one of the picture. Lying and in the air it is the king's; on a raider's head it sits
+// narrower, or it would cover the whole of him.
 const CROWN = [
 	".o...o...o.",
 	"olo.olo.olo",
@@ -36,19 +40,34 @@ const CROWN = [
 	"odddddddddo",
 	".ooooooooo.",
 ];
+const WORN = [
+	"o..o..o",
+	"ol.lo.o",
+	"ogogogo",
+	"ogggrgo",
+	"oddddgo",
+	".ooooo.",
+];
 const INK: Record<string, string> = { o: "#4A2410", g: "#F2B632", l: "#FFE68A", d: "#B8741C", r: "#D0204C", R: "#FF9AAE" };
-export const CROWN_W = CROWN[0].length / 6.5;
-export const CROWN_H = CROWN.length / 6.5;
+export const CROWN_W = CROWN[0].length / CELL;
+export const CROWN_H = CROWN.length / CELL;
 /** what lies on the ground is lifted out of the grass in front of it */
 const GRASS = .35;
+/** where the top of a raider's head is over the road, cells; those of the small ones go up and down with their stride */
+const HEADS: Partial<Record<NonNullable<Chase["kind"]>, readonly number[]>> = {
+	raider: [3, 2.75, 3, 2.75, 2.75, 2.875, 2.875, 2.875], mask: [3.125, 3, 3.125, 3.125, 3.125, 3.125, 3, 3.125], brute: [5.75], flyer: [4.5],
+};
+/** so long one spark is left behind the flying crown */
+const SPARK_MS = 60;
 
-export function CrownArt({ scale }: { scale: number }) {
-	return <Svg width={CROWN_W * scale} height={CROWN_H * scale} viewBox={`0 0 ${CROWN[0].length} ${CROWN.length}`}>
-		{CROWN.flatMap((row, y) => Array.from(row.matchAll(/([^.])\1*/g), m => <Rect key={y + ":" + m.index} x={m.index} y={y} width={m[0].length} height={1} fill={INK[m[1]]} />))}
+export function CrownArt({ scale, worn = false }: { scale: number; worn?: boolean }) {
+	const art = worn ? WORN : CROWN, k = scale / CELL;
+	return <Svg width={art[0].length * k} height={art.length * k} viewBox={`0 0 ${art[0].length} ${art.length}`}>
+		{art.flatMap((row, y) => Array.from(row.matchAll(/([^.])\1*/g), m => <Rect key={y + ":" + m.index} x={m.index} y={y} width={m[0].length} height={1} fill={INK[m[1]]} />))}
 	</Svg>;
 }
 
-/** The mark over a raider who is about to strike, and over a crown that is about to be taken. */
+/** The mark over a raider who is about to strike. */
 export function Bang({ scale }: { scale: number }) {
 	const px = scale / 5;
 	return <Svg width={3 * px} height={7 * px} viewBox="0 0 3 7">
@@ -164,9 +183,13 @@ function Theft({ chase, scale, quiet, heroX, manual, take }: { chase: Chase; sca
 	const frame = useSharedValue(0);
 	const shown = useSharedValue<ThiefPose["phase"]>(thiefAt(chase, clock()).phase);
 	const [phase, setPhase] = useState(shown.value);
-	const [urgent, setUrgent] = useState(chase.crown && !chase.slain && clock() < grabAt(chase));
-	const mark = useSharedValue(urgent);
+	const sparked = useSharedValue(0);
 	const grab = grabAt(chase);
+	const live = !!manual;
+	// when he has stepped into the portal with the crown on his head
+	const gone = grab + Math.abs(chase.portal - (chase.land ?? chase.x)) / FLEE_SPEED * 1000;
+	useEffect(() => () => { if (live) lootGaze.value = -1; }, [live]);
+	const spark = (t: number) => { const at = lootAt(chase, t); emitFx({ t: "crownSpark", x: at.x, h: at.h + CROWN_H / 2 }); };
 	/** he bends down for it: the coin is heard as it leaves the ground */
 	const snatched = () => { if (!quiet) emitFx(chase.crown ? { t: "crownFall", x: lootAt(chase, grab).x } : { t: "coinPick", x: lootAt(chase, grab).x }); };
 	const tick = () => {
@@ -182,38 +205,48 @@ function Theft({ chase, scale, quiet, heroX, manual, take }: { chase: Chase; sca
 			shown.value = pose.phase;
 			runOnJS(setPhase)(pose.phase);
 		}
-		if (mark.value && t >= grab) {
-			mark.value = false;
-			runOnJS(setUrgent)(false);
+		if (chase.crown && !quiet) {
+			if (live) lootGaze.value = gazeAt(chase, t, heroX.value);
+			if (t < CROWN_FLIGHT_MS && t - sparked.value >= SPARK_MS) {
+				sparked.value = t;
+				runOnJS(spark)(t);
+			}
 		}
 		if (manual && manual.value && canTake(chase, t, heroX.value)) runOnJS(take)();
 	};
 	useFrameCallback(tick);
 	const thief = useAnimatedStyle(() => {
 		const pose = thiefAt(chase, ms.value);
-		const gone = chase.slain ? Math.max(0, ms.value - chase.slain.ms - 1200) / 400 : 0;
-		return { opacity: Math.max(0, 1 - gone), transform: [{ translateX: (pose.x - HALF) * scale }, { scaleX: pose.face < 0 ? -1 : 1 }] };
+		const faded = chase.slain ? Math.max(0, ms.value - chase.slain.ms - 1200) / 400 : chase.crown ? Math.max(0, ms.value - gone) / 400 : 0;
+		return { opacity: Math.max(0, 1 - faded), transform: [{ translateX: (pose.x - HALF) * scale }, { scaleX: pose.face < 0 ? -1 : 1 }] };
 	});
 	const w = chase.crown ? CROWN_W : .8, h = chase.crown ? CROWN_H : .8;
 	const held = inHands(chase.kind, chase.crown);
+	// whoever has no picture with the crown in his grip puts it on
+	const heads = chase.crown && !held ? HEADS[chase.kind ?? "raider"] : undefined;
+	const worn = !!heads && phase === "run";
 	const loot = useAnimatedStyle(() => {
+		const faded = chase.crown ? Math.max(0, ms.value - gone) / 400 : 0;
+		if (heads && !chase.slain && ms.value >= grab) {
+			const pose = thiefAt(chase, ms.value);
+			const top = heads[Math.floor(frame.value) % heads.length];
+			// its band sits a pixel down over the brow
+			return { opacity: Math.max(0, 1 - faded), transform: [{ translateX: (pose.x + pose.face * HEAD_AT[chase.kind ?? "raider"] - WORN[0].length / CELL / 2) * scale }, { translateY: -(top - GRASS - 1 / CELL + WORN.length / CELL - CROWN_H) * scale }] };
+		}
 		// reduced motion: no flight, it lies where it will lie
-		const at = lootAt(chase, quiet ? Math.max(ms.value, FLIGHT_MS) : ms.value);
-		return { transform: [{ translateX: (at.x - w / 2) * scale }, { translateY: -at.h * scale }] };
+		const at = lootAt(chase, quiet ? Math.max(ms.value, chase.crown ? CROWN_FLIGHT_MS : FLIGHT_MS) : ms.value);
+		return { opacity: held && !chase.slain && ms.value >= grab ? 0 : 1, transform: [{ translateX: (at.x - w / 2) * scale }, { translateY: -at.h * scale }] };
 	});
 	// the wink of every coin on the ground (camp/drops.tsx)
 	const glint = useAnimatedStyle(() => ({ opacity: (ms.value + Math.abs(chase.x) * 137) % 900 < 90 ? 1 : 0 }));
-	// how long is left to take the crown back
-	const left = useAnimatedStyle(() => ({ width: Math.max(0, 1 - ms.value / grab) * 1.6 * scale }));
 	return <>
 		<Animated.View testID="camp-thief" {...siegeTag({ siege: "units" })} style={[styles.actor, figureBox(scale), thief]}>
 			<Figure kind={chase.kind} phase={phase} holds={held} frame={frame} scale={scale} />
 		</Animated.View>
-		<Animated.View testID={chase.crown ? "camp-lost-crown" : "camp-lost-coin"} style={[styles.actor, { top: (GROUND - h - GRASS) * scale, width: w * scale, height: h * scale, opacity: held && phase === "run" ? 0 : 1 }, loot]}>
-			{chase.crown ? <CrownArt scale={scale} /> : HANDFUL.slice(0, chase.coins ?? 1).map(([dx, dy], i) => <View key={i} style={{ position: "absolute", left: dx * scale, top: -dy * scale }}><CoinArt size={.8 * scale} /></View>)}
-			{!quiet && <Animated.View style={[{ position: "absolute", left: w * .55 * scale, top: h * .15 * scale, width: .17 * scale, height: .17 * scale, backgroundColor: "#FFFFFF" }, glint]} />}
-			{urgent && <Animated.View testID="crown-warning" style={{ position: "absolute", left: (w / 2 - .3) * scale, top: -1.9 * scale }}><Bang scale={scale} /></Animated.View>}
-			{urgent && <Animated.View style={[{ position: "absolute", left: (w / 2 - .8) * scale, top: -.3 * scale, height: .16 * scale, backgroundColor: "#FFDF5C" }, left]} />}
+		{/* lying and in the air it shines: a soft yellow light round it (siege-engine/config.ts, "crown") */}
+		<Animated.View testID={chase.crown ? "camp-lost-crown" : "camp-lost-coin"} {...(chase.crown && phase !== "run" ? siegeTag({ siegeLight: "crown" }) : {})} style={[styles.actor, { top: (GROUND - h - GRASS) * scale, width: (worn ? WORN[0].length / CELL : w) * scale, height: h * scale }, loot]}>
+			{chase.crown ? <CrownArt scale={scale} worn={worn} /> : HANDFUL.slice(0, chase.coins ?? 1).map(([dx, dy], i) => <View key={i} style={{ position: "absolute", left: dx * scale, top: -dy * scale }}><CoinArt size={.8 * scale} /></View>)}
+			{!quiet && !worn && <Animated.View style={[{ position: "absolute", left: w * .55 * scale, top: h * .15 * scale, width: .17 * scale, height: .17 * scale, backgroundColor: "#FFFFFF" }, glint]} />}
 		</Animated.View>
 	</>;
 }

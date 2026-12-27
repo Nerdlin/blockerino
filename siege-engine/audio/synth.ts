@@ -551,11 +551,15 @@ export function shipBell(k: Kit, t: number) {
 			tone(k, { t: t + at, peak: 0.075 * share, attack: 0.002, dur, freq: 932 * times });
 }
 
-/** She casts off: the ropes groan, the sail fills with a clap and the water runs along her side. */
+/** The sail falls from the yard and fills with a clap. */
+export function sailFalls(k: Kit, t: number) {
+	for (const [at, peak] of [[0.04, 0.1], [0.2, 0.16], [0.38, 0.1], [0.65, 0.06]]) hiss(k, { t: t + at, peak, attack: 0.006, dur: 0.1, brown: true, filters: [["lowpass", 900]] });
+}
+
+/** She casts off: the ropes groan and the water runs along her side. */
 export function castOff(k: Kit, t: number) {
 	creak(k, t, 0.16, 0.7, 420, 640);
 	creak(k, t + 1.5, 0.1, 0.8, 560, 380);
-	for (const [at, peak] of [[0.75, 0.16], [0.93, 0.1], [1.2, 0.06]]) hiss(k, { t: t + at, peak, attack: 0.006, dur: 0.1, brown: true, filters: [["lowpass", 900]] });
 	hiss(k, { t: t + 0.9, peak: 0.12, attack: 0.7, hold: 0.5, release: 1.6, filters: [["bandpass", 700, 0.6]], to: 420, glide: 2.6 });
 	for (let i = 0; i < 5; i++) bubble(k, t + 1.1 + i * 0.3 + k.random() * 0.15, 220 + k.random() * 260, 0.03);
 }
@@ -633,6 +637,11 @@ export function crownFall(k: Kit, t: number) {
 		for (const [freq, share, dur] of [[1174, 1, 0.4], [1789, 0.6, 0.3], [2690, 0.4, 0.18], [3970, 0.18, 0.1]])
 			tone(k, { t: t + at, peak: 0.075 * share * level, attack: 0.001, dur: dur * (0.5 + level / 2), freq: freq * (1 + at * 0.03) });
 	for (const [at, freq] of [[0, 196], [0.22, 155.6]]) tone(k, { t: t + at, peak: 0.09, attack: 0.02, dur: 0.5, freq, type: "triangle" });
+}
+
+/** A spark comes off the crown in the air: hardly more than a glint. */
+export function crownSpark(k: Kit, t: number) {
+	tone(k, { t, peak: 0.012, attack: 0.002, dur: 0.22, freq: 2349 + k.random() * 900 });
 }
 
 /** It is his again: up the chord and a glint on top. */

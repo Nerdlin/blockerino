@@ -6,7 +6,7 @@ import { CrestEditor, MyCrest } from "./CrestEditor";
 import { PixelButton, PixelFrame } from "./PixelHud";
 
 /** The realm holds its breath: the scene goes on living behind it, dimmed, and the hour stands still. */
-export function PauseMenu({ resume, leave, turn, arms = false, children }: { /** opens on the coat of arms */ arms?: boolean; resume: () => void; leave: () => void; /** a phone held upright can turn the picture */ turn?: () => void; children?: React.ReactNode }) {
+export function PauseMenu({ resume, leave, arms = false, children }: { /** opens on the coat of arms */ arms?: boolean; resume: () => void; leave: () => void; children?: React.ReactNode }) {
 	const { t } = useLanguage();
 	const buttons = buttonsSetting.useValue();
 	const [crest, setCrest] = React.useState(arms);
@@ -18,7 +18,6 @@ export function PauseMenu({ resume, leave, turn, arms = false, children }: { /**
 					{item("resume", t("camp.pause.resume"), resume, true)}
 					{item("crest", t("camp.pause.crest"), () => setCrest(true))}
 					{item("reins", t(buttons ? "camp.pause.buttons" : "camp.pause.touch"), () => buttonsSetting.set(!buttons))}
-					{turn && item("turn", t("camp.pause.turn"), turn)}
 					{item("leave", t("camp.pause.leave"), leave)}
 				</View>
 				<View style={styles.side}>

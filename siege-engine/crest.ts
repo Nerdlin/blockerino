@@ -26,7 +26,7 @@ export function dye(picture: Pixels, name: string, map: Pixels, crest: Crest) {
 			if (!map.data[from + 3]) continue;
 			const u = map.data[from + 1] / 255, v = map.data[from + 2] / 255;
 			// a shield four pixels wide has no room for a sign: a dab of its colour stands for it
-			const color = pair === 4 && Math.abs(u - .5) < .3 && Math.abs(v - .45) < .2 ? tincture(crest.c) : colors[pair === 1 ? (u < .5 ? 0 : 1) : fieldAt(crest.division, u, v)];
+			const color = pair === 4 && Math.abs(u - .5) < .3 && Math.abs(v - .45) < .2 ? tincture(crest.c) : colors[pair === 1 || pair === 5 ? (u < .5 ? 0 : 1) : fieldAt(crest.division, u, v)];
 			const to = ((top + y) * picture.width + left + x) * 4;
 			for (let c = 0; c < 3; c++) picture.data[to + c] = tone(color, map.data[from] / 100, c);
 		}
@@ -72,10 +72,11 @@ export function charge(picture: Pixels, name: string, map: Pixels, crest: Crest,
 	for (const piece of CREST_CLOTH[name] ?? []) {
 		const [left, top, w, h, mx, my, pair] = piece;
 		if (pair === 1 || pair === 3 || pair === 4 || left >= crop.x + crop.w || left + w <= crop.x || top >= crop.y + crop.h || top + h <= crop.y) continue;
-		const set = marks(w * kx, h * ky), size = set?.[n].length ?? 0;
+		// a sail bears its stripes and one sign in the middle of them, no wider than a third of it
+		const set = pair === 5 ? (w * kx >= 72 && h * ky >= 44 ? SYMBOLS_28 : SYMBOLS_16) : marks(w * kx, h * ky), size = set?.[n].length ?? 0;
 		if (!set) continue;
 		if (pair === 2) { laid(picture, piece, map, n, color, crop); continue; }
-		const [cx, cy] = middle(piece, map);
+		const [cx, cy] = pair === 5 ? [w / 2, h * .45] : middle(piece, map);
 		const x0 = Math.round((left + cx - crop.x) * kx - size / 2), y0 = Math.round((top + cy - crop.y) * ky - size / 2);
 		const rows = set[n];
 		for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {

@@ -2,6 +2,7 @@ import { FORT_CELL } from "./BuildingArt";
 import { engineAt, FIRE_REACH, KEEP_X, siegeProjectile, WALL_DECK } from "./CampWorld";
 import { SITE } from "./CampLayout";
 import { BARRELS_MOST, engineBlow, manned, shopStands, type Front, portalX, finishSword, SMITH_MS, gateDamage, settleAtDawn, wantsGem, chasePosition, resolveChase, purchaseAt, stationAt, posts, canPayAt, advanceExpedition, expeditionAction, gems, ASSAULT_MS, orderAssault, resolveAssault, freshFront, damageFront } from "./CampFront";
+import { chaseEnd } from "./HeroHit";
 import { fallWall, plots } from "./Frontier";
 import { RIFT_HP, TENT_X, hitRift, coast, leadTarget, HERO_TIRED, mountStats, arrowFlight, coinHeight, freshRide, rideStep, borders, RIFT_WEST, RIFT_EAST, RIFT_HEIGHT, MARCH_MS, SPAWN_GAP_MS, OPEN_MS, constructionSites, SCAFFOLD, hireRoute, canCollectDrop, DROP_MS, STANDS, standAt, CAMERA_MARGIN, CORE_X, HERO_ROUTE, HERO_RUN, HERO_TROT, WORLD_PROPS, WORLD_W, cameraStops, keepFor } from "./CampWorld";
 
@@ -287,8 +288,9 @@ it("leaves the crown on the ground first and loses only when it is grabbed", () 
 	expect(chasePosition(chase, 1700).carrying).toBe(false);
 	expect(resolveChase(live, 1700, 40)).toBe(live);
 	expect(resolveChase(live, 1700, 95).chase?.slain).toBeDefined();
-	expect(resolveChase(live, 3599)).toBe(live);
-	expect(resolveChase(live, 3600).defeated).toBe(true);
+	// the grab does not end it: the loss is told first
+	expect(resolveChase(live, chaseEnd(chase) - 1)).toBe(live);
+	expect(resolveChase(live, chaseEnd(chase)).defeated).toBe(true);
 	expect(resolveChase({ ...live, chase: { ...chase, crown: false } }, 20000)).toMatchObject({ chase: undefined });
 	expect(resolveChase({ ...live, chase: { ...chase, crown: false } }, 20000).defeated).toBeFalsy();
 });

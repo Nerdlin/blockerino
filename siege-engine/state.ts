@@ -49,6 +49,8 @@ export type SiegeWorld = {
 	lost?: boolean;
 	/** the camera looks here instead of at the rider (the strip over the board) */
 	watch?: SharedValue<number>;
+	/** while it is 0 or more the camera goes to this cell instead of to the rider: a crown that is away from him */
+	gaze?: SharedValue<number>;
 	/** cells between the rider and the middle of the picture, when the scene wants him off centre */
 	offset?: number;
 	/** the cave: the pictures of its three back planes, far, middle and near */
