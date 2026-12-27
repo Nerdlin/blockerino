@@ -10,9 +10,10 @@ import { type FolkRole } from "@/constants/CampFolk";
 import { holds } from "@/constants/Doctrines";
 import { ALCHEMY_EVERY, resonanceAt } from "@/constants/Resonance";
 import { DARK } from "@/constants/Isles";
+import { marchOf } from "@/constants/Endless";
 import { type HeroWear } from "@/constants/CampHero";
 import { type PeopleSheet } from "@/constants/CampPeople";
-import { FIRE_REACH, MARCH_MS, MONSTER_SIZE, OPEN_MS, RIFT_EAST, RIFT_WEST, SPAWN_GAP_MS, coinHeight } from "@/constants/CampWorld";
+import { FIRE_REACH, MONSTER_SIZE, OPEN_MS, RIFT_EAST, RIFT_WEST, SPAWN_GAP_MS, coinHeight } from "@/constants/CampWorld";
 import { SITE } from "@/constants/CampLayout";
 import { pikemanAt } from "@/constants/SceneScale";
 import { emitFx } from "@/siege-engine/fx";
@@ -116,7 +117,7 @@ export function Invaders({ cover, season, front, tier, keep, stations, assault, 
 	const westEnd = (kind: string, i: number) => westDown ? SITE.keep - 7 - i % 6 * 1.7 - MONSTER_SIZE / 2 : leftWall - MONSTER_SIZE - back(kind, i);
 	const eastEnd = (kind: string, i: number) => eastDown ? SITE.keep + 7 + i % 6 * 1.7 - MONSTER_SIZE / 2 : rightWall + back(kind, i);
 	// after a portal breaks the ground shakes first: they pour out of the ruins a little later
-	const wakes = wrath ? WRATH_WAKES_MS : 0, march = MARCH_MS + wakes;
+	const wakes = wrath ? WRATH_WAKES_MS : 0, march = marchOf(front) + wakes;
 	const mount = hero?.legend === "none" ? hero.mount : "", rider = hero ? heroX : undefined, level = party.level;
 	// gold and an element together: every third of them who falls on that side leaves a coin where he lies
 	const golden = { west: resonanceAt(front, "west") === "alchemy", east: resonanceAt(front, "east") === "alchemy" }, falls = useRef({ west: 0, east: 0 });

@@ -5,6 +5,9 @@ import type { SiegeBoardRow } from "@/constants/Supabase";
 import { loadSiegeBoard, syncSiegeNights } from "@/constants/SiegeSync";
 import { useAccountIdentity } from "@/hooks/useAccountIdentity";
 import { ShopPlate } from "./camp/ShopPlate";
+import { VowBadges } from "./CampEndless";
+import { roman } from "@/constants/DawnCounter";
+import { useEndlessRecord } from "@/constants/EndlessRecord";
 
 const SIEGE_COLOR = "#A9B4FF";
 const PLACES = ["#FACC15", "#D5DCE6", "#E0995E"];
@@ -16,6 +19,7 @@ const PLACES = ["#FACC15", "#D5DCE6", "#E0995E"];
 export default function SiegeBoard({ limit = 10, best = 0 }: { limit?: number; /** the best run on this device */ best?: number }) {
 	const { t } = useLanguage();
 	const { signedIn } = useAccountIdentity();
+	const reign = useEndlessRecord();
 	const [rows, setRows] = useState<SiegeBoardRow[] | null>(null);
 
 	useEffect(() => {
@@ -36,6 +40,13 @@ export default function SiegeBoard({ limit = 10, best = 0 }: { limit?: number; /
 				<Text style={styles.ownLabel}>{t("siege.boardOwn")}</Text>
 				<Text style={styles.nights}>{best > 0 ? t("siege.boardNights", { n: best }) : "0"}</Text>
 			</View>
+			{reign && <View style={styles.own} testID="siege-board-endless">
+				<View style={styles.reign}>
+					<Text style={[styles.ownLabel, { flex: 0 }]}>{t("endless.boardOwn", { round: roman(reign.round + 1) })}</Text>
+					<Text style={styles.nights}>{t("endless.boardScore", { n: reign.nights, score: reign.score })}</Text>
+				</View>
+				<VowBadges vows={reign.vows} />
+			</View>}
 			{!signedIn && <Text style={styles.guest} testID="siege-board-guest">{t("siege.boardGuest")}</Text>}
 			{rows === null ? <Text style={styles.empty} testID="siege-board-loading">{t("siege.boardLoading")}</Text> : rows.length === 0 ? (
 				<Text style={styles.empty} testID="siege-board-empty">{t("siege.boardEmpty")}</Text>
@@ -57,6 +68,7 @@ const styles = StyleSheet.create({
 	title: { fontFamily: "SilkscreenBold", fontSize: 15, textAlign: "center", color: SIEGE_COLOR },
 	about: { fontFamily: "Silkscreen", fontSize: 11, lineHeight: 15, textAlign: "center", color: "#E4DAF0" },
 	own: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, borderWidth: 2, borderColor: "#8A6A3A", paddingVertical: 8, paddingHorizontal: 10 },
+	reign: { flex: 1, gap: 2 },
 	ownLabel: { flex: 1, fontFamily: "Silkscreen", fontSize: 12, color: "#FFE3A3" },
 	guest: { fontFamily: "Silkscreen", fontSize: 11, lineHeight: 14, textAlign: "center", color: "#FFB45E" },
 	empty: { fontFamily: "Silkscreen", fontSize: 11, lineHeight: 15, textAlign: "center", color: "#B9AFC6", paddingVertical: 10 },

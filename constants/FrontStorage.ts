@@ -2,6 +2,8 @@ import { enterTunnel, raidValid } from "./CaveRaid";
 import { settlePlot } from "./Frontier";
 import { knownValid } from "./Chronicle";
 import { guestsValid } from "./Guests";
+import { endlessValid } from "./Endless";
+import { CUTS, remembered } from "./Cutscene";
 import { WOOD } from "./Wildwood";
 import { recallSnapshot } from "./CampSnapshot";
 import { readStay, stayAtom, type CampStay } from "./CampStay";
@@ -11,7 +13,6 @@ import { RIFT_HP, WORLD_W } from "./CampWorld";
 import { CAMERA_WEST } from "./CampLayout";
 import { SITES } from "./Works";
 import { chargeValid } from "./HeroSkill";
-import { CUTS } from "./Cutscene";
 import { cardsValid, SUPPLIES } from "./SortieGift";
 import { runesValid } from "./Runes";
 import { doctrinesValid } from "./Doctrines";
@@ -60,7 +61,7 @@ function sound(front: Front, marching: number | undefined): boolean {
 	if (!integer(front.days ?? 0) || !integer(front.island ?? 1) || front.island === 0 ||
 		!integer(front.proceeds ?? 0) || !integer(front.lent ?? 0) || !integer(front.vault ?? 0) || !integer(front.chests ?? 0, 7) || !integer(front.ship ?? 0, SHIP_COINS) ||
 		!integer(front.tech ?? 0, 2) || !integer(front.gathered ?? 0, 63) || !integer(front.hailed ?? 0, 2) || !integer(front.course ?? 1, 5) ||
-		!integer(front.bankedGems ?? 0) || !integer(front.tamed ?? 0, 7) || !integer(front.dues ?? 0, 9) || !integer(front.vagrants ?? 0, VAGRANTS_MOST) || !integer(front.spare ?? 0, SPARE_MOST) || !knownValid(front.known) || !guestsValid(front) ||
+		!integer(front.bankedGems ?? 0) || !integer(front.tamed ?? 0, 7) || !integer(front.dues ?? 0, 9) || !integer(front.vagrants ?? 0, VAGRANTS_MOST) || !integer(front.spare ?? 0, SPARE_MOST) || !knownValid(front.known) || !guestsValid(front) || !endlessValid(front) ||
 		!integer(front.trade ?? 0) || !integer(front.traded ?? 0) || !integer(front.pier ?? 0, PIER_COINS) || !location(front.convoy ?? 0) ||
 		(front.loaves !== undefined && (!Array.isArray(front.loaves) || front.loaves.length > LOAVES_MOST || front.loaves.some(t => !integer(t))))) return false;
 	for (const t of [front.shipAt, front.launch, front.bell, front.landed, front.sailing, front.bomb, front.fallen.west, front.fallen.east, front.chase?.start]) {
@@ -122,7 +123,8 @@ export function restoreFront(raw: string | null, now: number): Front {
 		delete saved.barrel;
 		// a loaf used to be a man at once
 		delete saved.bread;
-		if (integer(resetAt) && resetAt && resetAt <= now) return freshFront;
+		// the week of the reward is over: a new campaign for whoever has learned all this. A reign of the Endless Siege goes on
+		if (integer(resetAt) && resetAt && resetAt <= now && !saved.endless) return begunAnew(saved);
 		if (saved.defeated) return lostFront(saved);
 		let front: Front = saved;
 		try {
@@ -143,6 +145,12 @@ export function restoreFront(raw: string | null, now: number): Front {
 	} catch {
 		return freshFront;
 	}
+}
+
+/** A new campaign, with what he has seen and learned. */
+function begunAnew(front: Front): Front {
+	const memory = remembered(front);
+	return Object.keys(memory).length ? mend({ ...freshFront, ...memory }, undefined) : freshFront;
 }
 
 function readable(raw: string): boolean {
@@ -203,7 +211,8 @@ export function connectFront(store: Store, storage: Storage) {
 		},
 		setRewardExpiry(until: number) {
 			if (!owner || resetAt === until) return;
-			if (resetAt && resetAt <= Date.now()) replace(freshFront);
+			const front = store.get(frontAtom);
+			if (resetAt && resetAt <= Date.now() && !front.endless) replace(begunAnew(front));
 			resetAt = until;
 			save();
 		},

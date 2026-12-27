@@ -47,7 +47,7 @@ describe("the deeds of a reign", () => {
 	const morning = (days: number, over: Partial<Front> = {}) => deedsBetween(on({ days }), on({ days: days + 1, ...over }));
 	it("counts a year of nights: three under snow, one under a red moon in eight", () => {
 		const year = Array.from({ length: 16 }, (_, day) => morning(day));
-		expect(year.filter((it) => it?.siegeSnowNights).length).toBe(Array.from({ length: 16 }, (_, d) => d).filter(isWinter).length);
+		expect(year.filter((it) => it?.siegeSnowNights).length).toBe(Array.from({ length: 16 }, (_, d) => d).filter((d) => isWinter(d)).length);
 		expect(year.filter((it) => it?.siegeBloodMoons).length).toBe(2);
 		expect(moonForNight(year.findIndex((it) => it?.siegeBloodMoons) + 1)).toBe("blood");
 		expect(morning(0)).toBeNull();

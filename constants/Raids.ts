@@ -43,8 +43,11 @@ export const CALM_MS = 1800;
 export const WRATH_WAKES_MS = 9000;
 
 const SEASONED = [0, 3, 6, 9, 12] as const;
-export const menace = (front: Pick<Front, "here" | "days" | "island" | "coasts">) =>
-	SEASONED[islandNumber(front.island) - 1] + nightsHere(front) + 1 + Math.min(4, Math.floor((front.days ?? 0) / 12));
+/** The Endless Siege: every round of the five islands begins so much higher, and the days of the reign weigh without an end. */
+export const ROUND_MENACE = 9, ENDLESS_DAYS = 6;
+export const menace = (front: Pick<Front, "here" | "days" | "island" | "coasts" | "endless">) =>
+	SEASONED[islandNumber(front.island) - 1] + nightsHere(front) + 1
+	+ (front.endless ? 1 + front.endless.round * ROUND_MENACE + Math.floor((front.days ?? 0) / ENDLESS_DAYS) : Math.min(4, Math.floor((front.days ?? 0) / 12)));
 /** Nights on a new shore when only one gate is stormed. */
 export const quietNights = (island?: number) => (islandNumber(island) === 1 ? 3 : 1);
 

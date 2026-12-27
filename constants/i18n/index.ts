@@ -32,6 +32,7 @@ import { kingdom } from "./kingdom";
 import { chat } from "./chat";
 import { siegecamp } from "./siegecamp";
 import { chronicle } from "./chronicle";
+import { endless } from "./endless";
 
 export type ScreenDictionary = { en: Record<string, string>; ru: Record<string, string> };
 
@@ -67,6 +68,7 @@ const modules: ScreenDictionary[] = [
 	chat,
 	siegecamp,
 	chronicle,
+	endless,
 ];
 
 export const moduleTranslations: Record<Language, Record<string, string>> = {

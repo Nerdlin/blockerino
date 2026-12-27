@@ -10,11 +10,11 @@ import { PixelButton, PixelFrame } from "./camp/PixelHud";
 import { Sprite } from "./camp/Sprite";
 
 /** The end of a campaign: the last cave is gone (1), or all five are (2). What was done on the way is counted out line by line. */
-export default function CampFinale({ front, kind, width, height, quiet, done, reward }: { front: Front; kind: 1 | 2; width: number; height: number; quiet: boolean; done: () => void; /** what the account gets for it */ reward?: string }) {
+export default function CampFinale({ front, kind, width, height, quiet, done, reward, round }: { front: Front; kind: 1 | 2; width: number; height: number; quiet: boolean; done: () => void; /** the Endless Siege goes on: the number of the round that begins now */ round?: number; /** what the account gets for it */ reward?: string }) {
 	const { t } = useLanguage();
 	// a phone on its side is wide but low: the big print would push the button off the screen
 	const big = width >= 640 && height >= 480;
-	const stats = campaignStats(front);
+	const stats = campaignStats(front), onward = round ? t("endless.next", { n: roman(round) }) : t(kind === 2 ? "camp.finale.reign" : "camp.finale.on");
 	const lines: [string, string][] = [
 		[t("camp.finale.days"), roman(Math.min(3999, stats.days))], [t("camp.finale.caves"), stats.caves + "/5"], [t("camp.finale.portals"), stats.portals + "/" + RIFTS_ALL],
 		[t("camp.finale.beacons"), stats.beacons + "/5"], [t("camp.finale.guides"), stats.guides + "/4"], [t("camp.finale.shrines"), stats.shrines + "/4"], [t("camp.finale.mounts"), stats.mounts + "/" + MOUNTS_ALL],
@@ -30,14 +30,14 @@ export default function CampFinale({ front, kind, width, height, quiet, done, re
 				<Trophy k={k} quiet={quiet} />
 				<View style={{ width: big ? 420 : Math.min(360, width - 130) }}>
 					<Text accessibilityRole="header" style={{ color: "#FFE08A", fontFamily: "SilkscreenBold", fontSize: big ? 28 : 14, lineHeight: big ? 34 : 17 }}>{t(kind === 2 ? "camp.finale.all" : "camp.finale.last")}</Text>
-					<Text style={{ color: "#F3E6F7", fontFamily: "Silkscreen", fontSize: big ? 12 : 8, lineHeight: big ? 17 : 11, marginTop: big ? 4 : 2, marginBottom: big ? 6 : 2 }}>{t(kind === 2 ? "camp.finale.allText" : stats.caves < 5 ? "camp.finale.lastText" : "camp.finale.allText", { n: 5 - stats.caves })}</Text>
+					<Text style={{ color: "#F3E6F7", fontFamily: "Silkscreen", fontSize: big ? 12 : 8, lineHeight: big ? 17 : 11, marginTop: big ? 4 : 2, marginBottom: big ? 6 : 2 }}>{round ? t("endless.nextText") : t(kind === 2 ? "camp.finale.allText" : stats.caves < 5 ? "camp.finale.lastText" : "camp.finale.allText", { n: 5 - stats.caves })}</Text>
 					{lines.map(([name, value], i) => <Line key={name} i={i} quiet={quiet} big={big} name={name} value={value} />)}
 				</View>
 			</PixelFrame>
 			{!!reward && <PixelFrame tone="gold" style={{ marginTop: 6, maxWidth: 620, paddingHorizontal: 12, paddingVertical: 6 }}>
 				<Text style={{ color: "#FFD875", fontFamily: "Silkscreen", fontSize: big ? 11 : 8, textAlign: "center" }}>{reward}</Text>
 			</PixelFrame>}
-			<PixelButton testID="finale-done" tone="gold" size={big ? 48 : 36} text={t(kind === 2 ? "camp.finale.reign" : "camp.finale.on")} label={t(kind === 2 ? "camp.finale.reign" : "camp.finale.on")} onPress={done} style={{ marginTop: big ? 14 : 5 }} />
+			<PixelButton testID="finale-done" tone="gold" size={big ? 48 : 36} text={onward} label={onward} onPress={done} style={{ marginTop: big ? 14 : 5 }} />
 		</ScrollView>
 	</View>;
 }

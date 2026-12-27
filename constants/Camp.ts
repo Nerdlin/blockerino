@@ -43,6 +43,7 @@ export interface CampState {
 	districts?: Districts;
 	caveHits?: number;
 	caveUntil?: number;
+	/** a reign of the Endless Siege has begun within the week of the reward: when that week ends its buildings stay (CampStore.adopt) */ vowed?: true;
 	/** Stones to spend. */
 	stones: number;
 	/** Every stone ever earned (the camp's age). */
@@ -125,7 +126,7 @@ export function normalizeCamp(raw: unknown): CampState {
 	const stones = toCount(source.stones);
 	const ownedStyles = ownedStylesOf(source.ownedStyles);
 	const ownedHero = ownedHeroOf(source.ownedHero);
-	return { ...caveFields(levels, source.caveHits, source.caveUntil, source.districts), stones, earned: Math.max(toCount(source.earned), stones), levels, styles: stylesOf(source.styles, ownedStyles), ownedStyles, hero: heroOf(source.hero, ownedHero), ownedHero };
+	return { ...caveFields(levels, source.caveHits, source.caveUntil, source.districts), ...(source.vowed === true ? { vowed: true as const } : {}), stones, earned: Math.max(toCount(source.earned), stones), levels, styles: stylesOf(source.styles, ownedStyles), ownedStyles, hero: heroOf(source.hero, ownedHero), ownedHero };
 }
 
 // Both ways of playing fill one purse and neither waits for the other. The island pays by its own rules (a harvest, a hunt, a
@@ -189,6 +190,7 @@ export function breakHeart(camp: CampState, now: number): CampState {
 export function settleCave(camp: CampState, now: number): CampState {
 	if (!camp.caveUntil || now < camp.caveUntil) return camp;
 	const { caveHits, caveUntil, districts, ...rest } = camp;
+	if (camp.vowed) return { ...rest, ...(districts ? { districts } : {}), stones: camp.stones + 60, earned: camp.earned + 60 };
 	return { ...rest, levels: emptyCamp().levels, stones: camp.stones + 60, earned: camp.earned + 60 };
 }
 

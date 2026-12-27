@@ -9,6 +9,9 @@ import CampLegends from "./CampLegends";
 import CampBonuses, { BUILDING_COLORS, bonusStates, bonusSummary } from "./CampBonuses";
 import { Fold } from "./camp/Fold";
 import CampChronicle, { chronicleNote } from "./CampChronicle";
+import CampEndless, { endlessNote } from "./CampEndless";
+import { beginEndless, endlessOpen, PURSE_LESS, type Vow } from "@/constants/Endless";
+import { useEndlessRecord } from "@/constants/EndlessRecord";
 import { useLegends, type LegendState } from "@/constants/Legends";
 import CampFolkLooks from "./CampFolkLooks";
 import { fitFontSize } from "@/constants/FitName";
@@ -18,8 +21,8 @@ import { useSoundSettings } from "@/constants/Sound";
 import { buzz } from "@/constants/Haptic";
 import { track } from "@/constants/Analytics";
 import { caveOpen, BUILDING_IDS, CAMP_MAX_LEVEL, nextCost, STYLE_IDS, ownedKey, styleCost, type BuildingId, type District, type StyleId } from "@/constants/Camp";
-import { loseCamp, viewAtom, useCamp } from "@/constants/CampStore";
-import { campLoadingAtom } from "@/constants/CampStay";
+import { loseCamp, newReign, viewAtom, useCamp } from "@/constants/CampStore";
+import { campLoadingAtom, stayAtom } from "@/constants/CampStay";
 import { loadShopState, useShopState } from "@/constants/Shop";
 import UiIcon from "./UiIcon";
 import { CAMP_GRID_H, CAMP_GRID_W } from "@/constants/CampArt";
@@ -39,14 +42,14 @@ export default function CampMenu({ sortie, board }: { /** the way to the board, 
 	const { hire, villageAction, camp, meta, collect, upgrade, buy, buyLook, wearLook } = useCamp();
 	const { legends, worn, hero, wear } = useLegends();
 
-	const setCamp = useSetAtom(viewAtom);
+	const setCamp = useSetAtom(viewAtom), setFront = useSetAtom(frontAtom), setStay = useSetAtom(stayAtom), reigned = useEndlessRecord();
 	const { commit: commitShopState } = useShopState();
 	const { width } = useWindowDimensions();
 	const [note, setNote] = useState<string | null>(null);
 	const [tab, setTab] = useState<"camp" | "board">("camp");
 	const [expanded, setExpanded] = useState(false);
 	// one shelf at a time, all of them shut at first: the camp itself is what the screen is for
-	const [unfolded, setUnfolded] = useState<"memo" | "chronicle" | "hero" | "looks" | null>(null);
+	const [unfolded, setUnfolded] = useState<"memo" | "chronicle" | "endless" | "hero" | "looks" | null>(null);
 	// the level the looks are shown at, so every level of a look can be seen before buying
 	const [previewLevel, setPreviewLevel] = useState(CAMP_MAX_LEVEL);
 	// three looks of a building side by side, sized by the room the grid really has
@@ -97,7 +100,7 @@ export default function CampMenu({ sortie, board }: { /** the way to the board, 
 		}
 		return result.ok;
 	};
-	const fold = (id: "memo" | "chronicle" | "hero" | "looks") => {
+	const fold = (id: "memo" | "chronicle" | "endless" | "hero" | "looks") => {
 		setUnfolded((now) => (now === id ? null : id));
 		setNote(null);
 		void playSfx("menuClick");
@@ -114,6 +117,18 @@ export default function CampMenu({ sortie, board }: { /** the way to the board, 
 		setNote(t(`ach.${legend.deed?.id}.unlock`));
 		void playSfx("invalidPlacement");
 	};
+	/** Bare ground, the vows, and into the saddle. */
+	const beginReign = async (vows: Vow[]) => {
+		if (!endlessOpen(front)) return;
+		const ground = await newReign(vows.includes("purse") ? PURSE_LESS : 0);
+		setStay(null);
+		setFront((now) => beginEndless(now, vows));
+		setCamp((current) => (current ? { ...current, camp: ground } : current));
+		void playSfx("achievement");
+		track("siege_endless_begin", { vows: vows.length });
+		setUnfolded(null);
+		enter.current?.();
+	};
 	const shop = {
 		defeatText: t("over.reason.crown"), retryText: t("over.playAgain"),
 		defeat: async () => {
@@ -126,7 +141,7 @@ export default function CampMenu({ sortie, board }: { /** the way to the board, 
 			pier: t("camp.toPier"), cave: t("camp.toHeart"),
 			victory: camp.caveUntil ? t("camp.cleared") + " · " + t("camp.cave.buff", { date: new Date(camp.caveUntil).toLocaleDateString() }) : undefined,
 			// the bomb of his own smith is all he needs: no shield of the Overmind waits for coins from elsewhere
-			ready: !camp.caveUntil && caveOpen(camp),
+			ready: !camp.caveUntil && caveOpen(camp) && !front.endless,
 			finish: () => villageAction(),
 			labels: { mount: t("camp.mountLocal"), withdraw: t("camp.collectTrade"), treasure: t("camp.chest"), crystal: t("camp.chest"), vault: t("camp.vault"), sage: t("camp.sage"), tower: t("camp.watch"), shrine: t("camp.shrine"), heart: t("camp.cave.strike"), purse: t("camp.chest"), stocks: t("camp.ship"), ship: t("camp.ship"), bell: t("camp.bell"), boat: t("camp.sail"), mine: t("camp.mine"), sail: t("camp.sail") },
 		},
@@ -140,7 +155,7 @@ export default function CampMenu({ sortie, board }: { /** the way to the board, 
 		recruitLabel: t("camp.hire.recruit"),
 		coins: camp.stones,
 		districts: camp.districts,
-		cavern: caveOpen(camp) && !camp.caveUntil,
+		cavern: caveOpen(camp) && !camp.caveUntil && !front.endless,
 		sound: playSfx,
 		pickup: () => {
 			void collect();
@@ -227,6 +242,9 @@ export default function CampMenu({ sortie, board }: { /** the way to the board, 
 			<Fold id="chronicle" title={t("chronicle.title")} note={chronicleNote(front, t)} open={unfolded === "chronicle"} onToggle={() => fold("chronicle")}>
 				<CampChronicle front={front} />
 			</Fold>
+			<Fold id="endless" title={t("endless.title")} note={endlessNote(front, t)} noteTone={endlessOpen(front) ? "#FF9A8A" : undefined} open={unfolded === "endless"} onToggle={() => fold("endless")}>
+				<CampEndless front={front} best={reigned} begin={beginReign} />
+			</Fold>
 			<Fold id="hero" title={t("camp.tab.hero")} note={t("camp.legends.note", { name: t(`camp.hero.item.legend.${worn}`), n: legends.filter((it) => it.open).length, all: legends.length })} open={unfolded === "hero"} onToggle={() => fold("hero")}>
 				<CampLegends legends={legends} worn={worn} width={Math.min(width - 48, 420)} onChoose={chooseLegend} />
 			</Fold>
@@ -274,7 +292,7 @@ export default function CampMenu({ sortie, board }: { /** the way to the board, 
 					<CampFolkLooks earned={camp.earned} />
 				</View>
 			</Fold>
-			{(caveOpen(camp) || !!camp.caveUntil) && (
+			{((caveOpen(camp) && !front.endless) || !!camp.caveUntil) && (
 				<ShopPlate testID="camp-cave" tone={camp.caveUntil ? "gold" : "slate"} style={styles.card}>
 					<Image testID="camp-cave-art" source={require("../assets/camp/cave-card.png")} style={{ width: 80, height: 66, opacity: camp.caveUntil ? 0.35 : 1 }} />
 					<View style={{ flex: 1, gap: 6 }}>

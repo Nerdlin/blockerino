@@ -4,7 +4,7 @@ import { SITE } from "./CampLayout";
 import { remembered } from "./Cutscene";
 import { merchantGone } from "./MerchantWood";
 import { campGone } from "./Edge";
-import { isWinter } from "./CampCalendar";
+import { snowy } from "./CampCalendar";
 import { taxed } from "./Edict";
 import { ageRunes } from "./Runes";
 import { cliffStone, isleDawn, strikeNest } from "./Isles";
@@ -103,6 +103,7 @@ export type Front = {
 	/** vagrants by the fire of this island; two while nothing is written */ vagrants?: number;
 	/** who came by day the last time (Guests.ts), and the morning the next one is due; the day whose night the minstrel sings for */
 	guest?: import("./Guests").Visit; visit?: number; song?: number;
+	/** he has won the war once: the Endless Siege is open to him (Endless.ts); the one he is in */ crowned?: true; endless?: import("./Endless").Endless;
 	/** the edict of this winter (Edict.ts) */ edict?: import("./Edict").Edict;
 	/** hired men the village has no work for yet: they wait by the castle for the first place that falls free */ spare?: number;
 	hermit?: "riding" | "tower";
@@ -353,7 +354,7 @@ export const PIER_COINS = 2;
 export const TRADE_COINS = 5, TRADE_GIFT = 2;
 export const merchantHere = (front: Pick<Front, "island" | "land">) => islandNumber(front.island) <= 2 && !merchantGone(front.land);
 /** The road is under snow: in winter he stays in his camp, and a coin given to him before it waits for the spring. */
-export const merchantTravels = (front: Pick<Front, "island" | "land" | "days">) => merchantHere(front) && !isWinter(front.days);
+export const merchantTravels = (front: Pick<Front, "island" | "land" | "days" | "endless">) => merchantHere(front) && !snowy(front);
 /** What he has in his cart this morning. */
 export function goodsOf(front: Front): number {
 	const today = front.days ?? 0;
@@ -514,7 +515,7 @@ export const SEAT_COINS=1;
 export const seat=(f:Front):Front=>f.resting?{...f,guides:guides(f),passenger:f.resting.guide,resting:undefined,hermit:"riding"}:f;
 const blessings=(f:Front):Blessing[]=>f.blessings??(f.blessed?[islandOf(f).shrine]:[]);
 export const blessing=(f:Front,id:Blessing)=>blessings(f).includes(id);
-function crossSea(f:Front):Front{
+export function crossSea(f:Front):Front{
  const current=islandNumber(f.island);
  const goal=chart(f).find(c=>c.id===f.course&&c.open);
  const island=goal?.id??current%ISLANDS.length+1;
@@ -550,7 +551,7 @@ function crossSea(f:Front):Front{
   ...(prior?only(prior,ISLE_OWN):{}),...(prior?.runes?{runes:standing(prior.runes,land)}:{})};
 }
 /** What stays behind on an island, and what goes along with him over the sea, beside all that is named above. */
-const ISLE_OWN=["runes","doctrines","monolith","altar","crypt"] as const, KINGS_OWN=["scenes","skill","supply","cards","shards","dark","light","colossus","dues","spare","known","guest","visit","song","edict"] as const;
+const ISLE_OWN=["runes","doctrines","monolith","altar","crypt"] as const, KINGS_OWN=["scenes","skill","supply","cards","shards","dark","light","colossus","dues","spare","known","guest","visit","song","edict","crowned","endless"] as const;
 function only<T extends object,K extends keyof T>(from:T,keys:readonly K[]):Pick<T,K>{
  return Object.fromEntries(keys.filter(key=>from[key]!==undefined).map(key=>[key,from[key]])) as Pick<T,K>;
 }
@@ -644,7 +645,7 @@ export function canPayAt(front: Front, slot: Station, tier: number) {
 		case "engine": return shopOpen(front, "workshop", tier) && !front.engine;
 		case "pikes": return shopOpen(front, "pikes", tier) && !front.pikes;
 		case "deposit": return tier >= 2 && (front.proceeds ?? 0) < BANK_ROOM;
-		case "caravan": return tier >= 2 && !front.caravan && !isWinter(front.days);
+		case "caravan": return tier >= 2 && !front.caravan && !snowy(front);
 		case "westShield": case "eastShield": return tier >= 2 && group.length < SHIELDS && (front.squads?.length ?? 0) < 2 * SHIELDS;
 		case "westCoin": case "eastCoin": return group.some(team => team.armour < wears(team)) && !front.assault;
 		case "forge": return shopOpen(front, "forge", tier) && !front.assault && !!front.squads?.some(team => !team.knight);

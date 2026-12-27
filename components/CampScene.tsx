@@ -3,7 +3,8 @@ import {SIZE,mirrorScene,buildingCell,buildingRows} from "@/constants/SceneScale
 import { inPhoneShell, onGlass } from "@/siege-engine/phone/shell";
 import { AEGIS_MS, AEGIS_REACH, BREATH_MS, BREATH_REACH, POWERS, powerReady, rideStats, type Aegis, type Power } from "@/constants/MountPowers";
 import { FoesContext, foeInReach, placesOf, SpellContext, STONE_REACH, SweepContext, swordFinds, wardPace, WardsContext, type Foes, type Sweep, type Ward } from "@/constants/CampFoes";
-import { campSeason, campWeather, FIRST_WINTER } from "@/constants/CampCalendar";
+import { campSeason, campWeather, FIRST_WINTER, winterDays } from "@/constants/CampCalendar";
+import { marchOf, nextRound, roundDone } from "@/constants/Endless";
 import { CALM_MS, menace as menaceOf, lairs, leadFlank, RAID_MS, raidParty, STONE_BLOW, WALL_BLOW, WRATH_WAKES_MS, type Moon } from "@/constants/Raids";
 import { count, gateHealth, inBank, reignDue, riftSites, riftsBroken, robBank, STATION_COST, caveX, dockLeft, dockX, gemCost, gemsShort, hireVagrant, canHire, vagrantsHere, type Tally } from "@/constants/CampFront";
 import { HudHint, HudLink, HudStamina, HudStats, PixelButton, PixelFrame, SteerButton, PixelIcon, AT_ONCE } from "./camp/PixelHud";
@@ -561,10 +562,12 @@ function SurfaceScene({
 		if (moon !== "rest") emitFx({ t: "nightFalls", night, blood: moon === "blood" });
 	}, [interactive, raidStage, night, moon]);
 	// the strip over the board goes by the short year of the board
-	const season = raids ? campSeason(day) : siegeSeason(day);
+	/** how long the snow lies in this reign, and how long they are on their way to the walls */
+	const snowDays = own ? winterDays(front) : undefined, march = own ? marchOf(front) : MARCH_MS;
+	const season = raids ? campSeason(day, snowDays) : siegeSeason(day);
 	/** the third island has its thunder at night, whatever the day was like */
 	const storm = own && raids && stormy(front) && season !== "winter" && (raidStage !== "away" || nightfall);
-	const weather = storm ? "rain" : raids ? campWeather(day) : season === "winter" ? "snow" : season === "summer" || day % 2 ? "clear" : "rain";
+	const weather = storm ? "rain" : raids ? campWeather(day, snowDays) : season === "winter" ? "snow" : season === "summer" || day % 2 ? "clear" : "rain";
 	const dark = moon !== "rest" && (phase !== "away" || threat > 0.45);
 	// One daylight clock drives both the sprites and the reflected field.
 	const [harvest, setHarvest] = React.useState(false);
@@ -1193,7 +1196,7 @@ function SurfaceScene({
 			// barrels that a sortie has sent go first, and nobody pays for them; the second waits until the first has burnt down
 			const gift = stage === "attack" && supply === "volley" && shots < FREE_BARRELS;
 			if (stage === "attack" && shots < 2) { if (at < since + shots * (gift ? BURNS_MS : SECOND_SHOT_MS)) return; }
-			else if (!near || at < lastShot.current + SECOND_SHOT_MS || (stage === "walk" && at > since + MARCH_MS - 2600)) return;
+			else if (!near || at < lastShot.current + SECOND_SHOT_MS || (stage === "walk" && at > since + march - 2600)) return;
 			lastShot.current = at;
 			if (stage === "attack" && (!shots++ && camp.barrels || gift)) {
 				setBurning(at);
@@ -1275,7 +1278,7 @@ function SurfaceScene({
 		if (!shop?.hire || spending.current || !hiring || !manual.value || dir.value || !nearTent(heroX.value, house, camped)) return;
 		spending.current = true;
 		try {
-			if (!await spend(1, { hired: 1 })) return;
+			if (!await spend(hirePrice(front, 1), { hired: 1 })) return;
 			const now = campNow();
 			// the first three learn a trade; whoever comes later is seen on his way, and takes the place where a man is missed most
 			if (house || recruits.length >= 3) setNewcomer(now);
@@ -1460,7 +1463,7 @@ function SurfaceScene({
 			if (own && latest.current.front.wrath) timer = (clearTimeout(timer), setTimeout(() => avenge.current?.(), 2500));
 		};
 		const walk = () => {
-			enter("walk", MARCH_MS + (revenge ? WRATH_WAKES_MS : 0), attack);
+			enter("walk", (own ? marchOf(latest.current.front) : MARCH_MS) + (revenge ? WRATH_WAKES_MS : 0), attack);
 			hour.current = { stage: "walk", since: campNow(), ...paused() };
 		};
 		const attack = () => {
@@ -1558,7 +1561,7 @@ function SurfaceScene({
 		setDawn(moment);
 		const bell = morning ? setTimeout(() => latest.current.shop?.sound?.("dawnBell"), animate ? DAWN.bell : 0) : undefined;
 		// the herald: a red night is over, or the first snow has come
-		const news = !morning || !own ? null : moonForNight(cycle) === "blood" ? "dawn" as const : campSeason(cycle) === "winter" && campSeason(cycle - 1) !== "winter" ? "winter" as const : null;
+		const news = !morning || !own ? null : moonForNight(cycle) === "blood" ? "dawn" as const : campSeason(cycle, snowDays) === "winter" && campSeason(cycle - 1, snowDays) !== "winter" ? "winter" as const : null;
 		const told = news ? setTimeout(() => emitFx({ t: "say", line: news }), animate ? DAWN.bell + 1500 : 0) : undefined;
 		const over = setTimeout(() => setDawn(null), dawnLength(moment, !animate));
 		return () => { clearTimeout(bell); clearTimeout(told); clearTimeout(over); setDawn(null); };
@@ -2156,7 +2159,7 @@ function SurfaceScene({
 	const deeds = Number(!!levels.wall && !!recruits.length) + Number(tier >= 3 && !!front.squads?.some(team => team.knight)) + Number(!!front.hermit || !!front.blessed) + Number(!rifts.west || !rifts.east) + Number(!!front.boat || !!shop?.expedition?.victory);
 	// what a rider should know in the morning: snow is near, or here; a red moon comes tonight
 	const omen = !own || !interactive || !shop || teach || stage !== "away" || phase !== "away" || !levels.fire || front.sailing || landing ? null
-		: moonForNight(cycle + 1) === "blood" && lair ? "blood" : season === "winter" && campSeason(day - 1) !== "winter" ? "winter" : campSeason(day + 1) === "winter" && season !== "winter" ? "snow" : null;
+		: moonForNight(cycle + 1) === "blood" && lair ? "blood" : season === "winter" && campSeason(day - 1, snowDays) !== "winter" ? "winter" : campSeason(day + 1, snowDays) === "winter" && season !== "winter" ? "snow" : null;
 	// said once that morning, and gone
 	const [heeded, setHeeded] = React.useState(-1);
 	useEffect(() => {
@@ -2229,7 +2232,7 @@ function SurfaceScene({
 				{!!newcomer && <Walker key={newcomer} testID="camp-newcomer" sheet={folkLook.villager} scale={scale} from={house ? SITE.tent : TENT_X - 6} to={boundary.east + 1} speed={10} quiet={!animate} onArrive={() => setNewcomer(0)} />}
 				{own && !!front.decay && [boundary.west, boundary.east, KEEP_X].map((x, i) => <Neglect key={i} x={x} w={i === 2 ? 10 : 3} h={i === 2 ? 10 : 6} scale={scale} amount={front.decay!} />)}
 				</View>
-				{giant && own && <View style={StyleSheet.absoluteFill} pointerEvents="none"><Colossus key={giant.id} side={giant.side} portal={portalX(front, giant.side)} gate={boundary[giant.side]} down={(giant.side === "west" ? westWear : eastWear) === 1} march={MARCH_MS + (wrath ? WRATH_WAKES_MS : 0)} stage={raidStage} left={giant.left}
+				{giant && own && <View style={StyleSheet.absoluteFill} pointerEvents="none"><Colossus key={giant.id} side={giant.side} portal={portalX(front, giant.side)} gate={boundary[giant.side]} down={(giant.side === "west" ? westWear : eastWear) === 1} march={march + (wrath ? WRATH_WAKES_MS : 0)} stage={raidStage} left={giant.left}
 					blow={giantBlow} call={giantCall} hurt={giantHurt} fell={giantFell} contact={contact} heroX={heroX} manual={manual} pickup={interactive ? shop?.pickup : undefined} scale={scale} quiet={!animate} />
 					{guests.map(({ id, x }) => <View key={id} style={StyleSheet.absoluteFill} {...siegeTag({ siege: "units" })}><Pack kinds={CALL.guests} from={x} reach={Math.max(3, Math.abs(x - boundary[giant.side]) - 1)} way={giant.side === "west" ? 1 : -1} ms={30000} over={stage !== "attack" || !!ruin} done={() => setGuests(list => list.filter(it => it.id !== id))}
 						combat={{ front, side: giant.side, hit: clashHit, gate: boundary[giant.side], pikes: !!front.pikes, night, down: (giant.side === "west" ? westWear : eastWear) === 1 }} level={menaceOf(front)} heroX={heroX} manual={manual} galloping={gallop} pickup={interactive ? shop?.pickup : undefined} contact={contact} slain={slain} mount={localMount ? steed : ""} quiet={!animate} scale={scale} /></View>)}
@@ -2291,7 +2294,7 @@ function SurfaceScene({
 				sound={shop.sound} width={width} destination={(skyRows + 17) * scale} animate={animate} pay={pay} /></View>} farm={!!districts?.mill||!!shop.districts?.mill||!!levels.fire} owned={shop.owned??[]} heroX={heroX} busy={spending} hire={spend} west={boundary.west} east={boundary.east}
     jump={x=>{cancelAnimation(heroX);dir.value=velocity.value=lead.value=0;manual.value=1;heroX.value=x;emitFx({t:"teleport",x});}}/>}
    {interactive && !clean && shop?.expedition && <HudStats gems={gems(front)} vault={front.vault} island={front.island ?? 1} done={deeds} small={!roomy} style={{ position: "absolute", right: 6, top: 8 + purse * 1.15 }} />}
-			{own && shop && wide && active && !lost && <Crossing hidden={awaited || !!cut?.held} told={!front.wreck && named === islandId} sailing={front.sailing} landed={front.landed} big={roomy} quiet={!animate} title={t("camp.island." + islandId)} detail={t(front.wreck ? "camp.landed.wreck" : "camp.island." + islandId + ".about") + (front.wreck ? "" : " " + t(`camp.isle.${islandId}.law`) + ".")} />}
+			{own && shop && wide && active && !lost && <Crossing hidden={awaited || !!cut?.held} told={!front.wreck && named === islandId} sailing={front.sailing} landed={front.landed} big={roomy} quiet={!animate} title={t("camp.island." + islandId)} detail={(!front.wreck && front.endless?.round ? t("endless.shore", { n: roman(front.endless.round + 1) }) : t(front.wreck ? "camp.landed.wreck" : "camp.island." + islandId + ".about")) + (front.wreck ? "" : " " + t(`camp.isle.${islandId}.law`) + ".")} />}
 			{teach && !staged && !landing && !mapOpen && !dawn && !aside && <GhostWords big={roomy} step={teach} heroX={heroX} width={width} scale={scale} top={wordsTop} quiet={!animate} text={t("camp.ghost." + (teach !== "bye" && stage !== "away" ? "night" : teach))} />}
 			{omen && !staged && heeded !== day && !dawn && !reign && !aside && <GhostWords key={"omen" + day} big={roomy} step="bye" heroX={heroX} width={width} scale={scale} top={wordsTop} quiet={!animate} text={t("camp.ghost." + omen)} />}
 			{interactive && !staged && own && wrath && stage === "walk" && !aside && <GhostWords key="wrath" big={roomy} step="bye" heroX={heroX} width={width} scale={scale} top={wordsTop} quiet={!animate} text={t("camp.ghost.wrath")} />}
@@ -2358,7 +2361,7 @@ function SurfaceScene({
 					title={t(foeNear ? "camp.act.strike" : nestNear ? "camp.crypt.strike" : "camp.act.portal")} keys={onGlass() ? undefined : t("camp.act.space")} />
 			)}
 			{interactive && !fighting && hiring && !seating && shop && (
-				<CampPayment {...stall(house ? SITE.tent : TENT_X, 1)} key={recruits.length} label={house ? t("camp.house") : shop.recruitLabel ?? ""} price={1} big={roomy} affordable={shop.coins >= 1}
+				<CampPayment {...stall(house ? SITE.tent : TENT_X, hirePrice(front, 1))} key={recruits.length} label={house ? t("camp.house") : shop.recruitLabel ?? ""} price={hirePrice(front, 1)} big={roomy} affordable={shop.coins >= hirePrice(front, 1)}
 					sound={shop.sound} width={width} destination={(skyRows + 17) * scale} animate={animate} pay={() => void recruit()} />
 			)}
 			{selling && near && price !== null && shop && (
@@ -2380,7 +2383,7 @@ function SurfaceScene({
 			{laid && <ChoiceCards key="cards" testID="sortie-choice" title={t("siege.pick")} cards={giftChoices(laid, t)} onPick={id => { setFront(prev => pickCard(prev, Number(id))); emitFx({ t: "spark", x: heroX.value }); }} />}
 			{cut && <Cutscene key={cut.id} cut={cut} words={cutWords} detail={cut.id.startsWith("isle") ? t(`camp.isle.${islandId}.law`) : cut.id === "freed" ? t("camp.cut.freed.about") : undefined} height={rows * scale} big={roomy} done={endCut} />}
 			{mapOpen && interactive && !!front.boat && <CampMap front={front} width={width} height={rows * scale} quiet={!animate} sail={setSail} close={() => openMap(false)} />}
-			{!!feast && <CampFinale key={feast} front={front} kind={feast as 1 | 2} width={width} height={rows * scale} quiet={!animate} reward={shop?.expedition?.victory} done={() => setFront(prev => ({ ...prev, hailed: feast }))} />}
+			{!!feast && <CampFinale key={feast} front={front} kind={feast as 1 | 2} width={width} height={rows * scale} quiet={!animate} round={front.endless && roundDone(front) ? front.endless.round + 2 : undefined} reward={front.endless ? undefined : shop?.expedition?.victory} done={() => setFront(prev => roundDone(prev) ? nextRound(prev, campNow()) : { ...prev, hailed: feast })} />}
 		</View></CleanContext.Provider>
 	);
 }

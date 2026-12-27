@@ -32,7 +32,7 @@ jest.mock("./CampApi", () => ({
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { campPayout, caveWinCoins, CAVE_WEEK, STARTER_COINS, emptyCamp, type CampState } from "./Camp";
-import { bankRun, buySavedHero, buySavedStyle, startCampaign, payRecruit, saveVillageAction, collectRaidCoin, loseCamp, buyStones, claimFirstGameOfDay, earnRunStones, loadCamp, saveCamp, syncCamp, upgradeSavedBuilding } from "./CampStore";
+import { newReign, bankRun, buySavedHero, buySavedStyle, startCampaign, payRecruit, saveVillageAction, collectRaidCoin, loseCamp, buyStones, claimFirstGameOfDay, earnRunStones, loadCamp, saveCamp, syncCamp, upgradeSavedBuilding } from "./CampStore";
 
 const serverCamp = (stones: number, levels: Partial<CampState["levels"]> = {}, boughtToday = 0) => ({
 	camp: { stones, earned: stones + 40, levels: { ...emptyCamp().levels, ...levels } },
@@ -528,6 +528,50 @@ describe("a camp in an account", () => {
 		mockBuy.mockResolvedValue({ kind: "error" });
 		const lost = await buyStones(1);
 		if (!lost.ok) expect(lost.reason).toBe("offline");
+	});
+});
+
+describe("a reign of the Endless Siege", () => {
+	const week = () => Date.now() + CAVE_WEEK;
+	const old = (): CampState => ({ ...emptyCamp(), stones: 90, earned: 400, levels: { wall: 6, tower: 6, fire: 6, flag: 6 }, districts: { mill: 3 }, ownedHero: ["mount:wolf"], ownedStyles: ["fire:ember"] });
+
+	it("begins on bare ground with the first coins, or half of them under the vow, and keeps the looks", async () => {
+		await saveCamp(old());
+		expect(await newReign()).toMatchObject({ stones: STARTER_COINS, levels: emptyCamp().levels, ownedHero: ["mount:wolf"], ownedStyles: ["fire:ember"] });
+		await saveCamp(old());
+		const poor = await newReign(4);
+		expect(poor.stones).toBe(STARTER_COINS - 4);
+		expect(poor.vowed).toBeUndefined();
+		expect(poor.districts).toBeUndefined();
+	});
+
+	it("a guest: the end of the week of the reward takes nothing of it", async () => {
+		await saveCamp({ ...old(), caveHits: 12, caveUntil: week() });
+		await newReign();
+		await upgradeSavedBuilding("wall");
+		jest.setSystemTime(week() + 1);
+		expect(await loadCamp()).toMatchObject({ stones: STARTER_COINS - 1 + 60, levels: { wall: 1 } });
+		expect((await loadCamp()).caveUntil).toBeUndefined();
+	});
+
+	it("an account: the server clears the buildings with the end of the week, and is told of them anew", async () => {
+		signIn();
+		const until = week(), there = (stones: number, over: Partial<CampState> = {}) => ({ ...serverCamp(stones), camp: { ...serverCamp(stones).camp, ...over } });
+		mockLoss.mockResolvedValue({ data: true });
+		mockFetch.mockResolvedValue({ kind: "ok", server: there(0, { caveUntil: until, caveHits: 12 }) });
+		await syncCamp();
+		mockAdd.mockResolvedValue({ kind: "error" });
+		await newReign();
+		await upgradeSavedBuilding("wall");
+		expect(await syncCamp()).toMatchObject({ camp: { stones: STARTER_COINS - 1, levels: { wall: 1 }, vowed: true } });
+		// everything has been told, and then the week is over
+		await AsyncStorage.setItem("CAMP_LEDGER_V1:u1", JSON.stringify({ ...(await book()), ops: [], base: { ...(await loadCamp()) } }));
+		jest.setSystemTime(until + 1);
+		mockFetch.mockResolvedValue({ kind: "ok", server: there(STARTER_COINS - 1 + 60) });
+		const { camp } = await syncCamp();
+		expect(camp).toMatchObject({ stones: STARTER_COINS - 1 + 60, levels: { wall: 1 } });
+		expect(camp.vowed).toBeUndefined();
+		expect((await book()).ops).toMatchObject([{ k: "up", id: "wall", to: 1, n: 0 }]);
 	});
 });
 

@@ -14,6 +14,7 @@ import { SIEGE_ENABLED } from "@/constants/SiegeFlag";
 import { connectFront } from "@/constants/FrontStorage";
 import { recordAchievementProgress } from "@/constants/Achievements";
 import { deedsBetween } from "@/constants/SiegeDeeds";
+import { noteEndless } from "@/constants/EndlessRecord";
 
 /** The second copy of the camp is written so long after the last change. */
 const COPY_MS = 2500;
@@ -75,6 +76,7 @@ export function useFrontStorage() {
 			seen = store.get(frontAtom);
 			const deeds = loading || store.get(campLoadingAtom) ? null : deedsBetween(was, seen);
 			if (deeds) void recordAchievementProgress(deeds);
+			if (!loading && !store.get(campLoadingAtom)) void noteEndless(was, seen);
 		});
 		const stopFront = store.sub(frontAtom, soon), stopCamp = onCampChange(soon), stopView = store.sub(viewAtom, soon);
 		// the app goes away, perhaps for good: whatever a scene still has to itself is written now

@@ -5,7 +5,7 @@ import { queueCrownLoss, settleCrownLoss } from "./CrownLoss";
 import { supabase } from "./Supabase";
 import { getAccountSession } from "./AccountSession";
 import { siegeEventAt } from "./SiegeEvent";
-import { STARTER_COINS, campBare, CAVE_WEEK, DISTRICT_COST, nextCost, buildDistrict, type District, settleCave, type BuildingId, type CampState, type StyleId, buyHero, buyStyle, ownedKey, styleCost, wearHero, emptyCamp, normalizeCamp, stonesForRun, FIRST_RUN_BONUS, upgradeBuilding, wearStyle, type UpgradeResult } from "./Camp";
+import { BUILDING_IDS, DISTRICTS, STARTER_COINS, campBare, CAVE_WEEK, DISTRICT_COST, nextCost, buildDistrict, type District, settleCave, type BuildingId, type CampState, type StyleId, buyHero, buyStyle, ownedKey, styleCost, wearHero, emptyCamp, normalizeCamp, stonesForRun, FIRST_RUN_BONUS, upgradeBuilding, wearStyle, type UpgradeResult } from "./Camp";
 import { heroCost, heroKey, type HeroSlot } from "./CampHero";
 import { buildDistrictOnServer, breakHeartOnServer, addServerStones, buyHeroOnServer, wearHeroOnServer, buyServerStones, buyStyleOnServer, fetchServerCamp, importServerCamp, upgradeOnServer, wearStyleOnServer, type ServerCamp } from "./CampApi";
 import { recallSnapshot } from "./CampSnapshot";
@@ -152,13 +152,23 @@ let reign = 0;
 function adopt(asked: number, owner: string, server: ServerCamp, change: (ledger: Ledger) => Ledger = (ledger) => ledger): Promise<Ledger | null> {
 	return serialize(async () => {
 		if (asked !== reign) return null;
-		const ledger: Ledger = { ...change(await loadLedger(owner)), base: server.camp, known: true, boughtToday: server.boughtToday, buyLimit: server.buyLimit, stonePrice: server.stonePrice };
-		const was = JSON.stringify(await readCamp());
-		const camp = settleCave(replay(server.camp, ledger.ops), Date.now());
+		const held = await readCamp(), told = change(await loadLedger(owner));
+		// the week of the reward ends on the server with every building gone. A reign that has begun within it keeps its own: they are told anew
+		const vowed = held.vowed && server.camp.caveUntil ? { vowed: true as const } : {}, kept = held.vowed && !server.camp.caveUntil ? standing(held, server.camp, told.ops) : [];
+		const ledger: Ledger = { ...told, ops: [...kept, ...told.ops], base: { ...server.camp, ...vowed }, known: true, boughtToday: server.boughtToday, buyLimit: server.buyLimit, stonePrice: server.stonePrice };
+		const was = JSON.stringify(held);
+		const camp = settleCave(replay(ledger.base!, ledger.ops), Date.now());
 		await saveBoth(owner, ledger, camp);
 		if (JSON.stringify(camp) !== was) tell({ camp, meta: metaOf(owner, ledger) });
 		return ledger;
 	});
+}
+/** What stands here and neither on the server nor in the book: each level of it as a purchase that has been paid for long ago. */
+function standing(held: CampState, there: CampState, ops: readonly CampOp[]): CampOp[] {
+	const at = Date.now(), missing: CampOp[] = [];
+	for (const id of BUILDING_IDS) for (let to = there.levels[id] + 1; to <= held.levels[id]; to++) if (!ops.some((op) => op.k === "up" && op.id === id && op.to === to)) missing.push({ k: "up", at, id, to, n: 0 });
+	for (const id of DISTRICTS) for (let to = (there.districts?.[id] ?? 0) + 1; to <= (held.districts?.[id] ?? 0); to++) if (!ops.some((op) => op.k === "plot" && op.id === id && op.to === to)) missing.push({ k: "plot", at, id, to, n: 0 });
+	return missing;
 }
 /** Keeps a note about the first line of the book before it is sent. False when the book was closed meanwhile. */
 function mark(asked: number, owner: string, change: (op: CampOp) => CampOp): Promise<boolean> {
@@ -562,6 +572,19 @@ export async function loseCamp(): Promise<CampState> {
 	const { camp } = await fillPurse();
 	syncSoon();
 	return camp;
+}
+
+/** Bare ground for a reign of the Endless Siege. `less`: coins the vow of the scant purse takes from the first ones. */
+export async function newReign(less = 0): Promise<CampState> {
+	const lost = await loseCamp();
+	if (!lost.caveUntil && less <= 0) return lost;
+	if (lost.caveUntil) await serialize(async () => {
+		const owner = await savedOwner(), camp: CampState = { ...(await readCamp()), vowed: true };
+		if (!owner) return saveCamp(camp);
+		const book = await loadLedger(owner);
+		await saveBoth(owner, { ...book, base: book.base && { ...book.base, vowed: true } }, camp);
+	});
+	return less > 0 ? (await act((camp) => coinsOut(Math.min(less, camp.stones)))).camp : (await viewNow()).camp;
 }
 
 /** The camp for a screen: the device copy, which follows every purchase, every run and whatever the server says. */
