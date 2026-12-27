@@ -1,4 +1,4 @@
-import { FOOT_STRIDE, TURNS, strideAt, strideOf } from "./Stride";
+import { FOOT_STRIDE, RUN_TURNS, TURNS, footStride, runs, strideAt, strideOf } from "./Stride";
 
 test("at a walking pace the step is the drawn one, so the feet stand still on the ground", () => {
 	expect(strideAt(FOOT_STRIDE, 1.5, TURNS.foot)).toBe(FOOT_STRIDE);
@@ -7,6 +7,19 @@ test("at a walking pace the step is the drawn one, so the feet stand still on th
 
 test("at a run the step grows, and the legs never turn over faster than the eye can follow", () => {
 	for (const speed of [9, 14, 16]) expect(speed / strideAt(FOOT_STRIDE, speed, TURNS.foot)).toBeLessThanOrEqual(TURNS.foot + 1e-9);
+});
+
+test("a man in no hurry walks, and one in a hurry runs: his legs never whirl", () => {
+	for (const speed of [1.5, 2, 4]) expect([runs(speed), speed / footStride(speed) <= TURNS.foot + 1e-9]).toEqual([false, true]);
+	for (const speed of [6, 8, 9, 11, 13, 14]) {
+		const pictures = speed / footStride(speed) * 8;
+		expect(runs(speed)).toBe(true);
+		expect(pictures).toBeGreaterThanOrEqual(10);
+		expect(pictures).toBeLessThanOrEqual(12 + 1e-9);
+	}
+	expect(14 / footStride(14)).toBeCloseTo(RUN_TURNS[1]);
+	// whoever has no sheet of a run lengthens his step
+	expect(14 / footStride(14, false)).toBeCloseTo(TURNS.foot);
 });
 
 test("a legend and a mount have legs of their own", () => {

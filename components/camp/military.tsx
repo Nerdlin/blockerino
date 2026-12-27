@@ -14,7 +14,8 @@ import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useDerive
 import type { PeopleSheet } from "@/constants/CampPeople";
 import { FOLK_RUN, RIFT_WEST, RIFT_EAST } from "@/constants/CampWorld";
 import { GRID_FOLK } from "@/constants/GridFolk";
-import { GROUND, inBox, SheetView, Perch, Guard, SQUAD_ARCHER, styles } from "./parts";
+import { GROUND, inBox, RUNNING, SheetView, Perch, Guard, SQUAD_ARCHER, styles } from "./parts";
+import { footStride } from "@/constants/Stride";
 import type { Season } from "@/siege-engine/scenery";
 import { siegeTag } from "@/siege-engine/tag";
 import { Stall } from "./GridArt";
@@ -273,7 +274,9 @@ function Squad({ hunter, fresh, post, from, west, knight, gone, armour, archers,
 	const x = useSharedValue(from ?? post);
 	const [joined, setJoined] = React.useState(fresh && !quiet ? 0 : 4);
 	const patrol = day && !alert && forge === undefined && joined >= archers;
-	const { moving, dir: heading } = useWalk(x, { to: post, roam: patrol ? 5 : 0, speed: horn || Math.abs(post - x.value) > 60 ? Math.max(FOLK_RUN, Math.abs(post - x.value) / HORN_S) : !day ? FOLK_RUN : 6, roamSpeed: 1.5, pause: 4000, quiet });
+	const pace = horn || Math.abs(post - x.value) > 60 ? Math.max(FOLK_RUN, Math.abs(post - x.value) / HORN_S) : !day ? FOLK_RUN : 6;
+	const { moving, dir: heading, fast } = useWalk(x, { to: post, roam: patrol ? 5 : 0, speed: pace, roamSpeed: 1.5, pause: 4000, quiet });
+	const legs = fast && RUNNING.get(sheet) || sheet;
 	const errand = useSharedValue(0);
 	const away = forge === undefined ? 0 : forge - post;
 	const smith = useWalk(errand, { to: away, speed: forge === undefined ? 8 : Math.max(8, Math.abs(away) / SMITH_MS * 1250), quiet });
@@ -284,9 +287,11 @@ function Squad({ hunter, fresh, post, from, west, knight, gone, armour, archers,
 	}, [lead, live, x]);
 	const step = useSharedValue(0);
 	useEffect(() => {
-		if (moving && !quiet) step.value = withRepeat(withTiming(sheet.frames - .51, { duration: 760, easing: Easing.linear }), -1, false);
+		step.value = -.49;
+		if (moving && !quiet) step.value = withRepeat(withTiming(legs.frames - .51, { duration: fast ? footStride(pace) / pace * 1000 : 760, easing: Easing.linear }), -1, false);
 		return () => cancelAnimation(step);
-	}, [moving, quiet, sheet.frames, step]);
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- the pace of the leg he has set out on
+	}, [moving, fast, quiet, legs.frames, step]);
 	const group = useAnimatedStyle(() => ({ transform: [{ translateX: x.value * scale }] }));
 	const own = useAnimatedStyle(() => ({ transform: [{ translateX: errand.value * scale }] }));
 	const dir = west ? 1 : -1;
@@ -308,7 +313,7 @@ function Squad({ hunter, fresh, post, from, west, knight, gone, armour, archers,
 			{Array.from({ length: gone ? 0 : armour }, (_, j) => <View key={j} testID="squad-shield" style={[styles.actor, { top: (GROUND - 4.8) * scale, left: (.75 * j - armour * .375) * scale }]}><CoinArt size={.6 * scale} /></View>)}
 			{!quiet && Array.from({ length: Math.min(joined, archers) }, (_, j) => moving
 				? <View key={"walk" + j} style={[styles.actor, { left: (dir * fileX(j) - sheet.w / (sheet.ppc ?? 6) / 2) * scale, top: (GROUND - sheet.h / (sheet.ppc ?? 6)) * scale, transform: [{ scaleX: heading }] }]}>
-					<SheetView sheet={sheet} frame={step} scale={scale} />
+					<SheetView sheet={legs} frame={step} scale={scale} />
 				</View>
 				: <Perch key={"guard" + j} sheet={sheet} faceLeft={west} left={dir * fileX(j) - 1.5} row={GROUND} scale={scale} alert={alert} delay={j * 230} />)}
 		</Animated.View>

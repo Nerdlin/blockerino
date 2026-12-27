@@ -1,9 +1,10 @@
 import { caveX, islandNumber, mineOf, riftSites, SHRINE_X, type Front } from "./CampFront";
 import { SITE } from "./CampLayout";
-import { KEEP_X, VILLAGE, WORLD_PROPS, type WorldProp } from "./CampWorld";
+import { FARM_X, KEEP_X, VILLAGE, WORLD_PROPS, type WorldProp } from "./CampWorld";
 import { lastGuard } from "./Edge";
-import { CUT_MS, emptyLand, overlapsPlot, walkMs } from "./Frontier";
+import { CUT_MS, emptyLand, frontier, overlapsPlot, plots, treeOf, walkMs, type Clearing } from "./Frontier";
 import { hidesPlace } from "./Isles";
+import { UNDERGROWTH } from "./Undergrowth";
 
 // The axe at the edge of the wood. The two nearest trees on either side of the village can always be marked for a coin, and so can the
 // two that stand right outside the outermost wall: tree by tree the clearing grows as far as the rider wants it. The trees on the
@@ -27,17 +28,67 @@ export function clearOfThings(x: number, tall: boolean, isle: Isle, road: Road, 
 }
 const middle = (prop: WorldProp) => prop.x + prop.w / 2;
 const TREES = WORLD_PROPS.filter((prop) => prop.tree !== undefined && prop.h > TALL);
-/** The road of the village between the outermost walls of a camp. */
-export const roadOf = (line: Road): Road => ({ west: Math.max(line.west, VILLAGE[0]), east: Math.min(line.east, VILLAGE[1]) });
+/** All the ground between the outermost walls. What an outer wall has once closed in stays cleared, even when that wall falls. */
+export function roadOf(line: Road, land: Pick<Clearing, "built" | "fallen"> = emptyLand): Road {
+	const far = frontier(0, land.built | (land.fallen ?? 0)), none = frontier(0);
+	return { west: far.west === none.west ? line.west : Math.min(line.west, far.west), east: far.east === none.east ? line.east : Math.max(line.east, far.east) };
+}
 
 export type EdgeTree = { tree: number; x: number };
 /** How many trees of an edge can be marked at once. */
 export const EDGE = 2;
 /** Every tree of the front row that still stands, but for those on the plots. */
 export function standing(front: Isle & Pick<Front, "land">, line: Road): EdgeTree[] {
-	const land = front.land ?? emptyLand, road = roadOf(line);
+	const land = front.land ?? emptyLand, road = roadOf(line, land);
 	return TREES.filter((prop) => !land.felled?.includes(prop.tree!) && clearOfThings(middle(prop), true, front, road) && !overlapsPlot(prop, land.cleared)).map((prop) => ({ tree: prop.tree!, x: middle(prop) }));
 }
+/** The wood behind the road opens over the whole yard an outer wall closes in: a glade every so many cells, from the wall to the village. */
+export function yardGlades(road: Road): number[] {
+	const out: number[] = [];
+	for (let x = VILLAGE[0] - 6; x > road.west + 4; x -= 11) out.push(x);
+	for (let x = VILLAGE[1] + 6; x < road.east - 4; x += 11) out.push(x);
+	return out;
+}
+/** Plots where the wood is not closed any more: those that are cleared, and those behind an outer wall, whose own tree stands alone there. */
+export const openPlots = (cleared: number, road: Road): number => plots.reduce((bits, { x }, i) => (x > road.west && x < road.east ? bits | (1 << i) : bits), cleared);
+
+/** The trees of the front row a new outer wall has closed in: they go down with it. */
+export function enclosedTrees(front: Isle & Pick<Front, "land">, was: Road, now: Road): EdgeTree[] {
+	const land = front.land ?? emptyLand;
+	return TREES.filter((prop) => !land.felled?.includes(prop.tree!) && !overlapsPlot(prop, land.cleared) && clearOfThings(middle(prop), true, front, was) && !clearOfThings(middle(prop), true, front, now)).map((prop) => ({ tree: prop.tree!, x: middle(prop) }));
+}
+
+// ---- the bushes ----
+// They belong to the wood. A bush grows by the trees that stand round it and goes with the last of them, and between the walls there are
+// none at all: neither berries nor the tufts of the hares.
+
+/** So far from a trunk a bush still belongs to it, cells. */
+const ROOTS = 9;
+/** Places where a wood stood and nothing of it is left. */
+export function bareGround(front: Isle & Pick<Front, "land">, line: Road): (x: number) => boolean {
+	const land = front.land ?? emptyLand;
+	const trunks = (it: Isle & Pick<Front, "land">, cleared: number) => [...standing(it, line).map(({ x }) => x), ...plots.flatMap((_, i) => (cleared & (1 << i) ? [] : [treeOf(i)]))];
+	const wood = trunks({ ...front, land: { ...land, cleared: 0, felled: undefined } }, 0), left = trunks(front, land.cleared);
+	const near = (all: number[], x: number) => all.some((at) => Math.abs(at - x) < ROOTS);
+	return (x) => near(wood, x) && !near(left, x);
+}
+/** What is left between the walls of what grows by itself, and what is left on bare ground. */
+const YARD_KEEPS = /^(grass-low|flowers|stones)/, BARE_KEEPS = /^(grass-low|flowers|stones|boulder|stump)/;
+/** What of the undergrowth is gone, by its place in UNDERGROWTH. The bank of the water keeps its reeds. */
+export function goneGrowth(front: Isle & Pick<Front, "land">, line: Road): number[] {
+	const road = roadOf(line, front.land), bare = bareGround(front, line);
+	return UNDERGROWTH.flatMap((g, i) => !g.shore && ((g.x > road.west - 3 && g.x < road.east + 3 && !YARD_KEEPS.test(g.plant)) || (!BARE_KEEPS.test(g.plant) && bare(g.x))) ? [i] : []);
+}
+/** Where hares live, the nearest first: by the farm, and when a wall has closed that in, before the wall and deeper in the wood. */
+const WARRENS = [FARM_X - 1, FARM_X - 23, 102, 62];
+/** Their tuft grows so far east of the place where they come out. */
+export const DEN = 4;
+/** The two places of today; none once the wood round all of them is gone. `workshop`: that of the engine stands on the second one. */
+export function warrensOf(front: Isle & Pick<Front, "land">, line: Road, workshop: boolean): number[] {
+	const road = roadOf(line, front.land), bare = bareGround(front, line);
+	return WARRENS.filter((x, i) => !(workshop && i === 1) && x + DEN < road.west - 3 && !bare(x + DEN) && (i !== 3 || clearOfThings(x, false, front, road))).slice(0, 2);
+}
+
 /** Those the axe may go to now. `line`: the outermost whole walls. */
 export function edgeTrees(front: Isle & Pick<Front, "land">, line: Road): EdgeTree[] {
 	const all = standing(front, line), out: EdgeTree[] = [];

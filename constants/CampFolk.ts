@@ -56,7 +56,7 @@ export const FOLK: Record<FolkLook, Record<FolkRole, FolkSheet>> = {
 	},
 };
 
-/** What they do besides walking: the blow of the hammer, the scythe, the bow, a run, and standing about. An old picture there is only in the first look. */
+/** What they do besides walking: the blow of the hammer, the scythe, the bow, a run, and standing about. Not every look has every one. */
 export type FolkPose = "hammer" | "reap" | "shot" | "run-poor" | "run-villager" | "run-farmer" | "run-builder" | "run-archer" | "rest-poor" | "rest-villager" | "rest-farmer" | "rest-builder" | "rest-archer";
 export const FOLK_POSES: Record<FolkLook, Partial<Record<FolkPose, FolkSheet>>> = {
 	classic: {
@@ -152,8 +152,9 @@ export const FOLK_POSES: Record<FolkLook, Partial<Record<FolkPose, FolkSheet>>> 
 };
 
 /** The archers of a squad: the bowman of the village in the blue of the squads. */
-export const SQUAD_ART: Record<"walk" | "rest" | "shot", FolkSheet> = {
+export const SQUAD_ART: Record<"walk" | "rest" | "shot" | "run", FolkSheet> = {
 	walk: { src: require("../assets/camp/grid/squad-walk.png"), frames: 8, w: 32, h: 32, ppc: 8 },
 	rest: { src: require("../assets/camp/grid/squad-rest.png"), frames: 8, w: 32, h: 32, ppc: 8 },
 	shot: { src: require("../assets/camp/grid/squad-shot.png"), frames: 8, w: 32, h: 32, ppc: 8 },
+	run: { src: require("../assets/camp/grid/squad-run.png"), frames: 8, w: 32, h: 32, ppc: 8 },
 };

@@ -21,7 +21,13 @@ LOOKS = {"classic": 0, "forest": 15, "ember": 50, "frost": 110, "royal": 220, "b
 # pose -> (the sheet it comes from, who holds it)
 POSES = {"hammer": ("folk-hammer", "builder"), "reap": ("folk-reap", "farmer"), "shot": ("folk-shot", "archer"),
 	**{f"run-{r}": (f"folk-run-{r}", r) for r in ROLES}, **{f"rest-{r}": (f"rest-{r}", r) for r in ROLES}}
-SQUAD = {"walk": "folk-archer", "rest": "rest-archer", "shot": "folk-shot"}
+SQUAD = {"walk": "folk-archer", "rest": "rest-archer", "shot": "folk-shot", "run": "folk-run-archer"}
+
+# The run as it was drawn has its pictures out of their turn. A step is: foot down, body over it, push, flight; the archer and the
+# builder push for two pictures and have none of the body over the foot. The farmer's are in order as they are.
+RUN = {"villager": [2, 3, 1, 4, 6, 7, 5, 0], "poor": [2, 3, 1, 4, 6, 7, 5, 0], "archer": [3, 2, 1, 0, 7, 6, 4, 5], "builder": [3, 2, 1, 0, 7, 6, 4, 5]}
+# the hand before him in each picture of the farmer's run
+HANDS = [(22, 15), (20, 17), (22, 14), (20, 14), (22, 14), (20, 17), (22, 14), (20, 14)]
 
 # dark, middle and light of each material; None keeps it as drawn
 def ramp(*c): return np.array([[int(h[i:i + 2], 16) for i in (0, 2, 4)] for h in c], float)
@@ -108,6 +114,32 @@ def tidy(im, w, frames):
 			if len(p) == 1: a[p[0][0], f * w + p[0][1]] = 0
 	return Image.fromarray(a)
 
+def turned(strip, order, w, h):
+	out = Image.new("RGBA", strip.size)
+	for i, f in enumerate(order): out.paste(strip.crop((f * w, 0, (f + 1) * w, h)), (i * w, 0))
+	return out
+
+def crown(cell):
+	"""the top of his hat"""
+	a = np.asarray(cell)[:, :, 3] > 0; y = np.nonzero(a.any(1))[0][0]; xs = np.nonzero(a[y])[0]
+	return int((xs[0] + xs[-1]) // 2), int(y)
+
+def shouldered(strip, walk, w, h, across, down):
+	"""the scythe of his walk goes with him when he runs: the blade over his hat, the shaft over the shoulder and in the hand before him"""
+	first = walk.crop((0, 0, w, h)); blade = [(x, y) for y in range(5, 9) for x in range(10, 18) if first.getpixel((x, y))[3] and (y < 7 or x < 13 and y < 8 or x < 12)]
+	wood = [first.getpixel(at) for at in ((11, 9), (12, 11), (13, 12))]; out = Image.new("RGBA", strip.size)
+	for f, (hx, hy) in enumerate(HANDS):
+		cell = strip.crop((f * w, 0, (f + 1) * w, h)); cx, cy = crown(cell); dx, dy = cx - 15, cy - 7; back = Image.new("RGBA", (w, h))
+		# bent as in his walk: down beside the neck, then behind the trunk to the hand and a little past it
+		down_neck = [(11 + dx, 9 + dy), (11 + dx, 10 + dy), (12 + dx, 11 + dy), (12 + dx, 12 + dy), (13 + dx, 13 + dy)]
+		a, b = down_neck[-1], (hx + across + 2, hy + down + 2); n = max(b[0] - a[0], b[1] - a[1])
+		for i, at in enumerate(down_neck + [(round(a[0] + (b[0] - a[0]) * i / n), round(a[1] + (b[1] - a[1]) * i / n)) for i in range(1, n + 1)]): back.putpixel(at, wood[i % 3])
+		for x, y in blade: back.putpixel((x + dx, y + dy), first.getpixel((x, y)))
+		back.alpha_composite(cell)
+		for i, at in enumerate(down_neck[2:]): back.putpixel(at, wood[i % 3])     # it lies on the shoulder
+		out.paste(back, (f * w, 0))
+	return out
+
 FOES = r"(brute|greed|mask|flyer|hunter)(-|$)"
 def seat(im, w, h, frames, name, foe=False):
 	"""feet on the last row, hips in the middle: one move for all frames"""
@@ -149,7 +181,7 @@ def main():
 	art = Path(sys.argv[sys.argv.index("--art") + 1]) if "--art" in sys.argv else ROOT / "scripts/art/siege/grid"
 	said = {name: rule for name, rule in json.loads((art / "sheets.json").read_text("utf8")).items() if re.match(PEOPLE, name)}
 	OUT.mkdir(exist_ok=True)
-	have, made, shown = {}, {}, []
+	have, made, shown, moved = {}, {}, [], {}
 	def save(im, name, w, h, frames, ppc=PPC):
 		im.save(OUT / f"{name}.png", optimize=True); made[name] = (w, h, frames, ppc); shown.append((name, im))
 	for name, rule in said.items():
@@ -159,8 +191,11 @@ def main():
 		if im.size != (w * frames, h): sys.exit(f"{name}.png is {im.size}, not {frames} frames of {w}x{h}")
 		a = np.asarray(im).copy(); a[:, :, 3] = np.where(a[:, :, 3] > 127, 255, 0); a[a[:, :, 3] == 0] = 0
 		foe = re.match(FOES, name)     # these are set in their frames as they are to be: they only come down to the last row
-		strip, down, across = seat(Image.fromarray(a) if foe else tidy(Image.fromarray(a), w, frames), w, h, frames, name, foe); have[name] = (strip, w, h, frames)
+		strip, down, across = seat(Image.fromarray(a) if foe else tidy(Image.fromarray(a), w, frames), w, h, frames, name, foe); have[name] = (strip, w, h, frames); moved[name] = (across, down)
 		print(f"{name}: {frames} x {w}x{h}, moved {across:+d}, {down:+d}")
+	if "folk-run-farmer" in have: s, w, h, n = have["folk-run-farmer"]; have["folk-run-farmer"] = (shouldered(s, have["folk-farmer"][0], w, h, *moved["folk-run-farmer"]), w, h, n)
+	for role, order in RUN.items():
+		if f"folk-run-{role}" in have: s, w, h, n = have[f"folk-run-{role}"]; have[f"folk-run-{role}"] = (turned(s, order, w, h), w, h, n)
 	for name, (strip, w, h, frames) in have.items():
 		if name.startswith("folk-") or name[5:] in ROLES and name.startswith("rest-"): continue
 		if name.startswith("mount-"):   # the rider's own layers are drawn at two pixels to one of the grid: so is his mount

@@ -20,9 +20,27 @@ export const strideOf = (base: string): Stride => MOUNTS[base.replace("hero_moun
 /** Cells of one turn of the walk of a man, of a raider, of a deer. */
 export const FOOT_STRIDE = 1.6, GREED_STRIDE = 1.19, DEER_STRIDE = 3.6;
 /** Legs that turn over faster than this many times a second are a blur: beyond it the step grows longer instead. */
-export const TURNS = { walk: 2.9, run: 3.2, foot: 3, greed: 3.4 } as const;
+export const TURNS = { walk: 2.9, run: 3.2, foot: 1.5, greed: 3.4 } as const;
 /** Cells to one turn of the legs at `speed` cells a second. */
 export function strideAt(drawn: number, speed: number, turns: number): number {
 	"worklet";
 	return Math.max(drawn, Math.abs(speed) / turns);
+}
+
+/** Up to this pace, cells a second, a man walks; from it on he runs, on a sheet of its own (scripts/grid_folk.py). */
+export const RUNS_AT = 4.5;
+/** Turns of the legs in a second of a trot and of a flight for his life. Of eight pictures: ten to twelve a second, and no more. */
+export const RUN_TURNS = [1.25, 1.5] as const;
+/** The pace at which he runs as fast as he can. */
+const FLIGHT = 14;
+export function runs(speed: number): boolean {
+	"worklet";
+	return Math.abs(speed) >= RUNS_AT;
+}
+/** Cells to one turn of the legs of a man on foot. `able`: there is a sheet of his run; without one he can only lengthen his step. */
+export function footStride(speed: number, able = true): number {
+	"worklet";
+	const v = Math.abs(speed);
+	if (!able || !runs(v)) return strideAt(FOOT_STRIDE, v, TURNS.foot);
+	return v / (RUN_TURNS[0] + (RUN_TURNS[1] - RUN_TURNS[0]) * Math.min(1, (v - RUNS_AT) / (FLIGHT - RUNS_AT)));
 }

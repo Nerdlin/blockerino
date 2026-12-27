@@ -41,7 +41,7 @@ import { RuneDress, RuneOffer, ShardPurse } from "./camp/RuneArt";
 import {Shore,Disc,Water} from "./Shore";
 import { BUILD_MS, CUT_MS, RING, fallWall, frontier, postponePlot, sheltered as behindWalls, squadPosition, plots, overlapsPlot, plotAt, plotCost, orderPlot, resumePlot, settlePlot, emptyLand, houseHire, houseHires, houseStands, takeBlow, treeOf, type Clearing } from "@/constants/Frontier";
 import { campGone, lastGuard } from "@/constants/Edge";
-import { clearOfThings, edgeTrees, orderAxe, TREE_REACH } from "@/constants/Axe";
+import { bareGround, clearOfThings, edgeTrees, enclosedTrees, goneGrowth, openPlots, orderAxe, roadOf, TREE_REACH, yardGlades } from "@/constants/Axe";
 import { glowTargets } from "@/constants/Glow";
 import type { Line } from "@/constants/Narrator";
 import { activeLevels, atHall, buyTool, FARM_TIER, farmed as anyFarm, frontWalls, heightsOf, innerWalls, kindOf, MANOR_TIER, nextStep, pinHeights, plotOf, raiseSite, SITE_REACH, siteX, SITES, TOOL_COST, toolRoom, toolsOf, type Site, type Tool } from "@/constants/Works";
@@ -691,8 +691,17 @@ function SurfaceScene({
 	const tier = castleTier(levels);
 	const land = own ? front.land ?? emptyLand : emptyLand;
 	const boundary = frontier(inner, land.built);
-	const glades = React.useMemo(() => gladesOf(islandNumber(own ? front.island : 1), land.cleared, plots, (land.felled ?? []).map(tree => WOOD[tree].x)), [own, front.island, land.cleared, land.felled]);
-	const closed = React.useMemo(() => standsOf(islandOf(own ? front : freshFront).inset, land.cleared, plots, (land.felled ?? []).map(tree => WOOD[tree].x)), [own, front.island, land.cleared, land.felled]);
+	/** all the ground its walls have closed in: no wood and no bushes there (constants/Axe.ts) */
+	const walled = roadOf(boundary, land);
+	const clearings = React.useMemo(() => [...(land.felled ?? []).map(tree => WOOD[tree].x), ...enclosedTrees(own ? front : freshFront, borders(inner), walled).map(({ x }) => x), ...yardGlades(walled)],
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- of the front only what the trees stand by
+		[own, front.island, land.felled, land.cleared, walled.west, walled.east]);
+	const withered = React.useMemo(() => goneGrowth(own ? front : freshFront, boundary),
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- the same
+		[own, front.island, front.hp, front.deep, front.dock, front.beacon, front.boat, land.felled, land.cleared, walled.west, walled.east]);
+	const opened = openPlots(land.cleared, walled);
+	const glades = React.useMemo(() => gladesOf(islandNumber(own ? front.island : 1), opened, plots, clearings), [own, front.island, opened, clearings]);
+	const closed = React.useMemo(() => standsOf(islandOf(own ? front : freshFront).inset, opened, plots, (land.felled ?? []).map(tree => WOOD[tree].x)), [own, front.island, opened, land.felled]);
 	const { t,language } = useLanguage();
 	const [plot,setPlot] = React.useState(-1);
 	const lastPlot = useSharedValue(-1);
@@ -2285,7 +2294,7 @@ function SurfaceScene({
 					ground: skyRows + GROUND_Y, water: skyRows + WATER_TOP, width: width / scale * SIEGE_CONFIG.view.cell, height: rows * SIEGE_CONFIG.view.cell,
 					day: { stage: stage === "away" && phase !== "away" && !dark ? "away" : phase, blood: moon === "blood", wrath, dark, threat: raids ? undefined : threat, n: cycle, gone },
 					island: islandId, season, weather: underground || (weather === "rain" && !day && !dark && !nightfall) ? "clear" : weather,
-					bounds: [CAMERA_WEST + inset - (own && (front.sailing || landing) ? OPEN_SEA : 0), WORLD_W - CAMERA_MARGIN], shore: SHORE_X + inset, rock: RIFT_EAST - inset + CLIFF_IN - 1, clear: own ? [dockX(front), GUEST_X.trader, ...flags] : undefined, glades, stands: closed, foggy: own && foggy(front), cursed: own && cursed(front) ? cryptX(front.island) : undefined, castOff: own && front.sailing ? front.sailing + BOARD_MS : undefined, glow: glows, village: [Math.max(west, VILLAGE[0]), Math.min(boundary.east, VILLAGE[1])], paved: levels.wall >= STONE, pier: pierX,
+					bounds: [CAMERA_WEST + inset - (own && (front.sailing || landing) ? OPEN_SEA : 0), WORLD_W - CAMERA_MARGIN], shore: SHORE_X + inset, rock: RIFT_EAST - inset + CLIFF_IN - 1, clear: own ? [dockX(front), GUEST_X.trader, ...flags] : undefined, gone: withered, glades, stands: closed, foggy: own && foggy(front), cursed: own && cursed(front) ? cryptX(front.island) : undefined, castOff: own && front.sailing ? front.sailing + BOARD_MS : undefined, glow: glows, village: [Math.max(west, VILLAGE[0]), Math.min(boundary.east, VILLAGE[1])], paved: levels.wall >= STONE, pier: pierX,
 					hero: heroX, sink, peerMonarch: null, saddle: saddleOffset(steed) / riderPpc(steed) * SIEGE_CONFIG.view.cell, legs: strideOf(localMount ? `hero_mount_${steed}` : heroSheets(hero ?? defaultHero())[0]), ride, sound: interactive || mourned, lost: mourned, watch: focus ? battleView : undefined, gaze: own && wide ? lootGaze : undefined, jump: eyeJumps, still: !animate, running: active, dawn: underground || collapse || staged ? null : dawn,
 				}}>
 					<View style={{ position: "absolute", left: 0, top: skyRows * scale, width: WORLD_W * scale, height: Math.round(depth * scale) }}>{world}</View>
@@ -2706,7 +2715,7 @@ const WorldSides = React.memo(function WorldSides({ bowsLeft, hammersLeft, scyth
 	const wallLook = styles?.wall ?? "classic";
 	const low = innerWalls(heights);
 	const { west, east } = frontier(low, land.built);
-	const inner = borders(low), banners = posts(west, east);
+	const inner = borders(low), banners = posts(west, east), road = roadOf({ west, east }, land);
 	/** every wall there is: the inner ones, and the outer ones that stand or lie in ruins on their mounds */
 	const walls = levels.wall ? (["west", "east"] as const).flatMap(side => {
 		const at = plots[side === "west" ? 2 : 5].x, bit = RING[side], far = side === "west" ? "p2" as const : "p5" as const, stands = !!(land.built & bit), ruined = !stands && !!((land.fallen ?? 0) & bit);
@@ -2760,6 +2769,7 @@ const WorldSides = React.memo(function WorldSides({ bowsLeft, hammersLeft, scyth
  const pier=PIER_X+inset;
  const roadWest=Math.max(west,VILLAGE[0]),roadEast=Math.min(east,VILLAGE[1]);
  const isle={island,hp:rifts};
+ const bare=bareGround({...isle,land},{west,east}),gone=goneGrowth({...isle,land},{west,east});
  const ripples={opacity:.32};
 	const flight = useAnimatedStyle(()=>({transform:[{translateX:(wind.value*64-16)*scale},{translateY:Math.sin(wind.value*12)*scale*1.4}]}));
 	const glow = useAnimatedStyle(()=>({opacity:.45+.38*Math.sin(wind.value*19),transform:[{translateY:Math.sin(wind.value*12)*scale}]}));
@@ -2807,7 +2817,9 @@ const WorldSides = React.memo(function WorldSides({ bowsLeft, hammersLeft, scyth
 				if(p.motion==="portal") return true;
  const center=p.x+p.w/2;
  // what grows leaves everything free that stands on this island (constants/Axe.ts); a tree of the edge that has been cut is gone
- if(p.motion==="wind"&&(!clearOfThings(center,p.h>9,isle,{west:roadWest,east:roadEast},own)||(p.h<=9&&Math.min(Math.abs(center-banners.westFlag),Math.abs(center-banners.eastFlag))<4)))return false;
+ if(p.motion==="wind"&&(!clearOfThings(center,p.h>9,isle,road,own)||(p.h<=9&&Math.min(Math.abs(center-banners.westFlag),Math.abs(center-banners.eastFlag))<4)))return false;
+ // a bush goes with its trees, and there is none between the walls
+ if(p.plant&&p.tree===undefined&&((center>road.west-3&&center<road.east+3)||bare(center)))return false;
  if(p.tree!==undefined&&land.felled?.includes(p.tree))return false;
 				return !overlapsPlot(p,land.cleared);
 			}).sort((a, b) => Number(a.motion === "portal") - Number(b.motion === "portal")).flatMap((p): ((typeof WORLD_PROPS)[number] & { rift?: ReturnType<typeof riftSites>[number] })[] => p.motion !== "portal" ? [p]
@@ -2848,11 +2860,11 @@ const WorldSides = React.memo(function WorldSides({ bowsLeft, hammersLeft, scyth
 				);
 			})}
 			{/* what the axe has left at the edge of the wood, and the mark on the tree that is next */}
-			{land.felled?.map(tree => <Spot key={"stump" + tree} name="stump" testID="edge-stump" season={season} x={WOOD[tree].x} scale={scale} tag={siegeTag({ siege: "back" })} />)}
+			{land.felled?.filter(tree => WOOD[tree].x < road.west || WOOD[tree].x > road.east).map(tree => <Spot key={"stump" + tree} name="stump" testID="edge-stump" season={season} x={WOOD[tree].x} scale={scale} tag={siegeTag({ siege: "back" })} />)}
 			{land.axe && <Spot name="cross" testID="edge-cross" x={land.axe.x} floor={GROUND_Y - 2.4} scale={scale} tag={siegeTag({ siege: "back" })} />}
 			{island === 5 && BLOSSOMS.filter(b => !portals.some(r => Math.abs(b.x - r.x) <= 12)).map(b => <GridThing key={"blossom" + b.x} testID="camp-blossom" name={"prop-blossom-" + b.look} flip={b.flip} x={b.x} scale={scale} tag={siegeTag({ siege: "back" })} />)}
 			{/* the renderer grows the grass, the bushes and the reeds itself (engine.ts); the plain picture has every other one */}
-			{!engine && UNDERGROWTH.map((g, i) => i % 2 || (!g.shore && g.x > roadWest - 3 && g.x < roadEast + 3) || (g.shore && g.x > roadWest && g.x < roadEast) || g.x < pier + 22 ? null
+			{!engine && UNDERGROWTH.map((g, i) => i % 2 || gone.includes(i) || (!g.shore && g.x > roadWest - 3 && g.x < roadEast + 3) || (g.shore && g.x > roadWest && g.x < roadEast) || g.x < pier + 22 ? null
 				: <Growing key={"g" + i} plant={g.plant} season={season} x={g.x} floor={g.shore ? WATER_TOP : GROUND_Y} scale={scale} flip={g.flip} />)}
 			{/* the trees stand there from the first day; a builder can take them once there is a wall */}
 			{plots.map(({x,type},i)=>{

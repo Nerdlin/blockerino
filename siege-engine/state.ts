@@ -28,6 +28,8 @@ export type SiegeWorld = {
 	rock?: number;
 	/** cells where nothing green may stand before what is there: the portal by the pier, the banners */
 	clear?: readonly number[];
+	/** what of UNDERGROWTH is gone: cut with its trees, or closed in by a wall (constants/Axe.ts) */
+	gone?: readonly number[];
 	/** the fog of the second island lies on the land at night */
 	foggy?: boolean;
 	/** the cell of a cursed place: the air is violet and thick round it, day and night */

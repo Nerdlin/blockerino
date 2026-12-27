@@ -5,9 +5,10 @@ import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, wi
 import type { StyleId } from "@/constants/Camp";
 import type { PeopleSheet } from "@/constants/CampPeople";
 import { campSprite } from "@/constants/CampSprites";
+import { footStride } from "@/constants/Stride";
 import { SIZE, buildingCell, buildingRows, towerFloor, towerMiddle } from "@/constants/SceneScale";
 import { siegeTag } from "@/siege-engine/tag";
-import { GROUND, PIXELATED, Perch, SheetView, STRIDE_CELLS, styles } from "./parts";
+import { GROUND, PIXELATED, Perch, RUNNING, SheetView, styles } from "./parts";
 
 /** Down the ladder and up again, ms a cell; at a run from its foot to his place, cells a second. */
 const LADDER_MS = 115, PACE = 9;
@@ -62,7 +63,7 @@ export function TowerMan({ x, spot, level, was, look, busy, fresh = false, sheet
 	const ppc = sheet.ppc ?? 6, w = sheet.w / ppc, h = sheet.h / ppc;
 	const inward = spot < x ? -1 : 1, away = at === "down" ? inward : -inward;
 	const body = useAnimatedStyle(() => {
-		step.value = Math.floor((Math.abs(place.value - middle) + up.value) / STRIDE_CELLS * sheet.frames) % sheet.frames;
+		step.value = Math.floor((Math.abs(place.value - middle) + up.value) / footStride(PACE) * sheet.frames) % sheet.frames;
 		return { transform: [{ translateX: (place.value - w / 2) * scale }, { translateY: -up.value * scale }, { scaleX: away }] };
 	});
 	if (at === "up" && !busy) return <View testID="tower-archer" pointerEvents="none">
@@ -73,6 +74,6 @@ export function TowerMan({ x, spot, level, was, look, busy, fresh = false, sheet
 		<Perch sheet={sheet} scale={scale} left={spot - 1.5} row={GROUND} delay={delay} alert={alert} faceLeft={faceLeft} />
 	</View>;
 	return <Animated.View testID="tower-archer-climbs" pointerEvents="none" style={[styles.actor, { top: (GROUND - h) * scale, width: w * scale, height: h * scale }, body]}>
-		<SheetView sheet={sheet} scale={scale} frame={alert ? still : step} />
+		<SheetView sheet={alert ? sheet : RUNNING.get(sheet) ?? sheet} scale={scale} frame={alert ? still : step} />
 	</Animated.View>;
 }

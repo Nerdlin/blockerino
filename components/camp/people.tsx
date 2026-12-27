@@ -20,13 +20,16 @@ import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useFrameC
 import type { PeopleSheet } from "@/constants/CampPeople";
 import { KEEP_X, FARM_X, FOLK_RUN, TENT_X, hireRoute, HIRE_MS, HIRE_CHANGE_MS, COIN_LAND_MS, STANDS, type Stand } from "@/constants/CampWorld";
 import { emitFx } from "@/siege-engine/fx";
-import { DEER_STRIDE, strideAt, TURNS } from "@/constants/Stride";
+import { DEER_STRIDE, footStride, runs } from "@/constants/Stride";
 import { GRID, GRID_CELL } from "@/constants/GridArt";
 import { GridArt } from "./GridArt";
 import { BOW_DOWN, BREATH, GROUND, HAMMERING, inBox, PIXELATED, REAPING, RESTING, RUNNING, STRIDE_CELLS, SheetView, Perch, seeded, styles } from "./parts";
 import { Arrow } from "./arrow";
 import { type GreedStage, BurnPatch } from "./raiders";
 import { type Drops, CoinArt, CoinDrop, Litter } from "./drops";
+
+/** The sheet of whoever covers so many cells in so many ms: he walks or he runs. */
+const paced = (sheet: PeopleSheet, cells: number, ms: number) => runs(cells * 1000 / ms) && RUNNING.get(sheet) || sheet;
 
 /** One successful purchase, one handover. Both sprites share a ground anchor. */
 export function Recruit({ poor, worker, scale, id, rider, start: vagrant }: { poor: PeopleSheet; worker: PeopleSheet; scale: number; id: Stand; rider: number; /** where the vagrant of this stand is standing now */ start?: () => number }) {
@@ -50,7 +53,7 @@ export function Recruit({ poor, worker, scale, id, rider, start: vagrant }: { po
 		const progress = hired ? (time - HIRE_CHANGE_MS) / (HIRE_MS - HIRE_CHANGE_MS) : Math.min(1, time / 1050);
 		const x = start + (end - start) * progress;
 		const speed = Math.abs(end - start) / (hired ? HIRE_MS - HIRE_CHANGE_MS : 1050) * 1000;
-		frame.value = progress === 1 ? 0 : Math.floor(Math.abs(x - start) / strideAt(STRIDE_CELLS, speed, TURNS.foot) * 8) % 8;
+		frame.value = progress === 1 ? 0 : Math.floor(Math.abs(x - start) / footStride(speed) * 8) % 8;
 		return { transform: [{ translateX: x * scale }, { scaleX: end < start ? -1 : 1 }] };
 	});
 	const waiting = useAnimatedStyle(() => ({ opacity: elapsed.value < HIRE_CHANGE_MS ? 1 : 0 }));
@@ -64,10 +67,10 @@ export function Recruit({ poor, worker, scale, id, rider, start: vagrant }: { po
 			<StandPay stand={exchange} scale={scale} from={rider} />
 			<Animated.View testID={`camp-handover-${id}`} style={[styles.actor, { width: 0 }, body]}>
 				<Animated.View style={[styles.actor, pose(poor), waiting]}>
-					<SheetView sheet={poor} scale={scale} frame={frame} />
+					<SheetView sheet={paced(poor, exchange - from, 1050)} scale={scale} frame={frame} />
 				</Animated.View>
 				<Animated.View style={[styles.actor, pose(worker), working]}>
-					<SheetView sheet={worker} scale={scale} frame={frame} />
+					<SheetView sheet={paced(worker, job - exchange, HIRE_MS - HIRE_CHANGE_MS)} scale={scale} frame={frame} />
 				</Animated.View>
 			</Animated.View>
 		</>
@@ -98,9 +101,7 @@ function StandPay({ stand, scale, from }: { stand: number; scale: number; from: 
 
 type Walk = { to: number; /** how far to each side of `to` he strolls once there */ roam?: number; speed: number; roamSpeed?: number; pause?: number; quiet?: boolean; onArrive?: () => void };
 
-/** From this pace on, cells a second, the legs are those of a man who runs. */
-const RUNS_AT = 9;
-export function useWalk(x: SharedValue<number>, { to, roam = 0, speed, roamSpeed = 1.5, pause = 1500, quiet = false, onArrive }: Walk) {
+export function useWalk(x: SharedValue<number>, { to, roam = 0, speed, roamSpeed = 1.5, pause = 1500, quiet = false, onArrive }: Walk, /** there is a sheet of his run */ able = true) {
 	const [moving, setMoving] = React.useState(false);
 	const facing = useSharedValue(1);
 	const origin = useSharedValue(0);
@@ -128,9 +129,9 @@ export function useWalk(x: SharedValue<number>, { to, roam = 0, speed, roamSpeed
 			const ms = distance * 1000 / v;
 			facing.value = dest < start ? -1 : 1;
 			setDir(dest < start ? -1 : 1);
-			setFast(v >= RUNS_AT);
+			setFast(runs(v));
 			origin.value = start;
-			stride.value = strideAt(STRIDE_CELLS, v, TURNS.foot);
+			stride.value = footStride(v, able);
 			setMoving(true);
 			x.value = withTiming(dest, { duration: ms, easing: Easing.linear });
 			timer = setTimeout(() => { setMoving(false); then(); }, ms);
@@ -141,7 +142,7 @@ export function useWalk(x: SharedValue<number>, { to, roam = 0, speed, roamSpeed
 		};
 		leg(to, speed, () => { arrived.current?.(); stroll(); });
 		return () => { clearTimeout(timer); cancelAnimation(x); };
-	}, [to, roam, speed, roamSpeed, pause, quiet, x, facing, origin]);
+	}, [to, roam, speed, roamSpeed, pause, quiet, x, facing, origin, able]);
 	return { moving, facing, origin, stride, dir, fast };
 }
 
@@ -164,7 +165,7 @@ export function Walker({ who, sheet, scale, x: shared, from, feet = GROUND, down
 		roster.set(name, place);
 		return () => { if (roster.get(name) === place) roster.delete(name); };
 	}, [roster, name, tool, x]);
-	const { moving, facing, origin, stride, fast } = useWalk(x, walk);
+	const { moving, facing, origin, stride, fast } = useWalk(x, walk, RUNNING.has(sheet));
 	const legs = fast && RUNNING.get(sheet) || sheet;
 	const step = useSharedValue(0);
 	const clock = useSharedValue(0);
@@ -245,8 +246,8 @@ export const reaperOf = (key: string) => (key.startsWith("reap") ? Number(key.sl
  * first one of the mill fetches berries in winter. At dusk he runs behind the nearest whole wall; a mill or a stone house lets him in.
  * His place on the way comes from the clock, so it survives a remount.
  */
-export function Farmhand({ man, hand, housed, night, shelter, harvest, winter, from, villager, sheet, scale, quiet = false, onBush }: {
-	man: Farmer; /** which of the men of his farm he is */ hand: number; /** the farm has a door to bolt behind him */ housed: boolean; night: boolean; shelter: number; harvest: boolean; winter: boolean;
+export function Farmhand({ bush, man, hand, housed, night, shelter, harvest, winter, from, villager, sheet, scale, quiet = false, onBush }: {
+	/** where the berries of the winter grow */ bush: number; man: Farmer; /** which of the men of his farm he is */ hand: number; /** the farm has a door to bolt behind him */ housed: boolean; night: boolean; shelter: number; harvest: boolean; winter: boolean;
 	/** he comes back from somewhere */ from?: number; /** in what he sets out */ villager: PeopleSheet; sheet: PeopleSheet; scale: number; quiet?: boolean; onBush?: () => void;
 }) {
 	const spot = ROWS[man.farm][hand % 6], arrives = toField(man.farm);
@@ -279,11 +280,11 @@ export function Farmhand({ man, hand, housed, night, shelter, harvest, winter, f
 	const who = React.useMemo(() => ({ key: reaperKey(man.id), tool: "scythe" as const }), [man.id]);
 	if (indoors && home) return null;
 	const works = phase === "work" && !night, stoops = works && (harvest || tending);
-	const to = !armed ? STANDS.scythe.x : home ? farmX(man.farm) + (man.farm === "mill" ? 5 : 1) : night ? shelter + (hand % 4) * 1.7 : berries ? FARM_X + 18 : leads && winter ? FARM_X + 22 : spot;
+	const to = !armed ? STANDS.scythe.x : home ? farmX(man.farm) + (man.farm === "mill" ? 5 : 1) : night ? shelter + (hand % 4) * 1.7 : berries ? bush : leads && winter ? FARM_X + 22 : spot;
 	const wide = leads && !winter ? 7.5 : man.farm === "mill" || hand ? 1.6 : 3.5;
 	return <Walker testID={!armed ? "camp-reaper" : man.farm !== "mill" ? "camp-plot-farmer-" + man.farm[1] + (hand ? "-" + hand : "") : leads ? "camp-harvester" : "camp-harvester-" + hand}
 		who={armed ? who : undefined} x={at} sheet={armed ? sheet : villager} morph={phase === "take" ? sheet : undefined} scale={scale} quiet={quiet} to={to} work={works ? REAPING.get(sheet) : undefined} bend={stoops}
-		roam={!works || berries ? 0 : wide} speed={night ? FOLK_RUN : armed && phase === "work" ? 6 : FOOT} roamSpeed={1.5 + hand * .1} pause={stoops ? 1700 : 300 + hand * 400}
+		roam={!works || berries ? 0 : wide} speed={night || berries && Math.abs(bush - FARM_X) > 30 ? FOLK_RUN : armed && phase === "work" ? 6 : FOOT} roamSpeed={1.5 + hand * .1} pause={stoops ? 1700 : 300 + hand * 400}
 		onArrive={() => { if (home) setIndoors(true); else if (berries) picking.current = setTimeout(() => onBush?.(), 1500); }} />;
 }
 
@@ -362,8 +363,8 @@ export function Recruitee({ time, index, post, home, start, night, poor, role, s
 		roam={settled && !night && index === 2 ? 1.5 : 0} roamSpeed={1.5} />;
 }
 
-export function WinterBush({ picked, scale }: { picked: boolean; scale: number }) {
-	return <View testID="winter-berries" style={[styles.actor, { left: (FARM_X + 17) * scale, top: (GROUND - 3.75) * scale }]}>
+export function WinterBush({ x, picked, scale }: { x: number; picked: boolean; scale: number }) {
+	return <View testID="winter-berries" style={[styles.actor, { left: (x - 1) * scale, top: (GROUND - 3.75) * scale }]}>
 		<View style={{opacity: picked ? .42 : 1}}><FrontArt name="berries" height={3.75 * scale}/></View>
 	</View>;
 }
@@ -395,7 +396,7 @@ function Toppling({ plant, x, way, season, scale, quiet, testID }: { plant: Plan
 }
 
 /** The tree of a plot or of the edge has just been cut: it goes over, away from the camp, and leaves its coin. */
-export function FelledTree({ plant, x, season, over, ...drops }: Drops & { plant: Plant; x: number; season: Season; over: () => void }) {
+export function FelledTree({ plant, x, season, over, coin: pays = true, ...drops }: Drops & { plant: Plant; x: number; season: Season; over: () => void; /** nobody has paid for it, so it leaves nothing */ coin?: boolean }) {
 	const { scale, quiet } = drops;
 	const way = x < KEEP_X ? -1 : 1;
 	const [down, setDown] = React.useState(false);
@@ -408,7 +409,7 @@ export function FelledTree({ plant, x, season, over, ...drops }: Drops & { plant
 	}, [quiet]);
 	return <>
 		<Toppling testID="camp-felled" plant={plant} {...{ x, way, season, scale, quiet }} />
-		{down && <Litter {...drops} x={x + way * 3} />}
+		{down && pays && <Litter {...drops} x={x + way * 3} />}
 	</>;
 }
 
@@ -452,7 +453,9 @@ export function Refugee({x,tool,sheet,quiet,scale,returned}:{x:number;tool:Stand
   const duration=Math.abs(end-x)*FLEE_MS;
   pos.value=quiet?end:withTiming(end,{duration,easing:Easing.linear});
   drop.value=quiet?1:withTiming(1,{duration:450,easing:Easing.linear});
-  if(!quiet)frame.value=withRepeat(withTiming(sheet.frames-.51,{duration:1000/TURNS.foot,easing:Easing.linear}),-1,false);
+  // every picture for as long as the next: they are rounded to the nearest
+  frame.value=quiet?0:-.49;
+  if(!quiet)frame.value=withRepeat(withTiming(sheet.frames-.51,{duration:footStride(1000/FLEE_MS)*FLEE_MS,easing:Easing.linear}),-1,false);
   const spark=setTimeout(()=>emitFx({t:"spark",x:end}),duration+500);
   // it strikes the road at the end of its arc
   const clack=quiet?undefined:setTimeout(()=>emitFx({t:"toolFall",x}),430);

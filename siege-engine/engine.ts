@@ -969,7 +969,7 @@ export class SiegeEngine {
 			const [u, v, pw, ph] = PLANTS[plant], w = Math.round(pw * PLANT), h = Math.round(ph * PLANT);
 			const x = Math.round(g.x * CELL - w / 2) - left;
 			if (x > VW + AHEAD) break;
-			if (x < -w - AHEAD || g.x < land || (g.x > west - 3 && g.x < east + 3) || (g.shore && g.x < s.pier + 22) || (s.rock !== undefined && g.x > s.rock - 2) || (s.clear !== undefined && !g.shore && s.clear.some((at) => Math.abs(g.x - at) < CLEAR))) continue;
+			if (x < -w - AHEAD || g.x < land || (g.x > west - 3 && g.x < east + 3) || (g.shore && g.x < s.pier + 22) || (s.rock !== undefined && g.x > s.rock - 2) || (s.clear !== undefined && !g.shore && s.clear.some((at) => Math.abs(g.x - at) < CLEAR)) || s.gone?.includes(i)) continue;
 			const soft = !STIFF.test(plant);
 			const bend = s.still || !soft ? 0 : Math.max(-px(2), Math.min(px(2), Math.round(windAt(this.time, g.x * CELL, g.seed) * C.wind.bushPixels * gust * (h < px(13) ? 1 : 1.3) + this.effects.gustAt(g.x * SIXTHS) * PIX)));
 			const texture = this.baker.get(sheets[this.seasonOf(g.x)], { x: u, y: v, w: pw, h: ph }, w, h, bend, false, 1, 0, g.shore ? C.air.rich.bank : C.air.rich.back);

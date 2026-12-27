@@ -4,7 +4,7 @@ import { GRID, GRID_CELL } from "@/constants/GridArt";
 import { GridArt } from "./camp/GridArt";
 import React from "react";
 import { GRID_FOLK } from "@/constants/GridFolk";
-import { FOOT_STRIDE, strideAt, TURNS } from "@/constants/Stride";
+import { footStride } from "@/constants/Stride";
 import { GRID_PPC, SIZE } from "@/constants/SceneScale";
 import type { PeopleSheet } from "@/constants/CampPeople";
 import { Image, View } from "react-native";
@@ -64,7 +64,7 @@ export function MarchArt(props: March) {
 	return <Step {...props} sheet={GRID_FOLK[still ? "rest-" + name : thrust ? name === "knight" ? "knight-attack" : name : name + "-walk"]!} />;
 }
 /** ms of a blow, of a turn of the legs where nobody says how fast he goes, and of a breath */
-const BLOW_MS = 710, TURN_MS = 480, BREATH_MS = 2600;
+const BLOW_MS = 710, TURN_MS = 670, BREATH_MS = 2600;
 function Step({ sheet, height, still = false, thrust = false, quiet = false, once, travel }: March & { sheet: PeopleSheet }) {
 	const phase = useSharedValue(0), from = useSharedValue<number | undefined>(undefined), k = pixelOf(height);
 	const follows = !!travel && !still && !thrust;
@@ -78,7 +78,7 @@ function Step({ sheet, height, still = false, thrust = false, quiet = false, onc
 		if (!follows) return;
 		const gone = from.value === undefined ? 0 : Math.abs(travel!.value - from.value);
 		from.value = travel!.value;
-		if (gone > 0 && gone < 3) phase.value = (phase.value + gone / strideAt(FOOT_STRIDE, gone * 1000 / Math.max(8, timeSincePreviousFrame ?? 16), TURNS.foot) * sheet.frames) % sheet.frames;
+		if (gone > 0 && gone < 3) phase.value = (phase.value + gone / footStride(gone * 1000 / Math.max(8, timeSincePreviousFrame ?? 16), false) * sheet.frames) % sheet.frames;
 	}, follows);
 	const strip = useAnimatedStyle(() => ({ transform: [{ translateX: -Math.floor(phase.value) * sheet.w * k }] }));
 	return <Exact sheet={sheet} height={height}><Animated.Image source={sheet.src} resizeMode="stretch" style={[{ width: sheet.w * sheet.frames * k, height: sheet.h * k, imageRendering: "pixelated" } as object, strip]} /></Exact>;
