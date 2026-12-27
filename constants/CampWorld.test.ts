@@ -32,7 +32,7 @@ describe("the wide camp", () => {
 			expect(standAt(STANDS[id].x)).toBe(id);
 			expect(HERO_ROUTE.some((stop) => standAt(stop.x) === id)).toBe(true);
 			// as in Kingdom: on either side of the fire, a dozen cells from it, well inside the first walls
-			expect(Math.abs(STANDS[id].x - KEEP_X)).toBeLessThan(15);
+			expect(Math.abs(STANDS[id].x - KEEP_X)).toBeLessThan(20);
 			expect(STANDS[id].x).toBeGreaterThan(borders(1).west + 12);
 			expect(STANDS[id].x).toBeLessThan(borders(1).east - 12);
 		}

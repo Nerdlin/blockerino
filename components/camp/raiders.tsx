@@ -6,8 +6,8 @@ import { blessing, portalX, type Attacker, type Front } from "@/constants/CampFr
 import { hpOf, RAID_MS } from "@/constants/Raids";
 import { RAIDER_RUN, SAFE_MS, WINDUP_MS, freshHunt, grabAt, huntStep, landingFor, occupied, sees, vault, type Attack, type Hunt } from "@/constants/HeroHit";
 import { Spot } from "./Spot";
-import { Bang, HeroLoot, heroSafe } from "./HeroLoot";
-import { ACT, DEATH, FoeArt, foeBox, HEAD_AT, OVER_HEAD, type FoeAct } from "./greed";
+import { HeroLoot, heroSafe } from "./HeroLoot";
+import { ACT, DEATH, FoeArt, foeBox, type FoeAct } from "./greed";
 import { clash, squadPosition } from "@/constants/Frontier";
 import React, { useEffect, useRef } from "react";
 import { StyleSheet, View } from "react-native";
@@ -53,8 +53,8 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 	const frame = useSharedValue(0);
 	const [pose, setPose] = React.useState<"walk" | "attack" | null>(null);
 	const shownPose = useSharedValue<"walk" | "attack" | null>(null);
-	const [warn, setWarn] = React.useState(false);
-	const shownWarn = useSharedValue(false);
+	/** he has reared back to strike: he snarls once at that */
+	const raging = useSharedValue(false);
 	// his blow knocked something loose: from then on he is the thief, drawn by HeroLoot
 	const id = startAt + delay;
 	const robbed = combat?.front.chase?.by === id;
@@ -205,11 +205,10 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 					shownPose.value = next;
 					runOnJS(setPose)(next);
 				}
-				// it stays through the step back: the windup alone is too short to catch the eye
+				// how he rears back and what he sounds like say it all: nothing hangs over his head
 				const raised = h.mode === "wind" || h.mode === "lunge" || h.mode === "back";
-				if (raised !== shownWarn.value) {
-					shownWarn.value = raised;
-					runOnJS(setWarn)(raised);
+				if (raised !== raging.value) {
+					raging.value = raised;
 					if (raised) runOnJS(snarl)(h.x);
 				}
 				return;
@@ -218,9 +217,8 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 			hunt.value = freshHunt(h.x, dirX);
 			lift.value = 0;
 			shownPose.value = null;
-			shownWarn.value = false;
+			raging.value = false;
 			runOnJS(setPose)(null);
-			runOnJS(setWarn)(false);
 		}
 		// in the dark of the bone horse he falls behind the clock of the raid, and runs to catch up once he is out of it
 		if (chilled && heroX && stage === "walk" && !fallen && Math.abs(x.value + half + dragged.value - heroX.value) < GLOOM_REACH)
@@ -410,9 +408,8 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 			hunt.value = freshHunt(x.value + half, -dirX);
 			// whatever he was about to strike is forgotten
 			shownPose.value = null;
-			shownWarn.value = false;
+			raging.value = false;
 			setPose(null);
-			setWarn(false);
 			fade.value = 1;
 			x.value = withTiming(startAt, { duration: ms, easing: Easing.linear });
 			const back = setTimeout(() => { fade.value = 0; setHome(true); }, ms);
@@ -515,7 +512,6 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 			<Animated.View testID={dirX === 1 ? "camp-invader-west" : "camp-invader-east"} style={[styles.actor, foeBox(scale), { top: (GROUND - MONSTER_SIZE) * scale }, style]}>
 				<View testID={"camp-"+kind}>
 					<FoeArt kind={skin} act={shown} scale={scale} frame={frame} />
-					{warn && !fallen && <View testID="raider-warning" style={{ position: "absolute", left: (half + HEAD_AT[skin] - .32) * scale, top: (MONSTER_SIZE - OVER_HEAD[skin]) * scale }}><Bang scale={scale} /></View>}
 				</View>
 			</Animated.View>
 			{exchange && !quiet && (exchange.weapon==="arrow" ?

@@ -113,8 +113,9 @@ export type Glade = { x: number; half: number; open: number };
 /** A piece of closed wood: from, to, how dark it is under it, over how many cells it closes. */
 export type Stand = { from: number; to: number; dark: number; fade: number };
 // the camp of the first day, the statue, the fields, the road past the east gate, and a gap or two in the deep wood
+const VILLAGE_GLADE = 318;
 const OPENINGS: readonly (readonly [x: number, half: number, open: number])[] = [
-	[66, 6, 0.85], [203, 9, 1], [240, 8, 1], [312, 21, 1], [362, 9, 1], [402, 10, 1], [513, 7, 0.9], [555, 8, 0.9],
+	[66, 6, 0.85], [203, 9, 1], [240, 8, 1], [VILLAGE_GLADE, 27, 1], [370, 10, 1], [402, 10, 1], [513, 7, 0.9], [555, 8, 0.9],
 ];
 /** Half the glade the axe makes on each plot, and half the wood that stands there before: farm, tower, wall and again. */
 const CUT = [13, 10, 11, 13, 10, 11];
@@ -122,7 +123,7 @@ const CUT = [13, 10, 11, 13, 10, 11];
 export function gladesOf(island: number, cleared: number, plotsAt: readonly { x: number }[]): Glade[] {
 	const random = seeded(311 + island * 97);
 	return [
-		...OPENINGS.map(([x, half, open]) => island === 1 || x === 312 ? { x, half, open } : { x: x + (random() - 0.5) * 9, half: half * (0.8 + random() * 0.45), open }),
+		...OPENINGS.map(([x, half, open]) => island === 1 || x === VILLAGE_GLADE ? { x, half, open } : { x: x + (random() - 0.5) * 9, half: half * (0.8 + random() * 0.45), open }),
 		...plotsAt.map(({ x }, i) => ({ x, half: CUT[i], open: cleared & (1 << i) ? 1 : 0 })),
 	];
 }

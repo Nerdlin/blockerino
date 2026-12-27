@@ -35,6 +35,8 @@ export type SiegeWorld = {
 	/** when the ship casts off (ms, as Date.now): from then on the rider stands on her deck */
 	castOff?: number;
 	hero: SharedValue<number>;
+	/** how far below the road he stands at a place, cells: on the deck of the ship */
+	sink?: (x: number) => number;
 	/** the second rider of a camp for two (docs/siege-coop-2.0-plan.md): nobody yet, and nothing is drawn for him */
 	peerMonarch?: MonarchState | null;
 	/** how much lower than on a horse he sits, virtual pixels: his torch goes down with him */

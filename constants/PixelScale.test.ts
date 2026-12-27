@@ -116,17 +116,17 @@ for (const art of Object.values(CAMPAIGN)) { const k = CELL / ("cell" in art ? a
 for (const [, name, w, h, frames] of text("components/camp/CaveArt.tsx").matchAll(/assets\/camp\/([\w-]+\.png)"\), w: (\d+), h: (\d+), (?:from: \d+, rows: \d+|frames: (\d+))/g)) add(CAMP + name, Number(w) * Number(frames ?? 1) * CELL / 6, Number(h) * CELL / 6);
 for (const [, name, w, h, frames] of text("components/camp/MountPowers.tsx").matchAll(/assets\/camp\/([\w-]+\.png)"\), (\d+), (\d+), (\d+)\)/g)) add(CAMP + name, Number(w) * Number(frames), Number(h));
 for (const [, name, w, h] of text("components/camp/raiders.tsx").matchAll(/assets\/camp\/(burn-\w+\.png)"\), w: (\d+), h: (\d+) \}/g)) add(CAMP + name, Number(w) * 8, Number(h));
-add(CAMP + "spots.png", SPOT_SHEET[0] * CELL / 6, SPOT_SHEET[1] * CELL / 6);
+add(CAMP + "spots.png", ...SPOT_SHEET);
 add(CAMP + "houses.png", ...HOUSE_SHEET);
 for (const season of ["spring", "summer", "autumn", "winter"]) add(`${CAMP}forest-${season}.png`, FOREST_SHEET[0] * CELL / PLANT_CELL, FOREST_SHEET[1] * CELL / PLANT_CELL);
-for (const name of ["cliff", "cliff-sealed", "cliff-foot", "cliff-portal"]) dense(`${CAMP}${name}.png`, 6 / CELL);
+for (const name of ["cliff", "cliff-sealed", "cliff-foot", "cliff-portal"]) dense(`${CAMP}${name}.png`, 1);
 for (const name of ["fence", "fence-stone"]) add(`${CAMP}${name}.png`, 109 * CELL, 4 * CELL);
 // the planes of the cave go by the shader, a pixel for a pixel; the plain hall must know the same sizes
 for (const [, name, w, h] of text("components/camp/CaveArt.tsx").matchAll(/assets\/camp\/(cave-back-\w+\.png)"\), w: (\d+), h: (\d+), from/g)) add(CAMP + name, Number(w), Number(h));
 add(CAMP + "cave-back-near.png", ...num("components/camp/CaveArt.tsx", /src: NEAR, w: (\d+), h: (\d+)/) as [number, number]);
 // drawn one to one, whatever the density of the grid is: the scene takes its size from the picture (camp/GridArt.tsx)
 for (const art of Object.values(GRID)) if (art) add(fileOf(art.src), art.w * art.frames, art.h);
-add(CAMP + "huts.png", ...num("components/CampExpedition.tsx", /sheet: \[(\d+), (\d+)\]/).map(n => n * CELL / 6) as [number, number]);
+add(CAMP + "huts.png", ...num("components/CampExpedition.tsx", /sheet: \[(\d+), (\d+)\]/) as [number, number]);
 add(CAMP + "torch-grip.png", ...num("components/CaveTunnel.tsx", /torch-grip\.png"\)\}.*width:(\d+)\*px,height:(\d+)\*px/).map(n => n * CELL / 12) as [number, number]);
 const [rockW, rockH] = num("components/Shore.tsx", /ROCKS=\{w:(\d+),h:(\d+)\}/);
 add(CAMP + "shore-rocks.png", rockW * CELL, rockH * CELL);
@@ -160,9 +160,7 @@ const each = (names: string, ends: string) => names.split(" ").flatMap(name => e
 const LOOKS = "classic ember jade bone royal crystal";
 const OFFENDERS: readonly string[] = [
 	// set by hand for six pixels a cell, or cut from a picture that is no bigger: to be painted again
-	"spots", "huts", "cliff", "cliff-sealed", "cliff-foot", "cliff-portal", "camp-start", "scaffold", "torch-grip",
 	...each(LOOKS, "-0").flatMap(look => ["wall-", "tower-", "fire-", "flag-"].map(id => id + look)),
-	"campaign-ship", "campaign-bell", "campaign-mine",
 	"cave-incubator", "cave-incubator-1", "cave-incubator-2", "cave-core", "cave-core-1", "cave-core-2", "cave-curtain", "cave-curtain-1", "cave-curtain-2",
 	"cave-dome", "cave-node", "cave-sea", "cave-ledge", "cave-stone-0", "cave-stone-1", "cave-stone-2",
 	// painted at a density of their own

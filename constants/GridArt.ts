@@ -48,6 +48,7 @@ export const GRID: Readonly<Record<string, GridPicture | undefined>> = {
 	"prop-blossom-2": { src: require("../assets/camp/grid-prop-blossom-2.png"), w: 112, h: 106, frames: 1 },
 	"ship-foam": { src: require("../assets/camp/ship-foam.png"), w: 196, h: 9, frames: 8 },
 	"ship-hull": { src: require("../assets/camp/ship-hull.png"), w: 196, h: 125, frames: 1 },
+	"ship-side": { src: require("../assets/camp/ship-side.png"), w: 196, h: 125, frames: 1 },
 	"ship-sail": { src: require("../assets/camp/ship-sail.png"), w: 196, h: 125, frames: 8 },
 	"stall-bow": { src: require("../assets/camp/stall-bow.png"), w: 56, h: 54, frames: 3 },
 	"stall-hammer": { src: require("../assets/camp/stall-hammer.png"), w: 56, h: 54, frames: 3 },

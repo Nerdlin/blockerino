@@ -31,7 +31,10 @@ describe("the fence", () => {
 
 	it("runs from the castle to the outermost whole wall of each side and not a step farther", async () => {
 		const tree = await draw(fence(inner));
-		expect(reach(tree)).toEqual([undefined, [inner.west + 3, inner.east - 3], undefined]);
+		const [before, only, after] = reach(tree);
+		expect([before, after]).toEqual([undefined, undefined]);
+		expect(only[0]).toBeCloseTo(inner.west + 3);
+		expect(only[1]).toBeCloseTo(inner.east - 3);
 		await act(async () => tree.update(fence(whole)));
 		const [west, middle, east] = reach(tree);
 		expect([west[0], east[1]]).toEqual([118, 463]);

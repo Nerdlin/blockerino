@@ -333,6 +333,7 @@ export class SiegeEngine {
 		if (s.still) {
 			this.shake = 0;
 			this.hero = heroPlaced(this.hero, s.hero.value, s.castOff !== undefined && campNow() >= s.castOff - 500 ? -1 : this.mirror.facing);
+			this.hero.bob = -this.sunk();
 			const moved = Math.abs(this.hero.x - this.heroWas) > 0.02;
 			if (!moved && !this.dirty && !this.mirror.changed && this.baker.arrivals === this.arrivals) return;
 			const dx = Math.abs(this.hero.x - this.heroWas);
@@ -514,6 +515,7 @@ export class SiegeEngine {
 			this.leap += dt;
 			this.hero.bob += Math.round(px(9) * Math.sin(Math.min(1, this.leap / 0.42) * Math.PI));
 		}
+		this.hero.bob -= this.sunk();
 		this.follow(dt, snapped);
 		this.phase = phaseFor({ ...s.day, age: this.stageAge });
 		this.look = blendLook(this.look, this.wanted(), phasePace(this.phase, s.day.threat !== undefined || this.abrupt.age < 3, dt));
@@ -550,6 +552,8 @@ export class SiegeEngine {
 		}
 	}
 	private drawnLeft = 0;
+	/** how far below the road he stands, whole pixels */
+	private sunk() { return Math.round((this.state.sink?.(this.hero.x) ?? 0) * CELL); }
 	/** How near the flash in the cave is to the rider: 0 far behind, 1 upon him. */
 	private closeness() { return this.wave === null ? 0 : Math.max(0, Math.min(1, 1 - (this.wave - this.hero.x) / 42)); }
 	private shakeNow = 0;

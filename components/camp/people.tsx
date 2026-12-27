@@ -150,8 +150,8 @@ export type Roster = Map<string, { x: () => number; tool: Stand }>;
 export const RosterContext = React.createContext<Roster | null>(null);
 
 /** A person who walks to `to` (the middle of him, in cells) and waits or strolls there. The frame follows the distance. */
-export function Walker({ who, sheet, scale, x: shared, from, feet = GROUND, face, work, morph, bend = false, testID, ...walk }: Walk & {
-	sheet: PeopleSheet; scale: number; /** where he is, when somebody else needs to know */ x?: SharedValue<number>; from?: number; feet?: number;
+export function Walker({ who, sheet, scale, x: shared, from, feet = GROUND, down, face, work, morph, bend = false, testID, ...walk }: Walk & {
+	sheet: PeopleSheet; scale: number; /** where he is, when somebody else needs to know */ x?: SharedValue<number>; from?: number; feet?: number; /** how far below the road he stands at a place: a worklet */ down?: (x: number) => number;
 	/** which way he looks while standing */ face?: number; /** what he does while standing */ work?: PeopleSheet; /** the man he is turning into */ morph?: PeopleSheet; bend?: boolean; testID?: string;
 	/** a resident who can be robbed: his key in Front.strays and what he holds */ who?: { key: string; tool: Stand };
 }) {
@@ -190,6 +190,7 @@ export function Walker({ who, sheet, scale, x: shared, from, feet = GROUND, face
 		const wave = Math.sin(clock.value / pose.frames * Math.PI * 2);
 		return { transform: [
 			{ translateX: (x.value - w / 2) * scale },
+			{ translateY: down ? down(x.value) * scale : 0 },
 			{ scaleX: moving || face === undefined ? facing.value : face },
 			// whole rows go, nothing is tipped or squeezed: he breathes, or bends over his work
 			{ scaleY: moving || rest || wave < .1 ? 1 : bend ? BOW_DOWN : BREATH },

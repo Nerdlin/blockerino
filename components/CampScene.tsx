@@ -65,7 +65,7 @@ import { Image } from "react-native";
 import type { ImageSourcePropType, ViewStyle } from "react-native";
 import type { SharedValue } from "react-native-reanimated";
 import { DISTRICT_X } from "@/constants/DistrictArt";
-import { WAITS, BOARD_MS, CAMERA_WEST, OPEN_SEA, RIDER_WEST, SHORE_X, SITE, VOYAGE_MS, voyageX } from "@/constants/CampLayout";
+import { WAITS, BOARD_MS, CAMERA_WEST, DECK, deckDrop, OPEN_SEA, RIDER_WEST, SHORE_X, SITE, VOYAGE_MS, voyageX } from "@/constants/CampLayout";
 import { District, districtWidth } from "./camp/Districts";
 import { emitFx, fxSeen } from "@/siege-engine/fx";
 import { Rampart, rampartWidth } from "./camp/Rampart";
@@ -91,7 +91,7 @@ import { useReducedFx } from "./SkinFx";
 import CampTreesSway from "./CampTreesSway";
 import type { HeroWear } from "@/constants/CampHero";
 import CampLife, { CampWorldLife, type GreedStage } from "./CampLife";
-import { BOOTHS, type Booth, DUSK_MS, pursuitMs, RIFT_EAST, IMPACT_MS, borders, RIFT_HP, RIFT_WIDTH, type RiftHealth, type Flank, TENT_X, VILLAGE_OFFSET, MARCH_MS, OPEN_MS, FIRE_REACH, SCAFFOLD, HIRE_MS, TOWER_SCALE, WALL_SCALE, WALL_DECK, standAt, type Stand, CAMERA_MARGIN, CORE_X, mountStats, coast, freshRide, rideStep, HERO_RUN, HERO_TROT, keepFor, START, GROUND_Y, WORLD_PROPS, WORLD_W, cameraStops, KEEP_X, STANDS, DAY_MS } from "@/constants/CampWorld";
+import { BOOTHS, type Booth, DUSK_MS, pursuitMs, RIFT_EAST, IMPACT_MS, borders, RIFT_HP, RIFT_WIDTH, type RiftHealth, type Flank, TENT_X, VILLAGE, VILLAGE_OFFSET, MARCH_MS, OPEN_MS, FIRE_REACH, SCAFFOLD, HIRE_MS, TOWER_SCALE, WALL_SCALE, WALL_DECK, standAt, type Stand, CAMERA_MARGIN, CORE_X, mountStats, coast, freshRide, rideStep, HERO_RUN, HERO_TROT, keepFor, START, GROUND_Y, WORLD_PROPS, WORLD_W, cameraStops, KEEP_X, STANDS, DAY_MS } from "@/constants/CampWorld";
 import { Platform, Pressable, Text } from "react-native";
 import { withDelay, withSequence } from "react-native-reanimated";
 import { defaultHero } from "@/constants/CampHero";
@@ -205,7 +205,7 @@ function Campfire({ x, size, scale, animate }: { x: number; size: number; scale:
 	</View>;
 }
 /** rows of the pikemen's stall above its counter */
-const COUNTER = 24;
+const COUNTER = 32;
 const nobody: Stray[] = [];
 const NO_HEIGHTS: Record<Site, number> = { west: 0, east: 0, tower: 0, p1: 0, p2: 0, p4: 0, p5: 0 };
 /** A building going up: which one, how the camp stood before, and when the hammers begin and end. Of the walls and the towers only the one at `site` grows, from `from`. */
@@ -223,8 +223,8 @@ function raisedBox({ id, site }: Pick<Rise, "id" | "site">, levels: Record<Build
 		const w = rampartWidth(heights[site]);
 		return { x: wallEdge(site, heights) + (site === "west" || site === "p2" ? w / 2 : -w / 2), w, h: SIZE.wall(heights[site]) };
 	}
-	if (id === "tower" && site) return { x: site === "tower" ? CORE_X + 52.5 : plots[plotOf(site)].x, w: 9, h: SIZE.tower(heights[site]) };
-	if (id === "flag") return { x: CORE_X + 59, w: 5, h: SIZE.banner(levels.flag) };
+	if (id === "tower" && site) return { x: site === "tower" ? SITE.tower : plots[plotOf(site)].x, w: 9, h: SIZE.tower(heights[site]) };
+	if (id === "flag") return { x: SITE.banner, w: 5, h: SIZE.banner(levels.flag) };
 	return keepBox(levels);
 }
 /** What stands before the rider and can be raised: a wall, a tower, or one of the three yards of the village. */
@@ -247,7 +247,8 @@ function Buildings({ onTower, levels, styles, scale, animate = true, wide = fals
 						<Flame sheet={flame} scale={scale * factor} animate={animate} dx={fireDx} />
 					</View>
 				);
-				const x = sprite.x + sprite.w / 2;
+				// in the wide camp the tower and the banner have places of their own
+				const x = wide && id === "tower" ? SITE.tower - CORE_X : wide && id === "flag" ? SITE.banner - CORE_X : sprite.x + sprite.w / 2;
 				const whole = (level: number) => <BuildingImage world={wide} waves={animate} key={id} id={id} look={styles?.[id]??"classic"} level={level} k={scale} ground={24*scale} x={x*scale} onLoad={id==="tower"&&onTower&&level===levels.tower?()=>onTower((styles?.tower??"classic")+levels.tower):undefined}/>;
 				if (rise?.id !== id || (rise.site && rise.site !== "tower")) return whole(levels[id]);
 				const box = raisedBox(rise, levels, { ...NO_HEIGHTS, tower: levels.tower });
@@ -457,8 +458,8 @@ function SurfaceScene({
 	const placed = !!front.sailing || !!front.landed && campNow() < front.landed + LANDING_MS || !!front.detonated && campNow() - (front.escapedAt ?? 0) < 1500;
 	// the first fire is lit at the hearth itself
 	const cold = !levels.fire;
-	// a new reign begins beside the stall of the bows and not at it: the first coins belong to the fire
-	const heroX = useSharedValue(shop && front.detonated && campNow()-(front.escapedAt??0)<1500 ? portalX(front,"east")+1 : placed ? CORE_X + 24 : leftHere()?.x ?? CORE_X + (cold && shop ? 34 : 24));
+	// a new reign begins between the hearth and the stall of the bows and at neither: the first coins belong to the fire
+	const heroX = useSharedValue(shop && front.detonated && campNow()-(front.escapedAt??0)<1500 ? portalX(front,"east")+1 : placed ? CORE_X + 24 : leftHere()?.x ?? CORE_X + 24);
 	const manual = useSharedValue(1);
 	const [near, setNear] = React.useState<Booth | null>(null);
 	const [linked, setLinked] = React.useState(false);
@@ -867,6 +868,13 @@ function SurfaceScene({
 		}
 		return () => { marks.forEach(clearTimeout); cancelAnimation(approach); approach.value = -1; };
 	}, [own, wide, active, front.landed, front.sailing, animate, inset, tick]);
+	// aboard he stands inside her, behind the side that is turned to us; under way she goes with him
+	const sink = React.useCallback((x: number) => {
+		if (!own) return 0;
+		const time = campNow(), landed = front.landed ?? -1e9;
+		if (front.sailing ? time >= front.sailing + BOARD_MS : time < landed + DOCK_MS) return DECK.waist;
+		return front.boat || time < landed + LANDING_MS + 5600 ? deckDrop(x - SITE.pier - inset) : 0;
+	}, [own, front.boat, front.sailing, front.landed, inset]);
 	// the chart unrolls by itself once the last of the crew is aboard
 	useEffect(() => {
 		if (!interactive || !own || !front.bell || front.sailing) { openMap(false); return; }
@@ -1327,7 +1335,7 @@ function SurfaceScene({
 	const grazes = canGraze(steed, season === "winter");
 	/** a unicorn eats once a day even when he is not tired: that is where his coins come from */
 	const craving = steed === "unicorn" && own && season !== "winter" && stage === "away" && front.grazed !== (front.days ?? 0);
-	const pasture = React.useMemo(() => [Math.max(boundary.west, CORE_X - 27), Math.min(boundary.east, CORE_X + 91)] as const, [boundary.west, boundary.east]);
+	const pasture = React.useMemo(() => [Math.max(boundary.west, VILLAGE[0]), Math.min(boundary.east, VILLAGE[1])] as const, [boundary.west, boundary.east]);
 	// one blow that sweeps the road: a bolt of the ballista, or a beat of the griffin's wings
 	const [sweep, setSweep] = React.useState<Sweep | null>(null);
 	const [flap, setFlap] = React.useState(0);
@@ -1585,7 +1593,7 @@ function SurfaceScene({
 	const aiming = hasEngine && (stage !== "away" || !!activity?.shot);
 	// over the board: the wall that is stormed, the castle behind it and the tower, all at once
 	const half = width / scale / 2;
-	const centre = !raids ? west + Math.min(38, half - 13) : aiming ? west + 22 : hasEngine ? (west + CORE_X + 54) / 2 : CORE_X + 27;
+	const centre = !raids ? west + Math.min(38, half - 13) : aiming ? west + 22 : hasEngine ? (west + SITE.tower + 1.5) / 2 : CORE_X + 27;
 	useEffect(() => {
 		if (!focus) return;
 		battleView.value = animate ? withTiming(centre, { duration: 360 }) : centre;
@@ -1739,8 +1747,8 @@ function SurfaceScene({
 					ground: skyRows + GROUND_Y, water: skyRows + WATER_TOP, width: width / scale * SIEGE_CONFIG.view.cell, height: rows * SIEGE_CONFIG.view.cell,
 					day: { stage: stage === "away" && phase !== "away" && !dark ? "away" : phase, blood: moon === "blood", wrath, dark, threat: raids ? undefined : threat, n: cycle, gone },
 					island: islandId, season, weather: underground || (weather === "rain" && !day && !dark && !nightfall) ? "clear" : weather,
-					bounds: [CAMERA_WEST + inset - (own && (front.sailing || landing) ? OPEN_SEA : 0), WORLD_W - CAMERA_MARGIN], shore: SHORE_X + inset, rock: RIFT_EAST - inset + CLIFF_IN - 1, glades, stands: closed, castOff: own && front.sailing ? front.sailing + BOARD_MS : undefined, glow: glows, village: [Math.max(west, CORE_X - 27), Math.min(boundary.east, CORE_X + 91)], paved: levels.wall >= STONE, pier: pierX,
-					hero: heroX, peerMonarch: null, saddle: saddleOffset(steed) / riderPpc(steed) * SIEGE_CONFIG.view.cell, legs: strideOf(localMount ? `hero_mount_${steed}` : heroSheets(hero ?? defaultHero())[0]), ride, sound: interactive || mourned, lost: mourned, watch: focus ? battleView : undefined, gaze: own && wide ? lootGaze : undefined, still: !animate, running: active, dawn: underground || collapse || ending ? null : dawn,
+					bounds: [CAMERA_WEST + inset - (own && (front.sailing || landing) ? OPEN_SEA : 0), WORLD_W - CAMERA_MARGIN], shore: SHORE_X + inset, rock: RIFT_EAST - inset + CLIFF_IN - 1, glades, stands: closed, castOff: own && front.sailing ? front.sailing + BOARD_MS : undefined, glow: glows, village: [Math.max(west, VILLAGE[0]), Math.min(boundary.east, VILLAGE[1])], paved: levels.wall >= STONE, pier: pierX,
+					hero: heroX, sink, peerMonarch: null, saddle: saddleOffset(steed) / riderPpc(steed) * SIEGE_CONFIG.view.cell, legs: strideOf(localMount ? `hero_mount_${steed}` : heroSheets(hero ?? defaultHero())[0]), ride, sound: interactive || mourned, lost: mourned, watch: focus ? battleView : undefined, gaze: own && wide ? lootGaze : undefined, still: !animate, running: active, dawn: underground || collapse || ending ? null : dawn,
 				}}>
 					<View style={{ position: "absolute", left: 0, top: skyRows * scale, width: WORLD_W * scale, height: Math.round(depth * scale) }}>{world}</View>
 				</SiegeStage>
@@ -1753,7 +1761,7 @@ function SurfaceScene({
 				told={shop?.defeatText} retry={shop?.retryText} width={width} still={!animate} busy={settling} restart={() => { cancelAnimation(heroX);
 					ride.value = freshRide();
 					manual.value = 1;
-					heroX.value = CORE_X + 34;
+					heroX.value = CORE_X + 24;
 					setStage("away");
 					setFront(prev => prev.taught ? { ...freshFront, taught: true } : freshFront); }} />}
 			{/* one quiet line over the rider without his crown, and in the water under him */}
@@ -2157,7 +2165,7 @@ const WorldSides = React.memo(function WorldSides({ bowsLeft, hammersLeft, kept,
 		return { transform: [{ translateX: (scroll + view / (2 * scale) - WORLD_W / 2) * scale * 0.26 }] };
 	});
  const pier=PIER_X+inset;
- const roadWest=Math.max(west,CORE_X-27),roadEast=Math.min(east,CORE_X+91);
+ const roadWest=Math.max(west,VILLAGE[0]),roadEast=Math.min(east,VILLAGE[1]);
  const ripples={opacity:.32};
 	const flight = useAnimatedStyle(()=>({transform:[{translateX:(wind.value*64-16)*scale},{translateY:Math.sin(wind.value*12)*scale*1.4}]}));
 	const glow = useAnimatedStyle(()=>({opacity:.45+.38*Math.sin(wind.value*19),transform:[{translateY:Math.sin(wind.value*12)*scale}]}));

@@ -5,18 +5,18 @@ import { siegeTag } from "@/siege-engine/tag";
 import { GROUND, PIXELATED } from "./parts";
 
 // The rock the island ends in. The last portal of the east is in the foot of it, and the same wall with the same opening is
-// what the rider sees from inside the cave on his way out. Pictures: scripts/cliff-art.py, six of their pixels to a cell.
+// what the rider sees from inside the cave on his way out. Pictures: scripts/cliff-art.py, grown to the grid by scripts/grid_pass.py.
 const ROCK = { open: require("../../assets/camp/cliff.png"), sealed: require("../../assets/camp/cliff-sealed.png") };
 const FOOT = require("../../assets/camp/cliff-foot.png"), PORTAL = require("../../assets/camp/cliff-portal.png");
-const W = 560, H = 256, FOOT_H = 20;
+const W = 747, H = 341, FOOT_H = 27;
 /** the middle of the opening in the picture, and the box of one frame of the portal in it */
-const MOUTH = 38, GLOW = { x: 22, y: 191, w: 33, h: 65, frames: 8 };
+const MOUTH = 50, GLOW = { x: 29, y: 254, w: 45, h: 87, frames: 8 };
 /** cells of rock behind the opening */
-export const CLIFF_CELLS = (W - MOUTH) / 6;
+export const CLIFF_CELLS = (W - MOUTH) / 8;
 
 /** `x`: the middle of the opening. The rock lies to the right of it, or to the left when it is turned (`flip`). */
 export function Cliff({ x, state, flip, scale, quiet, ground = GROUND }: { x: number; state: "portal" | "open" | "sealed"; flip?: boolean; scale: number; quiet: boolean; ground?: number }) {
-	const u = scale / 6, live = state === "portal" && !quiet;
+	const u = scale / 8, live = state === "portal" && !quiet;
 	const t = useSharedValue(0);
 	useEffect(() => {
 		if (!live) return;

@@ -10,6 +10,8 @@ from PIL import Image
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 OUT = os.path.join(ROOT, "assets", "camp")
+# painted at six pixels to a cell; scripts/grid_pass.py (run it after) brings all four to the grid
+SIX = os.path.join(ROOT, "scripts", "art", "siege", "six")
 rock = Image.open(os.path.join(ROOT, "scripts", "art", "siege", "cliff-portal.png")).convert("RGBA").quantize(40, method=Image.Quantize.FASTOCTREE).convert("RGBA")
 W, H = rock.size
 px = rock.load()
@@ -52,7 +54,7 @@ for n in range(26):
 			lum = sum(c[:3])
 			# only what is lit in the drawn rock is taken over, and it is quieter here
 			if c[3] and lum > sum(dark[:3]) + 12: q[min(LONG - 1, dx + x), dy + y] = tuple((c[i] * 2 + dark[i] * 3) // 5 for i in range(3)) + (255,)
-cliff.save(os.path.join(OUT, "cliff.png"), optimize=True)
+cliff.save(os.path.join(SIX, "cliff.png"), optimize=True)
 
 # closed: stones of the same rock, laid over one another in the opening, darkest in the seams
 sealed = cliff.copy()
@@ -67,7 +69,7 @@ for x, y in hole:
 		elif d < second: second = d
 	lit = -.6 * (x - own[0]) - .8 * (y - own[1])
 	s[x, y] = (tones[3] if second - best < .16 else tones[0] if lit > 1.6 else tones[2] if lit < -1.8 else tones[1]) + (255,)
-sealed.save(os.path.join(OUT, "cliff-sealed.png"), optimize=True)
+sealed.save(os.path.join(SIX, "cliff-sealed.png"), optimize=True)
 
 # under the road the rock draws back to the right as it goes down into the water
 foot = Image.new("RGBA", (LONG, FOOT))
@@ -80,7 +82,7 @@ for y in range(FOOT):
 		if c[3] == 0: c = dark
 		k = 1.25 if x < edge + 1.5 else .86 - .012 * y
 		f[x, y] = tuple(min(255, int(v * k)) for v in c[:3]) + (255,)
-foot.save(os.path.join(OUT, "cliff-foot.png"), optimize=True)
+foot.save(os.path.join(SIX, "cliff-foot.png"), optimize=True)
 
 # the portal from the side: the disc of the cave's own portal, narrowed to the opening
 disc = Image.open(os.path.join(OUT, "cave-portal.png")).convert("RGBA")
@@ -107,5 +109,5 @@ for n in range(FRAMES):
 			c, k = px[x, y], (1 - d / PAD) * (.52 + .1 * (n % 4 in (1, 2)))
 			lum = sum(c[:3]) / 150
 			t[n * bw + x - x0 + PAD, y - y0 + PAD] = tuple(min(255, int(c[i] + (208, 52, 196)[i] * k * lum)) for i in range(3)) + (255,)
-strip.save(os.path.join(OUT, "cliff-portal.png"), optimize=True)
+strip.save(os.path.join(SIX, "cliff-portal.png"), optimize=True)
 print("cliff", cliff.size, "portal frame", bw, bh, "at", x0 - PAD, y0 - PAD, "middle", (x0 + x1) / 2)

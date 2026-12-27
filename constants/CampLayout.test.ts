@@ -39,7 +39,7 @@ function footprints({ wall, built, district, engine, ring }: { wall: number; bui
 		around("caravan", SITE.caravan, 10.6), around("wild mount", SITE.wildMount, 5), around("chest", SITE.forestChest, 3.2),
 		around("fire of the vagrants", SITE.hearth, 9.8), { name: "tent", from: TENT_X, to: TENT_X + 9.8 },
 		// at the border, outside the walls
-		{ name: "west post", from: west - 1.5 - (SPOTS.post[2] - 3) / 6, to: west }, { name: "east post", from: east, to: east + 1.5 + (SPOTS.post[2] - 3) / 6 }, around("gem chest", SITE.gemChest, 3.2),
+		{ name: "west post", from: west - 1.5 - (SPOTS.post[2] / SPOTS.post[5] - 3 / 6), to: west }, { name: "east post", from: east, to: east + 1.5 + (SPOTS.post[2] / SPOTS.post[5] - 3 / 6) }, around("gem chest", SITE.gemChest, 3.2),
 		around("first chest", SITE.firstChest, 3.2), around("ship", SITE.stocks, 25), around("mine", SITE.mine, 14),
 		prop("west flag", SITE.stable - 8.7),
 		...(district ? DISTRICTS.map((id) => around(id, DISTRICT_X[id], districtWidth(id, district)))

@@ -15,6 +15,8 @@ import numpy as np
 from PIL import Image
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "camp")
+# the first camp is painted here and brought to the grid by scripts/grid_pass.py, to be run after this
+SIX = os.path.join(os.path.dirname(os.path.abspath(__file__)), "art", "siege", "six")
 LOOKS = ["classic", "ember", "jade", "bone", "royal", "crystal"]
 
 LINE = (34, 21, 24)
@@ -79,7 +81,7 @@ class Art:
 					self.put(x + i, y + j, tuple(int(v) for v in other.px[j, i, :3]))
 
 	def save(self, name):
-		Image.fromarray(self.px).resize((self.w * 2, self.h * 2), Image.NEAREST).save(os.path.join(ROOT, name + ".png"))
+		Image.fromarray(self.px).resize((self.w * 2, self.h * 2), Image.NEAREST).save(os.path.join(SIX if name == "camp-start" else ROOT, name + ".png"))
 
 
 def stone(w, h, seed):

@@ -36,7 +36,7 @@ function Torch({x,s,time,quiet}:{x:number;s:number;time:number;quiet:boolean}){
  const engine=useSiegeEngineOn();
  return <View pointerEvents="none" {...siegeTag({siege:"held"})} style={{...abs,left:Math.round(x*s),top:Math.round(19.35*s)}}>
   {!engine&&<Image source={require("../assets/camp/torch-light.png")} style={[abs,{left:-8*s,top:-8.5*s,width:16*s,height:16*s,opacity:quiet?1:.88+.12*Math.sin(time*9)}]}/>}
-  <Image source={require("../assets/camp/torch-grip.png")} style={[abs,pixel,{left:-4*px,width:8*px,height:14*px}]}/>
+  <Image source={require("../assets/camp/torch-grip.png")} style={[abs,pixel,{left:-4.5*px,width:9*px,height:15*px}]}/>
   <View {...siegeTag({siegeLight:"cave"})} style={{...abs,left:-21*px,top:-47*px,width:42*px,height:48*px,overflow:"hidden"}}>
    <Image source={require("../assets/camp/flame-classic-1.png")} resizeMode="stretch"
     style={[abs,pixel,{left:-frame*42*px,width:336*px,height:54*px}]}/>

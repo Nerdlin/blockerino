@@ -67,15 +67,6 @@ export function CrownArt({ scale, worn = false }: { scale: number; worn?: boolea
 	</Svg>;
 }
 
-/** The mark over a raider who is about to strike. */
-export function Bang({ scale }: { scale: number }) {
-	const px = scale / 5;
-	return <Svg width={3 * px} height={7 * px} viewBox="0 0 3 7">
-		<Rect x={0} y={0} width={3} height={4} fill="#3A0E12" /><Rect x={0} y={5} width={3} height={2} fill="#3A0E12" />
-		<Rect x={1} y={0} width={1} height={3} fill="#FFDF5C" /><Rect x={1} y={5} width={1} height={1} fill="#FFDF5C" />
-	</Svg>;
-}
-
 type Ghost = { key: number; x: number; to: number; dead: boolean; kind?: Chase["kind"] };
 type Props = {
 	chase?: Chase; heroX: SharedValue<number>; manual?: SharedValue<number>;

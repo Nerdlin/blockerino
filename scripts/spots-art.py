@@ -5,7 +5,9 @@
 import math, random
 from PIL import Image
 from rider_sheets import shrink
-OUT, TS = "assets/camp/spots.png", "constants/SpotArt.ts"
+# the small pieces are painted at six pixels to a cell into scripts/art/siege/six/; scripts/grid_pass.py (run it after) brings
+# them to the grid and writes constants/SpotArt.ts
+OUT, TABLE = "scripts/art/siege/six/spots.png", "scripts/art/siege/six/spots.json"
 hexc = lambda h, a=255: (int(h[1:3], 16), int(h[3:5], 16), int(h[5:7], 16), a)
 ramp = lambda s: [hexc(c) for c in s.split()]
 GRASS = dict(spring=ramp("#1f3d2a #2f6335 #4f8f3c #86bd4c #c3e27a"), summer=ramp("#1d3a26 #2b5c2e #43803a #72a744 #aed063"),
@@ -1116,8 +1118,7 @@ if __name__ == "__main__":
     spots, row = shelves(PIECES, 512, lambda q: FINE.get(q[0]) or drawn(q))
     paint(old, spots, 512, row, OUT)
     fine, frow = shelves(new, 512, drawn)
-    paint(new, fine, 512, frow, OUT.replace("spots.png", "houses.png"))
-    lines = "\n".join("\t%s: [%d, %d, %d, %d, %d, %d]," % ((name,) + (fine.get(name) or spots[name]) + (CELL if name in fine else 6,)) for name, _, _ in PIECES)
-    open(TS, "w", newline="\n", encoding="utf8").write("// Made by scripts/spots-art.py: where each piece lies on its sheet, in pixels. Frames stand side by side, two pixels apart; each\n// season is one row lower. What has %d pixels to a cell lies on assets/camp/houses.png, the rest on assets/camp/spots.png.\n"
-        "export const SPOT_SHEET = [512, %d] as const, SPOT_ROW = %d;\nexport const HOUSE_SHEET = [512, %d] as const, HOUSE_ROW = %d;\n/** left, top, width, height, frames, pixels to a cell */\nexport const SPOTS = {\n%s\n} as const;\nexport type Spot = keyof typeof SPOTS;\n" % (CELL, row * 4, row, frow * 4, frow, lines))
+    paint(new, fine, 512, frow, "assets/camp/houses.png")
+    table = ",\n".join('"%s":[%s]' % (name, ",".join(map(str, (fine.get(name) or spots[name]) + (CELL if name in fine else 6,)))) for name, _, _ in PIECES)
+    open(TABLE, "w", newline="\n", encoding="utf8").write("{" + table + "}\n")
     print(row, frow, {**spots, **fine})

@@ -21,7 +21,7 @@ export { DAY_MS, DUSK_MS, MARCH_MS } from "./CampClock";
 export const FARM_X = VILLAGE_OFFSET - 17;
 export const FIRE_REACH = 17;
 export const IMPACT_MS = 722;
-export const ENGINE_X = 7.9;
+export const ENGINE_X = 7.35;
 /** Where the engine stands behind the wall at `west`: behind the outer one the stall of the pikemen comes first. */
 export const engineAt = (west: number) => west + (west < VILLAGE_OFFSET ? 17.2 : ENGINE_X);
 /** cells a second: raiders who have broken a wall and run for the next one; people who run for their lives; the engine on its wheels */
@@ -72,15 +72,19 @@ const P = 6;
 const K = (n: string): ImageSourcePropType =>
 	({ portal: require("../assets/camp/forest-rift.png"), farm: require("../assets/camp/field.png"), flag: require("../assets/kingdom/flag1.png"), shed: require("../assets/kingdom/shed.png"), target: require("../assets/kingdom/target.png"), scaffold: require("../assets/kingdom/scaffold.png"), hall2: require("../assets/kingdom/hall2.png"), hall3: require("../assets/kingdom/hall3.png") } as Record<string, ImageSourcePropType>)[n];
 
-/** The stalls of the hammers and of the bows, west and east of the castle. */
-export const HAMMER_X = CORE_X + .45, BOW_X = CORE_X + 24.75, SCYTHE_X = FARM_X + 33.85;
+/** So far the east of the yard has moved out: the face of the castle stands free, with the stalls of the shields beside it and not before it. The west wall keeps its place, for the fire of the engine must not reach the farm. */
+export const YARD = 13.9;
+/** The stalls of the hammers and of the bows, west and east of the castle: between each and the castle a stall of shields finds room. */
+export const HAMMER_X = CORE_X - 6.72, BOW_X = CORE_X + 31.95, SCYTHE_X = FARM_X + 33.85;
+/** The tower of the castle and its banner. */
+export const TOWER_X = CORE_X + 52.5 + YARD, BANNER_X = CORE_X + 59 + YARD;
 /** Back to front. `w` and `h` are in cells. */
 // Height in cells and proportions of the picture (width / height in its own pixels): the width always follows from them.
 export const KEEPS = [[56 / 6, 74 / 56], [9.8, 124 / 69], [12.6, 111 / 88], [121 / 8, 107 / 121], [16.4, 118 / 109], [21, 120 / 188]] as const;
 /** The middle of the keep. */
 export const KEEP_X = CORE_X + 12.5;
 /** The camp of the first day (scripts/camp-start.py): the king's tent and a hearth, `fire` cells from its left edge. */
-export const START = { src: require("../assets/camp/camp-start.png") as ImageSourcePropType, w: 82 / 6, h: 58 / 6, fire: 14 / 6 };
+export const START = { src: require("../assets/camp/camp-start.png") as ImageSourcePropType, w: 109 / 8, h: 77 / 8, fire: 14 / 6 };
 /** The cold hearth before the king's tent. The first coins of a campaign light it. */
 export const HEARTH_X = KEEP_X - START.w / 2 + START.fire;
 /** Coins in the chest on the road to the vagrants. */
@@ -94,22 +98,24 @@ export function keepFor(levels: Record<string, number>): { src: ImageSourcePropT
 	const [h, aspect] = KEEPS[stage];
 	return { src: halls[stage], w: h * aspect, h };
 }
-/** Where the walls stand, in cells relative to CORE_X: the left one ends 2 cells before the old scene, the right one starts 66 cells in. */
 export const TOWER_SCALE = 0.72;
 export const WALL_SCALE = 0.60;
 export { WALL_DECK } from "./BuildingArt";
 
 export const MONSTER_SIZE = 64 / 21;
+/** Where the walls stand, in cells relative to CORE_X. */
 export const LEFT_WALL_BOX = -26;
-export const RIGHT_WALL_BOX = 66;
+export const RIGHT_WALL_BOX = 66 + YARD;
+/** The trodden ground of the village: no grass, no tall trees; the walls may stand nearer than its ends. */
+export const VILLAGE = [CORE_X - 27, CORE_X + 91 + YARD] as const;
 
 /** The first palisade wraps the centre. Expanding both fronts never moves a portal. */
 export function borders(level: number | { west: number; east: number }) {
 	const [left, right] = typeof level === "number" ? [level, level] : [level.west, level.east];
 	const inset = [0, 1, 2, 3, 4, 5, 6].includes(right) ? 6 - right : 0;
 	// The yard behind either wall is as wide from the first palisade on: the engine, the treasury and the workshops need it.
-	const west = left === 0 ? CORE_X + 1 : CORE_X + LEFT_WALL_BOX - 2;
-	const east = right === 0 ? CORE_X + 32 : CORE_X + RIGHT_WALL_BOX + 24 - inset * .5;
+	const west = left === 0 ? CORE_X - 6 : CORE_X + LEFT_WALL_BOX - 2;
+	const east = right === 0 ? CORE_X + 32 + YARD : CORE_X + RIGHT_WALL_BOX + 24 - inset * .5;
 	return { west, east };
 }
 
@@ -149,7 +155,7 @@ export const WORLD_PROPS: readonly WorldProp[] = [
 	drawn("prop-target", VILLAGE_OFFSET + 180, { until: "range" }) ?? { src: K("target"), until: "range", x: VILLAGE_OFFSET + 176+4-0.42857142857142855*SIZE.target, w: 48/56*SIZE.target, h: SIZE.target },
 ];
 
-export const SCAFFOLD = { src: K("scaffold"), w: 80 / P, h: 112 / P };
+export const SCAFFOLD = { src: K("scaffold"), w: 107 / 8, h: 149 / 8 };
 
 /** Scaffolds and builders share the same left edge in world cells. */
 export function constructionSites(id: BuildingId, levels: Record<BuildingId, number>): number[] {
@@ -160,8 +166,8 @@ export function constructionSites(id: BuildingId, levels: Record<BuildingId, num
 			return [west + 3 - mid, east - 3 - mid];
 		}
 		case "fire": return [KEEP_X - mid];
-		case "tower": return [CORE_X + 52.5 - mid];
-		case "flag": return [CORE_X + 59 - mid];
+		case "tower": return [TOWER_X - mid];
+		case "flag": return [BANNER_X - mid];
 	}
 }
 
@@ -173,11 +179,11 @@ export const HERO_ROUTE: readonly { x: number; wait: number }[] = [
 	{ x: CORE_X + 24, wait: 600 },
 	{ x: FARM_X + 34, wait: 2200 }, // the scythe stand and the field
 	{ x: CORE_X + 14, wait: 900 },
-	{ x: CORE_X + 52, wait: 1200 },
+	{ x: TOWER_X, wait: 1200 },
 	{ x: BOW_X, wait: 2200 }, // the stalls by the fire
 	{ x: HAMMER_X, wait: 1800 },
 	{ x: TENT_X - 10, wait: 2100 },
-	{ x: CORE_X + 36, wait: 900 },
+	{ x: BOW_X + 11, wait: 900 },
 ];
 export const STANDS = {
 	scythe: { x: SCYTHE_X, building: "fire", role: "farmer" },
@@ -186,7 +192,7 @@ export const STANDS = {
 } as const;
 export type Stand = keyof typeof STANDS;
 /** Where the levels that the account keeps are asked for. The hall and the banner are paid for right there; `hammer` and `bow` stand for the next level of the walls and of the towers, each of which is paid for at its own foot (Works.ts). */
-export const BOOTHS = { hall: { x: KEEP_X, building: "fire" }, hammer: STANDS.hammer, bow: STANDS.bow, banner: { x: CORE_X + 59, building: "flag" } } as const;
+export const BOOTHS = { hall: { x: KEEP_X, building: "fire" }, hammer: STANDS.hammer, bow: STANDS.bow, banner: { x: BANNER_X, building: "flag" } } as const;
 export type Booth = keyof typeof BOOTHS;
 
 export const HIRE_MS = 3900;

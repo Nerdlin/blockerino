@@ -1,4 +1,4 @@
-import { CORE_X, FARM_X, KEEP_X, TENT_X, VILLAGE_OFFSET } from "./CampWorld";
+import { BANNER_X, CORE_X, FARM_X, KEEP_X, TENT_X, TOWER_X, VILLAGE_OFFSET, YARD } from "./CampWorld";
 
 // Where everything on the island stands: the middle of each thing, in cells of the world, from west to east. One list, so
 // that a new building cannot end up on top of an old one (CampLayout.test.ts measures every level of every building).
@@ -23,19 +23,20 @@ export const SITE = {
 	shrine: 199,
 	stable: FARM_X + 6,
 	mill: FARM_X + 22.8,
-	// inside the walls: the engine stands behind the west gate, the workshops between the keep and the east gate
-	treasury: CORE_X - 5.95,
+	// inside the walls: the engine stands behind the west gate, the banker and the workshops between the keep and the east gate
 	keep: KEEP_X,
-	// the stalls of the shields, on either side of the door: before the door itself the hall is paid for
-	westShield: CORE_X + 7.35,
-	eastShield: CORE_X + 17.7,
-	forge: CORE_X + 34.3,
-	anvil: CORE_X + 42,
-	bomb: CORE_X + 46.2,
-	tower: CORE_X + 52.5,
-	banner: CORE_X + 59,
-	bakery: CORE_X + 67,
-	/** the keeper of the gems while there is no ship: the first ground from the castle on which nothing ever stands, in the shelter of the east wall */ gems: CORE_X + 73.2,
+	// the stalls of the shields, on either side of the castle: even the widest one shows its whole face between them
+	westShield: KEEP_X - 12.3,
+	eastShield: KEEP_X + 12.3,
+	// the banker beside the stall of the bows
+	treasury: CORE_X + 38.75,
+	forge: CORE_X + 34.3 + YARD,
+	anvil: CORE_X + 42 + YARD,
+	bomb: CORE_X + 46.2 + YARD,
+	tower: TOWER_X,
+	banner: BANNER_X,
+	bakery: CORE_X + 67 + YARD,
+	/** the keeper of the gems while there is no ship: the first ground from the castle on which nothing ever stands, in the shelter of the east wall */ gems: CORE_X + 73.2 + YARD,
 	// past the east gate: the range, the caravan and the second ring
 	range: VILLAGE_OFFSET + 182.4,
 	caravan: VILLAGE_OFFSET + 194.8,
@@ -52,16 +53,16 @@ export const SITE = {
 	mine: 548,
 } as const;
 /** Where the first coins of a campaign lie on the glade around the tent. */
-export const STREWN = [304.5, 318, 321.4, 324.8, 328.2, 331.6] as const;
+export const STREWN = [304.5, 325, 328.4, 331.8, 335.2, 338.6] as const;
 /**
- * Where a hermit waits who has got down in the camp: on the free ground west of the treasury, or past the banner when they
+ * Where a hermit waits who has got down in the camp: on the free ground west of the stalls, or past the banner when they
  * stopped at the tower. Nothing is sold there, so the coin he asks for is the only one the rider can mean.
  */
-export const WAITS = { hall: CORE_X - 11.5, tower: CORE_X + 63.4 } as const;
+export const WAITS = { hall: CORE_X - 11.5, tower: CORE_X + 63.4 + YARD } as const;
 /** Where a hermit who has moved into the village stands. */
 /** the log the dog is caught under */
 export const DOG_X = 506;
-/** Where the merchant stops with his cart: on the road by the fire of the village, between the west gate and the treasury. */
+/** Where the merchant stops with his cart: on the road by the fire of the village, between the west gate and the stalls. */
 export const TRADE_X = CORE_X - 13.5;
 export const GUIDE_HOME = { watch: SITE.tower + 3, guard: SITE.tower + 3, baker: SITE.bakery - 2.6, groom: SITE.stable - 2.8 } as const;
 
@@ -81,8 +82,20 @@ export const VOYAGE_MS = 10500;
 const VOYAGE_CELLS = 118, LANDFALL_CELLS = 72;
 /** While she is under way the camera goes with her, so many cells further out: the shore slides away and the sea rolls by. */
 export const OPEN_SEA = VOYAGE_CELLS + 20;
-/** Where the rider sits on her deck, cells east of her middle: between the mast and the watch platform at the stern. */
-export const ABOARD = 3.5;
+/** Where the rider sits on her deck, cells east of her middle: behind the mast, and his horse clear of the tower at the stern. */
+export const ABOARD = 2.3;
+/** How far her planks lie under the road, cells: in the waist, where the horse stands, and on the raised bow. */
+export const DECK = { waist: .75, bow: -.25 } as const;
+/** The crew stands along her far side, so much higher in the picture than the horse in the middle. */
+const FAR_SIDE = .4;
+/** How far below the road somebody stands who is `dx` cells from her middle: he comes aboard over the stern and goes down into her. */
+export function deckDrop(dx: number, crew = false) {
+	"worklet";
+	if (dx > 12 || dx < -12) return 0;
+	const up = crew ? FAR_SIDE : 0, waist = DECK.waist - up;
+	if (dx > 4.4) return waist * Math.max(0, 1 - (dx - 4.4) / 4);
+	return dx > -4.6 ? waist : dx < -5.4 ? DECK.bow - up : DECK.bow - up + (DECK.waist - DECK.bow) * (dx + 5.4) / .8;
+}
 /** Where the rider stands, `age` ms after the order to sail. The ship moves by the same amount. */
 export function voyageX(age: number, inset = 0) {
 	"worklet";

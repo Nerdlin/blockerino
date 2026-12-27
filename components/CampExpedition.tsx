@@ -8,14 +8,14 @@ import { Standing } from "./FrontArt";
 import { GRID_CELL } from "@/constants/GridArt";
 import { GRID_FOLK } from "@/constants/GridFolk";
 import { emitFx } from "@/siege-engine/fx";
-import { siegeTag } from "@/siege-engine/tag";
+import { siegeTag, useSiegeEngineOn } from "@/siege-engine/tag";
 import React from "react";
 import { Image, View } from "react-native";
 import { PIXELATED } from "./camp/parts";
 import Svg, { Path } from "react-native-svg";
 import { chestCoins, gemsInChest, islandOf, HERMIT_X, SHRINE_X, PIER_X, type Front } from "@/constants/CampFront";
 import { CORE_X } from "@/constants/CampWorld";
-import { BOARD_MS, DOCK_MS, GUIDE_HOME, SITE, VOYAGE_MS, landingX, voyageX } from "@/constants/CampLayout";
+import { BOARD_MS, deckDrop, DOCK_MS, GUIDE_HOME, SITE, VOYAGE_MS, landingX, voyageX } from "@/constants/CampLayout";
 import { WATER_TOP } from "@/constants/CampArt";
 import { SAIL_MS, Ship } from "./camp/Ship";
 import { deckSpot, HandArt, type Hand } from "./camp/Shipyard";
@@ -32,7 +32,7 @@ export function Sage({ scale, guide="watch", breathes = false }: { scale: number
 }
 
 export default function CampExpedition({ walls, season = "summer", dark = false, front, scale, quiet = false, heroX, landing = false, hands = [], folk }: { /** the outermost whole walls: the war horns hang behind them */ walls?: { west: number; east: number }; season?: Season; /** it is night: a light burns where somebody is at home */ dark?: boolean; /** the ship is coming in, or has just put the rider ashore */ landing?: boolean; /** who is on deck */ hands?: Hand[]; folk: { archer: PeopleSheet; builder: PeopleSheet }; quiet?: boolean; front: Front; scale: number; /** where the rider is, so the coins of a chest can fly to him */ heroX?: { value: number } }) {
-	const sailing = useSharedValue(0);
+	const sailing = useSharedValue(0), engine = useSiegeEngineOn();
 	React.useEffect(() => {
 		if (!front.sailing) sailing.value = 0;
 		else {
@@ -104,9 +104,9 @@ const guide=islandOf(front).sage;
     {blessing(front,islandOf(front).shrine) && <Spot name="runes" testID="statue-runes" x={SHRINE_X} floor={24-8.6+52/6} ms={quiet?0:260} scale={scale} tag={siegeTag({siegeLight:"rune",siegeGlow:"yes"})}/>}
     {(front.boat || !!front.sailing || landing) && <Animated.View testID="island-boat" style={[{ position: "absolute", left: (PIER_X + islandOf(front).inset - 12) * scale, top: 14.4 * scale, width: 24 * scale, height: 13 * scale }, boat]}>
 			<Ship x={12} floor={13} water={WATER_TOP - 14.4} set={under || !docked} under={under ? moving : !docked} quiet={quiet} scale={scale} />
-      {/* the crew stands along her deck between the bow and the watch platform, on the gunwale; the rider is drawn by the scene */}
-      {(!!front.sailing || !docked) && <View testID="boarding" {...siegeTag({ siege: "units" })} style={{ position: "absolute", left: 12 * scale, top: -14.4 * scale - DECK * scale }}>
-        {hands.map((hand, i) => <View key={i} style={{ position: "absolute", left: (deckSpot(i) - 2) * scale, top: 0 }}><HandArt hand={hand} scale={scale} flip folk={folk} /></View>)}
+      {/* the crew stands along her deck between the bow and the mast, behind her near side; the rider is drawn by the scene */}
+      {(!!front.sailing || !docked) && <View testID="boarding" {...siegeTag({ siege: "units" })} style={{ position: "absolute", left: 12 * scale, top: -14.4 * scale }}>
+        {hands.map((hand, i) => <View key={i} style={{ position: "absolute", left: (deckSpot(i, hands.length) - 2) * scale, top: (engine ? deckDrop(deckSpot(i, hands.length), true) : 0) * scale }}><HandArt hand={hand} scale={scale} flip folk={folk} /></View>)}
       </View>}
 		</Animated.View>}
 	</>;
@@ -149,11 +149,11 @@ function RestingSage({ guide, x, from, scale, quiet }: { guide: Guide; x: number
 }
 
 // one hut for each of them on assets/camp/huts.png (scripts/hut-art.py): dark, then with a light in the windows; a row for each season
-const HUTS = require("../assets/camp/huts.png"), HUT = { w: 90, h: 56, gap: 2, sheet: [736, 232] };
+const HUTS = require("../assets/camp/huts.png"), HUT = { w: 120, h: 75, gap: 2, sheet: [976, 308] };
 const HUT_AT: Record<Guide, number> = { watch: 0, baker: 1, guard: 2, groom: 3 };
 /** The hut of the hermit of this island. It stands empty once he has gone with the rider: no light in its windows. */
 export function HermitHut({ guide, home, dark, season, scale }: { guide: Guide; home: boolean; dark: boolean; season: Season; scale: number }) {
-	const k = scale / 6, lit = home && dark, column = HUT_AT[guide] * 2 + Number(lit);
+	const k = scale / 8, lit = home && dark, column = HUT_AT[guide] * 2 + Number(lit);
 	return <View testID={"hermit-hut-" + guide} {...siegeTag({ siege: "build", siegeGlow: "yes", ...(lit ? { siegeLight: "window" as const } : {}) })}
 		style={{ position: "absolute", left: HERMIT_X * scale - HUT.w * k / 2, top: 24 * scale - HUT.h * k, width: HUT.w * k, height: HUT.h * k, overflow: "hidden" }}>
 		<Image source={HUTS} resizeMode="stretch" style={[PIXELATED, { position: "absolute", left: -column * (HUT.w + HUT.gap) * k, top: -["spring", "summer", "autumn", "winter"].indexOf(season) * (HUT.h + HUT.gap) * k, width: HUT.sheet[0] * k, height: HUT.sheet[1] * k }]} />
@@ -161,8 +161,6 @@ export function HermitHut({ guide, home, dark, season, scale }: { guide: Guide; 
 }
 
 const CHEST_MS = 2600;
-/** The deck lies this much above the bank. */
-const DECK = .1;
 /** What leaps out of a chest, true for a gem: exactly what the rider gets (CampScene pays the coins, CampFront counts the gem). */
 export function hoard(island: number | undefined, index: number): boolean[] {
  return Array.from({length:chestCoins(island,index)},()=>false).concat(index===1&&gemsInChest(island)?[true]:[]);

@@ -6,7 +6,7 @@
 #   assets/camp/crest-cloth.png  what is cloth in each picture: red is the fold's light (100 = the plain colour), green and blue
 #   constants/CrestCloth.ts      the place on the field, 0..255 across and down; and where each picture's piece lies on it
 import colorsys, sys
-import grid_art
+import grid_art, grid_pass
 from pathlib import Path
 import numpy as np
 from PIL import Image
@@ -454,7 +454,9 @@ def pennants():
     for side in (0, 1): add("keep-5", im, {q for q in red if (q[0] > im.width // 2) == bool(side)})
 
 def spots():
-    im = Image.open(CAMP / "spots.png").convert("RGBA")
+    im = Image.open(grid_pass.SIX / "spots.png").convert("RGBA")
+    sheet = grid_pass.spots()[0]
+    new = Image.fromarray(sheet.px)
     for row in range(4):
         dy = row * 249
         # the painted shield of a squad: all of it inside its steel rim
@@ -463,7 +465,7 @@ def spots():
             at = [x for x in range(488, 498) if im.getpixel((x, 192 + dy + y))[3] > 128]
             body |= {(x, 192 + dy + y) for x in at[1:-1]}
         gold = {q for q in body if near(hsl(im.getpixel(q))[0], 36, 25) and hsl(im.getpixel(q))[1] > .12}
-        add("spots", im, body - gold, gold)
+        add("spots", new, sheet.lift(body - gold), sheet.lift(gold))
         # the banner on the border, four frames: the wind goes along the cloth
         for f in range(4):
             x0, y0 = 77 + f * 36, 110 + dy
@@ -480,7 +482,9 @@ def spots():
                 whole = cloth | charge
                 charge |= {(x, y) for y in range(y0 + 6, y0 + 19) for x in range(x0 + 4, x0 + 22) if (x, y) not in whole and im.getpixel((x, y))[3] > 128
                     and sum(q in whole for q in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1))) >= 3}
-            add("spots", im, cloth, charge, box=(x0 + 4, y0 + 7, 11, 10))  # the arms are on the flat part by the pole
+            flat = sheet.lift((x0 + x, y0 + y) for x in range(4, 15) for y in range(7, 17))  # the arms are on the flat part by the pole
+            xs, ys = [q[0] for q in flat], [q[1] for q in flat]
+            add("spots", new, sheet.lift(cloth), sheet.lift(charge), box=(min(xs), min(ys), max(xs) - min(xs) + 1, max(ys) - min(ys) + 1))
 
 def shields():
     """The soldiers, drawn one to one (scripts/grid_folk.py). A knight has the arms on the blue field of his kite shield: it is four
@@ -510,7 +514,15 @@ def shields():
         for f, coat in enumerate(coats): add("grid/" + name, im, coat, box=(f * SIDE + mid - 5, min(y for _, y in coat), 11, 14), plain=3)
 
 def ship():
-    im = Image.open(CAMP / "campaign-ship.png").convert("RGBA")
+    # the original is saved twice as large as it is painted: `half` leads to the pixels grid_pass knows
+    im = Image.open(grid_pass.SIX / "campaign-ship.png").convert("RGBA")
+    sheet = grid_pass.campaign("ship")
+    new = Image.fromarray(sheet.px)
+    half = lambda q: (q[0] // 2, q[1] // 2)
+    def lift(cloth, side):
+        sides = {half(q): side(q) for q in cloth}
+        up = sheet.lift(sides)
+        return up, lambda q: sides[tuple(int(v) for v in sheet.src[q[1], q[0]])]
     at = lambda x, y: im.getpixel((x, y))
     red = lambda p: near(hsl(p)[0], 0, 16) and hsl(p)[1] > .45
     white = lambda p: hsl(p)[2] > .6 and near(hsl(p)[0], 35, 25) and hsl(p)[1] < .75
@@ -518,9 +530,11 @@ def ship():
     for box in ((1296, 37, 1410, 58), (184, 103, 232, 152)):
         l, t, r, b = box
         cloth = {(x, y) for x in range(l, r) for y in range(t, b) if at(x, y)[3] > 200 and (red(at(x, y)) or white(at(x, y)) or (l == 1296 and near(hsl(at(x, y))[0], 20, 30) and hsl(at(x, y))[1] < .35 and hsl(at(x, y))[2] > .4)) and hsl(at(x, y))[2] > .2}
-        add("campaign-ship", im, cloth, pair=lambda q: 0 if hsl(at(*q))[1] > .5 and near(hsl(at(*q))[0], 0, 16) else 1)
+        up, pair = lift(cloth, lambda q: 0 if hsl(at(*q))[1] > .5 and near(hsl(at(*q))[0], 0, 16) else 1)
+        add("campaign-ship", new, up, pair=pair)
     pennant = {(x, y) for x in range(1358, 1406) for y in range(3, 21) if at(x, y)[3] > 200 and hsl(at(x, y))[2] > .2 and near(hsl(at(x, y))[0], 15, 32) and hsl(at(x, y))[1] > .6}
-    add("campaign-ship", im, pennant, pair=lambda q: 1 if near(hsl(at(*q))[0], 42, 12) else 0)
+    up, pair = lift(pennant, lambda q: 1 if near(hsl(at(*q))[0], 42, 12) else 0)
+    add("campaign-ship", new, up, pair=pair)
 
 def sails():
     """The ship's own sail (scripts/grid_art.py): dark stripes take the first colour of the field and light ones the second; the whole

@@ -19,6 +19,8 @@ type Props = { shop?: React.ComponentProps<typeof CampScene>["shop"]; onVisibili
 
 /** ms the system has to turn the screen; if it will not (a split window, a large tablet), the camp opens as it is */
 const TURN_MS = 1200;
+/** ms the system needs to take its bars away */
+const BARS_MS = 90;
 const NO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
 
 /** Fingers on glass: big buttons under both thumbs. */
@@ -64,6 +66,8 @@ export default function CampFullscreen({ levels, earned, styles: looks, hero, sh
 		return () => { clearTimeout(timer); settle(false); void standUp(); };
 	}, [open]);
 	const [leaving, leave] = useState(false);
+	// Android's window of the modal takes the bars over as they are when it appears: they have to be gone by then
+	const [bare, strip] = useState(false);
 	const upright = async () => {
 		if (!systemTurns) return;
 		leave(true);
@@ -75,12 +79,14 @@ export default function CampFullscreen({ levels, earned, styles: looks, hero, sh
 		moving.current = true;
 		try {
 			if (!value && phoneCampBusy()) await phoneCampIdle();
+			if (value && Platform.OS === "android") { strip(true); await new Promise(done => setTimeout(done, BARS_MS)); }
 			await settleCamp();
 			if (!value) await upright();
 		} finally {
 			moving.current = false;
 			apply(value, crest);
 			leave(false);
+			if (!value) strip(false);
 		}
 	};
 	useEffect(() => {
@@ -100,8 +106,8 @@ export default function CampFullscreen({ levels, earned, styles: looks, hero, sh
 		<>
 			<PixelButton testID="camp-fullscreen-open" icon="expand" label={t("camp.fullscreen")} size={28} onPress={() => void setOpen(true)} style={styles.open} />
 			{!!shop && <Pressable testID="camp-crest-open" accessibilityRole="button" accessibilityLabel={t("camp.pause.crest")} hitSlop={6} onPress={() => void setOpen(true, true)} style={styles.crest}><MyCrest px={1.5} /></Pressable>}
+			{(open || bare) && Platform.OS !== "web" && <StatusBar hidden />}
 			<Modal visible={open} transparent={false} animationType="fade" onRequestClose={() => { setArms(false); pause(value => !value); }} statusBarTranslucent navigationBarTranslucent>
-				{open && Platform.OS !== "web" && <StatusBar hidden />}
 				<View style={styles.stage} testID="camp-fullscreen" onLayout={measure}>
 					{shown && <View style={[styles.middle, plan.turned ? { position: "absolute", width: plan.w, height: plan.h, left: (width - plan.w) / 2, top: (height - plan.h) / 2, transform: [{ rotate: "90deg" }] } : StyleSheet.absoluteFill]}>
 						<CampScene levels={levels} earned={earned} styles={looks} width={plan.width} worldScale={plan.scale} rows={plan.h / plan.scale} hero={hero ?? defaultHero()} wide shop={shop} pad={pad} held={paused} />

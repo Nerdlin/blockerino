@@ -3,6 +3,7 @@ import TestRenderer, { act } from "react-test-renderer";
 import { freshFront } from "@/constants/CampFront";
 import { heroSafe } from "./HeroLoot";
 import { Invaders } from "./Invaders";
+import { watchFx } from "@/siege-engine/fx";
 
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
 jest.setTimeout(20000);
@@ -28,15 +29,20 @@ async function raid(rider: number, quiet = false) {
 	return { tree, contact, night };
 }
 
-it.each([false, true])("goes for the rider outside the wall, warns him, then strikes once (reduced motion %s)", async quiet => {
+it.each([false, true])("goes for the rider outside the wall, rears back with a snarl and nothing over his head, then strikes once (reduced motion %s)", async quiet => {
 	const { tree, contact } = await raid(196, quiet);
+	let snarled = false;
+	const deaf = watchFx(e => { if (e.t === "snarl") snarled = true; });
 	try {
 		let warned = 0;
 		for (let ms = 0; ms < 2600 && !contact.mock.calls.length; ms += 16) {
 			await step(16);
-			if (count(tree, "raider-warning")) warned += 16;
+			if (snarled) warned += 16;
+			expect(count(tree, "raider-warning")).toBe(0);
 		}
-		expect(warned).toBeGreaterThanOrEqual(300);
+		// time to see it coming; with reduced motion he is still and silent
+		if (quiet) expect(snarled).toBe(false);
+		else expect(warned).toBeGreaterThanOrEqual(300);
 		const [at, flank, who] = contact.mock.calls[0];
 		expect(flank).toBe("west");
 		expect(at).toBeGreaterThan(193);
@@ -47,6 +53,7 @@ it.each([false, true])("goes for the rider outside the wall, warns him, then str
 		for (let ms = 0; ms < 2500; ms += 50) await step(50);
 		expect(contact).toHaveBeenCalledTimes(1);
 	} finally {
+		deaf();
 		await act(async () => tree.unmount());
 	}
 });

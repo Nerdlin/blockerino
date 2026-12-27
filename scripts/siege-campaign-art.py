@@ -14,6 +14,8 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "camp")
+# painted at six pixels to a cell and brought to the grid by scripts/grid_pass.py, to be run after this
+SIX = os.path.join(os.path.dirname(os.path.abspath(__file__)), "art", "siege", "six")
 
 LINE = (30, 18, 34)
 WOOD = [(50, 27, 32), (80, 42, 34), (114, 63, 39), (150, 89, 48), (188, 122, 62), (222, 164, 90)]
@@ -177,7 +179,7 @@ def save(frames, name):
 		out.paste(f.image(), (x, 0))
 		x += f.w
 	out = out.resize((w * 2, h * 2), Image.NEAREST)
-	path = os.path.join(ROOT, "campaign-%s.png" % name)
+	path = os.path.join(SIX if name in ("ship", "bell", "mine") else ROOT, "campaign-%s.png" % name)
 	colours = 0
 	while True:
 		buf = io.BytesIO()

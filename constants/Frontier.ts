@@ -1,6 +1,6 @@
 import { BUILDING_COSTS } from "./Camp";
 import { hurtSquad, spentSquad, type Front, type Assault, type Attacker } from "./CampFront";
-import { borders, type Flank, type WorldProp } from "./CampWorld";
+import { BANNER_X, borders, YARD, type Flank, type WorldProp } from "./CampWorld";
 
 export const plots = [
 	{x:175, type:"farm"}, {x:148, type:"tower"}, {x:119, type:"wall"},
@@ -62,7 +62,7 @@ export function plotAt(x:number) {
 	return plots.findIndex(p=>Math.abs(x-p.x)<3.5);
 }
 /** The one builder waits by the east gate. His walk to the plot, 77 ms a cell, comes before the work. */
-export const BUILDER_POST = 364;
+export const BUILDER_POST = 364 + YARD;
 export const travelMs = (i:number, from=BUILDER_POST) => Math.round(Math.abs(plots[i].x-2-from)*77);
 /** A farm with its water wheel can be given a stone house, once. */
 export const farmGrows = (land:Clearing, i:number) => plots[i]?.type==="farm" && !!(land.built & (1<<i)) && !((land.manor??0) & (1<<i));
@@ -94,7 +94,7 @@ export function squadPosition(order:Assault, now:number) {
 	"worklet";
 	const elapsed=now-order.start;
 	const p=Math.max(0,Math.min(1,elapsed/24000,(54000-elapsed)/24000));
-	const from=order.origin ?? 347;
+	const from=order.origin ?? BANNER_X;
 	const phase = elapsed >= 24000 && elapsed < 30000 ? (elapsed - 24000) % 2000 : 0;
  const lunge = order.charge ? Math.max(0, 1 - Math.abs(phase - 250) / 250) * (order.side === "east" ? 5 : -5) : 0;
  return lunge+from+((order.target ?? (order.side==="east"?622:18))+(order.side==="east"?-7:7)-from)*p;

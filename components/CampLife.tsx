@@ -15,7 +15,7 @@ import { type HeroWear, heroSheets } from "@/constants/CampHero";
 import { PEOPLE, type PeopleSheet } from "@/constants/CampPeople";
 import { FOLK, type FolkLook, type FolkRole } from "@/constants/CampFolk";
 import { folkLookFor, useFolkLook } from "@/constants/CampFolkStore";
-import { DROP_MS, borders, FARM_X, FOLK_RUN, keepFor, type RiftHealth, TENT_X, CORE_X, WALL_DECK, STANDS, hireRoute, type Stand } from "@/constants/CampWorld";
+import { DROP_MS, borders, FARM_X, FOLK_RUN, keepFor, type RiftHealth, TENT_X, CORE_X, WALL_DECK, STANDS, YARD, hireRoute, type Stand } from "@/constants/CampWorld";
 import { FORT_CELL, WALL_ROWS } from "@/constants/BuildingArt";
 import { SITE } from "@/constants/CampLayout";
 import { strideOf } from "@/constants/Stride";
@@ -563,7 +563,7 @@ export function CampWorldLife({ heights: built, bowsHeld, hammersHeld, mill = 0,
 				{(recruits.length === 0 || recruits.length === 2) && resident("poor", TENT_X - 11)}
 				{recruits.length < 2 && resident("poor", TENT_X + 4)}
 				{Array.from({ length: Math.min(4, crew?.farmers ?? 0) }, (_, i) => resident("farmer", CORE_X + 4 + i * 5))}
-				{Array.from({ length: Math.min(4, crew?.builders ?? 0) }, (_, i) => resident("builder", CORE_X + 31 + i * 5))}
+				{Array.from({ length: Math.min(4, crew?.builders ?? 0) }, (_, i) => resident("builder", CORE_X + 31 + YARD + i * 5))}
 				{doings}
 				{hero && <Rider eating={eating} guide={riderGuide(front)} uncrowned={front.chase?.crown} passenger={passenger} quiet sprite={heroSheets(hero)} scale={scale} x={heroX} gallop={gallop} fighting={false} />}
 			</View>
@@ -592,7 +592,7 @@ export function CampWorldLife({ heights: built, bowsHeld, hammersHeld, mill = 0,
 				</React.Fragment>;
 			})}
 			{/* without a wall the one who hunts waits by the keep */}
-			{wallLevel === 0 && archers > 0 && <WallArcher sheet={folk("archer")} scale={scale} spot={CORE_X + 6} inward={1} faceLeft
+			{wallLevel === 0 && archers > 0 && <WallArcher sheet={folk("archer")} scale={scale} spot={CORE_X - 1} inward={1} faceLeft
 				night={stage !== "away" || dusk} errand={errand} onErrand={setAtMark} delay={0} alert={false} />}
 			{doings}
 			{payment && <Recruit key={payment.time} id={payment.id} rider={payment.from} poor={folk("villager")} worker={folk(STANDS[payment.id].role)} scale={scale}

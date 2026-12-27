@@ -1,4 +1,5 @@
-"""The four huts of the hermits: assets/camp/huts.png. Our own art, put together from assets/camp/spots.png.
+"""The four huts of the hermits: assets/camp/huts.png. Our own art, put together from the pieces of spots-art.py.
+Run scripts/grid_pass.py after it.
 
 A low cabin of field stone under a roof of turf, a lean-to beside it, a lantern on a post, and at the door the trade of the
 one who lives there: a ballista, an oven with loaves, a war horn under its banner, a trough with hay and a horseshoe.
@@ -9,8 +10,12 @@ from PIL import Image
 import random
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = Image.open(ROOT / "assets/camp/spots.png").convert("RGBA")
+# painted at six pixels to a cell; scripts/grid_pass.py brings the huts to the grid
+SIX = ROOT / "scripts/art/siege/six"
+SRC = Image.open(SIX / "spots.png").convert("RGBA")
 ROW = 249
+# the house it takes its cabin from has since moved to houses.png: scripts/art/siege/six/huts.png is the original now
+if not SRC.crop((0, 64, 66, 108)).getbbox(): raise SystemExit("no cabin on the sheet of spots: huts.png stays as it is")
 W, H = 90, 56
 TURF = {0: ["#24452b", "#34633a", "#4b8547", "#79ab55"], 1: ["#1f3d28", "#2e5833", "#437a40", "#6b9c4b"],
         2: ["#3f3a22", "#655329", "#8d7432", "#b99a45"], 3: ["#5f7393", "#8ea6c4", "#c3d5e8", "#f1f7fd"]}
@@ -152,5 +157,5 @@ for season in range(4):
             lantern(im, 87, lit)
             trade(im, season, who, lit)
             sheet.paste(im, ((who * 2 + lit) * (W + 2), season * (H + 2)))
-sheet.save(ROOT / "assets/camp/huts.png", optimize=True)
+sheet.save(SIX / "huts.png", optimize=True)
 print(sheet.size)

@@ -24,10 +24,7 @@ const FOES: Record<Attacker, { walk: PeopleSheet } & Partial<Record<FoeAct, Peop
 };
 /** The picture for each eighth of a blow, for those who have fewer than eight of it. */
 const BLOWS: Partial<Record<Attacker, readonly number[]>> = { hunter: [0, 0, 1, 2, 2, 3, 3, 3], brute: [0, 2, 2, 3, 3, 0, 0, 0] };
-/** How high over the ground the sign of a coming blow stands, cells. */
-export const OVER_HEAD: Record<Attacker, number> = { raider: 4.25, mask: 4.75, flyer: 6, hunter: 6, brute: 7 };
-
-/** and how far before his middle his head is */
+/** How far before his middle his head is, cells. */
 export const HEAD_AT: Record<Attacker, number> = { raider: .7, mask: .7, flyer: 1.1, hunter: 2.4, brute: 1.3 };
 /** Every sheet of theirs, unseen: the renderer has them at hand before a raider changes from one to the next. */
 export const FoeSheets = React.memo(function FoeSheets() {

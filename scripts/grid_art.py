@@ -274,7 +274,8 @@ def swell(sail):
     return out
 
 # white water, a pixel a sign: the crests that slide along her side, and what stands up under her bow
-CRESTS = ["..##...", ".#..##.", "#.....#"], ["...##....", ".##..#...", "#.....##."], [".##..", "#..#."], ["....##.....", "..##..##...", ".#......##."]
+# They lie flat: a round one would close to a ring with its own reflection.
+CRESTS = ["######....", "....#####."], ["...######", "####....."], ["#####"], [".....######", "######....."]
 BOW = ["....#.....", "..###..#..", ".#####.##.", "##########"], ["...##.....", ".####.#...", ".########.", "##########"], ["..#....#..", ".###..##..", "#######.#.", "##########"]
 def foam(hull, frames=8, every=32):
     """in a full turn a crest goes as far as to the next one: they slide by for as long as she sails; along the hull where it meets the water"""
@@ -295,10 +296,45 @@ def foam(hull, frames=8, every=32):
         out.append(q)
     return out
 
+# Whoever is aboard stands inside her: the side that is turned to us, with both railings, is a picture of its own and goes over him
+# (ship-side); her mast, her tower and the inner face of the far side stay behind him (ship-hull).
+INNER = [(44, 28, 28), (92, 58, 40), (70, 43, 34), (58, 35, 31)]   # line, rail and two planks of the far side, in the shade
+
+def sheer(hull):
+    """the upper edge of the near side in every column, railings, mast and tower left out"""
+    top = {}
+    for x in range(27, 176):
+        y = 112
+        while hull[y - 1, x, 3]: y -= 1
+        top[x] = y
+    clear = [x for x in top if not (35 <= x <= 58 and top[x] < 85) and not 94 < x < 101 and not (137 < x < 175 and (x < 142 or top[x] < 84))]
+    return {x: round(float(np.interp(x, clear, [top[c] for c in clear]))) for x in top}
+
+def parted(hull):
+    """the ship in two: what is behind the crew and what is before it"""
+    h, w = hull.shape[:2]; ys, xs = np.mgrid[0:h, 0:w]; edge = sheer(hull); line = np.full(w, h)
+    for x, y in edge.items(): line[x] = y
+    near = ys >= line[xs]
+    near |= (xs < 27) & (ys >= 72)                                   # the stem with its lantern
+    near |= (xs >= 35) & (xs <= 59) & (ys >= 79)                      # the railing of the bow
+    near |= (xs >= 138) & (xs <= 156) & (ys >= 82) & ~((xs >= 149) & (xs <= 151) & (ys < 83))   # and that of the stern
+    near |= (xs >= 174) & (ys >= 84)                                  # the sternpost and the rudder
+    side, back = hull.copy(), hull.copy(); side[~near] = 0; back[near] = 0
+    # a few pixels were missing in the plank at the step of the stern
+    for x in range(136, 142):
+        for y in range(line[x], 100):
+            if not side[y, x, 3]: side[y, x] = (*INNER[1], 255)
+    # the far side: its rail stands a little higher, and its planks are in the shade
+    for x in range(30, 173):
+        rise = round(5 * min(1, (x - 28) / 12, (174 - x) / 12))
+        for n, y in enumerate(range(line[x] - rise, line[x] + 1)):
+            if n < rise + 1 and not back[y, x, 3]: back[y, x] = (*INNER[min(n, 2) if n < 3 else 2 + (n & 1)], 255)
+    return back, side
+
 def ship():
-    hull = load("ship-hull")
+    hull = load("ship-hull"); back, side = parted(hull)
     lanterns.extend(SHEETS["ship-hull"].get("lanterns", []))
-    save("ship-hull", hull); save("ship-sail", sail_frames()[0]); save("ship-foam", foam(hull))
+    save("ship-hull", back); save("ship-side", side); save("ship-sail", sail_frames()[0]); save("ship-foam", foam(hull))
 
 def table():
     lines = ["// Made by scripts/grid_art.py from scripts/art/siege/grid: pictures drawn one to one, a pixel of theirs is a pixel of the grid.",

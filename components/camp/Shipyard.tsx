@@ -3,11 +3,11 @@ import React, { useEffect, useState } from "react";
 import { Image, View } from "react-native";
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { guides, islandOf, launchShip, LAUNCH_MS, mineOf, passenger, settleLaunch, shipBusy, shipReady, shipStage, SHIP_WORK_MS, type Front, type Guide } from "@/constants/CampFront";
-import { CREW_MS, launchX, SITE } from "@/constants/CampLayout";
+import { CREW_MS, deckDrop, launchX, SITE } from "@/constants/CampLayout";
 import { type PeopleSheet } from "@/constants/CampPeople";
 import { SIZE } from "@/constants/SceneScale";
 import { emitFx } from "@/siege-engine/fx";
-import { siegeTag } from "@/siege-engine/tag";
+import { siegeTag, useSiegeEngineOn } from "@/siege-engine/tag";
 import { CoastArt, guideIds } from "../Coast";
 import { FrontArt, MarchArt } from "../FrontArt";
 import { Knocker, useWalk, Walker } from "./people";
@@ -75,7 +75,7 @@ export function Shipyard({ front, stage, busy, scale, quiet, builder }: { front:
 	return <>
 		<Animated.View testID={"stocks-" + stage} pointerEvents="none" {...siegeTag({ siege: "back", siegeGlow: "yes" })} style={[{ position: "absolute", left: 0, top: (GROUND - 15) * scale }, way]}>
 			{/* the last stage is the ship herself, as she will lie at the pier */}
-			{stage < 4 ? <Sprite name="ship" frame={stage} k={scale / 6} /> : <Ship x={12.5} floor={15} water={15} set={false} under={false} quiet scale={scale} />}
+			{stage < 4 ? <Sprite name="ship" frame={stage} k={scale / 8} /> : <Ship x={12.5} floor={15} water={15} ashore set={false} under={false} quiet scale={scale} />}
 		</Animated.View>
 		{front.launch && !quiet ? <Pushers way={roll} inset={inset} scale={scale} sheet={builder} /> : null}
 		{busy && <Scaffold x={SITE.stocks} w={24} h={12} scale={scale} />}
@@ -136,9 +136,9 @@ export function Bell({ front, scale, quiet }: { front: Front; scale: number; qui
 export function MineSite({ front, scale, quiet, builder }: { front: Front; scale: number; quiet: boolean; builder: PeopleSheet }) {
 	const mine = mineOf(front);
 	if (!mine) return null;
-	const first = mine.tech === 1 ? 0 : 3, open = (front.mine ?? 0) >= mine.coins, k = scale / 6;
+	const first = mine.tech === 1 ? 0 : 3, open = (front.mine ?? 0) >= mine.coins, k = scale / 8;
 	return <>
-		<View testID={"mine-" + (open ? "open" : "shut")} pointerEvents="none" {...siegeTag({ siege: "back", siegeGlow: "yes", ...(open ? { siegeLight: "window" as const } : {}) })} style={{ position: "absolute", left: SITE.mine * scale - 42 * k, top: GROUND * scale - 64 * k }}>
+		<View testID={"mine-" + (open ? "open" : "shut")} pointerEvents="none" {...siegeTag({ siege: "back", siegeGlow: "yes", ...(open ? { siegeLight: "window" as const } : {}) })} style={{ position: "absolute", left: SITE.mine * scale - 56 * k, top: GROUND * scale - 85 * k }}>
 			{open && !quiet ? <SpriteLoop name="mine" from={first + 1} count={2} ms={620} k={k} /> : <Sprite name="mine" frame={first + Number(open)} k={k} />}
 		</View>
 		{!quiet && (open || !!front.mine) && <Knocker sheet={builder} scale={scale} x={SITE.mine - 9} phase={.2} silent={open} />}
@@ -158,8 +158,8 @@ export function crewOf(front: Front, levels: { wall: number; tower: number }): H
 	];
 	return hands.slice(0, 8);
 }
-/** The place of hand `i` on the deck, cells from the middle of the ship: forward of the rider. */
-export const deckSpot = (i: number) => -7 + (i % 8) * 1.35;
+/** The place of hand `i` of `n` on the deck, cells from the middle of the ship: from the bow to the mast, and the rider behind it. */
+export const deckSpot = (i: number, n: number) => -7.2 + i * Math.min(1.3, 5.6 / Math.max(1, n - 1));
 
 /** One of the crew in a box four cells wide, his feet at its lower edge, looking west with `flip`. */
 export function HandArt({ hand, scale, walk = false, flip = false, folk }: { hand: Hand; scale: number; walk?: boolean; flip?: boolean; folk: { archer: PeopleSheet; builder: PeopleSheet } }) {
@@ -174,7 +174,7 @@ export function HandArt({ hand, scale, walk = false, flip = false, folk }: { han
 	}
 	return <View style={box}>{walk ? <MarchArt name={hand.kind} height={h * scale} /> : <FrontArt name={hand.kind} height={h * scale} />}</View>;
 }
-function Boarder({ hand, from, to, scale, quiet, wait, folk }: { hand: Hand; from: number; to: number; scale: number; quiet: boolean; wait: number; folk: { archer: PeopleSheet; builder: PeopleSheet } }) {
+function Boarder({ hand, from, to, berth, scale, quiet, wait, folk }: { hand: Hand; from: number; to: number; /** the middle of the ship */ berth: number; scale: number; quiet: boolean; wait: number; folk: { archer: PeopleSheet; builder: PeopleSheet } }) {
 	const x = useSharedValue(quiet ? to : from);
 	const [goal, setGoal] = useState(quiet ? to : from);
 	useEffect(() => {
@@ -182,8 +182,10 @@ function Boarder({ hand, from, to, scale, quiet, wait, folk }: { hand: Hand; fro
 		return () => clearTimeout(go);
 	}, [to, wait, quiet]);
 	const { moving, dir } = useWalk(x, { to: goal, speed: 8.5, quiet });
-	const place = useAnimatedStyle(() => ({ transform: [{ translateX: (x.value - 2) * scale }] }));
-	if (hand.kind === "archer" || hand.kind === "builder") return <Walker testID="crew" sheet={folk[hand.kind]} scale={scale} from={from} to={goal} speed={8.5} quiet={quiet} face={-1} />;
+	const engine = useSiegeEngineOn();
+	const down = (at: number) => { "worklet"; return engine ? deckDrop(at - berth, true) : 0; };
+	const place = useAnimatedStyle(() => ({ transform: [{ translateX: (x.value - 2) * scale }, { translateY: down(x.value) * scale }] }));
+	if (hand.kind === "archer" || hand.kind === "builder") return <Walker testID="crew" down={down} sheet={folk[hand.kind]} scale={scale} from={from} to={goal} speed={8.5} quiet={quiet} face={-1} />;
 	return <Animated.View testID="crew" pointerEvents="none" style={[{ position: "absolute", left: 0, top: 0 }, place]}>
 		<HandArt hand={hand} scale={scale} walk={moving && !quiet} flip={moving ? dir < 0 : true} folk={folk} />
 	</Animated.View>;
@@ -196,8 +198,8 @@ export function Crew({ hands, inset, since, ashore = false, scale, quiet, folk }
 	const [late] = useState(() => campNow() - since > CREW_MS);
 	return <View testID={ashore ? "crew-ashore" : "crew-boarding"} pointerEvents="none" style={{ position: "absolute", left: 0, top: 0 }} {...siegeTag({ siege: "units" })}>
 		{hands.map((hand, i) => {
-			const deck = berth + deckSpot(i), inland = berth + (ashore ? 110 : 34) + i * 2.4;
-			return <Boarder key={i} hand={hand} scale={scale} quiet={quiet} folk={folk} from={ashore ? deck : late ? deck : inland} to={ashore ? inland : deck} wait={late ? 0 : i * 180} />;
+			const deck = berth + deckSpot(i, hands.length), inland = berth + (ashore ? 110 : 34) + i * 2.4;
+			return <Boarder key={i} berth={berth} hand={hand} scale={scale} quiet={quiet} folk={folk} from={ashore ? deck : late ? deck : inland} to={ashore ? inland : deck} wait={late ? 0 : i * 180} />;
 		})}
 	</View>;
 }

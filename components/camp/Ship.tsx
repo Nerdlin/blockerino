@@ -6,8 +6,9 @@ import { siegeTag } from "@/siege-engine/tag";
 import { GridArt } from "./GridArt";
 import { PIXELATED } from "./parts";
 
-// The ship on the water, in layers of one canvas (scripts/grid_art.py): the hull with her bare mast, the sail over it (rolled up under
-// the yard, falling, or whole), the white water at her foot. Everything moves from picture to picture, nothing is stretched or turned.
+// The ship on the water, in layers of one canvas (scripts/grid_art.py): her far side with the bare mast and the tower, the sail over it
+// (rolled up under the yard, falling, or whole), the side that is turned to us, the white water at her foot. Whoever is aboard stands
+// between the two sides: the near one is drawn over his legs. Everything moves from picture to picture, nothing is stretched or turned.
 
 /** ms the canvas takes to fall from the yard, and to be taken in again */
 export const SAIL_MS = 250;
@@ -20,8 +21,8 @@ export function sailFrame(open: number, wind: number): number {
 	return open < FALL ? Math.max(0, Math.floor(open)) : FALL + Math.floor(wind) % FALL;
 }
 
-/** `set`: the sail is down and full; `under`: she is making way. Her foot is the lower edge of the box, `x` its middle, cells. */
-export function Ship({ x, floor, water, set, under, quiet, scale }: { x: number; floor: number; /** the row of the waterline in the same box */ water: number; set: boolean; under: boolean; quiet: boolean; scale: number }) {
+/** `ashore`: she stands on dry land, whoever comes by passes before her; `set`: the sail is down and full; `under`: she is making way. Her foot is the lower edge of the box, `x` its middle, cells. */
+export function Ship({ ashore, x, floor, water, set, under, quiet, scale }: { ashore?: boolean; x: number; floor: number; /** the row of the waterline in the same box */ water: number; set: boolean; under: boolean; quiet: boolean; scale: number }) {
 	const hull = GRID["ship-hull"]!, sail = GRID["ship-sail"]!, foam = GRID["ship-foam"]!, k = scale / GRID_CELL;
 	const open = useSharedValue(set ? FALL : 0), wind = useSharedValue(0);
 	const first = useRef(true);
@@ -46,7 +47,8 @@ export function Ship({ x, floor, water, set, under, quiet, scale }: { x: number;
 		<View testID="boat-sail" style={{ position: "absolute", left, top, width: sail.w * k, height: sail.h * k, overflow: "hidden" }}>
 			<Animated.Image source={sail.src} resizeMode="stretch" style={[{ position: "absolute", left: 0, top: 0, width: sail.w * sail.frames * k, height: sail.h * k }, PIXELATED, canvas]} />
 		</View>
+		<View testID="boat-side" {...(ashore ? null : siegeTag({ siege: "front", siegeLike: "build" }))} style={{ position: "absolute", left, top }}><GridArt name="ship-side" k={k} /></View>
 		{SHIP_LANTERNS.map(([dx, dy], i) => <View key={i} testID="boat-lantern" {...siegeTag({ siegeLight: "lantern" })} style={{ position: "absolute", left: left + (dx - 1) * k, top: top + (dy - 1) * k, width: 3 * k, height: 3 * k }} />)}
-		{under && !quiet && <View testID="boat-foam" style={{ position: "absolute", left, top: Math.round(water * GRID_CELL - foam.h + 1) * k }}><GridArt name="ship-foam" ms={FOAM_MS} k={k} /></View>}
+		{under && !quiet && <View testID="boat-foam" {...siegeTag({ siege: "front", siegeLike: "build" })} style={{ position: "absolute", left, top: Math.round(water * GRID_CELL - foam.h + 1) * k }}><GridArt name="ship-foam" ms={FOAM_MS} k={k} /></View>}
 	</>;
 }

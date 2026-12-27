@@ -12,7 +12,7 @@ export function gateDestination(inset:number, offset:number, width:number) {
  return margin + Math.min(1,Math.max(0,offset/width)) * (WORLD_W - 2*margin);
 }
 
-export const RALLY = CORE_X + 59;
+export const RALLY = SITE.banner;
 export const ASSAULT_MS = 24000;
 export type Squad = { side: Flank; archers: number; knight: boolean; armour: number };
 /** How many squires stand guard on a side: one for each shield on that side of the keep. */
@@ -173,7 +173,7 @@ export function landmark(x: number, inset = 0, afloat = false): Landmark | null 
 	if (Math.abs(x - SHRINE_X) < 5) return "shrine";
 	if (Math.abs(x - PIER_X - inset) < 10) return "boat";
 	if (Math.abs(x - RIFT_EAST + inset) <= 9) return "heart";
-	if (Math.abs(x - CORE_X - 52) < 6) return "tower";
+	if (Math.abs(x - SITE.tower) < 6) return "tower";
 	return null;
 }
 
