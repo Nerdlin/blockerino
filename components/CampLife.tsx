@@ -5,6 +5,10 @@ import { bowmanAt, engineFloor, riderPpc, SIZE, towerFloor, towerMiddle, towerRo
 import { LOAF_MS, blessing, shopStands, vagrantsHere, passenger as riderGuide, islandOf, beastHere, beastOf, wildHere, type Front, type Station, freshFront, type Assault, type Stray } from "@/constants/CampFront";
 import { farmYield, runeAt } from "@/constants/Runes";
 import { masterExtra } from "@/constants/Doctrines";
+import { taxed } from "@/constants/Edict";
+import { SONG, songOn, type Guest } from "@/constants/Guests";
+import { resonanceAt } from "@/constants/Resonance";
+import { DayGuest } from "./camp/Guests";
 import { CUT_MS, BUILD_MS, farmhands, frontier, plots, sheltered, treeOf } from "@/constants/Frontier";
 import { kinOf, PLOT_TREES, WOOD } from "@/constants/Wildwood";
 import type { Plant } from "@/constants/ForestArt";
@@ -192,8 +196,8 @@ export default function CampLife({ wide = false, towerReady = true, towerLook = 
  * The life of the whole wide camp (CampScene `wide`), in world cells: vagrants and recruiting at the stands outside the walls,
  * farmers in the field, archers on both walls, monsters pouring out of both portals, and the hero riding the length of it all.
  */
-export function CampWorldLife({ heights: built, bowsHeld, hammersHeld, mill = 0, party: coming, wrath = false, batter, slain, plunder, aegis = null, breath = null, eating = false, flap = 0, trader, pour, convoy, loose, dusk = false, raising = null, towerReady = true, shot: volley, engineHit, engineReady, towerLook="classic", clashHit, rob, repair, westWear = 0, eastWear = 0, westDown, eastDown, contact, night = 1, blood = false, season = "summer", burning = false, front = freshFront, tier = 0, stations, passenger, blessed, trained, assault, recruits = [], daylight = true, harvest = false, rifts, hasEngine = false, crew, skyRows = 0, quiet = false, manual, pickup, camp, scale, threat = 0, hero, heroX, gallop, stage = "away", side = "left", payment, sites = [], swinging }: { /** how high every wall and tower stands (Works.ts); without it all are as high as the best */ heights?: Record<Site, number>; /** bows and hammers in the village */ bowsHeld?: number; hammersHeld?: number; /** the farm by the castle */ mill?: number; /** who comes tonight; without it an ordinary raid of that night */ party?: Party; /** they come to avenge a portal */ wrath?: boolean; batter?: (side: "west" | "east") => void; slain?: (kind: Attacker) => void; plunder?: () => boolean; /** the golden shield is up */ aegis?: Aegis | null; /** the crocodile has breathed fire */ breath?: Sweep | null; /** the mount has its head down in the grass */ eating?: boolean; /** changes with every beat of the griffin's wings */ flap?: number;
-	/** the merchant has come to the fire, or left it */ trader?: (here: boolean) => void; /** he has poured out his cart */ pour?: () => void; /** how the bomb on the road is told of (camp/military.tsx) */ convoy?: Convoy; /** the ballista has loosed a bolt */ loose?: (sweep: Sweep) => void;
+export function CampWorldLife({ heights: built, bowsHeld, hammersHeld, mill = 0, party: coming, wrath = false, batter, slain, plunder, aegis = null, breath = null, eating = false, flap = 0, trader, pour, convoy, loose, guest, dusk = false, raising = null, towerReady = true, shot: volley, engineHit, engineReady, towerLook="classic", clashHit, rob, repair, westWear = 0, eastWear = 0, westDown, eastDown, contact, night = 1, blood = false, season = "summer", burning = false, front = freshFront, tier = 0, stations, passenger, blessed, trained, assault, recruits = [], daylight = true, harvest = false, rifts, hasEngine = false, crew, skyRows = 0, quiet = false, manual, pickup, camp, scale, threat = 0, hero, heroX, gallop, stage = "away", side = "left", payment, sites = [], swinging }: { /** how high every wall and tower stands (Works.ts); without it all are as high as the best */ heights?: Record<Site, number>; /** bows and hammers in the village */ bowsHeld?: number; hammersHeld?: number; /** the farm by the castle */ mill?: number; /** who comes tonight; without it an ordinary raid of that night */ party?: Party; /** they come to avenge a portal */ wrath?: boolean; batter?: (side: "west" | "east") => void; slain?: (kind: Attacker) => void; plunder?: () => boolean; /** the golden shield is up */ aegis?: Aegis | null; /** the crocodile has breathed fire */ breath?: Sweep | null; /** the mount has its head down in the grass */ eating?: boolean; /** changes with every beat of the griffin's wings */ flap?: number;
+	/** a guest of the day has reached his place, or left it */ guest?: (id: Guest | null) => void; /** the merchant has come to the fire, or left it */ trader?: (here: boolean) => void; /** he has poured out his cart */ pour?: () => void; /** how the bomb on the road is told of (camp/military.tsx) */ convoy?: Convoy; /** the ballista has loosed a bolt */ loose?: (sweep: Sweep) => void;
 	/** the night is a few seconds away: whoever is outside the walls runs for them */ dusk?: boolean;
 	/** what stands in its scaffold, and how high it was before: nobody is up there */ raising?: { site?: Site; from: number } | null; /** the picture of the great tower has come */ towerReady?: boolean;
 
@@ -409,7 +413,7 @@ export function CampWorldLife({ heights: built, bowsHeld, hammersHeld, mill = 0,
 	const workshop = shopStands(front, "workshop", tier);
 	const warrens = workshop ? WARRENS.slice(0, 1) : WARRENS;
 	const spots = [...open, ...warrens];
-	const catches = catchesOf(open.length, heights.tower), bag = catches + masterExtra(front, catches, today);
+	const catches = catchesOf(open.length, heights.tower), bag = taxed(front, catches + masterExtra(front, catches, today));
 	// the light gift of the altar: the hares and the deer are back in the wood the same day (constants/Isles.ts)
 	const renewed = front.renewed;
 	useEffect(() => {
@@ -491,6 +495,7 @@ export function CampWorldLife({ heights: built, bowsHeld, hammersHeld, mill = 0,
 	const sleepers = asleep && !front.sailing ? [...(beggars > 0 ? [SITE.hearth + 2.5] : []), ...(beggars > 1 ? [SITE.hearth - 2.5] : []), ...strays.map(s => s.x)] : [];
 	const economy = <>
   {pour&&<Merchant front={front} day={!asleep} season={season} pour={pour} present={trader} {...drops}/>}
+  {guest && <DayGuest front={front} day={!asleep && !dusk} scale={scale} quiet={quiet} here={guest} />}
   {!!front.loaves?.length&&<BreadRun loaves={front.loaves} scale={scale} quiet={quiet} sheet={folk("poor")}/>}
   {sleepers.map((x,i)=><Zzz key={"zzz"+i} x={x} scale={scale} quiet={quiet}/>)}
   {trained&&loose&&lookouts.map(({x,level,busy},i)=>busy?null:<React.Fragment key={"ballista"+x}>
@@ -520,7 +525,7 @@ export function CampWorldLife({ heights: built, bowsHeld, hammersHeld, mill = 0,
 			if(type==="farm") return gone["farm"+i]?null:<React.Fragment key={x}>
 				{!quiet && Array.from({ length: farmhands(front.land, i) }, (_, hand) => <PlotFarmer key={hand} index={i} hand={hand} x={x} manor={!!((front.land?.manor ?? 0) & (1 << i))} night={asleep} shelter={west ? refuge.west : refuge.east} from={spawn("farm" + i, STANDS.scythe.x)} sheet={folk("farmer")} scale={scale} />)}
 				{/* two coins from a field, three from one with a stone house: the farms carry the village, until the snow */}
-				{harvest && !winter && Array.from({ length: farmYield(front, i ? "p3" : "p0", farmhands(front.land, i) + 1) + masterExtra(front, farmhands(front.land, i) + 1, today) }, (_, n) => <CoinDrop key={"crop" + n} {...drops} x={x-2+n%4*3+(n>3?1.4:0)} onLost={()=>keep("field")}/>)}
+				{harvest && !winter && Array.from({ length: taxed(front, farmYield(front, i ? "p3" : "p0", farmhands(front.land, i) + 1) + masterExtra(front, farmhands(front.land, i) + 1, today)) }, (_, n) => <CoinDrop key={"crop" + n} {...drops} x={x-2+n%4*3+(n>3?1.4:0)} onLost={()=>keep("field")}/>)}
 			</React.Fragment>;
 			return null;
 		})}
@@ -545,7 +550,7 @@ export function CampWorldLife({ heights: built, bowsHeld, hammersHeld, mill = 0,
 				marked={reachable && work ? { x: work.x, tree: work.tree } : undefined} />}
 		{!front.bomb && !quiet && hammers > 0 && helped.map(at => <Mate key={at} sheet={folk("builder")} scale={scale} at={at} quiet={quiet} cover={asleep && !(reachable && at === building) ? (at < SITE.keep ? cover.west : cover.east) + 3 : undefined} />)}
 		{!winter && mill > 0 && harvest && blessing(front,"harvest") && <CoinDrop {...drops} x={FARM_X + 22} onLost={() => keep("field")} />}
-		{mill > 0 && !gone.field && !winter && harvest && Array.from({ length: farmYield(front, "mill", 1) + bounty + masterExtra(front, 1, today) }, (_, n) => <CoinDrop key={"mill" + n} {...drops} x={FARM_X + 19 - n * 1.6} onLost={() => keep("field")} />)}
+		{mill > 0 && !gone.field && !winter && harvest && Array.from({ length: taxed(front, farmYield(front, "mill", 1) + bounty + masterExtra(front, 1, today)) }, (_, n) => <CoinDrop key={"mill" + n} {...drops} x={FARM_X + 19 - n * 1.6} onLost={() => keep("field")} />)}
 		{front.barrels ? <BarrelStack n={front.barrels} scale={scale} /> : null}
 		{engineHit && high.west > 0 && <Catapult front={front} line={leftWall} shelter={cover.west + 3} battle={stage === "attack"} asleep={asleep} shot={volley?.time ?? 0} incendiary={!!volley?.fire} scale={scale} quiet={quiet}
 			sheet={folk("builder")} season={season} gone={gone} back={gunnerBack} blow={engineHit} ready={engineReady} />}
@@ -554,6 +559,7 @@ export function CampWorldLife({ heights: built, bowsHeld, hammersHeld, mill = 0,
 	const gateOf = { west: leftWall, east: rightWall }, downOf = { west: !!westDown, east: !!eastDown };
 	/** as far as a bow at `x` carries beyond the wall of its side; with that broken, as far around the castle */
 	const reach = (side: "west" | "east", x: number) => BOW_REACH + (downOf[side] ? 10 : Math.abs(x - gateOf[side]));
+	const resonances = { west: resonanceAt(front, "west"), east: resonanceAt(front, "east") }, sung = songOn(front);
 	const bows: Bow[] = stage === "away" ? [] : (["west", "east"] as const).flatMap(side => [
 		// the keys of whoever is robbed: the first of the west and of the east, and the hunter, the last of the west
 		...Array.from({ length: wallLevel > 0 ? bowSlots : Math.min(1, archers) }, (_, i) => i).filter(i => !gone[side === "east" ? i ? "" : "east" : i === 0 ? "west" : i === bowSlots - 1 ? "hunter" : ""])
@@ -565,7 +571,9 @@ export function CampWorldLife({ heights: built, bowsHeld, hammersHeld, mill = 0,
 		})),
 	]).concat(trained ? [] : lookouts.flatMap(({ site, x, manX, row }) => gone["tower" + plotOf(site)] ? []
 		// the man of the great tower east of the hall is the last who shoots there once the wall is lost
-		: [{ id: "tower" + site, side: x < SITE.keep ? "west" as const : "east" as const, x: manX, row: row - 1.9, over: 0, reach: TOWER_REACH, rune: runeAt(front, site), pace: towerSpeed }]));
+		: [{ id: "tower" + site, side: x < SITE.keep ? "west" as const : "east" as const, x: manX, row: row - 1.9, over: 0, reach: TOWER_REACH, rune: runeAt(front, site), pace: towerSpeed }]))
+		// the runes of a side that answer one another, and the song of the minstrel
+		.map((bow: Bow) => ({ ...bow, resonance: resonances[bow.side], ...(sung ? { pace: (bow.pace ?? 1) / SONG } : {}) }));
 	const blades: Blade[] = !stations ? [] : (["west", "east"] as const).flatMap(side => !downOf[side] ? [] : teamFor(front, side).flatMap((team, i) => team === front.assault?.squad ? [] : [{ id: "blade" + side + i, side, x: squadPostX(front, stations, front.squads!.indexOf(team)), power: team.knight ? 2 : 1 }]));
 	const party = coming ?? raidParty({ ...front, here: night - 1 }, blood ? "blood" : "ordinary");
 	const doings = <LitterContext.Provider value={litter}>{economy}<CampDayContext.Provider value={{ day: !asleep, live: posted.current }}><Invaders {...{ cover, season, front, tier, keep: keepFor(camp.levels).h, stations, assault, leftWall, rightWall, westDown, eastDown, wallLevel: high, party, wrath, night, burning, daylight: !asleep, stage, hero, heroX, gallop, manual, pickup, scale, quiet, folk, contact, clashHit, batter, slain, plunder, blades, aim, disarm, talons, convoy, deck: wallRows, bowman, bows, alert, bounty: litter }} /></CampDayContext.Provider></LitterContext.Provider>;

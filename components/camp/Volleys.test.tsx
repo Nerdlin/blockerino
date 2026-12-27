@@ -121,3 +121,35 @@ it("a burning arrow does the work of two", async () => {
 	expect(plain).toBeGreaterThan(0);
 	expect(await blows(true)).toBe(2 * plain);
 });
+
+describe("two runes that answer one another", () => {
+	/** blows on everybody after `ms`, with one bow of a tower */
+	const after = async (ms: number, at: [Foe["kind"], number][], over: Partial<Bow>, cold: number[] = []) => {
+		const { foes, hurt } = field(...at);
+		cold.forEach(i => { foes.get(at[i][0] + i)!.cold = () => true; });
+		const tree = await fight(foes, [bow(0, over)]);
+		await step(ms);
+		await act(async () => tree.unmount());
+		return hurt;
+	};
+	it("a third more on a brute with the shock, and not on a mask", async () => {
+		// the odd parts of a blow go by chance: .29 is under .3
+		const blow = async (kind: Foe["kind"], resonance?: Bow["resonance"]) => { const { foes, hurt } = field([kind, 256]), tree = await fight(foes, [bow(0, { resonance })], [], () => .29); await step(1400); await act(async () => tree.unmount()); return hurt[kind + 0]; };
+		expect([await blow("brute"), await blow("brute", "shock"), await blow("mask", "shock")]).toEqual([1, 2, 1]);
+	});
+	it("the spark bursts among those who stand close, and only there", async () => {
+		const at: [Foe["kind"], number][] = [["brute", 258], ["brute", 256], ["brute", 248]];
+		const plain = await after(3000, at, { rune: "fire" }), spark = await after(3000, at, { rune: "fire", resonance: "spark" });
+		expect(plain.brute1).toBe(0);
+		expect(spark.brute1).toBeGreaterThan(0);
+		expect([spark.brute0, spark.brute2]).toEqual([plain.brute0, 0]);
+	});
+	it("the superconductor reaches two more of the cold ones", async () => {
+		const at: [Foe["kind"], number][] = [["brute", 260], ["brute", 258], ["brute", 256], ["brute", 250], ["brute", 248]];
+		const plain = await after(8000, at, { rune: "bolt" }, [3, 4]), more = await after(8000, at, { rune: "bolt", resonance: "conductor" }, [3, 4]);
+		expect([plain.brute3, plain.brute4]).toEqual([0, 0]);
+		expect(more.brute3).toBeGreaterThan(0);
+		expect(more.brute4).toBeGreaterThan(0);
+		expect(more.brute1).toBe(plain.brute1);
+	});
+});

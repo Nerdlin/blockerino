@@ -8,6 +8,7 @@ import CampFullscreen from "./CampFullscreen";
 import CampLegends from "./CampLegends";
 import CampBonuses, { BUILDING_COLORS, bonusStates, bonusSummary } from "./CampBonuses";
 import { Fold } from "./camp/Fold";
+import CampChronicle, { chronicleNote } from "./CampChronicle";
 import { useLegends, type LegendState } from "@/constants/Legends";
 import CampFolkLooks from "./CampFolkLooks";
 import { fitFontSize } from "@/constants/FitName";
@@ -45,7 +46,7 @@ export default function CampMenu({ sortie, board }: { /** the way to the board, 
 	const [tab, setTab] = useState<"camp" | "board">("camp");
 	const [expanded, setExpanded] = useState(false);
 	// one shelf at a time, all of them shut at first: the camp itself is what the screen is for
-	const [unfolded, setUnfolded] = useState<"memo" | "hero" | "looks" | null>(null);
+	const [unfolded, setUnfolded] = useState<"memo" | "chronicle" | "hero" | "looks" | null>(null);
 	// the level the looks are shown at, so every level of a look can be seen before buying
 	const [previewLevel, setPreviewLevel] = useState(CAMP_MAX_LEVEL);
 	// three looks of a building side by side, sized by the room the grid really has
@@ -96,7 +97,7 @@ export default function CampMenu({ sortie, board }: { /** the way to the board, 
 		}
 		return result.ok;
 	};
-	const fold = (id: "memo" | "hero" | "looks") => {
+	const fold = (id: "memo" | "chronicle" | "hero" | "looks") => {
 		setUnfolded((now) => (now === id ? null : id));
 		setNote(null);
 		void playSfx("menuClick");
@@ -222,6 +223,9 @@ export default function CampMenu({ sortie, board }: { /** the way to the board, 
 			{tab === "camp" && <>
 			<Fold id="memo" title={t("camp.memo.title")} note={memo.text} noteTone={memo.tone} open={unfolded === "memo"} onToggle={() => fold("memo")}>
 				<CampBonuses states={bonuses} districts={camp.districts} doctrines={front.doctrines} />
+			</Fold>
+			<Fold id="chronicle" title={t("chronicle.title")} note={chronicleNote(front, t)} open={unfolded === "chronicle"} onToggle={() => fold("chronicle")}>
+				<CampChronicle front={front} />
 			</Fold>
 			<Fold id="hero" title={t("camp.tab.hero")} note={t("camp.legends.note", { name: t(`camp.hero.item.legend.${worn}`), n: legends.filter((it) => it.open).length, all: legends.length })} open={unfolded === "hero"} onToggle={() => fold("hero")}>
 				<CampLegends legends={legends} worn={worn} width={Math.min(width - 48, 420)} onChoose={chooseLegend} />

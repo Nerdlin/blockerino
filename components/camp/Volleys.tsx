@@ -7,6 +7,7 @@ import { RALLY, rallied } from "@/constants/HeroSkill";
 import { FIRE_ARROW } from "@/constants/SortieGift";
 import { BOUNTY, BURN_BLOW, BURN_MS, CHAIN, chainFrom, type Rune } from "@/constants/Runes";
 import { deepBlow } from "@/constants/Colossus";
+import { coldFrom, shockBlow, SPARK, type Resonance } from "@/constants/Resonance";
 import { RHYTHM } from "@/constants/Doctrines";
 import type { SharedValue } from "react-native-reanimated";
 import { BLADE_MS, BLADE_REACH, BOW_AIM, BOW_RELOAD_MS } from "@/constants/Raids";
@@ -18,7 +19,7 @@ import { emitFx } from "@/siege-engine/fx";
 import { useSiegeEngineOn } from "@/siege-engine/tag";
 
 /** One archer: where he stands and shoots from, and how far. */
-export type Bow = { id: string; x: number; row: number; /** cells of wall over his bow */ over?: number; side: "west" | "east"; reach: number; /** the rune in his tower */ rune?: Rune; /** what is left of his pause between two arrows (Camp.towerPace) */ pace?: number };
+export type Bow = { id: string; x: number; row: number; /** cells of wall over his bow */ over?: number; side: "west" | "east"; reach: number; /** the rune in his tower */ rune?: Rune; /** what it and the wall of his side make together (Resonance.ts) */ resonance?: Resonance; /** what is left of his pause between two arrows (Camp.towerPace) */ pace?: number };
 /** A man with a blade at a wall that is broken. */
 export type Blade = { id: string; x: number; side: "west" | "east"; power: number };
 type Shot = { key: number; rune?: Rune; from: number; row: number; over?: number; x: number; to: number; ms: number };
@@ -85,20 +86,30 @@ export function Volleys({ bows, blades, stage, swift, fiery = false, rhythm, blo
 					const foe = foes.get(mark.key);
 					if (!foe) return;
 					// the part of a blow over one goes by chance
-					const whole = (burns ? FIRE_ARROW : 1) * might, damage = Math.floor(whole + 1e-9) + Number(roll() < whole % 1 - 1e-9), at = place(foe)?.x;
+					const whole = (burns ? FIRE_ARROW : 1) * might * shockBlow(foe.kind, bow.resonance), damage = Math.floor(whole + 1e-9) + Number(roll() < whole % 1 - 1e-9), at = place(foe)?.x;
 					deal(foe, damage, rune);
 					if (!rune || at === undefined) return;
+					// the storm spark: what he burns with bursts, and whoever is close to it is hurt with him
+					if (bow.resonance === "spark") later(BURN_MS, () => {
+						const still = foes.get(mark.key), heart = (still && place(still)?.x) ?? at;
+						emitFx({ t: "rune", kind: "fire", x: heart });
+						for (const near of [...foes.values()]) { const p = place(near); if (near !== still && p && Math.abs(p.x - heart) <= SPARK.reach) { deal(near, SPARK.blow, "fire"); emitFx({ t: "arc", x: heart, toX: p.x }); } }
+					});
 					if (rune === "fire") later(BURN_MS, () => { const still = foes.get(mark.key); if (still) { deal(still, BURN_BLOW, rune); const x = place(still)?.x; if (x !== undefined) emitFx({ t: "rune", kind: "fire", x }); } });
 					else if (rune === "ice") foe.chill?.();
-					else if (rune === "bolt") {
-						if (shot % CHAIN.every) return;
-						let from = at;
-						for (const next of chainFrom([...foes].flatMap(([k, f]) => { const p = place(f); return p ? [{ key: k, x: p.x, foe: f }] : []; }), mark.key, at)) {
-							emitFx({ t: "arc", x: from, toX: next.x });
-							deal(next.foe, CHAIN.blow, rune);
-							from = next.x;
-						}
-					} else if (foe.left() <= 0 && paid < BOUNTY.most) { paid += BOUNTY.coin; now.current.bounty?.(bow.x); }
+					if (rune === "bolt" || (rune === "ice" && bow.resonance === "conductor")) {
+						if (shot % CHAIN.every === 0) {
+							const near = [...foes].flatMap(([k, f]) => { const p = place(f); return p ? [{ key: k, x: p.x, foe: f, cold: !!f.cold?.() }] : []; });
+							const chain = rune === "bolt" ? chainFrom(near, mark.key, at) : [], struck = new Set([mark.key, ...chain.map((it) => it.key)]);
+							let from = at;
+							// the superconductor finds two more of those who are cold
+							for (const next of [...chain, ...(bow.resonance === "conductor" ? coldFrom(near, struck, at) : [])]) {
+								emitFx({ t: "arc", x: from, toX: next.x });
+								deal(next.foe, CHAIN.blow, "bolt");
+								from = next.x;
+							}
+						} else if (rune === "bolt") return;
+					} else if (rune === "gold" && foe.left() <= 0 && paid < BOUNTY.most) { paid += BOUNTY.coin; now.current.bounty?.(bow.x); }
 					emitFx({ t: "rune", kind: rune, x: at });
 				});
 			}

@@ -1199,6 +1199,48 @@
   ],
   "frames": 4
  },
+ "guest-trader-walk": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 4
+ },
+ "guest-trader": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 4
+ },
+ "guest-scout-walk": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 4
+ },
+ "guest-scout": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 4
+ },
+ "guest-minstrel-walk": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 4
+ },
+ "guest-minstrel": {
+  "cell": [
+   32,
+   32
+  ],
+  "frames": 4
+ },
  "shed": {
   "cell": [
    48,

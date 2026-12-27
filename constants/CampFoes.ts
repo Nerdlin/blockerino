@@ -13,6 +13,7 @@ export type Foe = {
 	/** he has somebody in his claws, or runs home with what he took: he is shot at first */ urgent?: () => boolean;
 	/** blows he still bears */ left: () => number;
 	hurt: (damage: number) => void;
+	/** he has the cold in him, by an arrow or by the rime before a wall */ cold?: () => boolean;
 	/** an arrow of ice has hit him: he walks slower for a while (Runes.ts) */ chill?: () => void;
 };
 /** What the wall of a side does to whoever stands before it: rime on the ground, and until when its light has blinded them. */

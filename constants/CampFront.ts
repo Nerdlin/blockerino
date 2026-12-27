@@ -5,6 +5,7 @@ import { remembered } from "./Cutscene";
 import { merchantGone } from "./MerchantWood";
 import { campGone } from "./Edge";
 import { isWinter } from "./CampCalendar";
+import { taxed } from "./Edict";
 import { ageRunes } from "./Runes";
 import { cliffStone, isleDawn, strikeNest } from "./Isles";
 import { colossusRests } from "./Colossus";
@@ -100,6 +101,9 @@ export type Front = {
 	/** gems the hermits have cost beyond the first of each */ dues?: number;
 	/** blows the portal with the tentacles by the pier still bears; 0 once it is broken, nothing written while nobody has touched it */ dock?: number;
 	/** vagrants by the fire of this island; two while nothing is written */ vagrants?: number;
+	/** who came by day the last time (Guests.ts), and the morning the next one is due; the day whose night the minstrel sings for */
+	guest?: import("./Guests").Visit; visit?: number; song?: number;
+	/** the edict of this winter (Edict.ts) */ edict?: import("./Edict").Edict;
 	/** hired men the village has no work for yet: they wait by the castle for the first place that falls free */ spare?: number;
 	hermit?: "riding" | "tower";
 	/** a hermit who was set down on the way: he waits right there for a coin */ resting?: { guide: Guide; x: number };
@@ -546,7 +550,7 @@ function crossSea(f:Front):Front{
   ...(prior?only(prior,ISLE_OWN):{}),...(prior?.runes?{runes:standing(prior.runes,land)}:{})};
 }
 /** What stays behind on an island, and what goes along with him over the sea, beside all that is named above. */
-const ISLE_OWN=["runes","doctrines","monolith","altar","crypt"] as const, KINGS_OWN=["scenes","skill","supply","cards","shards","dark","light","colossus","dues","spare","known"] as const;
+const ISLE_OWN=["runes","doctrines","monolith","altar","crypt"] as const, KINGS_OWN=["scenes","skill","supply","cards","shards","dark","light","colossus","dues","spare","known","guest","visit","song","edict"] as const;
 function only<T extends object,K extends keyof T>(from:T,keys:readonly K[]):Pick<T,K>{
  return Object.fromEntries(keys.filter(key=>from[key]!==undefined).map(key=>[key,from[key]])) as Pick<T,K>;
 }
@@ -641,7 +645,7 @@ export function canPayAt(front: Front, slot: Station, tier: number) {
 		case "pikes": return shopOpen(front, "pikes", tier) && !front.pikes;
 		case "deposit": return tier >= 2 && (front.proceeds ?? 0) < BANK_ROOM;
 		case "caravan": return tier >= 2 && !front.caravan && !isWinter(front.days);
-		case "westShield": case "eastShield": return tier >= 2 && group.length < SHIELDS;
+		case "westShield": case "eastShield": return tier >= 2 && group.length < SHIELDS && (front.squads?.length ?? 0) < 2 * SHIELDS;
 		case "westCoin": case "eastCoin": return group.some(team => team.armour < wears(team)) && !front.assault;
 		case "forge": return shopOpen(front, "forge", tier) && !front.assault && !!front.squads?.some(team => !team.knight);
 		case "barrel": return shopOpen(front, "workshop", tier) && !!front.engine && (front.barrels ?? 0) < BARRELS_MOST;
@@ -721,7 +725,7 @@ export function settleAtDawn(was: Front): Front {
 	if(front.lent) front={...front,lent:undefined};
 	if(front.cracked) front={...front,cracked:undefined};
 	if(front.horn||front.decay) front={...front,horn:undefined,decay:Math.max(0,(front.decay??0)-1)};
-	const interest = interestOn(front.proceeds);
+	const interest = taxed(front, interestOn(front.proceeds));
 	if (!front.deposit && !front.caravan && !interest) return front;
 	// `deposit`: a save from when he was lent a single coin for a day
 	const proceeds = (front.proceeds ?? 0) + interest + (front.deposit ? 2 : 0) + (front.caravan ? 3 : 0);

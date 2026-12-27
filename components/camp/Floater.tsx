@@ -38,7 +38,7 @@ const LIES_MS = 1900, SINKS_MS = 700;
 
 /** A flyer of the raid: over the wall, down on somebody of the camp and away with him, unless an archer brings it down (constants/Floater.ts). */
 export function Floater({ stage, flank, portal, hover, delay, march = MARCH_MS, level, slain, talons, heroX, manual, pickup, scale, quiet }: {
-	stage: GreedStage; flank: Flank; portal: number; /** before the wall */ hover: number; delay: number; /** ms from the call to the wall */ march?: number; /** how seasoned it is */ level?: number; talons?: Talons; slain?: (kind: "flyer") => void;
+	stage: GreedStage; flank: Flank; portal: number; /** before the wall */ hover: number; delay: number; /** ms from the call to the wall */ march?: number; /** how seasoned it is */ level?: number; talons?: Talons; slain?: (kind: "flyer", x?: number) => void;
 	heroX?: SharedValue<number>; manual?: SharedValue<number>; pickup?: () => void; scale: number; quiet: boolean;
 }) {
 	const [prey, setPrey] = useState<Prey>();
@@ -71,7 +71,7 @@ export function Floater({ stage, flank, portal, hover, delay, march = MARCH_MS, 
 		now.current = { ...now.current, end: next, holding: false };
 		setHolding(false);
 		setEnd(next);
-		if (how === "shot") { slain?.("flyer"); emitFx({ t: "foeDown", x: at.x, big: false }); }
+		if (how === "shot") { slain?.("flyer", at.x); emitFx({ t: "foeDown", x: at.x, big: false }); }
 	};
 
 	// in out of the dark

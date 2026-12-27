@@ -8,6 +8,7 @@ import { blessing, BOMB_FROM, bombTarget, trained as specialist, portalX, riftGu
 import { lootOf, WRATH_WAKES_MS, type Party } from "@/constants/Raids";
 import { type FolkRole } from "@/constants/CampFolk";
 import { holds } from "@/constants/Doctrines";
+import { ALCHEMY_EVERY, resonanceAt } from "@/constants/Resonance";
 import { DARK } from "@/constants/Isles";
 import { type HeroWear } from "@/constants/CampHero";
 import { type PeopleSheet } from "@/constants/CampPeople";
@@ -117,15 +118,21 @@ export function Invaders({ cover, season, front, tier, keep, stations, assault, 
 	// after a portal breaks the ground shakes first: they pour out of the ruins a little later
 	const wakes = wrath ? WRATH_WAKES_MS : 0, march = MARCH_MS + wakes;
 	const mount = hero?.legend === "none" ? hero.mount : "", rider = hero ? heroX : undefined, level = party.level;
+	// gold and an element together: every third of them who falls on that side leaves a coin where he lies
+	const golden = { west: resonanceAt(front, "west") === "alchemy", east: resonanceAt(front, "east") === "alchemy" }, falls = useRef({ west: 0, east: 0 });
+	const fell = (flank: "west" | "east") => (kind: Attacker, x?: number) => {
+		slain?.(kind);
+		if (golden[flank] && ++falls.current[flank] % ALCHEMY_EVERY === 0 && x !== undefined) { bounty?.(x); emitFx({ t: "rune", kind: "gold", x }); }
+	};
 	const raider = (kind: Attacker, i: number, flank: "west" | "east") => {
 		const west = flank === "west", down = west ? westDown : eastDown, gate = west ? leftWall : rightWall;
 		// a long train of them sets out closer together, or the last would never get there in time
 		const gap = Math.min(SPAWN_GAP_MS, 9000 / Math.max(1, party[flank].length));
 		const delay = Math.round(OPEN_MS + wakes + i * gap) + (west ? 0 : 300);
-		if (kind === "flyer") return <Floater flank={flank} stage={stage} portal={portalX(front, flank)} hover={west ? held.current.left - 7 : held.current.right + 7} heroX={rider} {...{ delay, march, level, slain, talons, manual, pickup, scale, quiet }} />;
+		if (kind === "flyer") return <Floater flank={flank} stage={stage} portal={portalX(front, flank)} hover={west ? held.current.left - 7 : held.current.right + 7} heroX={rider} slain={fell(flank)} {...{ delay, march, level, talons, manual, pickup, scale, quiet }} />;
 		return <Greed combat={{ front, side: flank, hit: clashHit, gate, pikes: !!pikemen, night, down, deck, archer: bowman?.(flank, 0), batter }} galloping={gallop} heroX={rider} loot={lootOf(kind, i)}
 			burning={west && burning && !westDown && back(kind, i) + MONSTER_SIZE / 2 <= FIRE_REACH} startAt={portalX(front, flank) - MONSTER_SIZE / 2} endAt={west ? westEnd(kind, i) : eastEnd(kind, i)}
-			{...{ kind, delay, march, level, mount, disarm, aim, contact, quiet, manual, pickup, stage, scale, slain, plunder }} />;
+			slain={fell(flank)} {...{ kind, delay, march, level, mount, disarm, aim, contact, quiet, manual, pickup, stage, scale, plunder }} />;
 	};
 	return <>
 		<HeroLoot chase={front.chase} bows={bows} {...drops} />

@@ -2,7 +2,7 @@ import { campNow, setTimeout, clearTimeout, setInterval, clearInterval } from "@
 import { siegeTag, useSiegeEngineOn } from "@/siege-engine/tag";
 import { BREATH_BITE_MS, BREATH_BURNS, burnsAt, GLOOM_LAG, GLOOM_PACE, GLOOM_REACH, pounce, POUNCE_DAMAGE, POUNCE_REACH, small } from "@/constants/MountPowers";
 import { BOLT_DAMAGE, STONE_REACH, boltReaches, FoesContext, SpellContext, SweepContext, wardPace, WardsContext } from "@/constants/CampFoes";
-import { CHILL } from "@/constants/Runes";
+import { CHILL, rimePace } from "@/constants/Runes";
 import { spellPace } from "@/constants/HeroSkill";
 import { GRID_CELL } from "@/constants/GridArt";
 import { blessing, portalX, type Attacker, type Front } from "@/constants/CampFront";
@@ -31,7 +31,7 @@ export type GreedStage = "away" | "walk" | "attack" | "die";
  * sheet for each (greed-walk, greed-attack, greed-death). `stage` is set from outside so a whole raid moves together; nobody dies by
  * the clock: an arrow, a blade, the fire or the morning has to find him (constants/CampFoes.ts is where they look).
  */
-export function Greed({ mount,galloping,disarm, spat = false, aim, combat, contact, kind = "raider", burning = false, quiet, stage, scale, startAt, endAt, delay, march = MARCH_MS, level, doom, loot = 0, slain, plunder, heroX, manual, pickup }: { /** what the rider sits on */ mount?:string;galloping?:SharedValue<number>;/** a blow lands at `x`; `high` is one that reaches the men on the walls. True when it took something from somebody */ disarm?:(x:number,high:boolean)=>boolean|void; /** the brute has just spat it out */ spat?: boolean; aim?:(id:number,at?:number)=>void; combat?: {front:Front; side:"west"|"east"; hit?:(side:"west"|"east")=>void; gate:number; pikes:boolean; night?:number; down?:boolean; /** how high the top of the wall is */ deck?: number; /** where the first archer behind it stands */ archer?: number; /** a stone of the brute strikes the wall */ batter?:(side:"west"|"east")=>void}; contact?: Contact; kind?: Attacker; burning?: boolean; quiet: boolean; manual?: SharedValue<number>; pickup?: () => void; /** the monarch, whom he goes for */ heroX?: SharedValue<number>; stage: GreedStage; scale: number; startAt: number; endAt: number; /** ms after the call before he sets out */ delay: number; /** ms from the call to the wall */ march?: number; /** how seasoned he is (Raids.hpOf) */ level?: number; /** ms into the attack when he falls by himself: only for a scene that has nobody to fight him */ doom?: number; /** coins he drops */ loot?: number; /** he is down */ slain?: (kind: Attacker) => void; /** he stands in the yard of the castle: true when there was a coin to take from the banker */ plunder?: () => boolean }) {
+export function Greed({ mount,galloping,disarm, spat = false, aim, combat, contact, kind = "raider", burning = false, quiet, stage, scale, startAt, endAt, delay, march = MARCH_MS, level, doom, loot = 0, slain, plunder, heroX, manual, pickup }: { /** what the rider sits on */ mount?:string;galloping?:SharedValue<number>;/** a blow lands at `x`; `high` is one that reaches the men on the walls. True when it took something from somebody */ disarm?:(x:number,high:boolean)=>boolean|void; /** the brute has just spat it out */ spat?: boolean; aim?:(id:number,at?:number)=>void; combat?: {front:Front; side:"west"|"east"; hit?:(side:"west"|"east")=>void; gate:number; pikes:boolean; night?:number; down?:boolean; /** how high the top of the wall is */ deck?: number; /** where the first archer behind it stands */ archer?: number; /** a stone of the brute strikes the wall */ batter?:(side:"west"|"east")=>void}; contact?: Contact; kind?: Attacker; burning?: boolean; quiet: boolean; manual?: SharedValue<number>; pickup?: () => void; /** the monarch, whom he goes for */ heroX?: SharedValue<number>; stage: GreedStage; scale: number; startAt: number; endAt: number; /** ms after the call before he sets out */ delay: number; /** ms from the call to the wall */ march?: number; /** how seasoned he is (Raids.hpOf) */ level?: number; /** ms into the attack when he falls by himself: only for a scene that has nobody to fight him */ doom?: number; /** coins he drops */ loot?: number; /** he is down */ slain?: (kind: Attacker, x?: number) => void; /** he stands in the yard of the castle: true when there was a coin to take from the banker */ plunder?: () => boolean }) {
 	const [fallen, setFallen] = React.useState(false);
 	const [hits, setHits] = React.useState(0);
 	const hp = hpOf(kind, level);
@@ -96,7 +96,7 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 		man.fallen = true;
 		setDropX(seenAt());
 		setFallen(true);
-		told.current?.(kind);
+		told.current?.(kind, seenAt());
 		emitFx({ t: "foeDown", x: seenAt(), big: kind === "brute" });
 	};
 	const flash = useRef((key: number) => { void key; });
@@ -364,9 +364,9 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 	const alive = !fallen && !home && !gone && (stage === "walk" || stage === "attack");
 	useEffect(() => {
 		if (!foes || !alive) return;
-		foes.set(foeKey, { kind, at: () => (fade.value < .5 ? null : seenAt()), left: () => (current.current.fallen ? 0 : hp - current.current.hits), urgent: () => laden, hurt: n => hurt.current(n), chill: () => { cold.value = campNow() + CHILL.ms; } });
+		foes.set(foeKey, { kind, at: () => (fade.value < .5 ? null : seenAt()), left: () => (current.current.fallen ? 0 : hp - current.current.hits), urgent: () => laden, hurt: n => hurt.current(n), chill: () => { cold.value = campNow() + CHILL.ms; }, cold: () => campNow() < cold.value || (!!ward?.ice && rimePace(kind, (seenAt() - ward.gate) * ward.out) < 1) });
 		return () => { foes.delete(foeKey); };
-	}, [foes, foeKey, alive, fade, x, laden, cold]);
+	}, [foes, foeKey, alive, fade, x, laden, cold, ward]);
 	const struck = useRef(0);
 	useEffect(() => {
 		// every blow that does not finish it knocks it back for a moment; in the style only, the walk goes on

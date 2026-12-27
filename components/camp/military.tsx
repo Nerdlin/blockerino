@@ -7,6 +7,7 @@ import { FrontArt, MarchArt } from "../FrontArt";
 import { SITE } from "@/constants/CampLayout";
 import { useWalk, Walker } from "./people";
 import { emitFx } from "@/siege-engine/fx";
+import { shieldsLeft } from "@/constants/Shift";
 import { canPayAt, BOMB_FROM, convoyStep, convoyWaits, SHIELDS, SMITH_MS, shopStands, type Front, type Station, type Assault, ASSAULT_MS } from "@/constants/CampFront";
 import Svg, { Path } from "react-native-svg";
 import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useDerivedValue, useFrameCallback, useSharedValue, withRepeat, withTiming, type SharedValue } from "react-native-reanimated";
@@ -272,7 +273,7 @@ function Squad({ hunter, fresh, post, from, west, knight, gone, armour, archers,
 	const x = useSharedValue(from ?? post);
 	const [joined, setJoined] = React.useState(fresh && !quiet ? 0 : 4);
 	const patrol = day && !alert && forge === undefined && joined >= archers;
-	const { moving, dir: heading } = useWalk(x, { to: post, roam: patrol ? 5 : 0, speed: horn ? Math.max(FOLK_RUN, Math.abs(post - x.value) / HORN_S) : !day ? FOLK_RUN : 6, roamSpeed: 1.5, pause: 4000, quiet });
+	const { moving, dir: heading } = useWalk(x, { to: post, roam: patrol ? 5 : 0, speed: horn || Math.abs(post - x.value) > 60 ? Math.max(FOLK_RUN, Math.abs(post - x.value) / HORN_S) : !day ? FOLK_RUN : 6, roamSpeed: 1.5, pause: 4000, quiet });
 	const errand = useSharedValue(0);
 	const away = forge === undefined ? 0 : forge - post;
 	const smith = useWalk(errand, { to: away, speed: forge === undefined ? 8 : Math.max(8, Math.abs(away) / SMITH_MS * 1250), quiet });
@@ -335,7 +336,7 @@ export function MilitaryPosts({ front, stations, scale, tier, quiet, sheet, aler
 	return <>
 		{(["west", "east"] as const).map(side => {
 			const slot = side === "west" ? "westShield" : "eastShield";
-			return <Stall key={side} testID={"post-" + slot} tool="shield" left={SHIELDS - taken(side)} x={stations[slot]} scale={scale} tag={siegeTag({ siege: "build", ...(taken(side) < SHIELDS ? { siegeGlow: "yes" as const } : {}) })} />;
+			return <Stall key={side} testID={"post-" + slot} tool="shield" left={Math.min(SHIELDS - taken(side), shieldsLeft(front, side))} x={stations[slot]} scale={scale} tag={siegeTag({ siege: "build", ...(shieldsLeft(front, side) ? { siegeGlow: "yes" as const } : {}) })} />;
 		})}
 		{tier === 6 && !front.hp.east && !front.bomb && !front.detonated && rack("bomb")}
 		{shopStands(front, "forge", tier) && rack("forge")}
