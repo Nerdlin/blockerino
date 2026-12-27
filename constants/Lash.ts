@@ -1,9 +1,9 @@
 // The one tentacle of the portal by the pier (CampFront.ts, DOCK_HP): it hangs before the opening while nobody is near, rises like a
-// whip over whoever comes within its reach, and comes down flat along the ground. There is time to ride out from under it. A squad
+// whip over whoever comes within its reach, and comes down flat along the ground. It is quick: whoever sees it rise has half a second. A squad
 // stands its ground and pays with a coin of its armour each time, for as long as the thing lives; the rider is thrown back.
 
 /** cells from its middle to the tip of the tentacle on the ground; ms it is held up, lies on the ground, and rests before the next one */
-export const LASH = { reach: 10, wind: 900, lies: 420, rests: 2300, throws: 13, throwMs: 340 } as const;
+export const LASH = { reach: 10, wind: 460, lies: 260, rests: 1500, throws: 13, throwMs: 340 } as const;
 export type LashPose = "rest" | "wind" | "down";
 /** Between two blows of a squad there is exactly one of the tentacle: it falls with the blow. */
 export const SQUAD_BEAT = 2000;
@@ -31,8 +31,13 @@ export const within = (x: number, dock: number) => {
 export const thrownTo = (x: number, dock: number) => Math.max(x, dock + 4) + LASH.throws;
 
 /** Its pictures, as scripts/signature_art.py lays them side by side. */
-export const DOCK_FRAMES = { rest: 0, breathe: 1, wind: 2, down: 3, hurt: 4, torn: 5, sinks: 6, remains: 7 } as const;
+export const DOCK_FRAMES = { rest: 0, breathe: 1, wind: 2, down: 3, hurt: 4, torn: 5, sinks: 6, remains: 7, swell: 8, heave: 9, whip: 10 } as const;
+/** The breath of it: the flesh swells, the arm swings out and back, the mouth pulses. One step after another, BREATH_MS each. */
+export const BREATHS = ["rest", "swell", "breathe", "heave", "breathe", "swell"] as const;
+export const BREATH_MS = 130;
+/** ms the arm is half way down */
+export const WHIP_MS = 60;
 /** ms it flares after a blow, and ms it takes to sink into its remains */
-export const FLARE_MS = 240, SINK_MS = 700;
+export const FLARE_MS = 160, SINK_MS = 480;
 /** Below half of its strength it is torn. */
 export const isTorn = (left: number, most: number) => left > 0 && left * 2 <= most;

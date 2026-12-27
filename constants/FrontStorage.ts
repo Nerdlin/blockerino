@@ -11,6 +11,7 @@ import { readStay, stayAtom, type CampStay } from "./CampStay";
 import type { createStore } from "jotai";
 import { BARRELS_MOST, DOCK_HP, SPARE_MOST, VAGRANTS_MOST, LOAVES_MOST, PIER_COINS, BOMB_FROM, eatLoaves, frontAtom, freshFront, lostFront, finishSword, resolveAssault, advanceExpedition, settleLaunch, SHIP_COINS, type Front } from "./CampFront";
 import { RIFT_HP, WORLD_W } from "./CampWorld";
+import { LAND, resettled } from "./Resettle";
 import { CAMERA_WEST } from "./CampLayout";
 import { SITES } from "./Works";
 import { chargeValid } from "./HeroSkill";
@@ -46,7 +47,7 @@ export const EXPEDITION_VERSION = 1;
 export function encodeFront(front: Front, resetAt = 0, stay: CampStay | null = null) {
 	// Identity matters: the marching squad must not also guard its home wall.
 	const marching = front.assault?.squad ? front.squads?.indexOf(front.assault.squad) : undefined;
-	return JSON.stringify({ v: EXPEDITION_VERSION, front, marching, resetAt, ...(stay ? { stay } : {}) });
+	return JSON.stringify({ v: EXPEDITION_VERSION, land: LAND, front, marching, resetAt, ...(stay ? { stay } : {}) });
 }
 
 const KEEPERS = ["watch","guard","baker","groom"];
@@ -114,7 +115,8 @@ function mend(front: Front, marching: number | undefined): Front {
 }
 const untouched = JSON.stringify(freshFront);
 
-export function restoreFront(raw: string | null, now: number): Front {
+export function restoreFront(written: string | null, now: number): Front {
+	const raw = resettled(written);
 	if (!raw) return freshFront;
 	try {
 		const { front: saved, marching, resetAt } = JSON.parse(raw) as {front: Front & {barrel?: boolean; bread?: number}; marching?: number; resetAt: number};
@@ -205,6 +207,7 @@ export function connectFront(store: Store, storage: Storage) {
 				raw = copy && JSON.stringify({ ...copy.expedition, resetAt: 0 });
 			}
 			if (generation !== token || dirty) return;
+			raw = resettled(raw);
 			const front = restoreFront(raw, Date.now());
 			const kept = raw && (front !== freshFront || readable(raw)) ? JSON.parse(raw) as { resetAt?: number; stay?: unknown } : undefined;
 			if (front !== freshFront && kept) resetAt = integer(kept.resetAt ?? 0) ? kept.resetAt ?? 0 : 0;

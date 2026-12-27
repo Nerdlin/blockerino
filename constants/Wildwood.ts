@@ -45,7 +45,16 @@ export const GROVES: readonly (readonly Tree[])[] = [
 	// between the last portal of the road and the rock of the cave
 	grove(["pine-old", 655], ["snag", 660.5], ["fir-lean", 666]),
 ];
-export const WOOD: readonly Tree[] = GROVES.flat();
+/**
+ * The wood between the western portal and the shore. It is younger than the rest, and its trees are counted after all the others: a save
+ * knows a felled tree by its number.
+ */
+export const SHORE_GROVES: readonly (readonly Tree[])[] = [
+	grove(["fir-tall-b", -73], ["oak-gnarled", -66.5], ["pine-high", -61]),
+	grove(["maple-b", -52], ["fir-tall-b", -46.5], ["pine-old", -40.5], ["oak-broad-b", -34]),
+	grove(["snag", -27], ["oak-broad", -21.5]),
+];
+export const WOOD: readonly Tree[] = [...GROVES, ...SHORE_GROVES].flat();
 /** The tree on each plot of constants/Frontier.ts until it is cut down. */
 export const PLOT_TREES: readonly Plant[] = ["willow", "oak-broad", "pine-old-b", "oak-gnarled", "leaning", "twin"];
 
@@ -105,7 +114,7 @@ export function groundKin(plant: Plant, i: number, island: number): Plant {
 }
 
 /** The two thickets, cells: from the portal to the outer wall in the west, from the vagrants to the portal in the east. */
-export const DEEP = { west: [-20, 104], east: [492, 684], fade: 14 } as const;
+export const DEEP = { west: [-62, 104], east: [492, 684], fade: 14 } as const;
 const ease = (v: number) => { const t = Math.max(0, Math.min(1, v)); return t * t * (3 - 2 * t); };
 const within = (x: number, [from, to]: readonly [number, number]) => ease((x - from + DEEP.fade) / DEEP.fade) * (1 - ease((x - to) / DEEP.fade));
 /** How deep in the wood this place is: 0 in the open, 1 under a closed roof of boughs. */
@@ -163,14 +172,14 @@ const rowOf = (seed: number, from: number, to: number, only?: readonly Plant[], 
 			const plant = free[Math.floor(random() * free.length)];
 			last.push(plant);
 			if (last.length > 5) last.shift();
-			out.push({ plant, x, flip: random() < 0.5, dim: deep > 0.4 ? 0.3 + random() * 0.25 : 0.5 + random() * 0.25, lift: 0.3 + random() * 0.9 });
-			x += deep > 0.4 ? 2.8 + random() * 2.4 : 4 + random() * 4;
+			out.push({ plant, x, flip: random() < 0.5, dim: deep > 0.4 ? 0.5 + random() * 0.28 : 0.5 + random() * 0.25, lift: 0.3 + random() * 0.9 });
+			x += deep > 0.4 ? 2.3 + random() * 1.9 : 4 + random() * 4;
 		}
-		x += deep > 0.4 ? 1 + random() * 4 : 10 + random() * 14;
+		x += deep > 0.4 ? 0.6 + random() * 2 : 10 + random() * 14;
 	}
 	return out;
 };
-export const BACKDROP: readonly Backdrop[] = [...rowOf(977, -44, -9, COAST), ...rowOf(4225, -6, 700)];
+export const BACKDROP: readonly Backdrop[] = [...rowOf(977, -76, -9, COAST), ...rowOf(4240, -6, 700)];
 
 const grown = new Map<number, readonly Backdrop[]>([[1, BACKDROP]]);
 /** The middle layer of an island: the same places, its own kinds, and still no kind twice among neighbours. */

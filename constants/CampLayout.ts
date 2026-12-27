@@ -2,12 +2,15 @@ import { BANNER_X, CORE_X, FARM_X, KEEP_X, TENT_X, TOWER_X, VILLAGE_OFFSET, YARD
 
 // Where everything on the island stands: the middle of each thing, in cells of the world, from west to east. One list, so
 // that a new building cannot end up on top of an old one (CampLayout.test.ts measures every level of every building).
+/** How far the shore, the pier and all that stands by them lie west of where the first island ended: a rider never sees the portal of the wood and the one on the pier in one picture. */
+const SHORE_OUT = 42;
 export const SITE = {
 	// the ship lies out on open water, west of the island's end; the lighthouse stands on the shore behind her
-	pier: -56,
-	bell: -38,
-	/** the keeper of the gems, once the ship is at the pier: beside its bell */ keeper: -25,
-	/** the portal with the tentacles, and later the lighthouse: a good way from the portal in the wood */ beacon: -31,
+	pier: -56 - SHORE_OUT,
+	bell: -38 - SHORE_OUT,
+	/** the keeper of the gems, once the ship is at the pier: beside its bell */ keeper: -25 - SHORE_OUT,
+	/** the lighthouse, on the grass behind the pier */ beacon: -31 - SHORE_OUT,
+	/** the portal with the tentacles: out on the planks of the pier, over the water */ dock: -52.5 - SHORE_OUT,
 	// where the ship is built, in the wood between the western portal and the outer wall
 	stocks: 94.8,
 	outerWestWall: 119,
@@ -67,7 +70,7 @@ export const TRADE_X = CORE_X - 20.5;
 export const GUIDE_HOME = { watch: SITE.tower + 3, guard: SITE.tower + 3, baker: SITE.bakery - 2.6, groom: SITE.stable - 2.8 } as const;
 
 /** The west end of the island: the cell where the sloping shore meets the water. Open sea beyond; add the island's inset. */
-export const SHORE_X = -46;
+export const SHORE_X = -46 - SHORE_OUT;
 /** How far in from the water the grass reaches its full height. */
 export const SHORE_SLOPE = 6;
 /** As far west as the camera looks: more than forty cells of sea past the ship's bow (plus the inset). */

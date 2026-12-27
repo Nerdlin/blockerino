@@ -28,7 +28,8 @@ export function slotAt(slots: number, i: number): { across: number; up: number }
 	return { across: off * 1.5, up: (rows - 1 - row) * 1.45 - .06 * off * off };
 }
 const slotX = (target: number, slots: number, i: number) => target + slotAt(slots, i).across;
-const slotRow = (slots: number, i: number) => ROW - slotAt(slots, i).up;
+/** gems hang higher: over the thatch of a hut, not in it */
+const slotRow = (slots: number, i: number, gem = false) => ROW - (gem ? 2.4 : 0) - slotAt(slots, i).up;
 
 type Common = { scale: number; heroX: SharedValue<number>; quiet: boolean; /** gems and not coins */ gem?: boolean };
 const Piece = ({ gem, size }: { gem?: boolean; size: number }) => gem ? <GemArt size={size} /> : <CoinArt size={size} />;
@@ -53,7 +54,7 @@ function Slot({ x, row, n, full, scale, heroX, quiet, gem }: Common & { x: numbe
 		};
 	});
 	return <>
-		<View testID="stall-slot" style={{ position: "absolute", left: (x - RING / 2) * scale, top: (row - RING / 2) * scale }}>{gem ? <View testID="stall-gem-slot" style={{ opacity: .42, marginLeft: (RING - COIN) / 2 * scale, marginTop: (RING - COIN) / 2 * scale }}><GemArt size={COIN * scale} /></View> : <SpotArt name="ring" k={scale / 6} />}</View>
+		<View testID="stall-slot" style={{ position: "absolute", left: (x - RING / 2) * scale, top: (row - RING / 2) * scale }}>{gem ? <View testID="stall-gem-slot" style={{ opacity: .72, marginLeft: (RING - COIN) / 2 * scale, marginTop: (RING - COIN) / 2 * scale }}><GemArt size={COIN * scale} /></View> : <SpotArt name="ring" k={scale / 6} />}</View>
 		<Animated.View testID={full ? "stall-coin" : undefined} style={[coin, flight]}><Piece gem={gem} size={COIN * scale} /></Animated.View>
 	</>;
 }
@@ -118,10 +119,10 @@ export function StallCoins({ offer, target, price, count, paid = false, scale, h
 	if (!showing && after?.kind !== "spilled") return null;
 	return (
 		<View testID="stall-coins" pointerEvents="none" style={{ position: "absolute", left: 0, top: 0 }} {...siegeTag({ siege: "units" })}>
-			{showing && Array.from({ length: slots }, (_, i) => <Slot key={i} x={slotX(at, slots, i)} row={slotRow(slots, i)} n={i} full={i < filled} gem={gems} scale={scale} heroX={heroX} quiet={quiet} />)}
+			{showing && Array.from({ length: slots }, (_, i) => <Slot key={i} x={slotX(at, slots, i)} row={slotRow(slots, i, gems)} n={i} full={i < filled} gem={gems} scale={scale} heroX={heroX} quiet={quiet} />)}
 			{after?.kind === "spilled" && Array.from({ length: after.n }, (_, i) =>
 				// right to left, from the slots that were full
-				<Spilled key={after.key * 100 + i} x={slotX(at, slots, after.from - 1 - i)} from={slotRow(slots, after.from - 1 - i)} order={i} gem={job.current.gem} scale={scale} heroX={heroX} />)}
+				<Spilled key={after.key * 100 + i} x={slotX(at, slots, after.from - 1 - i)} from={slotRow(slots, after.from - 1 - i, gems)} order={i} gem={job.current.gem} scale={scale} heroX={heroX} />)}
 		</View>
 	);
 }

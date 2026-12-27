@@ -1,4 +1,4 @@
-import { caveX, islandNumber, mineOf, riftSites, SHRINE_X, type Front } from "./CampFront";
+import { caveX, ISLANDS, islandNumber, mineOf, riftSites, SHRINE_X, type Front } from "./CampFront";
 import { SITE } from "./CampLayout";
 import { FARM_X, KEEP_X, VILLAGE, WORLD_PROPS, type WorldProp } from "./CampWorld";
 import { lastGuard } from "./Edge";
@@ -16,7 +16,7 @@ export type Road = { west: number; east: number };
 export const TALL = 9;
 /** Is there room for something green here, on this island? `own`: the camp of whoever looks, with its ship and its mine. */
 export function clearOfThings(x: number, tall: boolean, isle: Isle, road: Road, own = true): boolean {
-	const island = islandNumber(isle.island), sites = riftSites(isle), pier = SITE.pier + (sites[sites.length - 1].x - SITE.beacon);
+	const island = islandNumber(isle.island), sites = riftSites(isle), pier = SITE.pier + ISLANDS[island - 1].inset;
 	// no roots in the sea
 	if (x < pier + 26 || sites.some((it) => Math.abs(x - it.x) <= 9)) return false;
 	if (tall && x > road.west - 5 && x < road.east + 5) return false;

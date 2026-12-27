@@ -39,7 +39,7 @@ export const SIEGE_CONFIG = {
 		/** layers this rich or richer move towards `warmRich` under dusk light */ warmFrom: 1.1, warmRich: 0.88,
 	},
 	/** The deep wood: how much darker the sky and the far trees, the trees by the road, and the road itself; the light that falls through; the mist. */
-	woods: { sky: 0.9, trees: 0.45, road: 0.66, /** over how many pixels round the rider the wood has to stand before it is dark enough for a torch */ gloom: px(90), shafts: 0.3, moonShafts: 0.09, mist: 0.5, /** the roof moves a little faster than the road */ roof: 1.14, roofBack: 0.8, roofStep: px(70), /** pixels between the five places over which the roof is evened out */ roofFade: px(44), /** seconds for the trees of a new glade to go */ fade: 2.4 },
+	woods: { sky: 0.34, trees: 0.2, road: 0.3, /** over how many pixels round the rider the wood has to stand before it is dark enough for a torch */ gloom: px(90), shafts: 0.24, moonShafts: 0.08, mist: 0.42, /** seconds for the trees of a new glade to go */ fade: 2.4 },
 	/** Things behind the road are a little darker than things on it. */
 	depth: { forest: 1, back: 0.8, build: 1, fire: 1, units: 1, hero: 1, front: 1, bank: 1 },
 	/** Spring camera: cells ahead of the rider at rest and at full gallop. */

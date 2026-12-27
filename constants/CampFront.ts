@@ -172,13 +172,13 @@ export function resolveAssault(front: Front, now: number): Front {
 	return { ...next, assault: age >= ASSAULT_MS * 2 + 6000 ? undefined : { ...next.assault!, hits } };
 }
 
-/** The gems this island has given: one for each portal and for the one by the pier, and from the second island on one in the far chest. */
+/** Gems in the far chest of every island: enough for its hermit, before a single portal has fallen. */
+export const CHEST_GEMS = 2;
+/** The gems this island has given: one for each portal and for the one by the pier, and those of the far chest. */
 const earnedHere = (front: Pick<Front, "island" | "chests" | "hp" | "deep" | "dock">) =>
-	riftsBroken(front, "west") + riftsBroken(front, "east") + Number(front.dock === 0) + Number(gemsInChest(front.island) && !!((front.chests ?? 0) & 2));
+	riftsBroken(front, "west") + riftsBroken(front, "east") + Number(front.dock === 0) + CHEST_GEMS * Number(!!((front.chests ?? 0) & 2));
 /** Coins in a chest: 0 the forest one, 1 the far one, 2 the first of the campaign. */
-export const chestCoins = (island = 1, index = 0) => index === 2 ? STARTER_CHEST : index === 1 ? gemsInChest(island) ? 3 : 6 : 3 + islandNumber(island);
-/** The chests of the first island hold nothing but coins. */
-export const gemsInChest = (island = 1) => islandNumber(island) > 1;
+export const chestCoins = (island = 1, index = 0) => index === 2 ? STARTER_CHEST : index === 1 ? islandNumber(island) > 1 ? 3 : 6 : 3 + islandNumber(island);
 export const islandNumber = (island = 1) => (island - 1) % 5 + 1;
 // Reset the expedition together with the crown. Cosmetic inventory belongs to CampStore.
 export function gems(front: Front) {
@@ -224,6 +224,11 @@ export function gemsShort(front: Front, spot: Landmark | null): number {
 	return Math.max(0, cost - gems(front));
 }
 export const wantsGem = (front: Front, spot: Landmark | null) => gemsShort(front, spot) > 0;
+/** The deed that waits here for gems the rider does not have: its price is shown all the same, and so is what it is for. */
+export function wantedDeed(front: Front, spot: Landmark | null): Mission | null {
+	if (front.sailing || front.forging || !wantsGem(front, spot)) return null;
+	return spot === "purse" ? "beast" : spot === "sage" || spot === "mount" || spot === "shrine" ? spot : null;
+}
 export function expeditionAction(front: Front, spot: Landmark | null, tower: number, ready: boolean) {
 	if (front.sailing || front.forging) return null;
 	switch (spot) {
@@ -300,7 +305,7 @@ export const DOCK_HP = 6;
 type Shore = Pick<Front, "dock" | "beacon" | "boat">;
 /** What it still bears. A shore with a lighthouse or a ship of before it was there has none. */
 export const dockLeft = (front: Shore) => front.dock ?? (front.beacon || front.boat ? 0 : DOCK_HP);
-export const dockX = (front: Pick<Front, "island">) => SITE.beacon + ISLANDS[islandNumber(front.island) - 1].inset;
+export const dockX = (front: Pick<Front, "island">) => SITE.dock + ISLANDS[islandNumber(front.island) - 1].inset;
 /** Is there a portal left on this side for a squad to go to? */
 export const besieged = (front: Pick<Front, "hp"> & Shore, side: Flank) => front.hp[side] > 0 || (side === "west" && dockLeft(front) > 0);
 

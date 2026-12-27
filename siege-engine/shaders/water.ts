@@ -29,7 +29,7 @@ void main() {
 	vec3 mirror = at(uScene, q).rgb;
 	// no sky gets down to the water under the roof of the wood
 	float roof = texture(uColumns, vec2((p.x + 0.5) / SIZE.x, 0.25)).r;
-	vec3 c = mix(mirror, uDeep * (1.0 - 0.82 * roof), mix(uMix.x, uMix.y, depth));
+	vec3 c = mix(mirror, uDeep * (1.0 - 0.4 * roof), mix(uMix.x, uMix.y, depth));
 	c *= 1.0 - uMirror.w * depth;
 
 	// the ripples: every row is cut into places, and a few of them hold a dash for a while

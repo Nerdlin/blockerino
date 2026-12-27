@@ -213,7 +213,7 @@ const SFX_RESOURCES = {
   coinOut: require('../assets/sounds/coinOut.wav'),
   bowLoose: require('../assets/sounds/bowLoose.wav'),
   dogBark: require('../assets/sounds/dogBark.wav'),
-  dawnBell: require('../assets/sounds/dawnBell.wav'),
+  dawnBell: require('../assets/sounds/dawnBell.mp3'),
   caveBlast: require('../assets/sounds/caveBlast.wav'),
   woodHit: require('../assets/sounds/woodHit.wav'),
   buildDone: require('../assets/sounds/buildDone.wav'),

@@ -5,6 +5,10 @@ export const siegecamp: ScreenDictionary = {
 	en: {
 		"camp.act.payGem": "Give gems: {n}",
 		"camp.act.needGem": "Gems needed: {n}",
+		"camp.gem.open": "Open the hermit, {name}: {n} {n:gem|gems}",
+		"camp.gem.price": "{name}: {n} {n:gem|gems}",
+		"camp.gem.where": "You have {n}. Gems lie in the far chest and in portals",
+		"camp.sage.busy": "First take the hermit you have with you to the tower",
 		"camp.gem.sage": "The hermit wants gems. You are short of {n}: break a portal or find a chest",
 		"camp.shrine.price": "{name}: a gem and a coin",
 		"camp.vagrants.none": "Nobody at the fire yet. Someone comes every morning while the camp stands",
@@ -35,6 +39,10 @@ export const siegecamp: ScreenDictionary = {
 	ru: {
 		"camp.act.payGem": "Отдать самоцветы: {n}",
 		"camp.act.needGem": "Нужно самоцветов: {n}",
+		"camp.gem.open": "Открыть отшельника ({name}): {n} {n:самоцвет|самоцвета|самоцветов}",
+		"camp.gem.price": "{name}: {n} {n:самоцвет|самоцвета|самоцветов}",
+		"camp.gem.where": "У тебя {n}. Самоцветы лежат в дальнем сундуке и в порталах",
+		"camp.sage.busy": "Сначала отвези к башне отшельника, который едет с тобой",
 		"camp.gem.sage": "Отшельник ждёт самоцветы. Не хватает {n}: разбей портал или найди сундук",
 		"camp.shrine.price": "{name}: самоцвет и монета",
 		"camp.vagrants.none": "У костра пока никого. Новый бездомный приходит каждое утро, пока лагерь цел",

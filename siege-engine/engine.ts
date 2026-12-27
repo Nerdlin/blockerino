@@ -12,7 +12,7 @@ import { GRASS_BENDS, GRASS_LEAN, MOUNTAIN_SIZE, Turning, grass, mountains, veil
 import { groundKin, type Glade, type Stand } from "@/constants/Wildwood";
 import { glowAt, type Glow } from "@/constants/Glow";
 import { dawnFrame } from "@/constants/DawnCounter";
-import { CANOPYS, PLANTS } from "@/constants/ForestArt";
+import { PLANTS } from "@/constants/ForestArt";
 import { UNDERGROWTH } from "@/constants/Undergrowth";
 import { ATMOSPHERE } from "./shaders/atmosphere";
 import { CAVE_BACK, CAVE_LAMPS } from "./shaders/caveBack";
@@ -83,6 +83,7 @@ class Columns {
 			d[x * 4 + 1] = cave ? 0 : 255 * openAt(x, middle, P.farForest, this.glades);
 			d[x * 4 + 2] = cave ? 0 : 255 * openAt(x, middle, P.midForest, this.glades);
 			d[(VW + x) * 4] = cave ? 0 : 255 * thickAt(x, middle, this.stands, this.glades, P.wall);
+			d[(VW + x) * 4 + 1] = cave ? 0 : 255 * thickAt(x, middle, this.stands, this.glades, P.wall * 0.81);
 		}
 		this.source.update();
 	}
@@ -452,10 +453,11 @@ export class SiegeEngine {
 		this.heard += elapsed;
 		if (this.heard < 0.1) return;
 		this.heard = 0;
-		let fire = 0;
+		let fire = 0, rift = 0;
+		for (const l of this.mirror.lamps) if (l.kind === "rift") rift = Math.max(rift, 1 - Math.abs(l.x - VW / 2) / px(330));
 		for (const l of this.mirror.lamps) fire += (CRACKLE[l.kind] ?? 0) * Math.max(0, 1 - Math.abs(l.x - VW / 2) / px(260));
 		siegeAudio.ambience({ wind: windAt(this.time, this.drawnLeft), rain: s.weather === "rain" ? 1 : 0, night: 1 - this.look.day, season: s.season, cave: !!s.day.cave, fire: Math.min(1, fire), attack: s.day.stage === "attack",
-			stage: s.day.stage, blood: s.day.blood || !!s.day.wrath, lost: s.lost, sea: s.shore === undefined || s.day.cave ? 0 : 1 - Math.max(0, this.camera.x - s.shore) / 55,
+			stage: s.day.stage, blood: s.day.blood || !!s.day.wrath, lost: s.lost, sea: s.shore === undefined || s.day.cave ? 0 : 1 - Math.max(0, this.camera.x - s.shore) / 55, rift, wood: this.thick(VW / 2), curse: this.curse,
 			chase: s.wave ? Math.max(0.05, Math.min(1, 1 - (s.wave.value - this.hero.x) / 45)) : 0 }, this);
 	}
 
@@ -957,7 +959,7 @@ export class SiegeEngine {
 		return this.state.day.cave ? 0 : thickAt(x, this.middle, this.columns.stands, this.columns.glades, 1, cells);
 	}
 
-	/** Bushes, ferns, stones and fallen trunks behind the road, reeds at the water, and overhead the roof of the deep wood. */
+	/** Bushes, ferns, stones and fallen trunks behind the road, reeds at the water. */
 	private undergrowth(left: number, ground: number, line: number, gust: number) {
 		const s = this.state, C = SIEGE_CONFIG, sheets = this.art?.plants;
 		if (!sheets) return;
@@ -979,8 +981,6 @@ export class SiegeEngine {
 			this.stand(sprite, x - (texture.width - w) / 2, (g.shore ? line + 1 : ground + 1) - h, g.flip, tint);
 			sprite.tint = times(sprite.tint as number, leaf);
 		}
-		this.roof(sheets, left, gust, "forest", C.woods.roofBack, 0.62);
-		this.roof(sheets, left, gust, "bank", C.woods.roof, 0.8);
 	}
 	/** Every tree of the forest layer by its place in it: does it stand, and how much of it is still seen. */
 	/** how far he is blinded at the way out of the cave, 0..1 */
@@ -1004,24 +1004,6 @@ export class SiegeEngine {
 	private wallTone(leaf: number) {
 		const { was, now, t } = this.turn, a = rgb(times(WALL[was], leaf)), b = rgb(times(WALL[now], leaf));
 		return a.map((c, i) => c + (b[i] - c) * t);
-	}
-	/** One row of boughs overhead. Each piece hangs as low as the place under it is deep, and keeps its height while the camera passes. */
-	private roof(sheets: Record<Season, string>, left: number, gust: number, layer: "forest" | "bank", parallax: number, light: number) {
-		const s = this.state, C = SIEGE_CONFIG, far = layer === "forest" ? 4 : 0;
-		const step = C.woods.roofStep, off = px(far * 8), drift = Math.round(left * parallax) + off;
-		for (let i = Math.floor((drift - AHEAD) / step) - 1; i * step - drift < VW + AHEAD; i++) {
-			const x = i * step - drift, kind = CANOPYS[far + (((i * 7) % 4) + 4 + (i & 1)) % 4];
-			const [u, v, pw, ph] = PLANTS[kind], w = Math.round(pw * PLANT), h = Math.round(ph * PLANT);
-			// boughs reach far over the edge of a glade, so the roof thins out over several pieces; judged as they hang over the rider
-			const under = ((i * step + w / 2 - off - VW / 2) / parallax + VW / 2) / CELL;
-			let deep = 0;
-			for (let k = -2; k <= 2; k++) deep += thickAt(VW / 2 + k * C.woods.roofFade, under, this.columns.stands, this.columns.glades) / 5;
-			deep = Math.min(1, deep * 1.15);
-			if (deep < 0.04) continue;
-			const bend = s.still ? 0 : Math.max(-1, Math.min(1, Math.round(windAt(this.time, i * step, i) * gust)));
-			const texture = this.baker.get(sheets[this.seasonOf(i)], { x: u, y: v, w: pw, h: ph }, w, h);
-			if (texture) this.stand(this.layers[layer].next(texture), x + bend, Math.round(-h * (1 - deep)), (i * 5) % 3 === 0, light);
-		}
 	}
 	private stand(sprite: Sprite, x: number, y: number, flip: boolean, light: number) {
 		sprite.rotation = 0;

@@ -107,7 +107,7 @@ describe("the hermit behind the rider", () => {
 	const rich = on({ island: 2, chests: 2, dock: 0 });
 	const riding = advanceExpedition(rich, "sage");
 	it("is won over for gems at his hut, and for nothing less", () => {
-		expect(expeditionAction(on({ island: 2, chests: 2 }), "sage", 0, false)).toBeNull();
+		expect(expeditionAction(on({ island: 2, chests: 1 }), "sage", 0, false)).toBeNull();
 		expect(expeditionAction(rich, "sage", 0, false)).toBe("sage");
 		expect(passenger(riding)).toBe("guard");
 		expect(gems(riding)).toBe(gems(rich) - 2);

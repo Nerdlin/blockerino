@@ -127,7 +127,41 @@ def docked(name, i):
     ys = np.arange(112) + foot + 1 - 112; ok = (ys >= 0) & (ys < SIDE); out[ok] = p[ys[ok]]
     return out
 # at rest, breathing, the tentacle up, down on the ground; struck, torn, sinking, what is left (constants/Lash.ts, DOCK_FRAMES)
-save("dock", [docked(name, i) for name in ("dock1", "dock2") for i in range(4)])
+beast = [docked(name, i) for name in ("dock1", "dock2") for i in range(4)]
+def swelling(p):
+    """the same a breath later: the flesh a row higher, the whirl in its mouth turned half round and brighter"""
+    r, g, b = (p[..., i].astype(int) for i in range(3)); on = (p[..., 3] > 0) & (r > 120) & (b > 90) & (g < r - 50)
+    ys, xs = np.nonzero(on); mouth = (xs > 46) & (xs < 82) & (ys > 38) & (ys < 88); ys, xs = ys[mouth], xs[mouth]; q = p.copy()
+    cy, cx = ys.min() + ys.max(), xs.min() + xs.max()
+    for y, x in zip(ys, xs):
+        c = p[cy - y, cx - x] if 0 <= cy - y < p.shape[0] and 0 <= cx - x < p.shape[1] and on[cy - y, cx - x] else p[y, x]
+        q[y, x, :3] = np.minimum(255, c[:3] * 1.12 + 6)
+    out = q.copy(); out[:84] = q[1:85]; out[84] = q[84]
+    return out
+def whipping(p, turn=52, at=(69, 44)):
+    """the arm on its way down: that of the raised one turned about its shoulder"""
+    out = p.copy(); arm = np.zeros_like(p); arm[:at[1] + 4, at[0]:] = p[:at[1] + 4, at[0]:]; out[:at[1] + 4, at[0] + 7:] = 0
+    a = np.deg2rad(turn); h, w = p.shape[:2]
+    for y in range(h):
+        for x in range(at[0] - 4, w):
+            dx, dy = x - at[0], y - at[1]; u, v = round(at[0] + dx * np.cos(a) + dy * np.sin(a)), round(at[1] - dx * np.sin(a) + dy * np.cos(a))
+            if 0 <= u < w and 0 <= v < h and arm[v, u, 3]: out[y, x] = arm[v, u]
+    return out
+save("dock", beast + [swelling(beast[0]), swelling(beast[1]), whipping(beast[2])])
+def rooted():
+    """dark arms of it over the planks of the pier, and a few that hang down along the piles"""
+    out = np.zeros((19, 122, 4), beast[0].dtype)
+    def lay(p, x, y):
+        for j in range(p.shape[0]):
+            for i in range(p.shape[1]):
+                if p[j, i, 3] and 0 <= y + j < 19 and 0 <= x + i < 122: out[y + j, x + i] = p[j, i]
+    lies = cut(beast[3][99:109, 80:127]); tail = cut(beast[0][66:93, 78:106])
+    for x, y, flip, row in ((8, -6, 0, tail), (34, -10, 1, tail), (72, -8, 0, tail), (97, -13, 1, tail)): lay(row[:, ::-1] if flip else row, x, y)
+    out[:4] = 0
+    lay(lies[:, ::-1], 0, 0); lay(lies, 74, 0); lay(lies[:, ::-1], 36, 1)
+    out[..., :3] = (out[..., :3] * .62).astype(out.dtype)
+    return out
+save("dock-roots", rooted())
 
 def grounded(p, keep):
     """the strip of earth under a thing: it thins out to both sides in small uneven steps instead of being cut off like a board.
@@ -147,7 +181,19 @@ def grounded(p, keep):
             if row >= keep or row < gone: q[y, x] = 0
     return cut(q)
 s = sheet("site1")
-site = [grounded(cell(s, i, 0, SIDE, SIDE), 9) for i in (0, 1)]; pair("site", *site)
+def knoll(p, wide=62, high=13):
+    """the place of a wall: a low rounded knoll of the same dug earth, no stakes, soft at both ends and with a little grass in it"""
+    q = grounded(p, 9); body = q[16:36]; at = (q.shape[1] - wide) // 2; rng = np.random.default_rng(11)
+    out = np.zeros((high + 2, wide, 4), q.dtype); lump = np.convolve(rng.random(wide + 8), np.ones(9) / 9, "valid")
+    for x in range(wide):
+        u = abs(x - (wide - 1) / 2) / (wide / 2); up = int(round((1 - u ** 2) ** 1.25 * high * (.78 + .44 * lump[x]))); up = min(high, up)
+        for y in range(up):
+            c = body[min(len(body) - 1, y + 1 + (x // 7) % 2), at + x]
+            if not c[3]: c = body[8, at + x]
+            out[high + 2 - up + y, x] = c
+        if up > 2 and x % 5 < 3: out[high + 2 - up, x, :3] = np.minimum(255, out[high + 2 - up, x, :3].astype(int) + 14)
+    return cut(out)
+pair("site", *[knoll(cell(s, i, 0, SIDE, SIDE)) for i in (0, 1)])
 def shut(p):
     """nobody is at home: no light in the window"""
     q = p.copy(); r, g, b = (q[..., i].astype(int) for i in range(3)); h, w = q.shape[:2]

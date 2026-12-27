@@ -221,8 +221,8 @@ test("only one scene drives the weather, and it dies by itself if the reports st
 	audio.ambience({ ...day, rain: 1 }, owner);
 	expect(audio.stats.beds).toBe(2);
 	const gains = () => ctx().nodes.filter((n): n is Gain => n instanceof Gain && n.gain.events.some((e) => e[2] === ctx().currentTime + 1));
-	// wind and rain both have their fade already written a second ahead
-	expect(gains()).toHaveLength(2);
+	// wind, rain and the recorded rain on the water have their fade already written a second ahead
+	expect(gains()).toHaveLength(3);
 	audio.ambience({ ...day, cave: true }, other);
 	expect(audio.stats.beds).toBe(2);
 	ctx().currentTime += 0.6;
@@ -245,9 +245,8 @@ test("sparks, drops and crickets are laid out only as time passes, and crickets 
 	const sparks = grains({ ...day, fire: 1 }, 5).length;
 	expect(sparks).toBeGreaterThan(20);
 	expect(sparks).toBeLessThan(90);
-	const night = grains({ ...day, night: 1 }, 5);
-	expect(night.length).toBeGreaterThan(10);
-	expect(night.every((s) => s.frequency.events[0]?.[1] === 4400)).toBe(true);
+	grains({ ...day, night: 1 }, 5);
+	expect(audio.stats.layers).toContain("crickets");
 	expect(grains({ ...day, night: 1, attack: true }, 30)).toHaveLength(0);
 	expect(grains({ ...day, night: 1, season: "winter" }, 10)).toHaveLength(0);
 });

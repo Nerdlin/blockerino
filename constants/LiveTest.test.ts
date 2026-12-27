@@ -1,8 +1,8 @@
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
 import { clearOfThings, edgeTrees, EDGE, orderAxe, roadOf, standing, TALL } from "./Axe";
-import { besieged, CAVE_GAP, caveX, chart, canHire, canPayAt, damageFront, DOCK_HP, dockLeft, dockX, expeditionAction, advanceExpedition, freshFront, gemCost, gems, gemsShort, hireVagrant, ISLANDS, orderAssault, portalX, posts, resolveAssault, ASSAULT_MS, riftSites, ruinX, SAGE_GEMS, seat, setDown, settleAtDawn, SPARE_MOST, VAGRANTS_MOST, vagrantsHere, type Front } from "./CampFront";
+import { besieged, CAVE_GAP, caveX, chart, canHire, canPayAt, damageFront, CHEST_GEMS, wantedDeed, DOCK_HP, dockLeft, dockX, expeditionAction, advanceExpedition, freshFront, gemCost, gems, gemsShort, hireVagrant, ISLANDS, orderAssault, portalX, posts, resolveAssault, ASSAULT_MS, riftSites, ruinX, SAGE_GEMS, seat, setDown, settleAtDawn, SPARE_MOST, VAGRANTS_MOST, vagrantsHere, type Front } from "./CampFront";
 import { borders, KEEP_X, WORLD_PROPS } from "./CampWorld";
-import { SITE } from "./CampLayout";
+import { SHORE_X, SITE } from "./CampLayout";
 import { BOLT, deerPicture, freshDeer, SCARE, stepDeer, type Deer } from "./Deer";
 import { campGone, GUARDS, lastGuard } from "./Edge";
 import { encodeFront, restoreFront } from "./FrontStorage";
@@ -46,13 +46,26 @@ describe("the first visit to a hermit", () => {
 	});
 });
 
+it("shows the price of a hut to whoever has no gems, and the far chest of every island holds enough for it", () => {
+	const poor = { ...freshFront, recruits: [] };
+	expect(wantedDeed(poor, "sage")).toBe("sage");
+	expect(gemsShort(poor, "sage")).toBe(SAGE_GEMS);
+	for (const island of [1, 2, 3, 4, 5]) {
+		const front = advanceExpedition({ ...poor, island }, "crystal");
+		expect(gems(front)).toBe(CHEST_GEMS);
+		expect(wantedDeed(front, "sage")).toBeNull();
+		expect(expeditionAction(front, "sage", 0, false)).toBe("sage");
+	}
+});
 describe("the portal by the pier", () => {
-	it("stands at the water where the lighthouse will be, clear of the portal of the wood", () => {
+	it("stands on the planks over the water, and never in one picture with the portal of the wood", () => {
 		ISLANDS.forEach((_, i) => {
 			const front = on(i + 1), sites = riftSites(front), dock = sites.find((it) => it.dock)!;
 			expect(dock).toMatchObject({ x: dockX(front), side: "west", open: true, next: true });
-			expect(dockX(front)).toBe(SITE.beacon + ISLANDS[i].inset);
-			for (const it of sites) if (it !== dock) expect(Math.abs(it.x - dock.x)).toBeGreaterThan(18);
+			expect(dockX(front)).toBe(SITE.dock + ISLANDS[i].inset);
+			expect(SITE.dock + 6).toBeLessThan(SHORE_X);
+			expect(SITE.dock - 6).toBeGreaterThan(SITE.pier - 9);
+			for (const it of sites) if (it !== dock) expect(Math.abs(it.x - dock.x)).toBeGreaterThan(780 / 8 + 12);
 		});
 	});
 	it("sends raiders from the side of the ship while it lives, fewer than a portal of the wood", () => {
@@ -97,10 +110,11 @@ describe("the portal by the pier", () => {
 		expect(gems(back)).toBe(gems(on(1, { dock: 0, hp: { west: 0, east: 0 } })));
 		expect(chart(back)[0].portals).toBe(0);
 	});
-	it("raises its tentacle long enough to ride out from under it, then strikes and rests", () => {
+	it("raises its tentacle for the blink of an eye, strikes and rests", () => {
 		expect([0, LASH.wind - 1, LASH.wind, LASH.wind + LASH.lies, LASH.wind + LASH.lies + LASH.rests].map(lashPose)).toEqual(["wind", "wind", "down", "rest", "wind"]);
-		// at a trot from the very foot of it he is out of its reach before it falls only when he turns at once: at a gallop always
-		expect(12 * LASH.wind / 1000).toBeGreaterThan(LASH.reach);
+		// whoever sees it rise at the end of its reach still gets away; at its foot nobody does
+		expect(12 * LASH.wind / 1000).toBeGreaterThan(LASH.reach / 2);
+		expect(LASH.wind).toBeLessThan(500);
 		expect(within(50, 45)).toBe(true);
 		expect(within(45 + LASH.reach, 45)).toBe(false);
 		for (const x of [38, 45, 54]) expect(within(thrownTo(x, 45), 45)).toBe(false);

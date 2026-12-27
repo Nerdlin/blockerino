@@ -54,11 +54,12 @@ type Props = {
 	onCount?: (delivered: number, paid?: boolean) => void;
 	/** the offer stands under the horse, or is gone */ onOffer?: (on: boolean) => void;
 	/** pressed without the money for it */ onDenied?: () => void;
+	/** what to say, and why, while it cannot be afforded */ short?: { title: string; detail: string };
 	/** the wide camp flies the coins in the world (camp/StallCoins), not over the screen */ wide?: boolean;
 };
 
 /** The preview is reversible. Only a completed hold calls the existing atomic purchase. */
-export default function CampPayment({ flag, gem = false, big, label, price, animate, width, destination, pay, affordable, sound, onCount, onDenied, onOffer, wide }: Props) {
+export default function CampPayment({ flag, gem = false, big, label, price, animate, width, destination, pay, affordable, sound, onCount, onDenied, onOffer, wide, short }: Props) {
 	const { t } = useLanguage();
 	const elapsed = useSharedValue(0);
 	// let go too early: the button says for a moment that it wants to be held
@@ -182,8 +183,8 @@ export default function CampPayment({ flag, gem = false, big, label, price, anim
 			</View>}
 			<ActionButton testID="camp-hire" icon={flag ? "swords" : gem ? "gem" : "coin"} tone={affordable ? flag ? "fight" : gem ? "find" : "pay" : "short"} big={big} active={count !== null}
 				label={label + ", " + price} onPressIn={() => start("touch")} onPressOut={() => cancel("touch")}
-				title={count !== null ? `${count} / ${price}` : !affordable ? t(gem ? "camp.act.needGem" : "camp.act.need", { n: price }) : hasty ? t("camp.act.hold") : flag ? t("camp.act.assault", { n: price }) : t(gem ? "camp.act.payGem" : "camp.act.pay", { n: price })}
-				detail={label} keys={onGlass() ? undefined : flag ? "F" : "S"}>
+				title={count !== null ? `${count} / ${price}` : !affordable ? short?.title ?? t(gem ? "camp.act.needGem" : "camp.act.need", { n: price }) : hasty ? t("camp.act.hold") : flag ? t("camp.act.assault", { n: price }) : t(gem ? "camp.act.payGem" : "camp.act.pay", { n: price })}
+				detail={!affordable && short ? short.detail : label} keys={onGlass() ? undefined : flag ? "F" : "S"}>
 				{animate && <HudStrip testID="camp-hold-progress" fill={fill} />}
 			</ActionButton>
 		</>

@@ -14,7 +14,7 @@ import { Image, View } from "react-native";
 import { PIXELATED } from "./camp/parts";
 import { GridThing } from "./camp/GridArt";
 import Svg, { Path } from "react-native-svg";
-import { chestCoins, gemsInChest, islandOf, HERMIT_X, SHRINE_X, PIER_X, type Front } from "@/constants/CampFront";
+import { chestCoins, CHEST_GEMS, islandOf, HERMIT_X, SHRINE_X, PIER_X, type Front } from "@/constants/CampFront";
 import { CORE_X } from "@/constants/CampWorld";
 import { BOARD_MS, deckDrop, DOCK_MS, GUIDE_HOME, SITE, VOYAGE_MS, landingX, voyageX } from "@/constants/CampLayout";
 import { WATER_TOP } from "@/constants/CampArt";
@@ -166,7 +166,7 @@ export function HermitHut({ guide, home, dark, season, scale }: { guide: Guide; 
 const CHEST_MS = 2600;
 /** What leaps out of a chest, true for a gem: exactly what the rider gets (CampScene pays the coins, CampFront counts the gem). */
 export function hoard(island: number | undefined, index: number): boolean[] {
- return Array.from({length:chestCoins(island,index)},()=>false).concat(index===1&&gemsInChest(island)?[true]:[]);
+ return Array.from({length:chestCoins(island,index)},()=>false).concat(index===1?Array.from({length:CHEST_GEMS},()=>true):[]);
 }
 
 function Treasure({x,index,open,quiet,scale,heroX,hoard}:{hoard:boolean[];x:number;index:number;open:boolean;quiet:boolean;scale:number;heroX?:{value:number}}) {

@@ -8,6 +8,7 @@ import { createBand, type Band } from "./music";
 import { voiceBank, type VoiceBank, type VoiceLanguage } from "./voice";
 import { themeFor, type ThemeId } from "./scores";
 import * as synth from "./synth";
+import { EDGE, RECORDED, type Recorded } from "./ambient/bank";
 
 export type Ambience = {
 	/** as sim.windAt gives it, -1..1 */ wind: number;
@@ -20,6 +21,7 @@ export type Ambience = {
 	stage?: "away" | "walk" | "attack" | "die"; blood?: boolean; lost?: boolean;
 	/** how close the wall of fire is behind him, 0 when there is none */ chase?: number;
 	/** how near the shore is, 0..1 */ sea?: number;
+	/** how deep in the wood he is, how near the nearest portal, how near a cursed place, 0..1 */ wood?: number; rift?: number; curse?: number;
 	/** a theme by its name, or none, whatever the hour: for the stand */ tune?: ThemeId | null;
 };
 
@@ -99,6 +101,8 @@ export function createDirector(host?: AudioHost) {
 	let voices: Voice[] = [];
 	const lastAt = new Map<string, number>();
 	const beds = new Map<synth.BedId, synth.Bed>();
+	/** the recorded land (ambient/bank.ts), one loop of each kind; and what is unpacked of it */
+	const layers = new Map<Recorded, { gain: GainNode; source?: AudioBufferSourceNode }>(), unpacked = new Map<string, AudioBuffer>();
 	let rumble = 0, rain = 0, night: number | null = null;
 	let ambienceOwner: object | null = null, ambienceAt = 0;
 	/** the herald: his lines in the language of the app, or nobody; what he has said and is saying */
@@ -256,9 +260,46 @@ export function createDirector(host?: AudioHost) {
 			tapes.set(raw, made = Promise.resolve().then(() => {
 				const bytes = Uint8Array.from(atob(raw), (c) => c.charCodeAt(0));
 				return ctx.decodeAudioData(bytes.buffer as ArrayBuffer);
-			}).catch(() => null));
+			}).then((buffer) => { unpacked.set(raw, buffer); return buffer; }).catch(() => null));
 		}
 		return made;
+	}
+	/** A layer of the land: it swells and sinks slowly, so one place or hour passes into the next, and dies by itself if the scene stops reporting. */
+	function layer(id: Recorded, level: number) {
+		const g = graph!, t = g.ctx.currentTime;
+		let made = layers.get(id);
+		if (!made) {
+			if (level <= 0) return;
+			const gain = g.ctx.createGain(), own: { gain: GainNode; source?: AudioBufferSourceNode } = { gain };
+			gain.gain.value = 0;
+			gain.connect(g.ambience);
+			layers.set(id, (made = own));
+			void tape(RECORDED[id].raw).then((buffer) => {
+				if (!buffer || layers.get(id) !== own) return;
+				const source = (own.source = g.ctx.createBufferSource());
+				source.buffer = buffer;
+				source.loop = true;
+				source.loopStart = EDGE;
+				source.loopEnd = EDGE + RECORDED[id].long;
+				source.connect(gain);
+				source.start(0, EDGE);
+			});
+		}
+		ramp(made.gain.gain, level, t, 0.9);
+		made.gain.gain.setTargetAtTime(0, t + 1, 0.3);
+	}
+	/** One cry out of the bank; the first time it is only unpacked. */
+	function cry(k: synth.Kit, t: number, id: Recorded, loud: number) {
+		const buffer = unpacked.get(RECORDED[id].raw);
+		if (!buffer) return void tape(RECORDED[id].raw);
+		const source = k.ctx.createBufferSource(), gain = k.ctx.createGain();
+		source.buffer = buffer;
+		gain.gain.value = loud;
+		source.connect(gain);
+		gain.connect(k.out);
+		source.start(t);
+		k.sources.push(source);
+		k.end = Math.max(k.end, t + buffer.duration);
 	}
 	/** He is cut short: a weightier line, the switch, or the end of the scene. */
 	function mute(t: number) {
@@ -299,6 +340,8 @@ export function createDirector(host?: AudioHost) {
 		mute(t);
 		for (const bed of beds.values()) bed.stop(t);
 		beds.clear();
+		for (const { source } of layers.values()) source?.stop(t);
+		layers.clear();
 		for (const voice of voices) for (const source of voice.sources) source.stop(t);
 		voices = [];
 	}
@@ -658,6 +701,7 @@ export function createDirector(host?: AudioHost) {
 			if (ambienceOwner === owner) {
 				ambienceOwner = null;
 				rain = 0;
+				if (graph) for (const { gain } of layers.values()) ramp(gain.gain, 0, graph.ctx.currentTime, 0.05);
 				if (graph) for (const [id, made] of beds) if (id !== "rumble") ramp(made.gain.gain, 0, graph.ctx.currentTime, 0.05);
 			}
 			if (owners.size) return;
@@ -737,14 +781,20 @@ export function createDirector(host?: AudioHost) {
 			const gusts = (1 + 0.7 * rain) * (s.season === "winter" ? 0.7 : 1);
 			try {
 				hold("wind", s.cave ? 0 : (0.025 + 0.03 * k) * gusts, 300 + 350 * k);
-				hold("rain", 0.07 * rain);
+				hold("rain", 0.02 * rain);
+				layer("rainfall", 0.9 * rain);
 				// the flames breathe a little; rain keeps them down
 				const glow = fire * (1 - 0.6 * rain);
-				hold("fire", glow * (0.1 + 0.02 * Math.sin(now * 4.4)));
+				hold("fire", glow * (0.05 + 0.01 * Math.sin(now * 4.4)));
+				layer("hearth", 0.9 * glow);
 				hold("cave", s.cave ? 0.03 : 0);
 				// the waves come and go, not quite evenly
 				const sea = s.cave ? 0 : clamp01(s.sea ?? 0), swell = 0.5 + 0.32 * Math.sin(now * 0.78) + 0.18 * Math.sin(now * 0.47 + 1);
-				hold("sea", 0.13 * sea * (0.35 + 0.65 * swell), 420 + 520 * swell);
+				hold("sea", 0.06 * sea * (0.35 + 0.65 * swell), 420 + 520 * swell);
+				layer("shore", 0.85 * sea * sea);
+				// a portal is heard before it is seen, and by night from further off
+				const rift = s.cave ? 0 : clamp01(s.rift ?? 0), wood = clamp01(s.wood ?? 0);
+				layer("portal", rift * (0.3 + 0.4 * clamp01(s.night)));
 				const chase = clamp01(s.chase ?? 0);
 				hold("blaze", chase && (0.16 + 0.5 * chase) * (0.9 + 0.1 * Math.sin(now * 9)), 480 + 900 * chase);
 				scatter("spark", glow > 0.02, poisson(9 * glow), (k_, t) => synth.crackle(k_, t, random() < 1 / 12));
@@ -752,14 +802,13 @@ export function createDirector(host?: AudioHost) {
 				scatter("drip", s.cave, between(1.5, 4), synth.drip);
 				const dark = !s.cave && !s.attack && s.night > 0.7;
 				const chirp = dark && s.season !== "winter" && rain < 0.05;
-				scatter("west", chirp, between(0.7, 1.6), synth.cricket, -0.6);
-				scatter("east", chirp, between(0.7, 1.6), synth.cricket, 0.6);
-				scatter("owl", dark, between(25, 50), synth.owl);
+				layer("crickets", chirp ? 0.45 * (1 - 0.6 * sea) * (1 - 0.5 * rift) : 0);
+				scatter("owl", dark, between(28, 60), (k_, t) => cry(k_, t, "owl", 0.3 + 0.35 * wood), -0.45);
+				// something howls far off in the wood, only by night and near a portal or a cursed place
+				scatter("beast", dark && Math.max(rift, clamp01(s.curse ?? 0)) > 0.15, between(22, 55), (k_, t) => cry(k_, t, "beast", 0.5), 0.5);
 				const morning = !s.cave && !s.attack && !s.lost && s.night < 0.3 && rain < 0.05;
-				const birds = morning && (s.season === "spring" || s.season === "summer");
-				scatter("lark", birds, between(3, 8), synth.bird, -0.5);
-				scatter("wren", birds, between(4, 11), synth.bird, 0.55);
-				scatter("gull", morning && sea > 0.35, between(9, 22), synth.gull, -0.4);
+				layer("birds", morning && s.season !== "winter" ? (s.season === "autumn" ? 0.3 : 0.45) * (1 + 0.6 * wood) * (1 - 0.7 * sea) * (1 - 0.8 * rift) * (1 - s.night) : 0);
+				scatter("gull", morning && sea > 0.35, between(14, 34), (k_, t) => cry(k_, t, "gull", 0.45), -0.4);
 			} catch (error) {
 				console.warn("Siege sound failed:", error);
 			}
@@ -776,7 +825,7 @@ export function createDirector(host?: AudioHost) {
 		/** for tests and the console */
 		get stats() {
 			const now = graph?.ctx.currentTime ?? 0;
-			return { voices: voices.filter((v) => v.end > now).length, owners: owners.size, beds: beds.size, state: graph?.ctx.state ?? "none", heard, theme: (singing() ? band?.playing : null) ?? (null as ThemeId | null) };
+			return { voices: voices.filter((v) => v.end > now).length, owners: owners.size, beds: beds.size, layers: [...layers.keys()], state: graph?.ctx.state ?? "none", heard, theme: (singing() ? band?.playing : null) ?? (null as ThemeId | null) };
 		},
 	};
 }

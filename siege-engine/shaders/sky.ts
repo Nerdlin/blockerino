@@ -19,7 +19,7 @@ uniform vec4 uAir;       // haze on mountains, hills, far forest, middle forest
 uniform vec4 uLift;      // mountains up, hills up, far forest down, middle forest down
 uniform vec4 uGrove;     // colour of the far forests and how much of it
 uniform float uShade;    // their brightness
-uniform sampler2D uColumns; // for every column of the screen: above, how open the far and the middle forest are; below, the closed wood
+uniform sampler2D uColumns; // for every column of the screen: above, how open the far and the middle forest are; below, the closed wood as its near and its far plane see it
 uniform vec4 uWall;      // its colour, and how far it has drifted
 
 // how many pixels of the sheet of the far forest make one of the grid
@@ -41,23 +41,29 @@ vec4 wood(float u, vec2 p, float base, float row, float edge) {
 	f = clamp(f + (noise(vec2(u / PIX * 0.075, row * 9.0)) - 0.5) * 2.6 * f * (1.0 - f), 0.0, 1.0);
 	return strip(uForest, u, p.y - floor((1.0 - f) * 100.0 * PIX), base, row, WOOD);
 }
-/** The wall of leaves behind the trunks of a living wood: ragged at the sides and at the top, bare trunks in its dark foot. */
-vec4 wall(vec2 p, float deep) {
-	vec2 at_ = vec2(p.x + uWall.a, p.y), u = at_ / PIX;
-	float horizon = uHorizon / PIX;
-	// bunches of leaves: light from above on each, a dark seam under it
-	vec2 cell = u / vec2(11.0, 8.0);
-	float bunch = noise(cell), under = noise(cell + vec2(0.0, 0.55)), leaf = hash(floor(at_ / vec2(2.0, 1.0)));
-	float lump = bunch * 0.62 + noise(u / vec2(4.5, 3.5) + 31.0) * 0.38;
-	// low over a stand at the edge of the wood, up to the roof of the deep one
-	float crown = mix(92.0, 26.0, smoothstep(0.62, 1.0, deep)) + 44.0 * noise(vec2(u.x / 29.0, 3.0)) - 22.0 + 15.0 * noise(vec2(u.x / 7.0, 7.0)) + 5.0 * hash(vec2(floor(at_.x / 2.0), 5.0));
-	if (deep + (lump - 0.5) * 1.1 + (leaf - 0.5) * 0.16 < 0.42 || u.y < crown + max(0.0, 0.6 - deep) * 150.0 - lump * 16.0) return vec4(0.0);
-	float foot = smoothstep(horizon - 70.0, horizon - 30.0, u.y + lump * 26.0);
-	float tone = floor(clamp(0.42 + (under - bunch) * 1.7 + (leaf - 0.5) * 0.34, 0.0, 1.0) * 4.0) / 4.0;
-	// trunks: some columns a shade lighter where the leaves end
-	float trunk = step(0.74, hash(vec2(floor(at_.x / 7.0), 2.0))) * step(1.0, mod(at_.x, 7.0)) * step(mod(at_.x, 7.0), 4.0);
-	vec3 c = uWall.rgb * mix(0.58 + 0.78 * tone, 0.5 + 0.34 * trunk, foot);
-	return vec4(c, 1.0);
+/**
+ * One plane of the deep wood behind the trees of the road: trunks that stand close and crowns that run into one another, all in a few
+ * flat tones. Every tree is there or not by the wood at its own trunk, and its top stands clear against the sky.
+ * wide: from trunk to trunk; row: which land of uColumns it goes by. Gives the light on the leaves and whether anything is there.
+ */
+vec2 stand(vec2 p, float drift, float wide, float seed, float row) {
+	vec2 u = vec2(p.x + drift, p.y) / PIX;
+	float horizon = uHorizon / PIX, cell = floor(u.x / wide), light = 0.0, there = 0.0;
+	float ragged = (noise(u / 3.4 + seed) - 0.5) * 9.0 + (noise(u / 9.0 + seed * 3.0) - 0.5) * 9.0 + (hash(floor(u) + seed) - 0.5) * 2.4;
+	for (float k = -1.0; k <= 1.0; k += 1.0) {
+		float id = cell + k, r1 = hash(vec2(id, seed)), r2 = hash(vec2(id, seed + 3.0)), r3 = hash(vec2(id, seed + 7.0));
+		float x = (id + 0.25 + 0.5 * r1) * wide;
+		vec4 land = texture(uColumns, vec2((x * PIX - drift + 0.5) / SIZE.x, 0.75));
+		float grown = smoothstep(0.12 + 0.3 * r3, 0.5 + 0.3 * r3, row > 0.5 ? land.g : land.r);
+		if (grown <= 0.0) continue;
+		// a round crown over a smaller one to its side
+		float big = wide * (0.62 + 0.24 * r2), top = horizon - (108.0 - 34.0 * r3) * (0.55 + 0.45 * grown);
+		vec2 q = vec2(u.x - x, u.y - top - big), w = vec2(u.x - x - (r1 - 0.5) * wide * 0.9, u.y - top - big * 1.75);
+		float d = min(length(q * vec2(1.0, 1.12)) - big, length(w * vec2(0.9, 1.25)) - big * 0.78) + ragged;
+		if (d < 0.0) { there = 1.0; light = max(light, 0.58 - 0.5 * q.y / big - 0.2 * q.x / big + ragged * 0.035); }
+		else if (there < 0.5 && u.y > top + big && abs(u.x - x - floor(sin(u.y * 0.05 + r1 * 6.0) * 1.5)) < 1.3 + 1.5 * r2) { there = 1.0; light = max(light, 0.16); }
+	}
+	return vec2(floor(clamp(light, 0.0, 1.0) * 4.0) / 4.0, there);
 }
 // the forest takes the colour of the island and keeps its own light and shade
 vec3 grove(vec3 c) {
@@ -177,10 +183,14 @@ void main() {
 	c = mix(c, uHaze * 1.08, mist * 0.55 * (1.0 - 0.65 * sea));
 	m = wood(p.x + uScroll.w + 627.0, p, uHorizon + 16.0 * PIX + uLift.w, 1.0, uShore.y);
 	c = mix(c, mix(grove(m.rgb) * dim, uHaze, uAir.w), m.a);
-	float deep = texture(uColumns, vec2((p.x + 0.5) / SIZE.x, 0.75)).r;
-	if (deep > 0.05 && p.x > uShore.y) {
-		m = wall(p, deep);
-		c = mix(c, mix(m.rgb * dim, uHaze, 0.12 + 0.26 * smoothstep(uHorizon - 46.0 * PIX, uHorizon, p.y)), m.a);
+	if (p.x > uShore.y && p.y < uHorizon + 4.0 * PIX) {
+		// two planes of closed wood, mist at the foot of each
+		float low = smoothstep(uHorizon - 62.0 * PIX, uHorizon, p.y);
+		vec2 t = stand(p, uWall.w * 0.81, 25.0, 5.0, 1.0);
+		c = mix(c, mix(uWall.rgb * (0.7 + 0.5 * t.x) * dim, uHaze, 0.42 + 0.34 * low), t.y);
+		c = mix(c, uHaze, 0.22 * low * texture(uColumns, vec2((p.x + 0.5) / SIZE.x, 0.75)).r);
+		t = stand(p, uWall.w, 33.0, 17.0, 0.0);
+		c = mix(c, mix(uWall.rgb * (0.62 + 0.72 * t.x) * dim, uHaze, 0.13 + 0.38 * low), t.y);
 	}
 	finalColor = vec4(c, 1.0);
 }`;

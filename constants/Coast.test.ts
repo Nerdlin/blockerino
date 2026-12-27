@@ -1,4 +1,4 @@
-import {advanceExpedition as act, gateDestination, freshFront, gems, type Front, orderAssault, RIFTS_ALL, SAGE_GEMS} from "./CampFront";
+import {advanceExpedition as act, gateDestination, freshFront, gems, type Front, orderAssault, CHEST_GEMS, RIFTS_ALL, SAGE_GEMS} from "./CampFront";
 import {encodeFront,restoreFront} from "./FrontStorage";
 import {squadPosition} from "./Frontier";
 import {WORLD_W} from "./CampWorld";
@@ -18,12 +18,12 @@ test.each([0,1,2,3])("beacon %i protects the ship and slows decay",beacon=>{
  // a gem for every portal of the campaign
  expect(gems(f)).toBe(RIFTS_ALL);
  const reopened=act(f,"crystal");
- // the chests of the first island hold coins
- expect(gems(reopened)).toBe(RIFTS_ALL);
- expect(gems(loop(reopened))).toBe(RIFTS_ALL);
+ // two more lie in the far chest of every island
+ expect(gems(reopened)).toBe(RIFTS_ALL+CHEST_GEMS);
+ expect(gems(loop(reopened))).toBe(RIFTS_ALL+CHEST_GEMS);
  const second=act(cleared(reopened),"sail");
- expect(gems(act(second,"crystal"))).toBe(RIFTS_ALL+1);
- expect(gems(loop(act(second,"crystal")))).toBe(RIFTS_ALL+1);
+ expect(gems(act(second,"crystal"))).toBe(RIFTS_ALL+2*CHEST_GEMS);
+ expect(gems(loop(act(second,"crystal")))).toBe(RIFTS_ALL+2*CHEST_GEMS);
 });
 test("each teacher and shrine unlocks only once",()=>{
  let f=cleared(freshFront);
