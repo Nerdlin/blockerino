@@ -119,6 +119,55 @@ for n, name in enumerate(KINDS): card(name, cut(cell(r, n, 1, 32, 32)), 8)
 
 # the bed of thorns at the foot of a wall
 save("wall-thorns", cut(cell(sheet("thorns1"), 0, 0, 32, 32)))
+# ---- the last sheets (the user approved them on 2026-12-27): the portal with tentacles at the pier, the place of a wall, the hut of a
+# hermit, and the three guests of the camp ----
+DOCK_UNDER = 5  # rows of the picture under the ground line: the slime runs over the edge of the bank
+def docked(name, i):
+    p = cell(sheet(name), i % 2, i // 2, SIDE, SIDE); foot = max(np.nonzero(p[..., 3].any(1))[0]); out = np.zeros((112, SIDE, 4), p.dtype)
+    ys = np.arange(112) + foot + 1 - 112; ok = (ys >= 0) & (ys < SIDE); out[ok] = p[ys[ok]]
+    return out
+# at rest, breathing, the tentacle up, down on the ground; struck, torn, sinking, what is left (constants/Lash.ts, DOCK_FRAMES)
+save("dock", [docked(name, i) for name in ("dock1", "dock2") for i in range(4)])
+
+def grounded(p, keep):
+    """the strip of earth under a thing: it thins out to both sides in small uneven steps instead of being cut off like a board.
+    `keep`: rows of it that are left in the middle"""
+    q = cut(p); h, w = q.shape[:2]; wide = (q[..., 3] > 0).sum(1)
+    top = min(y for y in range(h) if wide[y] >= w - 2)  # the first row of the strip
+    rng = np.random.default_rng(7); rag = np.repeat(rng.integers(0, 2, w), 1)
+    for x in range(w):  # a crumb of its first row that hangs beside the thing
+        if not q[max(0, top - 3), x, 3]: q[max(0, top - 2):top, x] = 0
+    for x in range(w):
+        edge = min(x, w - 1 - x)
+        high = round(min(1, edge / (w * .2)) ** .7 * keep) - (rag[x] if edge < w * .2 else 0)
+        # the crust sinks towards the ends; what is over the strip is the thing itself
+        gone = max(0, min(keep, keep - high))
+        for y in range(top, h):
+            row = y - top
+            if row >= keep or row < gone: q[y, x] = 0
+    return cut(q)
+s = sheet("site1")
+site = [grounded(cell(s, i, 0, SIDE, SIDE), 9) for i in (0, 1)]; pair("site", *site)
+def shut(p):
+    """nobody is at home: no light in the window"""
+    q = p.copy(); r, g, b = (q[..., i].astype(int) for i in range(3)); h, w = q.shape[:2]
+    m = (q[..., 3] > 0) & (r > 150) & (r > b + 80); m[:h // 2 + 12] = False; m[:, :w * 2 // 3] = False
+    for y, x in zip(*np.nonzero(m)): q[y, x, :3] = (44, 52, 66) if (r[y, x] + g[y, x]) > 330 else (30, 32, 44)
+    return q
+hut = [grounded(cell(s, i, 1, SIDE, SIDE), 3) for i in (0, 1)]; pair("hut", *hut, *map(shut, hut))
+# what stands under the lean-to beside the hut and tells the trade of its hermit; the ballista is the one of the towers (spots.png)
+q = sheet("sheds1")
+def shed(i): return cut(cell(q, i % 2, i // 2, 64, 64))
+bow = np.array(Image.open(ROOT / "assets/camp/spots.png").convert("RGBA"))[290 + 221:290 + 253, 131:171]
+empty = shed(3); h, w = empty.shape[:2]; under = np.zeros_like(empty); under[h - 32:h, 4:44] = bow; under[:, w - 1:] = 0
+m = empty[..., 3] > 0; under[m] = empty[m]
+pair("shed", under, *(shed(i) for i in range(3)))
+g = sheet("guests1")
+for n, who in enumerate(("trader", "scout", "minstrel")):
+    a, b, c, act = (cell(g, i, n, 32, 32) for i in range(4))
+    save("guest-" + who + "-walk", [a, b, a, c])
+    nod = act.copy(); nod[1:20] = act[:19]; nod[0] = 0
+    save("guest-" + who, [act, act, nod, nod])
 for k, v in sizes.items(): print(k, v)
 if len(sys.argv) < 3:
     told = OUT / "sheets.json"; every = json.loads(told.read_text(encoding="utf8")); every.update(sizes); told.write_text(json.dumps(every, indent=1), encoding="utf8")

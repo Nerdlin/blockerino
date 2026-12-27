@@ -45,7 +45,7 @@ describe("the monolith", () => {
 
 describe("the altar of two idols", () => {
 	it("takes the coins, or the blood of the wall when there are too few", () => {
-		expect([darkPrice(10, true), darkPrice(9, true), darkPrice(9, false)]).toEqual(["coins", "wall", null]);
+		expect([darkPrice(DARK.coins, true), darkPrice(DARK.coins - 1, true), darkPrice(DARK.coins - 1, false)]).toEqual(["coins", "wall", null]);
 	});
 	it("the dark gift arms the kingdom for two nights and gives two shards", () => {
 		const front = acceptPact(on(3, { wounds: { west: 5 } }), "dark", { side: "west", bears: 60 });

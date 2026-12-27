@@ -83,8 +83,8 @@ it("spares the crown in the first nights, and pays more from the chests of later
 });
 
 it("celebrates the last island once and all five once more", () => {
-	const down = { hp: { west: 0, east: 0 }, cave: true, day: 3 };
-	const last: Front = { ...clear, island: 5, detonated: true, days: 30, coasts: { 1: down, 2: down, 3: { ...down, cave: false }, 4: down } };
+	const down = { hp: { west: 0, east: 0 }, dock: 0, cave: true, day: 3 };
+	const last: Front = { ...clear, dock: 0, island: 5, detonated: true, days: 30, coasts: { 1: down, 2: down, 3: { ...down, cave: false }, 4: down } };
 	expect(triumph({ ...clear, detonated: true })).toBe(0);
 	expect(triumph(last)).toBe(1);
 	expect(cavesDown(last)).toBe(4);

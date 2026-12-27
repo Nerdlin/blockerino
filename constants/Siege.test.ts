@@ -24,7 +24,7 @@ jest.mock("@react-native-async-storage/async-storage", () => require("@react-nat
 it("rewards cross clears before a breach and spends charged shots and tools once", () => {
 	const base = { ...initialSiegeState(), movesToNight: 1, districts: { mill: 2, forge: 3, range: 2 } };
 	const charged = siegeLines(siegeLines(base, 0, 2), 1, 1);
-	expect(charged).toMatchObject({ wallNext: true, repairs: 3, volley: 2, coins: 6 });
+	expect(charged).toMatchObject({ wallNext: true, repairs: 3, volley: 2, coins: 4, farmRest: 60 });
 	const night = siegeAfterMove(charged, newEmptyBoard(8), false, () => 0);
 	expect(night.board.flat().filter(c => c.blockType === BoardBlockType.FILLED)).toHaveLength(2);
 	expect(night.state.volley ?? 0).toBe(0);
@@ -368,5 +368,34 @@ describe("what the camp gives a sortie", () => {
 		expect(perkPrice(initialSiegeState(), "archers")).toBe(6);
 		// an order for the morning has its fixed price
 		expect(perkPrice({ bought: { bank: 3 } }, "bank")).toBe(3);
+	});
+});
+
+describe("what the walls and the farms of the camp give", () => {
+	const holes = (board: ReturnType<typeof newEmptyBoard>) => board[7].filter((cell) => cell.blockType !== BoardBlockType.FILLED).length;
+	// a different column every time: a row asks until it has as many holes as it wants
+	const night = (bonus: Parameters<typeof initialSiegeState>[0], wide = false) => {
+		let n = 0;
+		return siegeAfterMove({ ...initialSiegeState(bonus), movesToNight: 1, wideNext: wide }, newEmptyBoard(8), false, () => (n++ % 8) / 8);
+	};
+
+	it("lighter rubble: more holes in every row, night after night", () => {
+		expect([0, 1, 2].map((lighter) => holes(night({ lighter }).board))).toEqual([1, 2, 3]);
+		expect(holes(night({ lighter: 1 }, true).board)).toBe(3);
+		expect(night({ lighter: 1 }).state.lighter).toBe(1);
+		// a sortie saved before this has no such field
+		expect("lighter" in night({}).state).toBe(false);
+	});
+
+	it("farms: more coins for lines, in whole coins", () => {
+		const paid = (farmPay: number) => {
+			let state = initialSiegeState({ farmPay });
+			for (let i = 0; i < 20; i++) state = siegeLines(state, 1, 0);
+			expect(Number.isInteger(state.coins)).toBe(true);
+			return state.coins;
+		};
+		expect([0, 10, 20, 30].map(paid)).toEqual([20, 22, 24, 26]);
+		const kept = night({ farmPay: 30 }).state;
+		expect([kept.farmPay, kept.farmRest]).toEqual([30, 0]);
 	});
 });

@@ -13,8 +13,8 @@ function device() {
 }
 
 it("resumes one marching squad, never a second copy in the garrison", () => {
-	const army = purchaseAt(freshFront, "eastShield", 6, 6, 100, 311);
-	const raid = purchaseAt(army, "eastFlag", 6, 6, 200, 370);
+	const army = purchaseAt(freshFront, "eastShield", 6, 100, 311);
+	const raid = purchaseAt(army, "eastFlag", 6, 200, 370);
 	const live = restoreFront(encodeFront(raid), 2000);
 	expect(live.assault?.squad).toBeDefined();
 	expect(live.assault?.squad).toBe(live.squads?.[0]);
@@ -25,8 +25,8 @@ it("resumes one marching squad, never a second copy in the garrison", () => {
 });
 
 it("finishes elapsed jobs without duplicating rewards or discarding the thief", () => {
-	const army = purchaseAt(freshFront, "westShield", 6, 6, 100, 285);
-	const smith = purchaseAt({ ...army, land: { cleared: 4, built: 4 } }, "forge", 6, 6, 200, 325);
+	const army = purchaseAt(freshFront, "westShield", 6, 100, 285);
+	const smith = purchaseAt({ ...army, land: { cleared: 4, built: 4 } }, "forge", 6, 200, 325);
 	expect(restoreFront(encodeFront(smith), 3800).squads?.[0].knight).toBe(true);
 	const departure = { ...army, hp: {west: 0, east: 0}, boat: true, sailing: 50, days: 17 };
 	const next = restoreFront(encodeFront(departure), 6000);
@@ -109,7 +109,7 @@ it("leaves out what is broken and expires the expedition with the cave reward", 
 });
 
 it("keeps a lost crown terminal after restart and drops the army and island", () => {
-	const army = purchaseAt(freshFront, "eastShield", 6, 6, 100, 311);
+	const army = purchaseAt(freshFront, "eastShield", 6, 100, 311);
 	const chase = {x: 25, portal: 18, crown: true, start: 10};
 	const lost = resolveChase({...army, island: 2, proceeds: 10, chase}, 60000);
 	expect(restoreFront(encodeFront(lost), 60001)).toEqual({...freshFront, defeated: true, held: 1});

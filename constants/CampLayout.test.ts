@@ -3,9 +3,9 @@ import { BOARD_MS, CAMERA_WEST, DOG_X, OPEN_SEA, GUIDE_HOME, RIDER_WEST, SHORE_S
 import { districtWidth } from "@/components/camp/Districts";
 import { DISTRICTS } from "./Camp";
 import { DISTRICT_X } from "./DistrictArt";
-import { borders, engineAt, ENGINE_WIDE, keepFor, KEEPS, KEEP_X, SCAFFOLD, constructionSites, STANDS, TENT_X, WORLD_PROPS } from "./CampWorld";
+import { borders, engineAt, ENGINE_WIDE, keepFor, KEEPS, KEEP_X, SCAFFOLD, constructionSites, STANDS, RIFT_EAST, TENT_X, WORLD_PROPS } from "./CampWorld";
 import { frontier, plots } from "./Frontier";
-import { ISLANDS, landmark, posts, riftSites, stationAt } from "./CampFront";
+import { BANNER_OUT, CAVE_GAP, ISLANDS, landmark, posts, riftSites, stationAt } from "./CampFront";
 import { altarX, cryptX, HALF, healerX, monolithX, placesOn } from "./Isles";
 import { SPOTS } from "./SpotArt";
 import { GRID, GRID_CELL } from "./GridArt";
@@ -29,7 +29,7 @@ function footprints({ wall, built, district, engine, ring }: { wall: number; bui
 	const thick = wallWidth(wall);
 	const things: Foot[] = [
 		around("keep", KEEP_X, keepFor({ any: built }).w),
-		around("tower", SITE.tower, 8.6), around("banner", SITE.banner, 4.4),
+		around("tower", SITE.tower, 8.6),
 		around("treasury", SITE.treasury, 6.4),
 		around("anvil", SITE.anvil, 3.3), around("bomb", SITE.bomb, 3.3),
 		around("bakery", SITE.bakery, SPOTS.bakery[2] / SPOTS.bakery[5]), 		// the shops of the outer ground stand once the outer wall does; the engine rolls with the line of the walls
@@ -40,7 +40,7 @@ function footprints({ wall, built, district, engine, ring }: { wall: number; bui
 		around("caravan", SITE.caravan, 10.6), around("wild mount", SITE.wildMount, 5), around("chest", SITE.forestChest, 3.2),
 		around("fire of the vagrants", SITE.hearth, 9.8), { name: "tent", from: TENT_X, to: TENT_X + 9.8 },
 		// at the border, outside the walls
-		{ name: "west post", from: west - 1.5 - (SPOTS.post[2] / SPOTS.post[5] - 3 / 6), to: west }, { name: "east post", from: east, to: east + 1.5 + (SPOTS.post[2] / SPOTS.post[5] - 3 / 6) }, around("gem chest", SITE.gemChest, 3.2),
+		around("west banner", west - BANNER_OUT, 4.4), around("east banner", east + BANNER_OUT, 4.4), around("gem chest", SITE.gemChest, 3.2),
 		around("first chest", SITE.firstChest, 3.2), around("ship", SITE.stocks, 25), around("mine", SITE.mine, 14),
 		prop("west flag", SITE.stable - 8.7),
 		...(district ? DISTRICTS.map((id) => around(id, DISTRICT_X[id], districtWidth(id, district)))
@@ -62,7 +62,7 @@ it("never puts one structure on top of another, whatever has been built", () => 
 	for (let wall = 0; wall <= 6; wall++) for (const built of [0, 1, 5, 9, 13, 17, 24]) for (let district = 0; district <= 3; district++)
 		for (const engine of wall >= 3 ? [false, true] : [false]) for (const ring of [0, 63])
 			// a village without a wall has nothing but its keep and its stands yet
-			overlaps(footprints({ wall, built, district, engine, ring }).filter((t) => wall || !["workshop", "treasury", "barrel", "bomb", "anvil", "pikes", "caravan", "west post", "east post"].includes(t.name)), .35).forEach((o) => found.add(o));
+			overlaps(footprints({ wall, built, district, engine, ring }).filter((t) => wall || !["workshop", "treasury", "barrel", "bomb", "anvil", "pikes", "caravan", "west banner", "east banner"].includes(t.name)), .35).forEach((o) => found.add(o));
 	expect([...found]).toEqual([]);
 });
 
@@ -148,7 +148,7 @@ it("leaves the pier, the lighthouse and the second ring apart on every island", 
 		expect(SHORE_X + SHORE_SLOPE).toBeLessThan(SITE.beacon - 3.2);
 		expect(SITE.beacon + 3.2).toBeLessThan(18 - 6);
 		// the eastern portal never reaches the crystal chest
-		expect(622 - inset - 6).toBeGreaterThan(SITE.gemChest + 3);
+		expect(RIFT_EAST - inset - CAVE_GAP - 6).toBeGreaterThan(SITE.gemChest + 3);
 	}
 	for (const x of Object.values(GUIDE_HOME)) expect(x).toBeGreaterThan(0);
 });
@@ -157,7 +157,7 @@ it("leaves nothing that stands on the ground in the sea, and nothing but water w
 	for (const { inset } of ISLANDS) {
 		const land = SHORE_X + inset + SHORE_SLOPE;
 		// (the portal and the lighthouse move in with the island's end)
-		for (const p of WORLD_PROPS) expect(p.x + p.w / 2 + (p.motion === "portal" && !p.flip ? inset : 0)).toBeGreaterThan(land);
+		for (const p of WORLD_PROPS) if (p.tree === undefined) expect(p.x + p.w / 2 + (p.motion === "portal" && !p.flip ? inset : 0)).toBeGreaterThan(land);
 		for (const { x, type } of plots) expect(x - (type === "farm" ? 11.4 : 8.6) / 2).toBeGreaterThan(land);
 		const { west, east } = frontier(6, 63);
 		for (const x of Object.values(posts(west, east))) expect(x).toBeGreaterThan(land);
@@ -204,7 +204,7 @@ it("finds free ground for the altar, the crypt, the monolith and the tent of the
 			expect(overlaps([...things, ...rifts, ...own].sort((a, b) => a.from - b.from), 1)).toEqual([]);
 		}
 	}
-	expect([altarX, monolithX, cryptX(3)]).toEqual([73, 477.6, 554]);
+	expect([altarX, monolithX, cryptX(3)]).toEqual([73, 491.6, 568]);
 	// the pictures are as wide as it is told here
 	for (const [name, id] of [["altar", "altar"], ["crypt", "crypt"], ["monolith", "monolith"]] as const) expect(GRID[name]!.w / GRID_CELL).toBeCloseTo(HALF[id] * 2, 1);
 });

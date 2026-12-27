@@ -5,6 +5,7 @@ import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, wi
 import { coinHeight } from "@/constants/CampWorld";
 import { emitFx } from "@/siege-engine/fx";
 import { siegeTag } from "@/siege-engine/tag";
+import GemArt from "./GemArt";
 import { CoinArt } from "./drops";
 import { GROUND } from "./parts";
 import { SpotArt } from "./Spot";
@@ -29,10 +30,11 @@ export function slotAt(slots: number, i: number): { across: number; up: number }
 const slotX = (target: number, slots: number, i: number) => target + slotAt(slots, i).across;
 const slotRow = (slots: number, i: number) => ROW - slotAt(slots, i).up;
 
-type Common = { scale: number; heroX: SharedValue<number>; quiet: boolean };
+type Common = { scale: number; heroX: SharedValue<number>; quiet: boolean; /** gems and not coins */ gem?: boolean };
+const Piece = ({ gem, size }: { gem?: boolean; size: number }) => gem ? <GemArt size={size} /> : <CoinArt size={size} />;
 
 /** One place above the stall: empty, until a coin leaves his hand and lands in it. */
-function Slot({ x, row, n, full, scale, heroX, quiet }: Common & { x: number; row: number; n: number; full: boolean }) {
+function Slot({ x, row, n, full, scale, heroX, quiet, gem }: Common & { x: number; row: number; n: number; full: boolean }) {
 	const p = useSharedValue(0);
 	const from = useSharedValue(x);
 	useEffect(() => {
@@ -51,13 +53,13 @@ function Slot({ x, row, n, full, scale, heroX, quiet }: Common & { x: number; ro
 		};
 	});
 	return <>
-		<View testID="stall-slot" style={{ position: "absolute", left: (x - RING / 2) * scale, top: (row - RING / 2) * scale }}><SpotArt name="ring" k={scale / 6} /></View>
-		<Animated.View testID={full ? "stall-coin" : undefined} style={[coin, flight]}><CoinArt size={COIN * scale} /></Animated.View>
+		<View testID="stall-slot" style={{ position: "absolute", left: (x - RING / 2) * scale, top: (row - RING / 2) * scale }}>{gem ? <View testID="stall-gem-slot" style={{ opacity: .42, marginLeft: (RING - COIN) / 2 * scale, marginTop: (RING - COIN) / 2 * scale }}><GemArt size={COIN * scale} /></View> : <SpotArt name="ring" k={scale / 6} />}</View>
+		<Animated.View testID={full ? "stall-coin" : undefined} style={[coin, flight]}><Piece gem={gem} size={COIN * scale} /></Animated.View>
 	</>;
 }
 
 /** A coin that was not spent after all: it drops to the ground and hops back to the rider. */
-function Spilled({ x, from, order, scale, heroX }: Omit<Common, "quiet"> & { x: number; /** the row of its ring */ from: number; order: number }) {
+function Spilled({ x, from, order, scale, heroX, gem }: Omit<Common, "quiet"> & { x: number; /** the row of its ring */ from: number; order: number }) {
 	const ms = useSharedValue(0);
 	useEffect(() => {
 		ms.value = withDelay(order * APART, withTiming(FALL + BACK, { duration: FALL + BACK, easing: Easing.linear }));
@@ -76,20 +78,20 @@ function Spilled({ x, from, order, scale, heroX }: Omit<Common, "quiet"> & { x: 
 		}
 		return { opacity: t < FALL + BACK ? 1 : 0, transform: [{ translateX: (at - COIN / 2) * scale }, { translateY: (row - COIN / 2) * scale }] };
 	});
-	return <Animated.View testID="stall-spill" style={[coin, style]}><CoinArt size={COIN * scale} /></Animated.View>;
+	return <Animated.View testID="stall-spill" style={[coin, style]}><Piece gem={gem} size={COIN * scale} /></Animated.View>;
 }
 
 /**
  * The coins of a held payment, in the world above what is being paid for: `count` of `price` have left the purse. The scene keeps
  * this mounted, not the pay button, so that coins already out can fall back when he rides off. `paid` marks the drop to 0 as a sale.
  */
-export function StallCoins({ offer, target, price, count, paid = false, scale, heroX, quiet }: Common & { /** what can be bought here: its rings hang empty until the coins come */ offer?: { target: number; price: number } | null; target: number; price: number; count: number; paid?: boolean }) {
+export function StallCoins({ offer, target, price, count, paid = false, scale, heroX, quiet, gem = false }: Common & { /** what can be bought here: its rings hang empty until the coins come */ offer?: { target: number; price: number; gem?: boolean } | null; target: number; price: number; count: number; paid?: boolean }) {
 	// remembered: the button that knew the target is often gone by the time the coins fall
-	const job = useRef({ target, price, count: 0 });
+	const job = useRef({ target, price, gem, count: 0 });
 	const [, redraw] = useState(0);
 	const [after, setAfter] = useState<{ kind: "sold" | "spilled"; n: number; /** slots that were full */ from: number; key: number }>();
 	const turn = useRef(0);
-	if (count > 0) job.current = { target, price, count };
+	if (count > 0) job.current = { target, price, gem, count };
 	useEffect(() => {
 		if (count > 0) { setAfter(undefined); return; }
 		const last = job.current;
@@ -106,7 +108,7 @@ export function StallCoins({ offer, target, price, count, paid = false, scale, h
 		return () => clearTimeout(timer);
 	}, [after]);
 	const waiting = !!offer && count === 0 && !after && !job.current.count;
-	const { target: at, price: cost } = waiting ? offer : job.current;
+	const { target: at, price: cost, gem: gems = false } = waiting ? offer : job.current;
 	const slots = Math.min(SLOTS, cost);
 	// between the drop to 0 and the effect that sorts it out the slots must stay mounted
 	const pending = !after && count === 0 && job.current.count > 0;
@@ -116,10 +118,10 @@ export function StallCoins({ offer, target, price, count, paid = false, scale, h
 	if (!showing && after?.kind !== "spilled") return null;
 	return (
 		<View testID="stall-coins" pointerEvents="none" style={{ position: "absolute", left: 0, top: 0 }} {...siegeTag({ siege: "units" })}>
-			{showing && Array.from({ length: slots }, (_, i) => <Slot key={i} x={slotX(at, slots, i)} row={slotRow(slots, i)} n={i} full={i < filled} scale={scale} heroX={heroX} quiet={quiet} />)}
+			{showing && Array.from({ length: slots }, (_, i) => <Slot key={i} x={slotX(at, slots, i)} row={slotRow(slots, i)} n={i} full={i < filled} gem={gems} scale={scale} heroX={heroX} quiet={quiet} />)}
 			{after?.kind === "spilled" && Array.from({ length: after.n }, (_, i) =>
 				// right to left, from the slots that were full
-				<Spilled key={after.key * 100 + i} x={slotX(at, slots, after.from - 1 - i)} from={slotRow(slots, after.from - 1 - i)} order={i} scale={scale} heroX={heroX} />)}
+				<Spilled key={after.key * 100 + i} x={slotX(at, slots, after.from - 1 - i)} from={slotRow(slots, after.from - 1 - i)} order={i} gem={job.current.gem} scale={scale} heroX={heroX} />)}
 		</View>
 	);
 }

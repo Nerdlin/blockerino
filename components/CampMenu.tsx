@@ -101,7 +101,7 @@ export default function CampMenu({ sortie, board }: { /** the way to the board, 
 		setNote(null);
 		void playSfx("menuClick");
 	};
-	const bonuses = bonusStates(front, camp.levels), memo = bonusSummary(bonuses, t);
+	const bonuses = bonusStates(front, camp.levels, camp.districts?.mill ?? 0), memo = bonusSummary(bonuses, t);
 	const chooseLegend = (legend: LegendState) => {
 		if (legend.id === worn) return;
 		if (wear(legend.id)) {

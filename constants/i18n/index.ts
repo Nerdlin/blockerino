@@ -30,6 +30,7 @@ import { referral } from "./referral";
 import { winter } from "./winter";
 import { kingdom } from "./kingdom";
 import { chat } from "./chat";
+import { siegecamp } from "./siegecamp";
 
 export type ScreenDictionary = { en: Record<string, string>; ru: Record<string, string> };
 
@@ -63,6 +64,7 @@ const modules: ScreenDictionary[] = [
 	winter,
 	kingdom,
 	chat,
+	siegecamp,
 ];
 
 export const moduleTranslations: Record<Language, Record<string, string>> = {

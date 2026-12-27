@@ -3,11 +3,12 @@ import { carrying, chaseEnd, chaseLoses, strikeThief, thiefAt, type Chase } from
 import { SITE } from "./CampLayout";
 import { remembered } from "./Cutscene";
 import { merchantGone } from "./MerchantWood";
+import { campGone } from "./Edge";
 import { isWinter } from "./CampCalendar";
 import { ageRunes } from "./Runes";
 import { cliffStone, isleDawn, strikeNest } from "./Isles";
 import { colossusRests } from "./Colossus";
-import { STARTER_CHEST, WORLD_W, CORE_X, RIFT_EAST, RIFT_WEST, RIFT_HP, hitRift, type Flank, type RiftHealth, type Stand } from "./CampWorld";
+import { STARTER_CHEST, WORLD_W, CORE_X, borders, RIFT_EAST, RIFT_WEST, RIFT_HP, hitRift, type Flank, type RiftHealth, type Stand } from "./CampWorld";
 
 // Measure against the same viewport as clientX on web, including after a resize.
 export function gateDestination(inset:number, offset:number, width:number) {
@@ -28,7 +29,7 @@ export type Stray = { key: string; tool: Stand; x: number };
 export type Assault = { /** it goes to the cursed crypt and not to a portal (Isles.ts) */ crypt?: boolean; charge?: boolean; lastHit?: number; origin?: number; target?: number; squad?: Squad; side: Flank; start: number; hits: number };
 export type Guide="watch"|"guard"|"baker"|"groom";
 export type Blessing="harvest"|"speed"|"shield"|"charge";
-type Coast={regrowth?:number[];land?:Front["land"];heights?:Front["heights"];beacon?:number;chests?:number;gates?:number;engine?:boolean;barrels?:number;day:number;
+type Coast={/** what the portal by its pier still bears */ dock?:number; regrowth?:number[];land?:Front["land"];heights?:Front["heights"];beacon?:number;chests?:number;gates?:number;engine?:boolean;barrels?:number;day:number;
  /** what is left of the portals; a save of before this field left only a cleared island */ hp?:RiftHealth; deep?:Front["deep"]; here?:number; tally?:Tally; /** its cave is blown up */ cave?:boolean; runes?:Front["runes"]; doctrines?:Front["doctrines"]; monolith?:number; altar?:number; crypt?:number; /** coins already paid into its mine */ mine?:number};
 /** What a reign has cost and brought on one island, for the board that is shown when its cave is gone. */
 export type Tally = { slain?: number; spent?: number; hired?: number; lost?: number; /** 1 once the board has been shown */ told?: number };
@@ -48,6 +49,7 @@ export type Front = {
 	/** who has nothing left and waits for a coin */ strays?: Stray[];
 	/** the old king has nothing left to teach */ taught?: boolean;
 	/** the short scenes that have been shown (Cutscene.ts) */ scenes?: import("./Cutscene").CutId[];
+	/** what he has met on his way: the open entries of the chronicle (Chronicle.ts). It stays with him when the crown is lost */ known?: string[];
 	/** which of the first coins on the glade are in the purse already, a bit for each (CampLayout.ts, STREWN) */ gathered?: number;
 	/** which of the two celebrations have been shown: 1 the last cave, 2 all five */ hailed?: number;
 	/** the merchant of the first two islands: the day he was last given a coin for tomorrow, and the day his goods were poured out */ trade?: number; traded?: number;
@@ -95,6 +97,10 @@ export type Front = {
 	tunnel?: import("./CaveRaid").Raid;
 	bankedGems?: number;
 	/** wild mounts won over for a gem each */ tamed?: number;
+	/** gems the hermits have cost beyond the first of each */ dues?: number;
+	/** blows the portal with the tentacles by the pier still bears; 0 once it is broken, nothing written while nobody has touched it */ dock?: number;
+	/** vagrants by the fire of this island; two while nothing is written */ vagrants?: number;
+	/** hired men the village has no work for yet: they wait by the castle for the first place that falls free */ spare?: number;
 	hermit?: "riding" | "tower";
 	/** a hermit who was set down on the way: he waits right there for a coin */ resting?: { guide: Guide; x: number };
 	blessed?: boolean;
@@ -112,6 +118,8 @@ export const freshFront: Front = { hp: { west: RIFT_HP, east: RIFT_HP }, fallen:
 export const frontAtom = atom(freshFront);
 
 export function damageFront(front: Front, x: number, now: number): Front {
+	const dock = dockLeft(front);
+	if (dock && Math.abs(dockX(front) - x) <= 9) return dock > 1 ? { ...front, dock: dock - 1 } : { ...front, dock: 0, fallen: { ...front.fallen, west: now }, wrath: "west" };
 	const side = Math.abs(portalX(front, "west") - x) <= 9 ? "west" : Math.abs(portalX(front, "east") - x) <= 9 ? "east" : null;
 	const hp = side ? hitRift(front.hp, side === "west" ? RIFT_WEST : RIFT_EAST) : front.hp;
 	if (!side || hp === front.hp) return front;
@@ -124,16 +132,19 @@ export const hurtSquad = (team: Squad): Squad => team.armour ? { ...team, armour
 export const spentSquad = (team: Squad) => !team.armour && !team.archers && !team.knight;
 /** A portal does not stand undefended: what breaking one costs the squad, in blows. */
 export const riftGuards = (island?: number) => [1, 2, 2, 3, 3][islandNumber(island) - 1];
-/** They hit back between the blows of the squad, one each time until there are no more of them. */
+/** How many blows a squad deals before it turns home. */
+export const RIFT_BLOWS = RIFT_HP;
+/** They hit back between the blows of the squad, one each time until there are no more of them. The tentacle by the pier never tires. */
 function strikeBack(front: Front, hit: number): Front {
 	const team = front.assault?.squad;
-	if (!team || hit >= riftGuards(front.island)) return front;
+	const lashed = dockLeft(front) > 0 && front.assault?.target === dockX(front);
+	if (!team || (!lashed && hit >= riftGuards(front.island))) return front;
 	const squad = hurtSquad(team);
 	return { ...front, squads: front.squads?.map(t => t === team ? squad : t), assault: spentSquad(squad) ? undefined : { ...front.assault!, squad } };
 }
 
 export function orderAssault(front: Front, now: number, side: Flank = front.hp.east ? "east" : "west", origin?: number, squad?: Squad): Front {
-	if (front.assault || !front.hp[side]) return front;
+	if (front.assault || !besieged(front, side)) return front;
 	return { ...front, assault: { charge:!!squad?.knight && blessing(front,"charge"), side, origin, squad, target: portalX(front, side), start: now, hits: 0 } };
 }
 
@@ -155,9 +166,9 @@ export function resolveAssault(front: Front, now: number): Front {
 	return { ...next, assault: age >= ASSAULT_MS * 2 + 6000 ? undefined : { ...next.assault!, hits } };
 }
 
-/** The gems this island has given: one for each portal, and from the second island on one in the far chest. */
-const earnedHere = (front: Pick<Front, "island" | "chests" | "hp" | "deep">) =>
-	riftsBroken(front, "west") + riftsBroken(front, "east") + Number(gemsInChest(front.island) && !!((front.chests ?? 0) & 2));
+/** The gems this island has given: one for each portal and for the one by the pier, and from the second island on one in the far chest. */
+const earnedHere = (front: Pick<Front, "island" | "chests" | "hp" | "deep" | "dock">) =>
+	riftsBroken(front, "west") + riftsBroken(front, "east") + Number(front.dock === 0) + Number(gemsInChest(front.island) && !!((front.chests ?? 0) & 2));
 /** Coins in a chest: 0 the forest one, 1 the far one, 2 the first of the campaign. */
 export const chestCoins = (island = 1, index = 0) => index === 2 ? STARTER_CHEST : index === 1 ? gemsInChest(island) ? 3 : 6 : 3 + islandNumber(island);
 /** The chests of the first island hold nothing but coins. */
@@ -166,7 +177,7 @@ export const islandNumber = (island = 1) => (island - 1) % 5 + 1;
 // Reset the expedition together with the crown. Cosmetic inventory belongs to CampStore.
 export function gems(front: Front) {
 	return earnedHere(front) - (front.credited??0) - (front.vault ?? 0) + (front.bankedGems ?? 0) + Number(!!front.recruits?.length)
-		- (front.blessings?.length??Number(!!front.blessed)) - (front.guides?.length??Number(!!front.hermit)) - Number((!!front.passenger || !!front.resting) && !!front.guides) - (front.tamed ?? 0);
+		- (front.blessings?.length??Number(!!front.blessed)) - (front.guides?.length??Number(!!front.hermit)) - Number((!!front.passenger || !!front.resting) && !!front.guides) - (front.tamed ?? 0) - (front.dues ?? 0);
 }
 export const HERMIT_X = SITE.hermit;
 export const SHRINE_X = SITE.shrine;
@@ -196,9 +207,17 @@ export const wildHere = (front: Front) => (front.island ?? 1) > 1 && !front.moun
 /** Two more beasts live deep in the eastern wood: a stag on the second island, a griffin on the third. */
 export const beastOf = (front: Pick<Front, "island">) => ([undefined, "stag", "griffin"] as const)[islandNumber(front.island) - 1];
 export const beastHere = (front: Front) => { const beast = beastOf(front); return !!beast && !front.mounts?.includes(beast); };
-/** Does a place here ask for a gem the rider has not got? */
-export const wantsGem = (front: Front, spot: Landmark | null) => gems(front) < 1 && (spot === "mount" ? wildHere(front) : spot === "purse" ? beastHere(front)
-	: spot === "sage" ? sageHome(front) : spot === "shrine" && !blessing(front, islandOf(front).shrine));
+/** Gems a hermit asks for before he leaves his hut. It is paid once: after that a coin is enough to take him into the saddle again. */
+export const SAGE_GEMS = 2;
+export type Mission = NonNullable<ReturnType<typeof expeditionAction>>;
+/** What a deed costs in gems, 0 when gems are not asked for. */
+export const gemCost = (deed: Mission | null) => (deed === "sage" ? SAGE_GEMS : deed === "mount" || deed === "beast" || deed === "shrine" ? 1 : 0);
+/** How many gems the rider is short of at a place that asks for them; 0 when it does not, or he has enough. */
+export function gemsShort(front: Front, spot: Landmark | null): number {
+	const cost = spot === "sage" ? (sageHome(front) ? SAGE_GEMS : 0) : Number(spot === "mount" ? wildHere(front) : spot === "purse" ? beastHere(front) : spot === "shrine" && !blessing(front, islandOf(front).shrine));
+	return Math.max(0, cost - gems(front));
+}
+export const wantsGem = (front: Front, spot: Landmark | null) => gemsShort(front, spot) > 0;
 export function expeditionAction(front: Front, spot: Landmark | null, tower: number, ready: boolean) {
 	if (front.sailing || front.forging) return null;
 	switch (spot) {
@@ -207,14 +226,14 @@ export function expeditionAction(front: Front, spot: Landmark | null, tower: num
 		case "mount": return wildHere(front) && gems(front) > 0 ? "mount" : null;
 		case "purse": return (front.island ?? 1) > 1 ? (beastHere(front) && gems(front) > 0 ? "beast" : null) : (front.chests ?? 0) & 4 ? null : "purse";
 		case "vault": return front.vault || gems(front) > 0 ? "vault" : null;
-		case "sage": return sageHome(front) && gems(front) > 0 ? "sage" : null;
+		case "sage": return sageHome(front) && gems(front) >= SAGE_GEMS ? "sage" : null;
 		case "tower": return tower && withRider(front, SITE.tower) && brought(front)!=="groom" ? "tower" : null;
 		case "shrine": return !blessing(front,islandOf(front).shrine) && gems(front) > 0 ? "shrine" : null;
 		// the reward of the account waits in the last cave: taking it anywhere else would end the campaign half way
 		case "heart": return !front.hp.east && ready && islandNumber(front.island) === ISLANDS.length ? "heart" : null;
 		case "stocks": return front.boat || front.launch || (front.ship ?? 0) >= SHIP_COINS ? null : "ship";
 		case "mine": return mineOf(front) && (front.mine ?? 0) < mineOf(front)!.coins ? "mine" : null;
-		case "bell": case "boat": return front.pier ? "pier" : !front.boat || front.assault || front.land?.job ? null : front.bell ? "sail" : spot === "bell" ? "bell" : null;
+		case "bell": case "boat": return front.pier ? "pier" : !front.boat || front.assault || front.land?.job || front.land?.axe ? null : front.bell ? "sail" : spot === "bell" ? "bell" : null;
 		default: return null;
 	}
 }
@@ -224,7 +243,7 @@ export function advanceExpedition(front: Front, action: ReturnType<typeof expedi
 		case "crystal": return { ...front, chests: (front.chests ?? 0) | 2 };
 		case "mount": return !expeditionAction(front,"mount",0,false) ? front : { ...front, mounted: true, tamed: (front.tamed ?? 0) + 1, steed: islandOf(front).mount, mounts: Array.from(new Set([...(front.mounts ?? ["chestnut"]), islandOf(front).mount])) };
 		case "vault": return { ...front, vault: front.vault ? 0 : gems(front) };
-		case "sage": return !expeditionAction(front,"sage",0,false) ? front : { ...front,guides:guides(front),passenger:islandOf(front).sage, hermit: "riding" };
+		case "sage": return !expeditionAction(front,"sage",0,false) ? front : { ...front,guides:guides(front),passenger:islandOf(front).sage, hermit: "riding", dues: (front.dues ?? 0) + SAGE_GEMS - 1 };
 		case "tower": return brought(front) ? { ...front, guides:[...guides(front),brought(front)!],passenger:undefined, resting: undefined, hermit: "tower" } : front;
 		case "shrine": return !expeditionAction(front,"shrine",0,false) ? front : { ...front, blessings:[...blessings(front),islandOf(front).shrine], blessed: true };
 		case "beast": return !expeditionAction(front, "purse", 0, false) ? front : { ...front, tamed: (front.tamed ?? 0) + 1, steed: beastOf(front), mounts: Array.from(new Set([...(front.mounts ?? ["chestnut"]), beastOf(front)!])) };
@@ -242,7 +261,7 @@ export function advanceExpedition(front: Front, action: ReturnType<typeof expedi
 			return { ...front, mine: paid, ...(paid === mine.coins ? { tech: Math.max(front.tech ?? 0, mine.tech) } : {}) };
 		}
 		case "bell": return front.boat ? { ...front, bell: now } : front;
-		case "sail": return front.boat && !front.land?.job ? crossSea(front) : front;
+		case "sail": return front.boat && !front.land?.job && !front.land?.axe ? crossSea(front) : front;
 		default: return front;
 	}
 }
@@ -259,22 +278,42 @@ export const ISLANDS = [
 	{ inset: 10, rifts: [2, 2], mount: "unicorn", shrine: "charge", sage: "groom" },
 	{ inset: 0, rifts: [2, 2], mount: "bone", shrine: "speed", sage: "watch" },
 ] as const;
-export const RIFTS_ALL = ISLANDS.reduce((n, { rifts }) => n + rifts[0] + rifts[1], 0);
+/** Every portal of the campaign, those by the piers too. */
+export const RIFTS_ALL = ISLANDS.reduce((n, { rifts }) => n + rifts[0] + rifts[1] + 1, 0);
 /** Cells between two portals of one side. */
 export const RIFT_GAP = 26;
 export const riftsOf = (front: Pick<Front, "island">, side: Flank): number => ISLANDS[islandNumber(front.island) - 1].rifts[side === "west" ? 0 : 1];
 /** How many of them are gone. */
 export const riftsBroken = (front: Pick<Front, "island" | "hp" | "deep">, side: Flank) => front.hp[side] ? Math.min(riftsOf(front, side) - 1, front.deep?.[side] ?? 0) : riftsOf(front, side);
-/** Every portal of the island: where it stood, and whether it is still open. The outer ones first. */
-export function riftSites(front: Pick<Front, "island" | "hp" | "deep">): { side: Flank; x: number; open: boolean; /** it is the one that can be struck */ next: boolean }[] {
-	return (["west", "east"] as const).flatMap(side => Array.from({ length: riftsOf(front, side) }, (_, i) => {
+// ---- the portal by the pier ------------------------------------------------------------------------------------------
+// A living thing at the water's edge where the lighthouse will be, with one long tentacle (Lash.ts). While it lives raiders come from the
+// side of the ship as well, even when the western wood is clean; a squad goes for it once the portal of the wood is broken, the
+// rider may strike it at any time. On its ruins the lighthouse is built, without which the ship runs onto the rocks.
+
+export const DOCK_HP = 6;
+type Shore = Pick<Front, "dock" | "beacon" | "boat">;
+/** What it still bears. A shore with a lighthouse or a ship of before it was there has none. */
+export const dockLeft = (front: Shore) => front.dock ?? (front.beacon || front.boat ? 0 : DOCK_HP);
+export const dockX = (front: Pick<Front, "island">) => SITE.beacon + ISLANDS[islandNumber(front.island) - 1].inset;
+/** Is there a portal left on this side for a squad to go to? */
+export const besieged = (front: Pick<Front, "hp"> & Shore, side: Flank) => front.hp[side] > 0 || (side === "west" && dockLeft(front) > 0);
+
+/** The mouth of the cave, in the foot of the rock the island ends in: no portal stands before it. */
+export const caveX = (front: Pick<Front, "island">) => RIFT_EAST - ISLANDS[islandNumber(front.island) - 1].inset;
+/** Cells of wood between the last portal of the road and the rock. */
+export const CAVE_GAP = 34;
+
+export type RiftSite = { side: Flank; x: number; open: boolean; /** it is the one that can be struck */ next: boolean; /** the one with the tentacles by the pier */ dock?: boolean };
+/** Every portal of the island: where it stood, and whether it is still open. The outer ones first, the one by the pier last. */
+export function riftSites(front: Pick<Front, "island" | "hp" | "deep"> & Shore): RiftSite[] {
+	return [...(["west", "east"] as const).flatMap(side => Array.from({ length: riftsOf(front, side) }, (_, i) => {
 		const broken = riftsBroken(front, side);
 		return { side, x: riftSite(front, side, i), open: i >= broken, next: i === broken };
-	}));
+	})), { side: "west" as const, x: dockX(front), open: dockLeft(front) > 0, next: dockLeft(front) > 0, dock: true }];
 }
 const riftSite = (front: Pick<Front, "island">, side: Flank, i: number) => {
 	const inset = ISLANDS[islandNumber(front.island) - 1].inset, back = (riftsOf(front, side) - 1 - i) * RIFT_GAP;
-	return side === "west" ? RIFT_WEST + inset + back : RIFT_EAST - inset - back;
+	return side === "west" ? RIFT_WEST + inset + back : RIFT_EAST - inset - CAVE_GAP - back;
 };
 
 // ---- the ship -------------------------------------------------------------------------------------------------------
@@ -349,6 +388,35 @@ export function eatLoaves(front: Front, now: number): Front {
 	return left.length === loaves.length ? front : { ...next, loaves: left.length ? left : undefined };
 }
 
+// ---- the vagrants ----------------------------------------------------------------------------------------------------
+// Two of them at most sit by the fire in the eastern wood, and every morning one more comes, for as long as the trees that hide
+// their camp stand (Edge.ts). Whoever is hired takes the first work there is; with none to do he waits by the castle.
+
+export const VAGRANTS_MOST = 2, SPARE_MOST = 3;
+export const vagrantsHere = (front: Pick<Front, "vagrants" | "land">) => (campGone(front.land) ? 0 : Math.min(VAGRANTS_MOST, front.vagrants ?? VAGRANTS_MOST));
+/** Is there anything for one more man to do, or room by the castle to wait for it? */
+export const canHire = (front: Front) => (front.recruits?.length ?? 0) < 3 || !!front.strays?.length || shortOf(front) >= 0 || (front.spare ?? 0) < SPARE_MOST;
+/** The men who wait take the places that have fallen free. */
+export function fillPlaces(front: Front): Front {
+	let next = front;
+	while (next.spare) {
+		const at = shortOf(next), spare = next.spare - 1 || undefined;
+		if (next.strays?.length) next = { ...next, spare, strays: next.strays.slice(1) };
+		else if (at >= 0) next = { ...next, spare, squads: next.squads!.map((s, i) => (i === at ? { ...s, archers: s.archers + 1 } : s)) };
+		else break;
+	}
+	return next;
+}
+/** One of them takes the coin and comes along. */
+export function hireVagrant(front: Front, now: number): Front {
+	const left = vagrantsHere(front);
+	if (!left || !canHire(front)) return front;
+	const next: Front = { ...front, vagrants: left - 1 };
+	return (front.recruits?.length ?? 0) < 3 ? { ...next, recruits: [...(front.recruits ?? []), now] } : fillPlaces({ ...next, spare: (front.spare ?? 0) + 1 });
+}
+/** The morning has brought one more to the fire. */
+const arrive = (front: Front): Front => (front.vagrants === undefined || front.vagrants >= VAGRANTS_MOST ? front : { ...front, vagrants: front.vagrants + 1 });
+
 // ---- the bomb on the road -------------------------------------------------------------------------------------------
 
 export const BOMB_FROM = SITE.bomb;
@@ -396,7 +464,7 @@ export function chart(front: Front): ChartIsland[] {
 	return ISLANDS.map((_, i) => {
 		const id = i + 1, coast = front.coasts?.[id];
 		const hp = id === here ? front.hp : coast ? coast.hp ?? { west: 0, east: 0 } : { west: RIFT_HP, east: RIFT_HP };
-		const shore = { island: id, hp, deep: id === here ? front.deep : coast?.deep };
+		const own = id === here ? front : coast, shore = { island: id, hp, deep: own?.deep, dock: own?.dock, beacon: own?.beacon, boat: id === here ? front.boat : undefined };
 		return {
 			id, here: id === here, visited: seen(id), open: id !== here && (!!coast || id === next),
 			beacon: (id === here ? front.beacon : coast?.beacon) ?? 0, portals: riftSites(shore).filter(r => r.open).length,
@@ -447,7 +515,7 @@ function crossSea(f:Front):Front{
  const goal=chart(f).find(c=>c.id===f.course&&c.open);
  const island=goal?.id??current%ISLANDS.length+1;
  const day=f.days??0;
- const coasts:Record<number,Coast>={...f.coasts,[current]:{regrowth:f.regrowth,land:f.land,heights:f.heights,beacon:f.beacon,chests:f.chests,gates:f.gates,engine:f.engine,barrels:f.barrels,day,hp:f.hp,cave:f.detonated,mine:f.mine,
+ const coasts:Record<number,Coast>={...f.coasts,[current]:{regrowth:f.regrowth,land:f.land,heights:f.heights,beacon:f.beacon,chests:f.chests,gates:f.gates,engine:f.engine,barrels:f.barrels,day,hp:f.hp,cave:f.detonated,mine:f.mine,...(dockLeft(f)?{}:{dock:f.dock??0}),
   ...(f.deep?{deep:f.deep}:{}),...(f.here!==undefined?{here:f.here}:{}),...(f.tally?{tally:f.tally}:{}),...only(f,ISLE_OWN)}};
  const prior=coasts[island] as Coast|undefined;
  const protection=prior?.beacon??0;
@@ -466,7 +534,7 @@ function crossSea(f:Front):Front{
   hp,fallen:{...(hp.east?{}:{east:1}),...(hp.west?{}:{west:1})},
   // without a lighthouse she runs onto the rocks: half of her can be saved
   boat:!!prior&&!!protection,wreck:!!prior&&!protection,...(prior&&!protection?{ship:SHIP_COINS/2}:{}),
-  credited:prior?earnedHere({island,chests:prior.chests,hp,deep}):0,
+  credited:prior?earnedHere({island,chests:prior.chests,hp,deep,dock:prior.dock}):0,...(prior?.dock!==undefined?{dock:prior.dock}:{}),
   gates:prior?.gates,chests:prior?.chests,engine:prior?.engine&&!decay,barrels:decay?undefined:prior?.barrels,detonated:prior?.cave,mine:prior?.mine,
   // nobody has looked after the pier of a new shore, nor of one left alone for long
   ...(!prior||decay?{pier:PIER_COINS}:{}),
@@ -478,7 +546,7 @@ function crossSea(f:Front):Front{
   ...(prior?only(prior,ISLE_OWN):{}),...(prior?.runes?{runes:standing(prior.runes,land)}:{})};
 }
 /** What stays behind on an island, and what goes along with him over the sea, beside all that is named above. */
-const ISLE_OWN=["runes","doctrines","monolith","altar","crypt"] as const, KINGS_OWN=["scenes","skill","supply","cards","shards","dark","light","colossus"] as const;
+const ISLE_OWN=["runes","doctrines","monolith","altar","crypt"] as const, KINGS_OWN=["scenes","skill","supply","cards","shards","dark","light","colossus","dues","spare","known"] as const;
 function only<T extends object,K extends keyof T>(from:T,keys:readonly K[]):Pick<T,K>{
  return Object.fromEntries(keys.filter(key=>from[key]!==undefined).map(key=>[key,from[key]])) as Pick<T,K>;
 }
@@ -495,14 +563,19 @@ function neglect(land:NonNullable<Front["land"]>,decay:number):NonNullable<Front
 export function islandOf(front: Front) {
 	return ISLANDS[((front.island ?? 1) - 1) % ISLANDS.length];
 }
-/** The portal of a side that can be struck now; the last one, or the mouth of the cave behind it, once all are gone. */
-export function portalX(front: Pick<Front, "island" | "hp" | "deep">, side: Flank) {
+/** Where the last portal of a side stood: its ruins, and the teleport that is built on them. */
+export const ruinX = (front: Pick<Front, "island">, side: Flank) => riftSite(front, side, riftsOf(front, side) - 1);
+/** The portal of a side that can be struck now, and where the raiders of it come from. With all of the wood gone that is the portal by the pier in the west, and in the east the mouth of the cave. */
+export function portalX(front: Pick<Front, "island" | "hp" | "deep"> & Shore, side: Flank) {
+	if (!front.hp[side]) return side === "east" ? caveX(front) : dockLeft(front) ? dockX(front) : ruinX(front, side);
 	return riftSite(front, side, Math.min(riftsBroken(front, side), riftsOf(front, side) - 1));
 }
 export type Station = "engine" | "deposit" | "caravan" | "pikes" | "westShield" | "eastShield" | "westFlag" | "eastFlag" | "forge" | "barrel" | "bomb" | "westCoin" | "eastCoin";
+/** The banner of the attack stands so far outside the outermost wall of its side, and moves out with it; before there is a wall, where the first one will be. */
+export const BANNER_OUT = 3.4;
 export function posts(west: number, east: number): Record<Station, number> {
-	const { workshop, treasury, caravan, pikes, westShield, eastShield, anvil, barrel, bomb } = SITE;
-	return { engine: workshop, deposit: treasury, caravan, pikes, westShield, eastShield, westFlag: west - 1.5, eastFlag: east + 1.5,
+	const { workshop, treasury, caravan, pikes, westShield, eastShield, anvil, barrel, bomb } = SITE, first = borders(1);
+	return { engine: workshop, deposit: treasury, caravan, pikes, westShield, eastShield, westFlag: Math.min(west, first.west) - BANNER_OUT, eastFlag: Math.max(east, first.east) + BANNER_OUT,
 		forge: anvil, barrel, bomb, westCoin: west + 10, eastCoin: east - 10 };
 }
 export function stationAt(x: number, locations: Record<Station, number>): Station | null {
@@ -556,8 +629,10 @@ export function shopNeeds(front: Front, slot: Station | null, tier: number): "sq
 	return null;
 }
 /** What each of them asks for, coins. */
-export const STATION_COST: Record<Station, number> = { deposit: 1, caravan: 1, westCoin: 1, eastCoin: 1, westFlag: 2, eastFlag: 2, barrel: 2, westShield: 3, eastShield: 3, pikes: 3, engine: 4, forge: 4, bomb: 6 };
-export function canPayAt(front: Front, slot: Station, tier: number, flag: number) {
+export const STATION_COST: Record<Station, number> = { deposit: 1, caravan: 1, westCoin: 1, eastCoin: 1, westFlag: 4, eastFlag: 4, barrel: 2, westShield: 6, eastShield: 6, pikes: 3, engine: 6, forge: 4, bomb: 18 };
+/** The three levels of the lighthouse, and the gate that is built on the ruins of a portal. */
+export const BEACON_COST = [3, 6, 9] as const, GATE_COST = 3;
+export function canPayAt(front: Front, slot: Station, tier: number) {
 	const side = slot.startsWith("west") ? "west" : "east";
 	const group = teamFor(front, side);
 	if (front.sailing || (front.forging && (slot.endsWith("Flag") || slot === "forge" || slot === "bomb"))) return false;
@@ -571,11 +646,11 @@ export function canPayAt(front: Front, slot: Station, tier: number, flag: number
 		case "forge": return shopOpen(front, "forge", tier) && !front.assault && !!front.squads?.some(team => !team.knight);
 		case "barrel": return shopOpen(front, "workshop", tier) && !!front.engine && (front.barrels ?? 0) < BARRELS_MOST;
 		case "bomb": return !front.chase && !front.sailing && !front.tunnel && !bombNeeds(front, tier).length && !front.bomb && !front.detonated && !front.assault;
-		default: return flag > 0 && group.length > 0 && !front.assault && front.hp[side] > 0;
+		default: return group.length > 0 && !front.assault && besieged(front, side);
 	}
 }
-export function purchaseAt(front: Front, slot: Station, tier: number, flag: number, now: number, origin: number): Front {
-	if (!canPayAt(front, slot, tier, flag)) return front;
+export function purchaseAt(front: Front, slot: Station, tier: number, now: number, origin: number): Front {
+	if (!canPayAt(front, slot, tier)) return front;
 	const side = slot.startsWith("west") ? "west" : "east";
 	const squads = [...(front.squads ?? [])];
 	switch (slot) {
@@ -642,7 +717,7 @@ const refill = (front: Front): Front => {
 export const BANK_ROOM = 24, BANK_SHARE = 4, BANK_PAYS = 3;
 export const interestOn = (kept = 0) => Math.min(BANK_PAYS, Math.floor(kept / BANK_SHARE));
 export function settleAtDawn(was: Front): Front {
-	let front: Front = { ...refill(isleDawn(colossusRests(ageRunes(was)))), here: nightsHere(was) + 1 };
+	let front: Front = { ...refill(fillPlaces(isleDawn(colossusRests(ageRunes(arrive(was)))))), here: nightsHere(was) + 1 };
 	if(front.lent) front={...front,lent:undefined};
 	if(front.cracked) front={...front,cracked:undefined};
 	if(front.horn||front.decay) front={...front,horn:undefined,decay:Math.max(0,(front.decay??0)-1)};
@@ -666,14 +741,14 @@ export const count = (front: Front, more: Tally): Front => ({ ...front, tally: {
 /** What a wall of each level bears before it breaks (Raids.WALL_BLOW is what a raider does to it). */
 export const WALL_HEALTH = [0, 14, 24, 40, 60, 84, 110] as const;
 /** The men behind a wall hold it up, every coin on their shields too; the blessing of the builders makes it a quarter stronger, neglect weaker. */
-export function gateHealth(front: Front, side: Flank, level: number) {
+export function gateHealth(front: Front, side: Flank, level: number, /** what the walls of the whole camp add (Camp.wallStrength) */ might = 1) {
 	const guard = (front.horn?(front.horn===side?front.squads??[]:[]):teamFor(front, side)).filter(g => g !== front.assault?.squad);
 	const held = guard.reduce((v, g) => v + g.armour * 2 + (g.knight ? 5 : 1), 0) + (front.pikes ? 4 : 0);
-	return Math.max(6, (WALL_HEALTH[level] + held) * (blessing(front,"shield") ? 1.25 : 1) * (level >= 3 ? cliffStone(front) : 1) * (1 - .08 * (front.decay ?? 0)));
+	return Math.max(6, (WALL_HEALTH[level] * might + held) * (blessing(front,"shield") ? 1.25 : 1) * (level >= 3 ? cliffStone(front) : 1) * (1 - .08 * (front.decay ?? 0)));
 }
 // A breach stays until the builders have mended it, blow by blow. Purchased wall levels survive.
-export function gateDamage(front: Front, side: Flank, level: number, wounds: number) {
-	return !level || wounds <= 0 ? 0 : Math.min(1, wounds / gateHealth(front, side, level));
+export function gateDamage(front: Front, side: Flank, level: number, wounds: number, might = 1) {
+	return !level || wounds <= 0 ? 0 : Math.min(1, wounds / gateHealth(front, side, level, might));
 }
 
 

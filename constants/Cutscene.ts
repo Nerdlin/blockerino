@@ -53,7 +53,7 @@ export function bruteSteps(party: Party): { side: "west" | "east"; ms: number } 
 export const cutSeen = (front: Pick<Front, "scenes">, id: CutId) => !!front.scenes?.includes(id);
 export const markCut = (front: Front, id: CutId): Front => cutSeen(front, id) ? front : { ...front, scenes: [...(front.scenes ?? []), id] };
 /** What a rider keeps when he loses everything: what he has learned and what he has seen. */
-export const remembered = (front: Front): Partial<Front> => ({ ...(front.taught ? { taught: true } : {}), ...(front.scenes?.length ? { scenes: front.scenes } : {}) });
+export const remembered = (front: Front): Partial<Front> => ({ ...(front.taught ? { taught: true } : {}), ...(front.scenes?.length ? { scenes: front.scenes } : {}), ...(front.known?.length ? { known: front.known } : {}) });
 
 export type CutFrame = { /** the cell the eye is at, or -1 */ eye: number; /** black over the picture */ dark: boolean; words: boolean; slow: boolean; over: boolean };
 /** The scene `t` ms after its beginning. */

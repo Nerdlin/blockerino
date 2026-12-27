@@ -230,7 +230,7 @@ def plain():
         name = file.stem; save(name, cut(name, PROPS.get(name[5:], 1)), "grid-" + name)
 
 # what scripts/signature_art.py has cut: the places and the runes of the Siege's own, and the Colossus
-OWN = ("colossus-", "altar", "crypt", "nest", "monolith", "healer-tent", "rune-", "wall-thorns")
+OWN = ("colossus-", "altar", "crypt", "nest", "monolith", "healer-tent", "rune-", "wall-thorns", "dock", "site", "hut", "shed", "guest-")
 def own():
     for name, told in SHEETS.items():
         if name.startswith(OWN) and there(name): save(name, cut(name), "own-" + name)

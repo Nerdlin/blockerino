@@ -3,9 +3,9 @@ import { GRID_PPC, riderPpc, SIZE } from "@/constants/SceneScale";
 import React,{useEffect,useState} from "react";
 import {View,Image,Pressable,Text} from "react-native";
 import {useAtom} from "jotai";
-import {WORLD_W} from "@/constants/CampWorld";
+import {WORLD_MID} from "@/constants/CampWorld";
 import {DOG_X as DOG,SITE,TRADE_X} from "@/constants/CampLayout";
-import {bakeNeeds,bake,canBake,payTrade,wantsTrade,setDown,withRider,brought,frontAtom,gateDestination,advanceExpedition,passenger,trained,portalX,islandOf,type Guide,type Front} from "@/constants/CampFront";
+import {BEACON_COST,GATE_COST,bakeNeeds,bake,canBake,payTrade,wantsTrade,setDown,withRider,brought,frontAtom,gateDestination,advanceExpedition,passenger,trained,dockLeft,ruinX,islandOf,type Guide,type Front} from "@/constants/CampFront";
 import {useLanguage} from "@/constants/Localization";
 import {IslandArt} from "./IslandArt";
 import {useSharedValue} from "react-native-reanimated";
@@ -64,8 +64,8 @@ export function CoastalSites({front:f,scale:s,season="summer",quiet=false,walls=
  // on the shore behind the berth
  const beacon=SITE.beacon+islandOf(f).inset;
  return <>
- {f.beacon?<CoastArt id={4} x={beacon*s} y={24*s} h={s*SIZE.beacon(f.beacon)}/>:<IslandArt wild id={9} x={beacon} scale={s} h={2}/>} 
-  {[0,1].map(i=>((f.gates??0)&(1<<i))!==0&&<CoastArt key={i} id={5} x={portalX(f,i?"east":"west")*s} y={24*s} h={s*8}/>)}
+ {f.beacon?<CoastArt id={4} x={beacon*s} y={24*s} h={s*SIZE.beacon(f.beacon)}/>:null} 
+  {[0,1].map(i=>((f.gates??0)&(1<<i))!==0&&<CoastArt key={i} id={5} x={ruinX(f,i?"east":"west")*s} y={24*s} h={s*8}/>)}
   {!f.dog&&<View {...siegeTag({siegeGlow:"yes"})} style={{...pos,left:0,top:0}}><CoastArt id={6} x={DOG*s} y={24*s} h={SIZE.dog*s}/><IslandArt wild id={5} x={DOG-1.5} scale={s} h={4}/></View>}
   {trained(f,"baker")&&<BakeHouse loaves={f.loaves?.length??0} season={season} scale={s}/>}
   {trained(f,"groom")&&<StableHouse front={f} season={season} scale={s}/>}
@@ -78,7 +78,7 @@ export function CoastalSites({front:f,scale:s,season="summer",quiet=false,walls=
 const stabled=(f:Front,owned:string[]=[])=>Array.from(new Set(["chestnut",...(f.mounts??[]),...owned.filter(k=>k.startsWith("mount:")).map(k=>k.slice(6))]));
 /** just inside the wall */
 export const hornAt=(walls:{west:number;east:number},side:"west"|"east")=>side==="west"?walls.west+7.2:walls.east-7.2;
-type ActionProps={/** the merchant stands by the fire and holds out his hand */trader?:boolean;/** the horn has been blown */horn?:(side:"west"|"east")=>void;/** the coin in its slot over the thing at `x`, held like every other payment; null while something else is for sale */offer:(label:string,x:number,pay:()=>void)=>React.ReactNode;/** a button that costs nothing hangs over the scene */linked?:(on:boolean)=>void;heroX:{value:number};busy:{current:boolean};hire:()=>Promise<boolean>;jump:(x:number)=>void;west:number;east:number;owned:string[];farm:boolean};
+type ActionProps={/** the merchant stands by the fire and holds out his hand */trader?:boolean;/** the horn has been blown */horn?:(side:"west"|"east")=>void;/** the coin in its slot over the thing at `x`, held like every other payment; null while something else is for sale */offer:(label:string,x:number,pay:()=>void,price:number)=>React.ReactNode;/** a button that costs nothing hangs over the scene */linked?:(on:boolean)=>void;heroX:{value:number};busy:{current:boolean};hire:(coins:number)=>Promise<boolean>;jump:(x:number)=>void;west:number;east:number;owned:string[];farm:boolean};
 export function CoastActions({trader,horn,offer,linked,heroX,busy,hire,jump,west,east,owned,farm}:ActionProps){
  const [f,set]=useAtom(frontAtom);
  const [x,move]=useState(0);
@@ -94,25 +94,25 @@ export function CoastActions({trader,horn,offer,linked,heroX,busy,hire,jump,west
   return ()=>clearInterval(id);
  },[heroX]);
  const inset=islandOf(f).inset;
- const side=x<WORLD_W/2?"west":"east";
+ const side=x<WORLD_MID?"west":"east";
  const bit=side==="west"?1:2;
  const near=(at:number)=>Math.abs(x-at)<6;
- const gate=near(portalX(f,side))&&!f.hp[side];
+ const ruin=ruinX(f,side),gate=near(ruin)&&!f.hp[side];
  useEffect(()=>{if(!gate)show(false);},[gate]);
  const away=!!(f.bomb||f.chase||f.sailing||f.assault||f.forging);
  const opens=near(SITE.stable)&&farm&&brought(f)==="groom"&&withRider(f,SITE.stable);
  const links=!away&&(gate&&!!((f.gates??0)&bit)||rests&&!!passenger(f)||opens);
  useEffect(()=>{linked?.(links);return ()=>linked?.(false);},[links,linked]);
  if(away)return null;
- const act=async(update:(a:Front)=>Front,free:boolean)=>{
+ const act=async(update:(a:Front)=>Front,price:number)=>{
   if(busy.current||Math.abs(heroX.value-x)>2)return;
   busy.current=true;
-  try{if(free||await hire())set(update);}finally{busy.current=false;}
+  try{if(!price||await hire(price))set(update);}finally{busy.current=false;}
  };
  // one coin at a time: the first of these within reach is the one for sale
- const sale=(at:number,label:string,update:(a:Front)=>Front)=>{offers.push([label,at,update]);return null;};
- const offers:[string,number,(a:Front)=>Front][]=[];
- const button=(label:string,update:(a:Front)=>Front)=><HudLink text={label} icon="horse" onPress={()=>void act(update,true)}/>;
+ const sale=(at:number,label:string,update:(a:Front)=>Front,price=1)=>{offers.push([label,at,update,price]);return null;};
+ const offers:[string,number,(a:Front)=>Front,number][]=[];
+ const button=(label:string,update:(a:Front)=>Front)=><HudLink text={label} icon="horse" onPress={()=>void act(update,0)}/>;
  const mounts=stabled(f,owned);
  const next=mounts[(mounts.indexOf(f.steed??"chestnut")+1)%mounts.length];
  // below the big number of the dawn, above the pay button, side by side so a small window holds them
@@ -134,8 +134,8 @@ export function CoastActions({trader,horn,offer,linked,heroX,busy,hire,jump,west
     style={{width:"100%",height:46}}>
     <PixelFrame tone="find" pointerEvents="none" style={{height:46,justifyContent:"center"}}><Text style={{textAlign:"center",fontFamily:"Silkscreen",fontSize:11,color:HUD_TONES.find.text}}>{ru?"Запад  ·  Нажмите на шкалу острова  ·  Восток":"West  ·  Tap the island scale  ·  East"}</Text></PixelFrame>
    </Pressable>:<HudLink text={ru?"Перенестись":"Teleport"} icon="gem" onPress={()=>show(true)}/>
-   :sale(portalX(f,side),ru?"Построить телепорт":"Build portal",a=>{emitFx({t:"built",x:portalX(a,side)});return {...a,gates:(a.gates??0)|bit};}))}
-  {near(SITE.beacon+inset)&&(f.beacon??0)<3&&sale(SITE.beacon+inset,(ru?"Маяк · ":"Beacon · ")+(ru?["дерево","камень","железо"]:["wood","stone","iron"])[f.beacon??0],a=>{emitFx({t:"built",x:SITE.beacon+inset});return {...a,beacon:(a.beacon??0)+1};})}
+   :sale(ruin,ru?"Построить телепорт":"Build portal",a=>{emitFx({t:"built",x:ruin});return {...a,gates:(a.gates??0)|bit};},GATE_COST))}
+  {near(SITE.beacon+inset)&&!dockLeft(f)&&(f.beacon??0)<3&&sale(SITE.beacon+inset,(ru?"Маяк · ":"Beacon · ")+(ru?["дерево","камень","железо"]:["wood","stone","iron"])[f.beacon??0],a=>{emitFx({t:"built",x:SITE.beacon+inset});return {...a,beacon:(a.beacon??0)+1};},BEACON_COST[f.beacon??0])}
   {near(DOG)&&!f.dog&&sale(DOG,ru?"Освободить собаку":"Rescue dog",a=>({...a,dog:true}))}
   {near(SITE.bakery)&&canBake(f)&&sale(SITE.bakery,ru?"Испечь хлеб":"Bake bread",a=>bake(a,campNow()))}
   {trader&&near(TRADE_X)&&wantsTrade(f)&&sale(TRADE_X,t("camp.trade"),payTrade)}
@@ -152,5 +152,5 @@ export function CoastActions({trader,horn,offer,linked,heroX,busy,hire,jump,west
  </PixelFrame>;
  const [first]=offers;
  const bread=near(SITE.bakery)&&!first?bakeNeeds(f):null;
- return <>{choice}{rows}{bread&&<HudHint text={t(`camp.need.${bread}`)}/>}{first&&offer(first[0],first[1],()=>void act(first[2],false))}</>;
+ return <>{choice}{rows}{bread&&<HudHint text={t(`camp.need.${bread}`)}/>}{first&&offer(first[0],first[1],()=>void act(first[2],first[3]),first[3])}</>;
 }

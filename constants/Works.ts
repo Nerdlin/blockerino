@@ -88,13 +88,24 @@ export function activeLevels(front: Land, levels: Levels): Levels {
 	return { ...levels, wall: kindState(front, levels, "wall").active, tower: kindState(front, levels, "tower").active };
 }
 
+/** The farms as their bonus sees them: the mill by the castle and the two outer ones, on plots 0 and 3. */
+export function farmState(front: Pick<Front, "land">, mill: number): KindState {
+	const built = front.land?.built ?? 0, manor = front.land?.manor ?? 0;
+	// a farm that does not exist holds nothing down; a stone house makes an outer farm a farm of level 3
+	const all = [Math.min(3, mill), ...[1, 1 << 3].map((bit) => (built & bit ? (manor & bit ? 3 : 1) : 0))].filter((n) => n > 0);
+	const best = all.length ? Math.max(...all) : 0;
+	return { best, active: all.length ? Math.min(...all) : 0, count: all.length, behind: all.filter((n) => n < best).length };
+}
+/** The level of the farms whose bonus counts, 0..3. */
+export const activeFarm = (front: Pick<Front, "land">, mill: number) => farmState(front, mill).active;
+
 /** The same for a whole camp: what every payout and every run reads its bonuses from. */
 export const bonusCamp = <C extends { levels: Levels }>(camp: C, front: Land): C => ({ ...camp, levels: activeLevels(front, camp.levels) });
 
 // ---- the two stalls by the fire -------------------------------------------------------------------------------------------
 
 export type Tool = "bow" | "hammer";
-export const TOOL_COST: Record<Tool, number> = { bow: 2, hammer: 2 };
+export const TOOL_COST: Record<Tool, number> = { bow: 2, hammer: 3 };
 /** Men the village has room for with each tool: more archers as the castle grows, and a second builder. */
 export const toolRoom = (tool: Tool, tier: number) => (tool === "hammer" ? 2 : Math.min(4, 1 + Math.floor(tier / 2)));
 /** How many hold one. A camp from before the tools were sold has them by what is built there. */
@@ -113,6 +124,9 @@ export function buyTool(front: Front, levels: Levels, tool: Tool, tier: number):
 export const FARM_TIER = 2, MANOR_TIER = 3;
 /** Anybody to hold a scythe: the mill by the castle, or a wheel in one of the outer brooks. */
 export const farmed = (front: Pick<Front, "land">, mill = 0) => mill > 0 || !!((front.land?.built ?? 0) & 0b1001);
+
+/** What the hunter brings down in a day, a coin each: more as the wood is opened, and with a tower to look out from. */
+export const catchesOf = (clearings: number, tower: number) => 2 + clearings + Math.min(2, tower);
 
 /** Is he before the door of the hall? */
 export const atHall = (x: number) => Math.abs(x - KEEP_X) < 9;

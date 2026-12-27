@@ -1,10 +1,12 @@
 import { enterTunnel, raidValid } from "./CaveRaid";
 import { settlePlot } from "./Frontier";
+import { WOOD } from "./Wildwood";
 import { recallSnapshot } from "./CampSnapshot";
 import { readStay, stayAtom, type CampStay } from "./CampStay";
 import type { createStore } from "jotai";
-import { BARRELS_MOST, LOAVES_MOST, PIER_COINS, BOMB_FROM, eatLoaves, frontAtom, freshFront, lostFront, finishSword, resolveAssault, advanceExpedition, settleLaunch, SHIP_COINS, type Front } from "./CampFront";
+import { BARRELS_MOST, DOCK_HP, SPARE_MOST, VAGRANTS_MOST, LOAVES_MOST, PIER_COINS, BOMB_FROM, eatLoaves, frontAtom, freshFront, lostFront, finishSword, resolveAssault, advanceExpedition, settleLaunch, SHIP_COINS, type Front } from "./CampFront";
 import { RIFT_HP, WORLD_W } from "./CampWorld";
+import { CAMERA_WEST } from "./CampLayout";
 import { SITES } from "./Works";
 import { chargeValid } from "./HeroSkill";
 import { CUTS } from "./Cutscene";
@@ -21,16 +23,18 @@ type Storage = {
 };
 type Store = ReturnType<typeof createStore>;
 const integer = (n: number, max = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(n) && n >= 0 && n <= max;
-const location = (n: number) => Number.isFinite(n) && n >= 0 && n <= WORLD_W;
+const location = (n: number) => Number.isFinite(n) && n >= CAMERA_WEST && n <= WORLD_W;
 
 const validList = (items: string[] | undefined, allowed: string[]) => items === undefined ||
  (Array.isArray(items) && new Set(items).size === items.length && items.every(item => allowed.includes(item)));
 /** only an outer wall can lie in rubble, on its own mound, and not while a new one stands there */
 const ringsValid = ({fallen = 0, manor = 0, built, cleared}: NonNullable<Front["land"]>) => integer(manor,63) && !(manor & ~9) && !(manor & ~built) && integer(fallen,63) && !(fallen & ~36) && !(fallen & built) && !(fallen & ~cleared);
+/** the trees of the edge that are gone, each once */
+const felledValid = ({ felled }: NonNullable<Front["land"]>) => felled === undefined || (Array.isArray(felled) && new Set(felled).size === felled.length && felled.every(tree => integer(tree, WOOD.length - 1)));
 const heightsValid = (h: Front["heights"]) => !h || (typeof h === "object" && Object.entries(h).every(([site, n]) => (SITES as readonly string[]).includes(site) && integer(n as number, 6)));
-const validCoast = (c: Pick<Front,"land"|"heights"|"beacon"|"chests"|"gates"|"regrowth"|"mine"|"barrels"|"runes"|"doctrines"|"monolith"|"altar"|"crypt">) => heightsValid(c.heights) && runesValid({ runes: c.runes }) && doctrinesValid(c.doctrines) && isleValid(c) &&
+const validCoast = (c: Pick<Front,"land"|"heights"|"beacon"|"chests"|"gates"|"regrowth"|"mine"|"barrels"|"runes"|"doctrines"|"monolith"|"altar"|"crypt"|"dock">) => integer(c.dock ?? 0, DOCK_HP) && heightsValid(c.heights) && runesValid({ runes: c.runes }) && doctrinesValid(c.doctrines) && isleValid(c) &&
  integer(c.beacon ?? 0,3) && integer(c.gates ?? 0,3) && integer(c.chests ?? 0,7) && integer(c.mine ?? 0,10) && integer(c.barrels ?? 0,BARRELS_MOST) &&
- (!c.land || (integer(c.land.cleared,63) && integer(c.land.built,63) && !(c.land.built & ~c.land.cleared) && ringsValid(c.land))) &&
+ (!c.land || (integer(c.land.cleared,63) && integer(c.land.built,63) && !(c.land.built & ~c.land.cleared) && ringsValid(c.land) && felledValid(c.land))) &&
  (!c.regrowth || (Array.isArray(c.regrowth) && c.regrowth.length === 6 && c.regrowth.every(t => integer(t))));
 
 /** The form of the save. A save without a number is from before there was one, and has the same form. */
@@ -47,14 +51,14 @@ type SavedCoast = NonNullable<Front["coasts"]>[number];
 /** a portal behind another one, the nights on an island and its book: from a save that has them */
 const lairsValid = (c: Pick<Front, "deep" | "here" | "tally">) => integer(c.here ?? 0) && [c.deep?.west ?? 0, c.deep?.east ?? 0].every(n => integer(n, 1))
 	&& Object.values(c.tally ?? {}).every(n => integer(n as number));
-const coastValid = ([id, c]: [string, SavedCoast]) => /^[1-5]$/.test(id) && integer(c.day) && lairsValid(c) && validCoast(c) && (!c.hp || (integer(c.hp.west, RIFT_HP) && integer(c.hp.east, RIFT_HP))) && !c.land?.job;
+const coastValid = ([id, c]: [string, SavedCoast]) => /^[1-5]$/.test(id) && integer(c.day) && lairsValid(c) && validCoast(c) && (!c.hp || (integer(c.hp.west, RIFT_HP) && integer(c.hp.east, RIFT_HP))) && !c.land?.job && !c.land?.axe;
 /** Can the game go on from this? */
 function sound(front: Front, marching: number | undefined): boolean {
 	if (!integer(front.hp.west, RIFT_HP) || !integer(front.hp.east, RIFT_HP) || !front.fallen) return false;
 	if (!integer(front.days ?? 0) || !integer(front.island ?? 1) || front.island === 0 ||
 		!integer(front.proceeds ?? 0) || !integer(front.lent ?? 0) || !integer(front.vault ?? 0) || !integer(front.chests ?? 0, 7) || !integer(front.ship ?? 0, SHIP_COINS) ||
 		!integer(front.tech ?? 0, 2) || !integer(front.gathered ?? 0, 63) || !integer(front.hailed ?? 0, 2) || !integer(front.course ?? 1, 5) ||
-		!integer(front.bankedGems ?? 0) || !integer(front.tamed ?? 0, 7) ||
+		!integer(front.bankedGems ?? 0) || !integer(front.tamed ?? 0, 7) || !integer(front.dues ?? 0, 9) || !integer(front.vagrants ?? 0, VAGRANTS_MOST) || !integer(front.spare ?? 0, SPARE_MOST) ||
 		!integer(front.trade ?? 0) || !integer(front.traded ?? 0) || !integer(front.pier ?? 0, PIER_COINS) || !location(front.convoy ?? 0) ||
 		(front.loaves !== undefined && (!Array.isArray(front.loaves) || front.loaves.length > LOAVES_MOST || front.loaves.some(t => !integer(t))))) return false;
 	for (const t of [front.shipAt, front.launch, front.bell, front.landed, front.sailing, front.bomb, front.fallen.west, front.fallen.east, front.chase?.start]) {
@@ -64,7 +68,7 @@ function sound(front: Front, marching: number | undefined): boolean {
 	if (!chargeValid(front.skill) || (front.supply !== undefined && !SUPPLIES.includes(front.supply))) return false;
 	if (!runesValid({ shards: front.shards }) || !cardsValid(front.cards) || !giftsValid(front) || !colossusValid(front.colossus)) return false;
 	if (!lairsValid(front) || (front.wrath !== undefined && front.wrath !== "west" && front.wrath !== "east")) return false;
-	if (!validCoast(front) || !integer(front.credited ?? 0,5) || !validList(front.guides,KEEPERS) ||
+	if (!validCoast(front) || !integer(front.credited ?? 0,6) || !validList(front.guides,KEEPERS) ||
 		(front.passenger !== undefined && !KEEPERS.includes(front.passenger)) ||
 		(front.resting !== undefined && (!KEEPERS.includes(front.resting?.guide) || !location(front.resting.x))) ||
 		(front.tools !== undefined && (!integer(front.tools?.bow, 4) || !integer(front.tools.hammer, 2))) ||
@@ -73,7 +77,7 @@ function sound(front: Front, marching: number | undefined): boolean {
 		!Object.entries(front.coasts ?? {}).every(coastValid)) return false;
 	const land = front.land;
 	if (land && (!integer(land.cleared,63) || !integer(land.built,63) || (land.built & ~land.cleared) ||
-		(land.job && (!integer(land.job.index,5) || !integer(land.job.due))))) return false;
+		(land.job && (!integer(land.job.index,5) || !integer(land.job.due))) || (land.axe && (land.job || !integer(land.axe.tree,WOOD.length-1) || !location(land.axe.x) || !integer(land.axe.due))))) return false;
 	const teams = front.squads ?? [];
 	const hires = front.recruits ?? [];
 	if (!Array.isArray(hires) || hires.length > 3 || hires.some(t => !integer(t))) return false;

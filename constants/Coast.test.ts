@@ -1,9 +1,10 @@
-import {advanceExpedition as act, gateDestination, freshFront, gems, type Front, orderAssault, RIFTS_ALL} from "./CampFront";
+import {advanceExpedition as act, gateDestination, freshFront, gems, type Front, orderAssault, RIFTS_ALL, SAGE_GEMS} from "./CampFront";
 import {encodeFront,restoreFront} from "./FrontStorage";
 import {squadPosition} from "./Frontier";
+import {WORLD_W} from "./CampWorld";
 
-/** two days on every shore, both sides free of portals */
-const cleared = (front:Front):Front => ({...front,hp:{east:0,west:0},boat:true,days:(front.days??0)+2});
+/** two days on every shore, both sides and the pier free of portals */
+const cleared = (front:Front):Front => ({...front,hp:{east:0,west:0},dock:0,boat:true,days:(front.days??0)+2});
 function loop(f:Front){
  for(let i=0;i<5;i++) f=restoreFront(encodeFront(act(cleared(f),"sail")),1000);
  return f;
@@ -32,7 +33,8 @@ test("each teacher and shrine unlocks only once",()=>{
  }
  expect(f.guides).toEqual(["watch","guard","baker","groom"]);
  expect(f.blessings).toEqual(["harvest","speed","shield","charge"]);
- expect(gems(f)).toBe(RIFTS_ALL-8);
+ // two gems for a hermit, one for a statue
+ expect(gems(f)).toBe(RIFTS_ALL-4*SAGE_GEMS-4);
 });
 test("charge lunges toward the portal and returns to formation",()=>{
  const order=orderAssault({...freshFront,blessings:["charge"]},0,"west",240,{armour:2,archers:2,knight:true,side:"west"}).assault!;
@@ -44,9 +46,9 @@ test("leaves malformed world data out",()=>{
 });
 
 test.each([0,12,24,36,48])("gate maps the entire bar inside island inset %i", inset=>{
- expect(gateDestination(inset,500,1000)).toBe(320);
+ expect(gateDestination(inset,500,1000)).toBe(WORLD_W/2);
  expect(gateDestination(inset,-1,1000)).toBe(inset+12);
- expect(gateDestination(inset,1010,1000)).toBe(628-inset);
+ expect(gateDestination(inset,1010,1000)).toBe(WORLD_W-12-inset);
  expect(gateDestination(inset,NaN,1000)).toBeNull();
  expect(gateDestination(inset,10,0)).toBeNull();
 });

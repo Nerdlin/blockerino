@@ -24,6 +24,7 @@ import { WATER } from "./shaders/water";
 import { forestEdge, openAt, thickAt, treeStands } from "./shore";
 import { biomeIndex, biomeOf, blendLook, cameraTarget, clampCamera, daySky, fixedSteps, flicker, heroAt, heroPlaced, heroStep, isSpent, leadStep, lookOf, nextSeason, nightFactor, overcast, phaseFor, phasePace, rgb, skyAt, shakeOffset, shakeStep, shouldDraw, springStep, windAt, type DaySky, type Gait, type HeroMotion, type Look, type PhaseId, type Spring } from "./sim";
 import { CAMERA_WEST, SHORE_X } from "@/constants/CampLayout";
+import { WORLD_W } from "@/constants/CampWorld";
 import { onFx, emitFx, type HoofGait, type SiegeFx } from "./fx";
 import { Effects, type EffectStage, type EffectStep } from "./effects";
 import { blownBy, TORCH, torchArt, type TorchArt } from "./torch";
@@ -130,6 +131,8 @@ class Pool {
 const AHEAD = SIEGE_CONFIG.view.ahead;
 const NO_GLADES: readonly Glade[] = [];
 /** plants the wind does not move */
+/** half the width of such a place, cells */
+const CLEAR = 7;
 const STIFF = /^(boulder|stones|log|stump|mushrooms)/;
 
 export type EngineStats = { frame: number; items: number; lamps: number; nodes: number; textures: number; phase: PhaseId; hero: HeroMotion; camera: number; /** what is heard now, and how often each sound was */ sound: typeof siegeAudio.stats };
@@ -265,7 +268,7 @@ export class SiegeEngine {
 		}
 		let seed = 17;
 		const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-		for (let x = 0; x < 640 * SIXTHS; x += 4 + random() * 9) this.tufts.push({ x, kind: Math.floor(random() ** 1.6 * 8) });
+		for (let x = SHORE_X * SIXTHS; x < WORLD_W * SIXTHS; x += 4 + random() * 9) this.tufts.push({ x, kind: Math.floor(random() ** 1.6 * 8) });
 		this.unhear = onFx((e) => this.react(e));
 	}
 
@@ -966,7 +969,7 @@ export class SiegeEngine {
 			const [u, v, pw, ph] = PLANTS[plant], w = Math.round(pw * PLANT), h = Math.round(ph * PLANT);
 			const x = Math.round(g.x * CELL - w / 2) - left;
 			if (x > VW + AHEAD) break;
-			if (x < -w - AHEAD || g.x < land || (g.x > west - 3 && g.x < east + 3) || (g.shore && g.x < s.pier + 22) || (s.rock !== undefined && g.x > s.rock - 2)) continue;
+			if (x < -w - AHEAD || g.x < land || (g.x > west - 3 && g.x < east + 3) || (g.shore && g.x < s.pier + 22) || (s.rock !== undefined && g.x > s.rock - 2) || (s.clear !== undefined && !g.shore && s.clear.some((at) => Math.abs(g.x - at) < CLEAR))) continue;
 			const soft = !STIFF.test(plant);
 			const bend = s.still || !soft ? 0 : Math.max(-px(2), Math.min(px(2), Math.round(windAt(this.time, g.x * CELL, g.seed) * C.wind.bushPixels * gust * (h < px(13) ? 1 : 1.3) + this.effects.gustAt(g.x * SIXTHS) * PIX)));
 			const texture = this.baker.get(sheets[this.seasonOf(g.x)], { x: u, y: v, w: pw, h: ph }, w, h, bend, false, 1, 0, g.shore ? C.air.rich.bank : C.air.rich.back);

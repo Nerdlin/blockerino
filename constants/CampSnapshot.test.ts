@@ -13,7 +13,7 @@ import { gaitOf, readMonarch, restingMonarch, type MonarchInput } from "./Monarc
 import { packFront, unpackFront } from "@/siege-engine/phone/bridge";
 
 const camp = { ...emptyCamp(), stones: 41, earned: 300, levels: { wall: 4, tower: 3, fire: 2, flag: 1 }, districts: { mill: 2 }, ownedHero: ["mount:wolf"], hero: { ...emptyCamp().hero, legend: "none", mount: "wolf" } };
-const garrison = purchaseAt({ ...freshFront, island: 3, days: 12, steed: "griffin", mounts: ["chestnut", "griffin"], land: { cleared: 9, built: 1 } }, "eastShield", 6, 6, 100, 311);
+const garrison = purchaseAt({ ...freshFront, island: 3, days: 12, steed: "griffin", mounts: ["chestnut", "griffin"], land: { cleared: 9, built: 1 } }, "eastShield", 6, 100, 311);
 const marching = orderAssault(garrison, 500, "east", 370, garrison.squads![0]);
 const make = (front: Front = marching): CampSnapshot => ({ v: CAMP_SNAPSHOT_VERSION, at: 1000, camp, expedition: packFront(front), monarch: restingMonarch("u1", camp.hero, front.steed), peerMonarch: null });
 

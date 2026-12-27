@@ -18,7 +18,7 @@ import { emitFx } from "@/siege-engine/fx";
 import { useSiegeEngineOn } from "@/siege-engine/tag";
 
 /** One archer: where he stands and shoots from, and how far. */
-export type Bow = { id: string; x: number; row: number; /** cells of wall over his bow */ over?: number; side: "west" | "east"; reach: number; /** the rune in his tower */ rune?: Rune };
+export type Bow = { id: string; x: number; row: number; /** cells of wall over his bow */ over?: number; side: "west" | "east"; reach: number; /** the rune in his tower */ rune?: Rune; /** what is left of his pause between two arrows (Camp.towerPace) */ pace?: number };
 /** A man with a blade at a wall that is broken. */
 export type Blade = { id: string; x: number; side: "west" | "east"; power: number };
 type Shot = { key: number; rune?: Rune; from: number; row: number; over?: number; x: number; to: number; ms: number };
@@ -69,7 +69,7 @@ export function Volleys({ bows, blades, stage, swift, fiery = false, rhythm, blo
 				const mark = field.filter(({ key, foe, x }) => sideOf(x) === bow.side && Math.abs(x - bow.x) <= bow.reach && (coming.get(key) ?? 0) < foe.left())
 					.sort((a, b) => Number(!!b.foe.urgent?.()) - Number(!!a.foe.urgent?.()) || Math.abs(a.x - bow.x) - Math.abs(b.x - bow.x))[0];
 				if (!mark) continue;
-				due.set(bow.id, time + BOW_RELOAD_MS * (fast ? .75 : 1) * hot * (.85 + roll() * .3));
+				due.set(bow.id, time + BOW_RELOAD_MS * (fast ? .75 : 1) * (bow.pace ?? 1) * hot * (.85 + roll() * .3));
 				// several of them shoot together, and answer one another now and then (the director lets them rest)
 				if (archers.length > 1) emitFx({ t: "shout", x: bow.x, who: "archers" });
 				const ms = Math.round(Math.max(FLIGHT[0], Math.min(FLIGHT[1], 220 + Math.abs(mark.x - bow.x) * 13)));

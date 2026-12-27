@@ -3,27 +3,34 @@ import { StyleSheet, Text } from "react-native";
 import { ARCHER_ROWS, type SortieAid } from "@/constants/Camp";
 import { useLanguage } from "@/constants/Localization";
 
-export type Aid = SortieAid & { /** moves the wall adds before the first night */ firstNight: number };
+export type Aid = SortieAid & {
+	/** moves the wall adds before the first night */ firstNight: number;
+	/** holes more in every row of rubble */ lighter?: number;
+	/** percent: rune blocks sooner, the hero's skill sooner, coins for lines */ runes?: number; skill?: number; farm?: number;
+};
 
 /** What the camp gives this sortie, each thing with the building it comes from. Nothing for a camp that is still bare. */
-export function aidParts(aid: Aid, t: (key: string, params?: Record<string, string | number>) => string, brief = false): string[] {
-	const as = brief ? ".brief" : "";
+export function aidParts(aid: Aid, t: (key: string, params?: Record<string, string | number>) => string): string[] {
 	return [
-		...(aid.firstNight > 0 ? [t("siege.aid.wall" + as, { n: aid.firstNight })] : []),
-		...(aid.sturdyShield ? [t("siege.aid.shield" + as)] : []),
-		...(aid.longerDays > 0 ? [t("siege.aid.castle" + as, { n: aid.longerDays })] : []),
-		...(aid.archerRows > ARCHER_ROWS ? [t("siege.aid.archers" + as, { n: aid.archers, r: aid.archerRows })] : []),
+		...(aid.firstNight > 0 ? [t("siege.aid.wall", { n: aid.firstNight })] : []),
+		...(aid.lighter ? [t("siege.aid.rubble", { n: aid.lighter })] : []),
+		...(aid.sturdyShield ? [t("siege.aid.shield")] : []),
+		...(aid.longerDays > 0 ? [t("siege.aid.castle", { n: aid.longerDays })] : []),
+		...(aid.archerRows > ARCHER_ROWS ? [t("siege.aid.archers", { r: aid.archerRows })] : []),
+		...(aid.runes ? [t("siege.aid.runes", { p: aid.runes })] : []),
+		...(aid.skill ? [t("siege.aid.skill", { p: aid.skill })] : []),
+		...(aid.farm ? [t("siege.aid.farm", { p: aid.farm })] : []),
 	];
 }
 
-export default function SortieAidLine({ aid, lines = 1 }: { aid?: Aid; lines?: number }) {
+export default function SortieAidLine({ aid }: { aid?: Aid }) {
 	const { t } = useLanguage();
-	const parts = aid ? aidParts(aid, t, lines === 1) : [];
+	const parts = aid ? aidParts(aid, t) : [];
 	if (!parts.length) return null;
-	return <Text testID="siege-aid" numberOfLines={lines} adjustsFontSizeToFit={lines === 1} style={[styles.text, lines > 1 && styles.block]}>{lines === 1 ? parts.join(" · ") : t("siege.aid", { list: parts.join(" · ") })}</Text>;
+	// two lines: on the first day nothing of the village stands under them yet
+	return <Text testID="siege-aid" numberOfLines={2} adjustsFontSizeToFit style={styles.text}>{parts.join(" · ")}</Text>;
 }
 
 const styles = StyleSheet.create({
-	text: { fontFamily: "Silkscreen", fontSize: 9, lineHeight: 12, color: "#8EDBD2" },
-	block: { fontSize: 11, lineHeight: 15, textAlign: "center" },
+	text: { fontFamily: "Silkscreen", fontSize: 9, lineHeight: 11, color: "#8EDBD2" },
 });

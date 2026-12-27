@@ -28,7 +28,7 @@ it("the whole column of a Siege run fits a phone, so the score is never cut", ()
 });
 
 it("the strip shows the camp as it stands and leaves what is under way in the camp", () => {
-	const army = purchaseAt({ ...freshFront, island: 5, days: 9, hp: { west: 0, east: 0 }, fallen: { west: 1, east: 1 }, engine: true, land: { cleared: 63, built: 63, manor: 9 } }, "westShield", 6, 6, 1, 280);
+	const army = purchaseAt({ ...freshFront, island: 5, days: 9, hp: { west: 0, east: 0 }, fallen: { west: 1, east: 1 }, engine: true, land: { cleared: 63, built: 63, manor: 9 } }, "westShield", 6, 1, 280);
 	const busy: Front = { ...army, bomb: 5, convoy: 480, detonated: true, strays: [{ key: "crew", tool: "hammer", x: 300 }] };
 	const shown = boardFront(busy);
 	expect(shown).toMatchObject({ island: 5, days: 9, engine: true, hp: freshFront.hp, squads: army.squads });
@@ -36,4 +36,8 @@ it("the strip shows the camp as it stands and leaves what is under way in the ca
 	expect(shown.land!.built & 36).toBe(0);
 	for (const key of ["bomb", "convoy", "detonated", "strays"] as const) expect(shown[key]).toBeUndefined();
 	expect(busy.bomb).toBe(5);
+});
+
+it("the castle does not wait for the banner", () => {
+	expect(sortieAid(levels(6, 6, 6))).toMatchObject({ longerDays: 2 });
 });

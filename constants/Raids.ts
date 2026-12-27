@@ -1,4 +1,4 @@
-import { islandNumber, nightsHere, type Attacker, type Front } from "./CampFront";
+import { besieged, islandNumber, nightsHere, type Attacker, type Front } from "./CampFront";
 import type { Flank } from "./CampWorld";
 import { COLOSSUS_HP } from "./Colossus";
 import { nightShare } from "./Isles";
@@ -48,9 +48,9 @@ export const menace = (front: Pick<Front, "here" | "days" | "island" | "coasts">
 /** Nights on a new shore when only one gate is stormed. */
 export const quietNights = (island?: number) => (islandNumber(island) === 1 ? 3 : 1);
 
-/** Where they come from: the portals, and in the east the cave as well, for as long as it stands. */
-export const lairs = (front: Pick<Front, "hp" | "detonated">): Flank[] =>
-	[...(front.hp.west ? ["west" as const] : []), ...(front.hp.east || !front.detonated ? ["east" as const] : [])];
+/** Where they come from: the portals, in the west the one by the pier too, and in the east the cave as well, for as long as it stands. */
+export const lairs = (front: Pick<Front, "hp" | "detonated" | "dock" | "beacon" | "boat">): Flank[] =>
+	[...(besieged(front, "west") ? ["west" as const] : []), ...(front.hp.east || !front.detonated ? ["east" as const] : [])];
 /** The gate the raid falls on hardest tonight, from one side to the other in turns; the only one in the first nights. */
 export function leadFlank(front: Front): Flank {
 	if (front.wrath) return front.wrath;

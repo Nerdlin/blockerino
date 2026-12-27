@@ -3,8 +3,7 @@ import { SIZE } from "@/constants/SceneScale";
 import { pounce } from "@/constants/MountPowers";
 import { useSetAtom } from "jotai";
 import { frontAtom, type Front } from "@/constants/CampFront";
-import { plots, treeOf } from "@/constants/Frontier";
-import { kinOf, plantSize, trunkShift, PLOT_TREES } from "@/constants/Wildwood";
+import { kinOf, plantSize, trunkShift } from "@/constants/Wildwood";
 import { SITE } from "@/constants/CampLayout";
 import type { Plant } from "@/constants/ForestArt";
 import type { Season } from "@/siege-engine/scenery";
@@ -352,108 +351,7 @@ export function WinterBush({ picked, scale }: { picked: boolean; scale: number }
 	</View>;
 }
 
-/** He grazes until the rider drives him to the field, where an archer has to be waiting before the arrow can fly. */
-/** he bolts before a gallop faster than any horse, and only trots off before a slow rider, cells a second */
-const DEER_BOLT = 14.5, DEER_TROT = 7;
-export function ForestDeer({ start = 171, loose, onMarked, lure = false, prey, ...drops }: Omit<React.ComponentProps<typeof CoinDrop>, "x"> & { start?: number; loose: boolean; onMarked: () => void; /** under a wolf: he brings it down himself */ prey?: Prowl; /** the rider sits on a stag: the deer of the wood run after him instead of away */ lure?: boolean }) {
-	const { scale, quiet, heroX, manual } = drops;
-	const x = useSharedValue(start);
-	const direction = useSharedValue(1);
-	const [kill, setKill] = React.useState(false);
-	const marked = useSharedValue(false);
-	const fled = useSharedValue(false);
-	const pace = useSharedValue(DEER_TROT), before = useSharedValue<number | undefined>(undefined);
-	// two more come out of the wood once he has called them, and stay with the first
-	const [herd, gather] = React.useState(false);
-	if (lure && !herd) gather(true);
-	const tell = React.useRef(onMarked);
-	tell.current = onMarked;
-	const mark = React.useCallback(() => tell.current(), []);
-	const bound = useSharedValue(DEER_STRIDE), beat = React.useCallback((at: number) => { if (!quiet) emitFx({ t: "bolting", x: at }); }, [quiet]);
-	const [bitten, bite] = React.useState<number>();
-	const hunter = React.useMemo(() => prey && { ...prey, caught: (at: number, key: number) => { marked.value = true; cancelAnimation(x); bite(at); prey.caught(at, key); } }, [prey, marked, x]);
-	useProwl(bitten === undefined ? hunter : undefined, () => x.value, start, DEER_SNAP);
-	useFrameCallback(frame => {
-		if (!manual?.value || !heroX || marked.value) return;
-		const distance = x.value - heroX.value, ms = Math.min(64, frame.timeSincePreviousFrame ?? 16);
-		// he comes to a stag from far away, and keeps a little behind him
-		fled.value = Math.abs(distance) <= (lure ? LURE_FROM : 18);
-		if (!fled.value) { before.value = undefined; return; }
-		if (lure) {
-			if (Math.abs(distance) < LURE_GAP) return;
-			direction.value = distance > 0 ? -1 : 1;
-			x.value = Math.max(105, Math.min(FARM_X - 3, x.value + direction.value * Math.min(ms * .0145, Math.abs(distance) - LURE_GAP)));
-		} else {
-			// how fast the rider comes on decides how fast he runs
-			const near = Math.abs(distance), speed = before.value === undefined ? 0 : Math.abs(heroX.value - before.value) / Math.max(1, ms) * 1000;
-			pace.value += ((near < 7 || speed > 6 ? DEER_BOLT : DEER_TROT) - pace.value) * Math.min(1, ms / 220);
-			direction.value = distance > 0 ? 1 : -1;
-			x.value = Math.max(105, Math.min(FARM_X - 3, x.value + ms * pace.value / 1000 * direction.value));
-			before.value = heroX.value;
-			// two beats to a bound, for as long as he runs for his life
-			bound.value += ms * pace.value / 1000;
-			if (pace.value > 10 && bound.value > DEER_STRIDE) { bound.value = 0; runOnJS(beat)(x.value); }
-		}
-		if (x.value >= FARM_X - 3) {
-			marked.value = true;
-			runOnJS(mark)();
-		}
-	});
-	useEffect(() => {
-		if (quiet) return;
-		let timer: number;
-		let n = 0;
-		const graze = () => {
-			timer = setTimeout(() => {
-				n++;
-				if (!marked.value && !fled.value) {
-					const at = x.value;
-					let next = at + (seeded(n, 7) < .5 ? -4 : 4);
-					if (next < 150 || next > 195) next = at + at - next;
-					next = Math.max(150, Math.min(195, next));
-					direction.value = next < at ? -1 : 1;
-					x.value = withTiming(next, { duration: Math.abs(next - at) / 1.5 * 1000, easing: Easing.linear });
-				}
-				graze();
-			}, 3000 + seeded(n, 3) * 2000);
-		};
-		graze();
-		return () => { clearTimeout(timer); cancelAnimation(x); };
-	}, [quiet, x, direction, marked, fled]);
-	useEffect(() => {
-		if (!loose) return;
-		const land = setTimeout(() => setKill(true), 660);
-		return () => clearTimeout(land);
-	}, [loose]);
-	const motion = useAnimatedStyle(() => ({ transform: [{ translateX: (x.value - 3) * scale }, { scaleX: direction.value },
-		{ translateY: quiet ? 0 : -Math.abs(Math.sin((x.value - 171) * Math.PI / 4)) * .35 * scale }] }));
-	if (bitten !== undefined) return <>{[-1.5, 0, 1.5].map(dx => <Litter {...drops} key={dx} x={bitten + dx} />)}</>;
-	if (kill) return <>{(herd ? [-4.5, -3, -1.5, 0, 1.5, 3, 4.5] : [-1.5, 0, 1.5]).map(dx => <Litter {...drops} key={dx} x={FARM_X - 3 + dx} />)}</>;
-	return <>
-		{herd && !quiet && [5.2, 9.8].map((gap, i) => <Follower key={gap} x={x} gap={gap} scale={scale} size={i ? 4.6 : 5.2} />)}
-		<Animated.View testID="forest-deer" style={[styles.actor, { top: (GROUND - 6) * scale }, motion]}>
-			{quiet ? <FrontArt name="stag" height={6 * scale}/> : <MarchArt name="stag" height={6 * scale} distance={x}/>}
-		</Animated.View>
-		{loose && !quiet && <Arrow fromX={FARM_X + 10} target={FARM_X - 4} row={GROUND - 2} dir={-1} delay={0} scale={scale} />}
-	</>;
-}
-
-/** cells from which the deer hear a stag, and how far behind him they keep */
-const LURE_FROM = 48, LURE_GAP = 6;
-/** One more deer that runs in the track of the first. */
-function Follower({ x: lead, gap, size, scale }: { x: SharedValue<number>; gap: number; size: number; scale: number }) {
-	const x = useSharedValue(lead.value - gap - 6), way = useSharedValue(1);
-	useFrameCallback(frame => {
-		const d = lead.value - x.value;
-		if (Math.abs(d) <= gap) return;
-		way.value = d > 0 ? 1 : -1;
-		x.value += way.value * Math.min(Math.min(64, frame.timeSincePreviousFrame ?? 16) * .013, Math.abs(d) - gap);
-	});
-	const motion = useAnimatedStyle(() => ({ transform: [{ translateX: (x.value - 3) * scale }, { scaleX: way.value }, { translateY: -Math.abs(Math.sin(x.value * Math.PI / 4)) * .35 * scale }] }));
-	return <Animated.View testID="forest-herd" style={[styles.actor, { top: (GROUND - size) * scale }, motion]}><MarchArt name="stag" height={size * scale} distance={x} /></Animated.View>;
-}
-
-const GROVE = TENT_X - 52;
+const GROVE = 440;
 
 /** how long a cut tree lies on the grass before it fades, and the whole of it */
 const LIES_MS = 3000, FALL_MS = 760;
@@ -479,10 +377,10 @@ function Toppling({ plant, x, way, season, scale, quiet, testID }: { plant: Plan
 	</Animated.View>;
 }
 
-/** The tree of plot `index` has just been cut: it goes over, away from the camp, and leaves its coin. */
-export function FelledTree({ index, island, season, over, ...drops }: Drops & { index: number; island: number; season: Season; over: () => void }) {
+/** The tree of a plot or of the edge has just been cut: it goes over, away from the camp, and leaves its coin. */
+export function FelledTree({ plant, x, season, over, ...drops }: Drops & { plant: Plant; x: number; season: Season; over: () => void }) {
 	const { scale, quiet } = drops;
-	const x = treeOf(index), way = index < 3 ? -1 : 1;
+	const way = x < KEEP_X ? -1 : 1;
 	const [down, setDown] = React.useState(false);
 	const done = React.useRef(over);
 	done.current = over;
@@ -492,7 +390,7 @@ export function FelledTree({ index, island, season, over, ...drops }: Drops & { 
 		return () => { clearTimeout(coin); clearTimeout(gone); };
 	}, [quiet]);
 	return <>
-		<Toppling testID="camp-felled" plant={kinOf(PLOT_TREES[index], island)} {...{ x, way, season, scale, quiet }} />
+		<Toppling testID="camp-felled" plant={plant} {...{ x, way, season, scale, quiet }} />
 		{down && <Litter {...drops} x={x + way * 3} />}
 	</>;
 }
@@ -566,7 +464,7 @@ const CREW_SPEED = 1000 / 77;
 type WorkProps = Omit<React.ComponentProps<typeof CoinDrop>, "x"> & {
 	sheet: PeopleSheet; island: number; season: Season; sites: number[]; stage: GreedStage; side: "left" | "right"; westOnly: boolean;
 	/** it is getting dark: nobody goes to the grove any more */ dusk: boolean; /** where he stands behind the wall of each side; by the keep when that is lost */ cover: { west: number; east: number };
-	/** the foot of each wall, where he mends it */ mendAt: { west: number; east: number }; westWear: number; eastWear: number; repairWall?: (side: "west" | "east") => void; marked?: { index: number; tree: boolean };
+	/** the foot of each wall, where he mends it */ mendAt: { west: number; east: number }; westWear: number; eastWear: number; repairWall?: (side: "west" | "east") => void; /** the plot or the tree that is paid for */ marked?: { x: number; tree: boolean };
 };
 
 /** A single foreman: paid work first, then the wall the night is coming for, then the grove, then a stroll by the gate. */
@@ -588,7 +486,7 @@ export function WorkCrew({ x, island, season, logging, sites, stage, side, dusk,
 	const job = repair ? "repair" : marked ? "plot" : wall ? "march" : sites.length ? "build" : logging && !cut && !dusk ? "fell" : "shelter";
 	const gatePost = westOnly ? cover.west : cover.east;
 	const target = job === "repair" ? mendAt[broken!] : job === "march" ? cover[wall!]
-		: job === "plot" ? (marked!.tree ? treeOf(marked!.index) : plots[marked!.index].x) - 2 : job === "build" ? sites[0] + 3 : job === "fell" ? GROVE - 3 : gatePost;
+		: job === "plot" ? marked!.x - 2 : job === "build" ? sites[0] + 3 : job === "fell" ? GROVE - 3 : gatePost;
 	// where he has got to; forgotten as soon as he is wanted elsewhere, so he can never start work from afar
 	const there = at === target;
 	if (at !== undefined && !there) setAt(undefined);
@@ -633,9 +531,9 @@ export function Mate({ sheet, scale, at, quiet, cover }: { sheet: PeopleSheet; s
 
 /** The wolf is out hunting: `caught` is told where he brought it down. */
 export type Prowl={heroX:SharedValue<number>;gallop:SharedValue<number>;caught:(x:number,key:number)=>void};
-const HARE_SNAP=2.6,DEER_SNAP=3.6;
+const HARE_SNAP=2.6;
 /** Whoever a galloping wolf comes near is his. */
-function useProwl(prey:Prowl|undefined,at:()=>number,key:number,snap:number){
+export function useProwl(prey:Prowl|undefined,at:()=>number,key:number,snap:number){
  const now=React.useRef(at);
  now.current=at;
  useEffect(()=>{
@@ -697,13 +595,13 @@ export function Zzz({x,scale,quiet}:{x:number;scale:number;quiet:boolean}){
  return on?<Spot name="zzz" testID="camp-zzz" x={x+1.2} floor={GROUND-3.6} scale={scale} ms={quiet?0:350} tag={siegeTag({siege:"units",siegeGlow:"yes"})}/>:null;
 }
 
-export function Wildlife({eating,front,day,stage,side,winter,gate,mount,gallop,archer,canShoot,...drops}:Drops&{
+export function Wildlife({eating,front,day,stage,dusk=false,side,winter,gate,mount,gallop,archer,canShoot,...drops}:Drops&{
  /** the mount has its head down in the grass */eating?:boolean;
- front:Front;day:boolean;stage:GreedStage;side:"left"|"right";winter:boolean;gate:number;mount:string;gallop:SharedValue<number>;archer:PeopleSheet;canShoot:boolean
+ front:Front;day:boolean;stage:GreedStage;/** the sun goes down before a raid: he scents them already */dusk?:boolean;side:"left"|"right";winter:boolean;gate:number;mount:string;gallop:SharedValue<number>;archer:PeopleSheet;canShoot:boolean
 }){
  const {scale,heroX,quiet,pickup}=drops;
  const set=useSetAtom(frontAtom);
- const [boar,move]=React.useState(548);
+ const [boar,move]=React.useState(562);
  // he looks the way he last went: a charge at a rider east of him is not run backwards
  const boarWest=React.useRef(true);
  const [dead,kill]=React.useState(false);
@@ -722,12 +620,12 @@ export function Wildlife({eating,front,day,stage,side,winter,gate,mount,gallop,a
  useEffect(()=>{
   if(seen.current===today)return;
   seen.current=today;
-  kill(false);move(548);graze(undefined);boarWest.current=true;
+  kill(false);move(562);graze(undefined);boarWest.current=true;
  },[today]);
- const warning=stage==="walk"||stage==="attack";
+ const warning=dusk||stage==="walk"||stage==="attack";
  const flank=side==="left"?-1:1;
- // he barks when they set out, and again when they are at the wall
- useEffect(()=>{barking.value=0;},[stage,barking]);
+ // he barks at dusk towards the side the night will come from, again when they set out, and when they are at the wall
+ useEffect(()=>{barking.value=0;},[stage,dusk,barking]);
  useFrameCallback(({timeSincePreviousFrame})=>{
   if(!heroX)return;
   const dt=timeSincePreviousFrame??16;

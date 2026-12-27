@@ -94,3 +94,12 @@ describe("the first-run introduction", () => {
 		expect(onDone).toHaveBeenCalledTimes(1);
 	});
 });
+
+it("tells on the first day what the camp gives the sortie", () => {
+	const aid = { firstNight: 6, lighter: 1, longerDays: 0, sturdyShield: true, archers: 0, archerRows: 2, runes: 30, skill: 20, farm: 10 };
+	let tree!: TestRenderer.ReactTestRenderer;
+	act(() => { tree = TestRenderer.create(<SiegeHud nights={0} movesToNight={16} width={320} aid={aid} />); });
+	const line = tree.root.findAll((node) => node.props?.testID === "siege-aid" && (node.type as unknown) === "Text")[0].children.join("");
+	for (const part of ["+6", "+1", "+30%", "+20%", "+10%"]) expect(line).toContain(part);
+	act(() => tree.unmount());
+});

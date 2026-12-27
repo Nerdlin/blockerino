@@ -5,13 +5,14 @@ import {sageHome,trained,blessing,type Guide} from "@/constants/CampFront";
 import { IslandArt, Detail } from "./IslandArt";
 import Animated, { withRepeat, Easing, useAnimatedStyle, cancelAnimation, useSharedValue, withTiming } from "react-native-reanimated";
 import { Standing } from "./FrontArt";
-import { GRID_CELL } from "@/constants/GridArt";
+import { GRID, GRID_CELL } from "@/constants/GridArt";
 import { GRID_FOLK } from "@/constants/GridFolk";
 import { emitFx } from "@/siege-engine/fx";
 import { siegeTag, useSiegeEngineOn } from "@/siege-engine/tag";
 import React from "react";
 import { Image, View } from "react-native";
 import { PIXELATED } from "./camp/parts";
+import { GridThing } from "./camp/GridArt";
 import Svg, { Path } from "react-native-svg";
 import { chestCoins, gemsInChest, islandOf, HERMIT_X, SHRINE_X, PIER_X, type Front } from "@/constants/CampFront";
 import { CORE_X } from "@/constants/CampWorld";
@@ -148,15 +149,17 @@ function RestingSage({ guide, x, from, scale, quiet }: { guide: Guide; x: number
 	</Animated.View>;
 }
 
-// one hut for each of them on assets/camp/huts.png (scripts/hut-art.py): dark, then with a light in the windows; a row for each season
-const HUTS = require("../assets/camp/huts.png"), HUT = { w: 120, h: 75, gap: 2, sheet: [976, 308] };
-const HUT_AT: Record<Guide, number> = { watch: 0, baker: 1, guard: 2, groom: 3 };
+// the hut is one for all of them (scripts/signature_art.py)
+/** what stands under the lean-to beside his door and tells his trade: a ballista, an oven, a war horn, a manger */
+const TRADE: Record<Guide, number> = { watch: 0, baker: 1, guard: 2, groom: 3 };
+/** the hut stands a little to the east of him; the lean-to goes so many pixels under its thatch */
+const HUT_AT = HERMIT_X + 2, UNDER = 16;
 /** The hut of the hermit of this island. It stands empty once he has gone with the rider: no light in its windows. */
 export function HermitHut({ guide, home, dark, season, scale }: { guide: Guide; home: boolean; dark: boolean; season: Season; scale: number }) {
-	const k = scale / 8, lit = home && dark, column = HUT_AT[guide] * 2 + Number(lit);
-	return <View testID={"hermit-hut-" + guide} {...siegeTag({ siege: "build", siegeGlow: "yes", ...(lit ? { siegeLight: "window" as const } : {}) })}
-		style={{ position: "absolute", left: HERMIT_X * scale - HUT.w * k / 2, top: 24 * scale - HUT.h * k, width: HUT.w * k, height: HUT.h * k, overflow: "hidden" }}>
-		<Image source={HUTS} resizeMode="stretch" style={[PIXELATED, { position: "absolute", left: -column * (HUT.w + HUT.gap) * k, top: -["spring", "summer", "autumn", "winter"].indexOf(season) * (HUT.h + HUT.gap) * k, width: HUT.sheet[0] * k, height: HUT.sheet[1] * k }]} />
+	const lit = home && dark, shed = HUT_AT - (GRID.hut!.w / 2 + GRID.shed!.w / 2 - UNDER) / GRID_CELL;
+	return <View testID={"hermit-hut-" + guide} style={{ position: "absolute", left: 0, top: 0 }}>
+		<GridThing name="shed" frame={TRADE[guide]} x={shed} scale={scale} tag={siegeTag({ siege: "build", siegeGlow: "yes" })} />
+		<GridThing name="hut" frame={Number(season === "winter") + (home ? 0 : 2)} x={HUT_AT} scale={scale} tag={siegeTag({ siege: "build", siegeGlow: "yes", ...(lit ? { siegeLight: "window" as const } : {}) })} />
 	</View>;
 }
 

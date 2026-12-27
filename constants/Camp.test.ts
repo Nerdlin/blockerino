@@ -13,29 +13,27 @@ import {
 	campPayout,
 	coinBonusAtLevel,
 	coinBonusPercent,
-	firstGameCoins,
-	firstGameCoinsAtLevel,
-	medalBonusAtLevel,
-	medalBonusPercent,
 	stonePriceAtLevel,
 	BUILDING_IDS,
 	CAMP_MAX_LEVEL,
-	START_PERK_EXCLUDE,
-	bonusAtLevel,
 	canUpgrade,
 	earnStones,
 	emptyCamp,
 	nextCost,
 	normalizeCamp,
 	siegeBonuses,
+	castleTier,
+	farmExtra,
+	towerPace,
+	wallStrength,
 	stonesForRun,
 	upgradeBuilding,
 } from "./Camp";
 
 describe("camp stones", () => {
-	it("pays three stones per night survived", () => {
+	it("pays two stones per night survived", () => {
 		expect(stonesForRun(0)).toBe(0);
-		expect(stonesForRun(4)).toBe(12);
+		expect(stonesForRun(4)).toBe(8);
 		expect(stonesForRun(-3)).toBe(0);
 		expect(stonesForRun(NaN)).toBe(0);
 	});
@@ -50,8 +48,9 @@ describe("camp stones", () => {
 });
 
 describe("buildings", () => {
-	it("get dearer with every level", () => {
-		for (const id of BUILDING_IDS) {
+	it("get dearer with every level, and the banner goes up with the hall for nothing", () => {
+		expect(new Set(BUILDING_COSTS.flag)).toEqual(new Set([0]));
+		for (const id of ["wall", "tower", "fire"] as const) {
 			const costs = BUILDING_COSTS[id];
 			expect(costs).toHaveLength(CAMP_MAX_LEVEL);
 			for (let i = 1; i < costs.length; i++) expect(costs[i]).toBeGreaterThan(costs[i - 1]);
@@ -59,9 +58,9 @@ describe("buildings", () => {
 	});
 
 	it("need the stones, and spend them", () => {
-		const poor = earnStones(emptyCamp(), 3);
-		expect(canUpgrade(poor, "wall")).toBe(false);
-		expect(upgradeBuilding(poor, "wall")).toEqual({ ok: false, camp: poor, reason: "stones" });
+		const poor = earnStones(emptyCamp(), 2);
+		expect(canUpgrade(poor, "tower")).toBe(false);
+		expect(upgradeBuilding(poor, "tower")).toEqual({ ok: false, camp: poor, reason: "stones" });
 		const rich = earnStones(emptyCamp(), 10);
 		const result = upgradeBuilding(rich, "wall");
 		expect(result.ok).toBe(true);
@@ -86,32 +85,47 @@ describe("buildings", () => {
 		expect(upgradeBuilding(camp, "tower")).toEqual({ ok: false, camp, reason: "max" });
 	});
 
-	it("all together are a goal of months, not days: about 880 stones, some 220 runs of four nights", () => {
+	it("all together, the best of each kind, are the work of a campaign and not of an evening (constants/Prices.test.ts has the days)", () => {
 		const total = BUILDING_IDS.reduce((sum, id) => sum + BUILDING_COSTS[id].reduce((a, b) => a + b, 0), 0);
-		expect(total).toBeGreaterThan(700);
-		expect(total).toBeLessThan(1000);
+		expect(total).toBeGreaterThan(120);
+		expect(total).toBeLessThan(200);
 		// the first level of anything is within one or two runs
 		for (const id of BUILDING_IDS) expect(BUILDING_COSTS[id][0]).toBeLessThanOrEqual(6);
 	});
 });
 
 describe("what the camp gives a run", () => {
+	const levels = (wall: number, tower: number, fire: number) => ({ ...emptyCamp(), levels: { wall, tower, fire, flag: 0 } });
+	const nothing = { firstNightExtra: 0, lighterRubble: 0, runeHaste: 0, calmHands: 0, skillHaste: 0, farmCoins: 0 };
+
 	it("gives nothing to an empty camp", () => {
-		expect(siegeBonuses(emptyCamp())).toEqual({ firstNightExtra: 0, freePicks: 0, calmHands: 0 });
+		expect(siegeBonuses(emptyCamp())).toEqual(nothing);
 	});
 
-	it("grows with the levels", () => {
-		const levels = (wall: number, tower: number, fire: number) => ({ ...emptyCamp(), levels: { wall, tower, fire, flag: 0 } });
-		expect(siegeBonuses(levels(1, 1, 1))).toEqual({ firstNightExtra: 2, freePicks: 1, calmHands: 1 });
-		expect(siegeBonuses(levels(3, 3, 3))).toEqual({ firstNightExtra: 6, freePicks: 2, calmHands: 3 });
-		expect(siegeBonuses(levels(6, 6, 6))).toEqual({ firstNightExtra: 12, freePicks: 3, calmHands: 4 });
-		expect(bonusAtLevel("wall", 2)).toBe(4);
-		expect(bonusAtLevel("flag", 3)).toBe(0);
-		expect(bonusAtLevel("fire", 99)).toBe(4);
+	it("grows with the levels of each kind", () => {
+		const at = [0, 1, 2, 3, 4, 5, 6].map((level) => siegeBonuses(levels(level, level, level)));
+		expect(at.map((it) => it.firstNightExtra)).toEqual([0, 2, 4, 6, 8, 10, 12]);
+		expect(at.map((it) => it.lighterRubble)).toEqual([0, 0, 0, 1, 1, 1, 2]);
+		expect(at.map((it) => it.runeHaste)).toEqual([0, 10, 20, 30, 40, 50, 60]);
+		expect(at.map((it) => it.calmHands)).toEqual([0, 1, 2, 3, 3, 4, 4]);
+		expect(at.map((it) => it.skillHaste)).toEqual([0, 10, 20, 30, 40, 50, 60]);
+		expect([0, 1, 2, 3, 9].map((farm) => siegeBonuses(emptyCamp(), farm).farmCoins)).toEqual([0, 10, 20, 30, 30]);
+		expect(siegeBonuses(levels(99, -1, NaN))).toEqual({ ...nothing, firstNightExtra: 12, lighterRubble: 2 });
 	});
 
-	it("keeps the sweep out of the free picks (the board is empty then)", () => {
-		expect(START_PERK_EXCLUDE).toContain("sweep");
+	it("makes the walls stronger, the archers quicker and the harvest richer in the camp", () => {
+		expect([0, 1, 6, 9].map(wallStrength)).toEqual([1, 1.03, 1.18, 1.18]);
+		expect([0, 1, 6, -2].map(towerPace)).toEqual([1, .97, .82, 1]);
+		expect([0, 1, 2, 3, 7].map(farmExtra)).toEqual([0, 1, 1, 2, 2]);
+	});
+
+	it("never needs the banner for the castle", () => {
+		const tier = (wall: number, tower: number, fire: number, flag: number) => castleTier({ wall, tower, fire, flag });
+		expect(tier(0, 0, 0, 0)).toBe(0);
+		expect(tier(6, 6, 6, 0)).toBe(6);
+		expect(tier(3, 3, 3, 0)).toBe(3);
+		// the banner may still help, as before
+		expect(tier(1, 1, 1, 6)).toBe(3);
 	});
 });
 
@@ -155,15 +169,8 @@ describe("what the camp gives the whole game", () => {
 	});
 });
 
-describe("a bonus from every building", () => {
+describe("what a finished game pays", () => {
 	const camp = (wall: number, tower: number, fire: number, flag: number) => ({ ...emptyCamp(), levels: { wall, tower, fire, flag } });
-
-	it("the tower pays more on medal coins, the wall on the first game of a day", () => {
-		expect([0, 1, 2, 3, 4, 5, 6].map((tower) => medalBonusPercent(camp(0, tower, 0, 0)))).toEqual([0, 10, 20, 30, 40, 50, 60]);
-		expect([0, 1, 2, 3, 4, 5, 6].map((wall) => firstGameCoins(camp(wall, 0, 0, 0)))).toEqual([0, 10, 20, 30, 45, 60, 80]);
-		expect(firstGameCoinsAtLevel(99)).toBe(80);
-		expect(medalBonusAtLevel(-3)).toBe(0);
-	});
 
 	it("the banner makes a stone cheaper by 5 coins a level, down to 120", () => {
 		expect([0, 1, 2, 3, 4, 5, 6].map(stonePriceAtLevel)).toEqual([150, 145, 140, 135, 130, 125, 120]);
@@ -171,18 +178,15 @@ describe("a bonus from every building", () => {
 		expect(stonePriceAtLevel(NaN)).toBe(150);
 	});
 
-	it("adds up the extra coins of one finished game", () => {
-		// score coins 100, medal coins 40; fire 10% -> 10, tower 50% -> 20, wall 30 on the first game of the day
-		const built = camp(3, 5, 2, 0);
-		expect(campPayout(built, 100, 40, true)).toEqual({ extra: 10 + 20 + 30, firstGame: true });
-		expect(campPayout(built, 100, 40, false)).toEqual({ extra: 10 + 20, firstGame: false });
-		expect(campPayout(emptyCamp(), 100, 40, true)).toEqual({ extra: 0, firstGame: false });
-		expect(campPayout(built, 0, 0, false).extra).toBe(0);
+	it("adds the campfire's share of the score coins and nothing of the walls or towers", () => {
+		expect(campPayout(camp(3, 5, 2, 0), 100, 40)).toEqual({ extra: 10 });
+		expect(campPayout(camp(6, 6, 0, 6), 100, 40)).toEqual({ extra: 0 });
+		expect(campPayout(emptyCamp(), 100, 40)).toEqual({ extra: 0 });
 	});
 
 	it("never pays a bonus on a game that paid nothing", () => {
 		expect(bonusCoins(0, 60)).toBe(0);
-		expect(campPayout(camp(6, 6, 6, 6), 0, 0, false).extra).toBe(0);
+		expect(campPayout(camp(6, 6, 6, 6), 0, 0).extra).toBe(0);
 	});
 });
 

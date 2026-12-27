@@ -1,5 +1,5 @@
 import type { Front } from "./CampFront";
-import { hastenSkill } from "./HeroSkill";
+import { hastenSkill, ZEAL_MOST } from "./HeroSkill";
 import { addShards, RUNES, type Rune } from "./Runes";
 
 // What a sortie over the board brings into the camp besides coins. Every big clear and every long combo is a feat: feats bring the
@@ -21,16 +21,21 @@ export function countFeats(was: Feats, lines: number, combo: number): Feats {
 }
 export const featsOf = ({ clears, combos }: Feats) => clears + combos;
 
-/** ms off the wait for the skill for every feat, and no more than this for one sortie. */
+/** ms off the wait for the skill for every feat, and no more than this for one sortie; the hall of the camp adds 10% a level. */
 export const HASTE_MS = 3000, HASTE_MOST = 45000;
+export function hasteOf(feats: number, hall = 0) {
+	const k = 10 + Math.max(0, Math.min(6, Math.floor(hall)));
+	// never more than the rider can hold (HeroSkill.ts)
+	return Math.min(ZEAL_MOST, HASTE_MOST * k / 10, feats * HASTE_MS * k / 10);
+}
 /** So many feats make a strong sortie. */
 export const STRONG = 8;
 
 export type Card = { t: "shard"; rune: Rune } | { t: "supply"; supply: Supply };
 export type Gift = { haste: number; /** shards won over the board */ won?: Rune[]; /** one of these is still to be picked */ cards?: Card[] };
-/** `engine`: a catapult stands in the camp with somebody to serve it. */
-export function giftOf(feats: Feats, engine: boolean, won: readonly Rune[] = [], rng: () => number = Math.random): Gift {
-	const n = featsOf(feats), haste = Math.min(HASTE_MOST, n * HASTE_MS), gift: Gift = { haste, ...(won.length ? { won: [...won] } : {}) };
+/** `engine`: a catapult stands in the camp with somebody to serve it; `hall`: the level of the hall by the fire. */
+export function giftOf(feats: Feats, engine: boolean, won: readonly Rune[] = [], rng: () => number = Math.random, hall = 0): Gift {
+	const n = featsOf(feats), haste = hasteOf(n, hall), gift: Gift = { haste, ...(won.length ? { won: [...won] } : {}) };
 	if (n < STRONG) return gift;
 	// great clears are stones for the wall, long combos are fire for the bows; whoever has shown both may load the engine as well
 	const both = Math.min(feats.clears, feats.combos) * 3 >= n, own: Supply = feats.clears >= feats.combos ? "walls" : "arrows", other: Supply = own === "walls" ? "arrows" : "walls";

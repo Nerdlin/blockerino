@@ -37,7 +37,7 @@ describe("the fence", () => {
 		expect(only[1]).toBeCloseTo(inner.east - 3);
 		await act(async () => tree.update(fence(whole)));
 		const [west, middle, east] = reach(tree);
-		expect([west[0], east[1]]).toEqual([118, 463]);
+		expect([west[0], east[1]]).toEqual([118, 477]);
 		// without a gap at the inner walls
 		expect(west[1]).toBeCloseTo(middle[0]);
 		expect(east[0]).toBeCloseTo(middle[1]);

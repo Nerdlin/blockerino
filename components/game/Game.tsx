@@ -37,8 +37,9 @@ import { recordChallengeResult } from '@/constants/ChallengeProgress';
 import { useShopState } from '@/constants/Shop';
 import { NIGHT_MS, type Strike } from '../camp/BoardBattle';
 import { syncSiegeNights } from '@/constants/SiegeSync';
-import { bonusCamp, toolsOf } from '@/constants/Works';
-import { START_PERK_EXCLUDE, siegeBonuses, sortieAid, type SortieAid } from '@/constants/Camp';
+import { activeFarm, bonusCamp, toolsOf } from '@/constants/Works';
+import { siegeBonuses, sortieAid } from '@/constants/Camp';
+import type { Aid } from './SortieAidLine';
 import { siegeEventAt } from '@/constants/SiegeEvent';
 import { siegeParts } from '@/constants/SiegeLoader';
 import { markSiegeIntroSeen, wasSiegeIntroSeen } from '@/constants/SiegeIntro';
@@ -261,7 +262,9 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 	};
 	const [siegeView, setSiegeView] = useState<SiegeState>(() => savedSiege?.state ?? initialSiegeState());
 	/** what stands in the camp and fights along: told on the first day */
-	const [siegeAid, setSiegeAid] = useState<(SortieAid & { firstNight: number }) | undefined>();
+	const [siegeAid, setSiegeAid] = useState<Aid | undefined>();
+	/** the level of the hall of the camp: the feats of the sortie count for more with it */
+	const siegeHall = useRef(0);
 	/** the last move that cleared lines: the camp over the board answers it */
 	const [siegeStrike, setSiegeStrike] = useState<Strike>();
 	/** every coin this run has brought into the camp's purse, and the part that was the bonus of the day */
@@ -333,8 +336,6 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 		// first the wave at the wall, then the question
 		setTimeout(() => isMountedRef.current && setSiegeOfferShown(true), siegeUi && !stillFx && height >= SIEGE_STRIP_FROM ? NIGHT_MS - 300 : 900);
 	};
-	// The camp (constants/Camp.ts) gives a run a later first night, calm hands and free perk picks before the first move.
-	const freePicksLeftRef = useRef(0);
 	const buySiegePerk = (perk: SiegePerk) => {
 		if (!siegeOffer || !siegeOffer.night) return;
 		const price = perkPrice(siegeNow.current, perk) ?? 0;
@@ -354,37 +355,28 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 		board.value = result.board;
 		track("siege_perk", { night: siegeOffer.night, perk });
 		playSfx('achievement');
-		if (siegeOffer.night === 0 && freePicksLeftRef.current > 1) {
-			freePicksLeftRef.current -= 1;
-			setSiegeOffer({ night: 0, perks: pickPerkOffer(Math.random, START_PERK_EXCLUDE) });
-			return;
-		}
-		freePicksLeftRef.current = 0;
 		setSiegeOffer(null);
 		setSiegeOfferShown(false);
 		saveCurrentGame(result.board);
 	};
+	// The camp (constants/Camp.ts) makes a run kinder: a later first night, lighter rubble, runes, coins and the hero's skill.
 	useEffect(() => {
 		if (!isSiege) return;
 		let alive = true;
 		void loadCamp().then((camp) => {
 			if (!alive || !isMountedRef.current) return;
 			const front = jotai.get(frontAtom), active = bonusCamp(camp, front);
-			const bonus = siegeBonuses(active), aid = { ...sortieAid(camp, front.squads, toolsOf(front, camp.levels, "bow")), sturdyShield: active.levels.wall >= 3 };
+			const bonus = siegeBonuses(active, activeFarm(front, camp.districts?.mill ?? 0)), aid = { ...sortieAid(camp, front.squads, toolsOf(front, camp.levels, "bow")), sturdyShield: active.levels.wall >= 3 };
+			siegeHall.current = active.levels.fire;
 			// a run that goes on, or a move made already on a slow device: the bonuses are for the start only, the purse is the camp's
 			if (savedSiege || movedRef.current) {
 				setSiege({ ...siegeNow.current, coins: camp.stones });
 				return;
 			}
 			const nightShift = siegeEventAt().nightShift + aid.longerDays;
-			setSiege({ ...initialSiegeState({ firstNightExtra: bonus.firstNightExtra + aid.longerDays, calmHands: bonus.calmHands, nightShift, coins: camp.stones, sturdy: aid.sturdyShield, archerRows: aid.archerRows }), districts: camp.districts, runes: freshRunes(holds(front, 'runes')) });
-			setSiegeAid({ ...aid, firstNight: bonus.firstNightExtra });
+			setSiege({ ...initialSiegeState({ firstNightExtra: bonus.firstNightExtra + aid.longerDays, calmHands: bonus.calmHands, nightShift, coins: camp.stones, sturdy: aid.sturdyShield, archerRows: aid.archerRows, lighter: bonus.lighterRubble, farmPay: bonus.farmCoins }), districts: camp.districts, runes: freshRunes(holds(front, 'runes'), bonus.runeHaste) });
+			setSiegeAid({ ...aid, firstNight: bonus.firstNightExtra, lighter: bonus.lighterRubble, runes: bonus.runeHaste, skill: bonus.skillHaste, farm: bonus.farmCoins });
 			track("siege_start", { event: siegeEventAt().id, wall: camp.levels.wall, tower: camp.levels.tower, fire: camp.levels.fire, stones: camp.stones });
-			if (bonus.freePicks > 0) {
-				freePicksLeftRef.current = bonus.freePicks;
-				setSiegeOffer({ night: 0, perks: pickPerkOffer(Math.random, START_PERK_EXCLUDE) });
-				setSiegeOfferShown(true);
-			}
 		});
 		return () => {
 			alive = false;
@@ -523,7 +515,7 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 			// however a sortie ends, the camp and its islands stay as they are: the crown is lost only in the camp itself.
 			// What it has earned besides coins is laid down there at once: the hero's skill sooner, the shards of the runes, and
 			// after a strong one three cards to pick from, here or later in the camp
-			const gift = giftOf(siegeFeats.current, manned(jotai.get(frontAtom)), siegeNow.current.runes?.won), brings = gift.haste > 0 || !!gift.won;
+			const gift = giftOf(siegeFeats.current, manned(jotai.get(frontAtom)), siegeNow.current.runes?.won, Math.random, siegeHall.current), brings = gift.haste > 0 || !!gift.won;
 			if (brings) jotai.set(frontAtom, bringGift(jotai.get(frontAtom), gift));
 			setSiegeGift(brings ? gift : undefined);
 			closeRun({ nights: survived, coins: siegeHaul.current.coins, bonus: siegeHaul.current.bonus, ...(brings ? { gift } : {}) });
@@ -1009,7 +1001,7 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 					)}
 					{siegeUi && siegeIntro && !isGameOver && <siegeUi.SiegeIntroModal onDone={finishSiegeIntro} />}
 					{siegeUi && siegeOffer && siegeOfferShown && !siegeIntro && !isGameOver && (
-						<siegeUi.SiegePerkModal aid={siegeAid} prices={(perk) => perkPrice(siegeView, perk) ?? 0} rows={siegeView.archerRows} sturdy={siegeView.sturdy} orders={siegeView} proceeds={siegeOffer.proceeds} shot={siegeOffer.shot} stolen={siegeOffer.stolen} night={siegeOffer.night} perks={siegeOffer.perks} onPick={pickSiegePerk} coins={siegeView.coins} onBuy={buySiegePerk} />
+						<siegeUi.SiegePerkModal prices={(perk) => perkPrice(siegeView, perk) ?? 0} rows={siegeView.archerRows} sturdy={siegeView.sturdy} orders={siegeView} proceeds={siegeOffer.proceeds} shot={siegeOffer.shot} stolen={siegeOffer.stolen} night={siegeOffer.night} perks={siegeOffer.perks} onPick={pickSiegePerk} coins={siegeView.coins} onBuy={buySiegePerk} />
 					)}
 					{momentOpen && (
 						<MomentShareModal

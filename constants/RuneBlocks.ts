@@ -20,11 +20,11 @@ export function runeOf(color: Color): Rune | null {
 export const RUNES_A_RUN = 3, AWAKE_MOST = 2;
 /** Moves from one waking to the next; whoever has the doctrine of the runes waits less (Doctrines.ts). */
 export const WAKES = { least: 5, spread: 3, master: 3 } as const;
-/** `wait`: moves until the next one wakes; `won`: what this sortie has earned so far. */
-export type RuneRun = { wait: number; won: Rune[]; master?: boolean };
-export function freshRunes(master = false): RuneRun {
+/** `wait`: moves until the next one wakes; `won`: what this sortie has earned so far; `haste`: percent sooner, from the towers. */
+export type RuneRun = { wait: number; won: Rune[]; master?: boolean; haste?: number };
+export function freshRunes(master = false, haste = 0): RuneRun {
 	"worklet";
-	return { wait: master ? 3 : 4, won: [], ...(master ? { master: true } : {}) };
+	return { wait: master ? 3 : 4, won: [], ...(master ? { master: true } : {}), ...(haste > 0 ? { haste } : {}) };
 }
 
 /** The runes in the lines that have just been cleared. Their colour is wiped, so that nobody counts them again. */
@@ -49,7 +49,8 @@ export function awake(board: Board): number {
 /** One move is over: what it has won, and whether another block wakes. The board is changed in place, as the move itself does it. */
 export function runeMove(run: RuneRun, board: Board, won: Rune[], rng: () => number = Math.random): RuneRun {
 	"worklet";
-	const all = run.won.concat(won).slice(0, RUNES_A_RUN), wait = run.wait - 1;
+	// with haste a move counts for more than one; kept to hundredths, so nothing drifts
+	const all = run.won.concat(won).slice(0, RUNES_A_RUN), wait = Math.round((run.wait - 1) * 100 - (run.haste ?? 0)) / 100;
 	const next = { ...run, won: all };
 	if (wait > 0) return { ...next, wait };
 	const lit = awake(board);
@@ -67,5 +68,6 @@ export function runeMove(run: RuneRun, board: Board, won: Rune[], rng: () => num
 	}
 	if (y0 < 0) return { ...next, wait: 1 };
 	board[y0][x0].color = { ...RUNE_COLORS[KINDS[Math.min(KINDS.length - 1, Math.floor(rng() * KINDS.length))]] };
-	return { ...next, wait: run.master ? WAKES.master : WAKES.least + Math.floor(rng() * WAKES.spread) };
+	// what the last move had over counts for the next wait
+	return { ...next, wait: Math.round(((run.master ? WAKES.master : WAKES.least + Math.floor(rng() * WAKES.spread)) + wait) * 100) / 100 };
 }

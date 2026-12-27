@@ -4,10 +4,10 @@ import { BANNER_X, CORE_X, FARM_X, KEEP_X, TENT_X, TOWER_X, VILLAGE_OFFSET, YARD
 // that a new building cannot end up on top of an old one (CampLayout.test.ts measures every level of every building).
 export const SITE = {
 	// the ship lies out on open water, west of the island's end; the lighthouse stands on the shore behind her
-	pier: -26,
-	bell: -8,
-	/** the keeper of the gems, once the ship is at the pier: beside its bell */ keeper: 5,
-	beacon: -1,
+	pier: -56,
+	bell: -38,
+	/** the keeper of the gems, once the ship is at the pier: beside its bell */ keeper: -25,
+	/** the portal with the tentacles, and later the lighthouse: a good way from the portal in the wood */ beacon: -31,
 	// where the ship is built, in the wood between the western portal and the outer wall
 	stocks: 94.8,
 	outerWestWall: 119,
@@ -41,16 +41,16 @@ export const SITE = {
 	range: VILLAGE_OFFSET + 182.4,
 	caravan: VILLAGE_OFFSET + 194.8,
 	eastFarm: 432,
-	eastTower: 443.5,
-	outerEastWall: 462,
+	eastTower: 452,
+	outerEastWall: 476,
 	// the first coins of a campaign, on the road to the vagrants (first island only)
-	firstChest: 476,
+	firstChest: 490,
 	hearth: TENT_X - 5.2,
 	tent: TENT_X + 4.9,
 	// deep in the eastern wood, on a glade of his own: the hut of the hermit of this island
-	hermit: 516.5,
-	gemChest: 526,
-	mine: 548,
+	hermit: 530.5,
+	gemChest: 540,
+	mine: 562,
 } as const;
 /** Where the first coins of a campaign lie on the glade around the tent. */
 export const STREWN = [304.5, 325, 328.4, 331.8, 335.2, 338.6] as const;
@@ -61,13 +61,13 @@ export const STREWN = [304.5, 325, 328.4, 331.8, 335.2, 338.6] as const;
 export const WAITS = { hall: CORE_X - 11.5, tower: CORE_X + 63.4 + YARD } as const;
 /** Where a hermit who has moved into the village stands. */
 /** the log the dog is caught under */
-export const DOG_X = 506;
+export const DOG_X = 520;
 /** Where the merchant stops with his cart: on the road by the fire of the village, between the west gate and the stalls. */
 export const TRADE_X = CORE_X - 13.5;
 export const GUIDE_HOME = { watch: SITE.tower + 3, guard: SITE.tower + 3, baker: SITE.bakery - 2.6, groom: SITE.stable - 2.8 } as const;
 
 /** The west end of the island: the cell where the sloping shore meets the water. Open sea beyond; add the island's inset. */
-export const SHORE_X = -16;
+export const SHORE_X = -46;
 /** How far in from the water the grass reaches its full height. */
 export const SHORE_SLOPE = 6;
 /** As far west as the camera looks: more than forty cells of sea past the ship's bow (plus the inset). */

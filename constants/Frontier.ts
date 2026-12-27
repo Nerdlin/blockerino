@@ -1,18 +1,19 @@
 import { BUILDING_COSTS } from "./Camp";
+import { campGone, GUARDS } from "./Edge";
 import { dropRune } from "./Runes";
 import { hurtSquad, spentSquad, type Front, type Assault, type Attacker } from "./CampFront";
 import { BANNER_X, borders, YARD, type Flank, type WorldProp } from "./CampWorld";
 
 export const plots = [
 	{x:175, type:"farm"}, {x:148, type:"tower"}, {x:119, type:"wall"},
-	{x:432, type:"farm"}, {x:443.5, type:"tower"}, {x:462, type:"wall"},
+	{x:432, type:"farm"}, {x:452, type:"tower"}, {x:476, type:"wall"},
 ] as const;
 /** Where the tree of a plot grows: on the far side of the place itself, so it falls clear of it and leaves its stump beside it. */
 export const treeOf = (index: number) => plots[index].x + (index < 3 ? -4 : 4);
 /** the axe and the hammer: how long a plot takes once the builder is there */
 export const CUT_MS = 3500, BUILD_MS = 5200;
 /** `fallen` are the outer walls that stood and were lost: their rubble lies on the mound until somebody pays for a new one */
-export type Clearing = {cleared: number; built: number; fallen?: number; /** farms with a stone house: their farmers sleep there */ manor?: number; job?: {index:number; due:number}};
+export type Clearing = {cleared: number; built: number; fallen?: number; /** farms with a stone house: their farmers sleep there */ manor?: number; job?: {index:number; due:number}; /** trees of the edge that are gone (Wildwood.WOOD), and the one the builder is on his way to (Axe.ts) */ felled?: number[]; axe?: {tree:number; x:number; due:number}};
 /** the bit of the outer wall of each side */
 export const RING = {west:4,east:32} as const;
 /** An outer wall is lost: its place is free again, and everything falls back to the next wall. */
@@ -25,18 +26,25 @@ export function fallWall(front:Front, side:Flank):Front {
 export const sheltered=(x:number,{west,east}:{west:number;east:number})=>x>west&&x<east;
 /** At dusk nobody walks out to a plot beyond the walls any more: work that has not begun waits for the morning. */
 export function postponePlot(front:Front, now:number, line:{west:number;east:number}, nightMs:number):Front {
-	const job=front.land?.job;
+	const job=front.land?.job, axe=front.land?.axe;
+	if(axe && !sheltered(axe.x,line) && axe.due-CUT_MS>now) return {...front,land:{...front.land!,axe:{...axe,due:now+nightMs+walkMs(axe.x)+CUT_MS}}};
 	if(!job || sheltered(plots[job.index].x,line)) return front;
 	const work=front.land!.cleared & (1<<job.index) ? BUILD_MS : CUT_MS;
 	return job.due-work<=now ? front : {...front,land:{...front.land!,job:{...job,due:now+nightMs+travelMs(job.index)+work}}};
 }
 /** The sky has paled sooner than anybody thought: work that was put off for the night begins now. */
 export function resumePlot(front:Front, now:number):Front {
-	const job=front.land?.job;
+	const job=front.land?.job, axe=front.land?.axe;
+	if(axe){
+		const due=now+walkMs(axe.x)+CUT_MS;
+		return axe.due<=due ? front : {...front,land:{...front.land!,axe:{...axe,due}}};
+	}
 	if(!job) return front;
 	const due=now+travelMs(job.index)+(front.land!.cleared & (1<<job.index) ? BUILD_MS : CUT_MS);
 	return job.due<=due ? front : {...front,land:{...front.land!,job:{...job,due}}};
 }
+/** An outer farm: the wheel in the brook, then the stone house beside it. */
+export const FARM_COST = { wheel: 3, manor: 6 } as const;
 /**
  * Coins for what plot `i` needs next: the axe, then the building. A new wall or tower starts low, at the price every other one of its
  * kind has, and is raised from there (Works.ts); a wall that lies in ruins gets back the height it had, `wall`, for a coin more a level.
@@ -44,13 +52,14 @@ export function resumePlot(front:Front, now:number):Front {
 export function plotCost(land:Clearing, i:number, wall=1) {
 	if(!(land.cleared & (1<<i))) return 1;
 	const {type}=plots[i];
-	return type==="wall" ? BUILDING_COSTS.wall[0]+((land.fallen??0)&(1<<i) ? Math.max(1,wall)-1 : 0) : type==="tower" ? BUILDING_COSTS.tower[0] : farmGrows(land,i) ? 3 : 2;
+	return type==="wall" ? BUILDING_COSTS.wall[0]+((land.fallen??0)&(1<<i) ? Math.max(1,wall)-1 : 0) : type==="tower" ? BUILDING_COSTS.tower[0] : farmGrows(land,i) ? FARM_COST.manor : FARM_COST.wheel;
 }
 export const emptyLand: Clearing = {cleared:0,built:0};
 /** A tree of the front row gives way to the tree on a plot, and further once the plot is cleared. */
 export function overlapsPlot(prop:WorldProp,cleared:number) {
  const tree=prop.motion==="wind" && prop.h>9;
- if(!tree)return false;
+ // the two that hide the camp of the vagrants fall to the axe and to nothing else (Edge.ts)
+ if(!tree || GUARDS.includes(prop.tree ?? -1))return false;
  const center=prop.x+prop.w/2;
  return plots.some(({x,type},i)=>{
   const radius=type==="wall"?12:type==="farm"?8:5;
@@ -64,18 +73,23 @@ export function plotAt(x:number) {
 }
 /** The one builder waits by the east gate. His walk to the plot, 77 ms a cell, comes before the work. */
 export const BUILDER_POST = 364 + YARD;
-export const travelMs = (i:number, from=BUILDER_POST) => Math.round(Math.abs(plots[i].x-2-from)*77);
+export const walkMs = (x:number, from=BUILDER_POST) => Math.round(Math.abs(x-2-from)*77);
+export const travelMs = (i:number, from=BUILDER_POST) => walkMs(plots[i].x,from);
 /** A farm with its water wheel can be given a stone house, once. */
 export const farmGrows = (land:Clearing, i:number) => plots[i]?.type==="farm" && !!(land.built & (1<<i)) && !((land.manor??0) & (1<<i));
 /** How many men work an outer farm: two at the water wheel, four with the stone house. */
 export const farmhands = (land:Clearing|undefined, i:number) => ((land?.manor??0) & (1<<i)) ? 2 : 1;
 export function orderPlot(front:Front, i:number, now:number, from?:number) {
 	const land=front.land ?? emptyLand;
-	if (!plots[i] || land.job || ((land.built & (1<<i)) && !farmGrows(land,i)) || front.bomb || front.sailing || front.assault) return front;
+	if (!plots[i] || land.job || land.axe || ((land.built & (1<<i)) && !farmGrows(land,i)) || front.bomb || front.sailing || front.assault) return front;
 	return {...front,land:{...land,job:{index:i,due:now+travelMs(i,from)+((land.cleared & (1<<i))?BUILD_MS:CUT_MS)}}};
 }
 export function settlePlot(front:Front, now:number): Front {
 	const land=front.land;
+	if(land?.axe && land.axe.due<=now) {
+		const {axe,...rest}=land;
+		return {...front,land:{...rest,felled:[...(land.felled??[]),axe.tree]}};
+	}
 	if(!land?.job || land.job.due>now) return front;
 	const bit=1<<land.job.index;
 	const regrowth=[...(front.regrowth??[0,0,0,0,0,0])];
@@ -84,7 +98,7 @@ export function settlePlot(front:Front, now:number): Front {
  const manor=(land.manor??0)|(farmGrows(land,land.job.index)?bit:0);
  // whatever goes up on bare ground is of the first level; a wall out of its ruins is as high as it was
  const raised=(built & ~land.built & ~(land.fallen??0)) && plots[land.job.index].type!=="farm" ? {heights:{...front.heights,["p"+land.job.index]:1}} : {};
- return {...front,...raised,regrowth,land:{cleared:land.cleared|bit,built,...(fallen?{fallen}:{}),...(manor?{manor}:{})}};
+ return {...front,...raised,regrowth,land:{cleared:land.cleared|bit,built,...(land.felled?{felled:land.felled}:{}),...(fallen?{fallen}:{}),...(manor?{manor}:{})}};
 }
 /** `level`: of the inner walls, one number for both or each side by itself. */
 export function frontier(level:number|{west:number;east:number}, built=0) {
@@ -109,11 +123,6 @@ export function clash(front: Front, side:Flank, x:number, kind:Attacker, now:num
 	if(dx>4) return {weapon:"arrow",damage:1} as const;
 	return {weapon:"blade",damage:team.knight?3:1} as const;
 }
-/** The trees that hide the camp of the vagrants: once the last of the three eastern plots is cut, the camp is gone for good. */
-const HIDING = 0b111000;
-export const campGone = (land?: Clearing) => ((land?.cleared ?? 0) & HIDING) === HIDING;
-/** Would cutting this plot drive them away? */
-export const lastTrees = (land: Clearing, index: number) => !campGone(land) && !(land.cleared & (1 << index)) && campGone({ ...land, cleared: land.cleared | (1 << index) });
 /** Beyond the outer wall, where the vagrants had their fire, stands a house: whoever looks for work comes there. */
 export const houseStands = (land?: Clearing) => campGone(land) && !!((land!.built | (land!.fallen ?? 0)) & RING.east);
 const short = (front: Front) => front.squads?.findIndex(s => s !== front.assault?.squad && s.archers < 4) ?? -1;

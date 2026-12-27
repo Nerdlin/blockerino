@@ -8,16 +8,20 @@ import { useTheme } from "@/constants/Theme";
 import { ShopPlate } from "./camp/ShopPlate";
 
 const GOLD = "#E3B341";
-const PREVIEW = 40;
+/** The window of one figure, and how much of a sheet's row stands over its feet at most (the farmer with his hat). */
+export const FOLK_WINDOW = { width: 40, height: 60 };
+export const FOLK_TALL = 27;
+
+/** Whole pixels, where the sheet has them. */
+export const folkScale = (sheet: { ppc: number; h: number; src: unknown }) => sheet.ppc === GRID_PPC ? 2 : FOLK_WINDOW.width * .85 / (folkHeight(sheet as Parameters<typeof folkHeight>[0]) ?? sheet.h);
 
 /** The first frame of a folk sheet, standing in a small window. */
 function Figure({ look, role }: { look: FolkLook; role: FolkRole }) {
 	const sheet = FOLK[look][role];
-	// whole pixels, where the sheet has them
-	const k = sheet.ppc === GRID_PPC ? 2 : PREVIEW * .85 / (folkHeight(sheet) ?? sheet.h);
+	const k = folkScale(sheet);
 	return (
-		<View style={{ width: PREVIEW, height: PREVIEW, overflow: "hidden" }}>
-			<Image source={sheet.src} resizeMode="stretch" style={[{ position:"absolute",bottom:0,left:(PREVIEW-sheet.w*k)/2,width: sheet.w * sheet.frames * k, height: sheet.h*k }, PIXELATED]} />
+		<View testID="folk-window" style={{ width: FOLK_WINDOW.width, height: FOLK_WINDOW.height, overflow: "hidden" }}>
+			<Image source={sheet.src} resizeMode="stretch" style={[{ position:"absolute",bottom:0,left:(FOLK_WINDOW.width-sheet.w*k)/2,width: sheet.w * sheet.frames * k, height: sheet.h*k }, PIXELATED]} />
 		</View>
 	);
 }

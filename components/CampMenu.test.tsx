@@ -91,6 +91,25 @@ describe("camp screen", () => {
 		await act(async () => tree.unmount());
 	});
 
+	it("tells of four kinds in the memo: walls, towers, the hall and the farms, and not the banner", async () => {
+		await saveCamp({ ...emptyCamp(), stones: 1, earned: 90, levels: { wall: 3, tower: 1, fire: 2, flag: 4 }, districts: { mill: 2, forge: 1 } });
+		const store = createStore();
+		store.set(frontAtom, { ...freshFront, land: { cleared: 63, built: 1 } });
+		let tree!: TestRenderer.ReactTestRenderer;
+		await act(async () => { tree = TestRenderer.create(<Provider store={store}><CampMenu /></Provider>); });
+		await flush();
+		await open(tree, "fold-memo-head");
+		for (const id of ["wall", "tower", "fire", "farm"]) expect(has(tree, `camp-bonus-${id}`)).toBe(true);
+		expect(has(tree, "camp-bonus-flag")).toBe(false);
+		expect(has(tree, "thumb-farm")).toBe(true);
+		// the outer farm of level 1 holds the mill of level 2 down
+		expect(textsOf(tree).some((line) => line.includes("+10%"))).toBe(true);
+		// the farm by the castle is told with the farms, not among the yards
+		const yards = tree.root.findAll((node) => node.props?.testID === "camp-bonus-yards")[0];
+		expect(yards.findAll((node) => (node.type as unknown) === "Text").map((node) => node.children.join("")).join(" ")).not.toMatch(/Farm /);
+		await act(async () => tree.unmount());
+	});
+
 	it("opens a Legend by its deed alone: no coin buys it, and a won one is put on", async () => {
 		await saveCamp({ ...emptyCamp(), stones: 5000, earned: 5000 });
 		let tree!: TestRenderer.ReactTestRenderer;

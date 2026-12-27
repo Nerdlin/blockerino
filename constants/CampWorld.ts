@@ -10,12 +10,14 @@ import type { Plant } from "./ForestArt";
  * The wide camp, as in Kingdom Two Crowns: the old 64-cell scene is its middle, a wall closes each side, and outside the walls
  * lie the fields, the recruiting stands and the portals the monsters come from. Every number is a cell of the scene grid.
  */
-export const WORLD_W = 640;
-export const VILLAGE_OFFSET = (WORLD_W - 192) / 2;
+export const WORLD_W = 694;
+/** The middle the far layers drift around, and where the village begins: neither moves when the island is made longer in the east. */
+export const WORLD_MID = 320, VILLAGE_OFFSET = 224;
 export const RIFT_WIDTH = 12;
 export const RIFT_HEIGHT = 10.75;
-export const RIFT_WEST = 18;
-export const RIFT_EAST = WORLD_W - RIFT_WEST;
+export const RIFT_WEST = 22;
+/** The mouth of the cave at the eastern end. */
+export const RIFT_EAST = WORLD_W - 18;
 export { DAY_MS, DUSK_MS, MARCH_MS } from "./CampClock";
 // Keep the homestead clear of the west gate kill zone even with the deepest wall.
 export const FARM_X = VILLAGE_OFFSET - 17;
@@ -43,7 +45,7 @@ export function siegeProjectile(progress: number, from: number = ENGINE_X) {
 		height: .75 + (ENGINE_CUP.up - .75) * (1 - t) + 52 * t * (1 - t) };
 }
 
-export const TENT_X = VILLAGE_OFFSET + 268;
+export const TENT_X = VILLAGE_OFFSET + 282;
 export const RIFT_HP = 3;
 export type Flank = "west" | "east";
 export type RiftHealth = Record<Flank, number>;
@@ -65,7 +67,7 @@ export const CORE_X = VILLAGE_OFFSET + 64;
 /** The bank the things stand on. */
 export const GROUND_Y = 24;
 
-export type WorldProp = { /** a stall of the tools (components/camp/GridArt.tsx) */ stall?: "bow" | "hammer" | "scythe"; /** a plant of the seasons (constants/Wildwood.ts), drawn from their sheets instead of `src` */ plant?: Plant; src: ImageSourcePropType; x: number; w: number; h: number; flip?: boolean; motion?: "wind" | "portal" | "field"; /** earned stones needed for it to appear */ from?: number; /** the district that takes its place */ until?: District; /** the district it belongs to */ with?: District; };
+export type WorldProp = { /** its number in the front row of the forest (Wildwood.WOOD): it can be cut (Edge.ts) */ tree?: number; /** a stall of the tools (components/camp/GridArt.tsx) */ stall?: "bow" | "hammer" | "scythe"; /** a plant of the seasons (constants/Wildwood.ts), drawn from their sheets instead of `src` */ plant?: Plant; src: ImageSourcePropType; x: number; w: number; h: number; flip?: boolean; motion?: "wind" | "portal" | "field"; /** earned stones needed for it to appear */ from?: number; /** the district that takes its place */ until?: District; /** the district it belongs to */ with?: District; };
 
 // art pixels per cell
 const P = 6;
@@ -138,7 +140,7 @@ const stall = (tool: NonNullable<WorldProp["stall"]>, x: number, more: Partial<W
 export const WORLD_PROPS: readonly WorldProp[] = [
 	{ src: K("portal"), motion: "portal", x: RIFT_WEST - RIFT_WIDTH / 2, w: RIFT_WIDTH, h: RIFT_HEIGHT },
 	{ src: K("portal"), motion: "portal", x: RIFT_EAST - RIFT_WIDTH / 2, w: RIFT_WIDTH, h: RIFT_HEIGHT, flip: true },
-	...WOOD.map(({ plant, x, flip }) => wood(plant, x, flip)),
+	...WOOD.map(({ plant, x, flip }, tree) => ({ ...wood(plant, x, flip), tree })),
 	// the left side
 	// Nothing is ploughed until somebody has paid for the farm by the brook (the mill, CampLayout.ts): its field and its scythes
 	// come with it. The target grows into the range.
@@ -189,8 +191,8 @@ export const STANDS = {
 	bow: { x: BOW_X, building: "tower", role: "archer" },
 } as const;
 export type Stand = keyof typeof STANDS;
-/** Where the levels that the account keeps are asked for. The hall and the banner are paid for right there; `hammer` and `bow` stand for the next level of the walls and of the towers, each of which is paid for at its own foot (Works.ts). */
-export const BOOTHS = { hall: { x: KEEP_X, building: "fire" }, hammer: STANDS.hammer, bow: STANDS.bow, banner: { x: BANNER_X, building: "flag" } } as const;
+/** Where the levels that the account keeps are asked for. The hall is paid for right there; `hammer` and `bow` stand for the next level of the walls and of the towers, each of which is paid for at its own foot (Works.ts). */
+export const BOOTHS = { hall: { x: KEEP_X, building: "fire" }, hammer: STANDS.hammer, bow: STANDS.bow } as const;
 export type Booth = keyof typeof BOOTHS;
 
 export const HIRE_MS = 3900;
@@ -245,7 +247,6 @@ export function standAt(x: number, cold = false): Booth | null {
 	if (Math.abs(x - KEEP_X) < 3.1) return "hall";
 	if (Math.abs(x - STANDS.hammer.x) < 3.1) return "hammer";
 	if (Math.abs(x - STANDS.bow.x) < 3.1) return "bow";
-	if (Math.abs(x - BOOTHS.banner.x) < 2.6) return "banner";
 	return null;
 }
 

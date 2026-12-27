@@ -1,6 +1,6 @@
 import { FORT_CELL } from "./BuildingArt";
 import { engineAt, FIRE_REACH, KEEP_X, siegeProjectile, WALL_DECK } from "./CampWorld";
-import { SITE } from "./CampLayout";
+import { SHORE_X, SITE } from "./CampLayout";
 import { BARRELS_MOST, engineBlow, manned, shopStands, type Front, portalX, finishSword, SMITH_MS, gateDamage, settleAtDawn, wantsGem, chasePosition, resolveChase, purchaseAt, stationAt, posts, canPayAt, advanceExpedition, expeditionAction, gems, ASSAULT_MS, orderAssault, resolveAssault, freshFront, damageFront } from "./CampFront";
 import { chaseEnd } from "./HeroHit";
 import { fallWall, plots } from "./Frontier";
@@ -71,7 +71,7 @@ describe("the wide camp", () => {
 	});
 	it("keeps every prop inside the world and none of the stands on top of another", () => {
 		for (const p of WORLD_PROPS) {
-			expect(p.x).toBeGreaterThanOrEqual(0);
+			expect(p.x).toBeGreaterThanOrEqual(SHORE_X);
 			expect(p.x + p.w).toBeLessThanOrEqual(WORLD_W + 8);
 		}
 		const stands = WORLD_PROPS.filter((p) => p.w === 32 / 6 && p.h === 40 / 6).sort((a, b) => a.x - b.x);
@@ -241,7 +241,7 @@ it("marches from the flag, deals three distinct hits and then targets the remain
 
 it("requires gems for the hermit and shrine and a cleared coast for departure", () => {
 	expect(advanceExpedition(freshFront, "sage")).toBe(freshFront);
-	const hired = advanceExpedition({ ...freshFront, recruits: [1] }, "sage");
+	const hired = advanceExpedition({ ...freshFront, recruits: [1], dock: 0 }, "sage");
 	expect(hired.hermit).toBe("riding");
 	expect(expeditionAction(hired, "tower", 1, false)).toBe("tower");
 	const trained = advanceExpedition(hired, "tower");
@@ -263,23 +263,23 @@ it("requires gems for the hermit and shrine and a cleared coast for departure", 
 it("caps garrisons by side, forges swords and sends a paid squad from its own flag", () => {
 	const map = posts(260, 375);
 	expect(stationAt(map.eastFlag, map)).toBe("eastFlag");
-	expect(canPayAt(freshFront, "eastFlag", 6, 4)).toBe(false);
+	expect(canPayAt(freshFront, "eastFlag", 6)).toBe(false);
 	let front: Front = { ...freshFront, land: { cleared: 32, built: 32 } };
 	for (const id of ["eastShield","westShield","eastShield","westShield"] as const) {
-		front = purchaseAt(front, id, 6, 4, 100, map[id]);
+		front = purchaseAt(front, id, 6, 100, map[id]);
 	}
 	expect(front.squads).toHaveLength(4);
-	expect(canPayAt(front, "eastShield", 6, 4)).toBe(false);
-	expect(canPayAt(front, "forge", 4, 4)).toBe(false);
-	front = purchaseAt(front, "forge", 6, 4, 200, map.forge);
-	expect(canPayAt(front, "eastFlag", 6, 4)).toBe(false);
+	expect(canPayAt(front, "eastShield", 6)).toBe(false);
+	expect(canPayAt(front, "forge", 4)).toBe(false);
+	front = purchaseAt(front, "forge", 6, 200, map.forge);
+	expect(canPayAt(front, "eastFlag", 6)).toBe(false);
 	expect(finishSword(front, 199 + SMITH_MS)).toBe(front);
 	front = finishSword(front, 200 + SMITH_MS);
-	front = purchaseAt(front, "eastCoin", 6, 4, 300 + SMITH_MS, map.eastCoin);
-	front = purchaseAt(front, "eastFlag", 6, 4, 400 + SMITH_MS, map.eastFlag);
+	front = purchaseAt(front, "eastCoin", 6, 300 + SMITH_MS, map.eastCoin);
+	front = purchaseAt(front, "eastFlag", 6, 400 + SMITH_MS, map.eastFlag);
 	expect(front.assault).toMatchObject({ side: "east", origin: map.eastFlag, squad: { knight: true, armour: 3, archers: 4 } });
 	expect(resolveAssault(front, 400 + SMITH_MS + ASSAULT_MS + 2000).hp.east).toBe(1);
-	expect(canPayAt(front, "eastFlag", 6, 4)).toBe(false);
+	expect(canPayAt(front, "eastFlag", 6)).toBe(false);
 });
 
 it("leaves the crown on the ground first and loses only when it is grabbed", () => {
@@ -297,9 +297,9 @@ it("leaves the crown on the ground first and loses only when it is grabbed", () 
 
 
 it("keeps what the banker was given, brings the caravan once at dawn, and carries both across islands", () => {
-	const bank = purchaseAt(purchaseAt(freshFront, "deposit", 2, 0, 100, 0), "deposit", 2, 0, 110, 0);
+	const bank = purchaseAt(purchaseAt(freshFront, "deposit", 2, 100, 0), "deposit", 2, 110, 0);
 	expect(bank.proceeds).toBe(2);
-	const dawn = settleAtDawn(purchaseAt(bank, "caravan", 2, 0, 200, 0));
+	const dawn = settleAtDawn(purchaseAt(bank, "caravan", 2, 200, 0));
 	expect(dawn).toMatchObject({ proceeds: 5, caravan: false });
 	// a coin of interest on every four
 	expect(settleAtDawn(dawn).proceeds).toBe(6);
@@ -327,35 +327,35 @@ const grown: Front = { ...freshFront, land: { cleared: 36, built: 36 } };
 it("opens the shops one after another, and only behind an outer wall", () => {
 	const west: Front = { ...freshFront, land: { cleared: 4, built: 4 } }, east: Front = { ...freshFront, land: { cleared: 32, built: 32 } };
 	// a village inside its first walls has none of them, however tall its castle is
-	for (const id of ["pikes", "engine", "barrel", "forge"] as const) for (let tier = 0; tier <= 6; tier++) expect(canPayAt(freshFront, id, tier, 6)).toBe(false);
+	for (const id of ["pikes", "engine", "barrel", "forge"] as const) for (let tier = 0; tier <= 6; tier++) expect(canPayAt(freshFront, id, tier)).toBe(false);
 	const opens = (front: Front, shop: "pikes" | "workshop" | "forge") => [0, 1, 2, 3, 4, 5, 6].find(tier => shopStands(front, shop, tier));
 	expect([opens(west, "pikes"), opens(west, "workshop"), opens(west, "forge")]).toEqual([3, 4, 5]);
 	expect([opens(east, "pikes"), opens(east, "workshop"), opens(east, "forge")]).toEqual([undefined, undefined, 5]);
 	// with the wall lost they stand there still, and sell nothing until there is a new one
 	const lost = fallWall(west, "west");
 	expect(shopStands(lost, "pikes", 6) && shopStands(lost, "workshop", 6)).toBe(true);
-	expect(canPayAt(lost, "pikes", 6, 6) || canPayAt(lost, "engine", 6, 6)).toBe(false);
+	expect(canPayAt(lost, "pikes", 6) || canPayAt(lost, "engine", 6)).toBe(false);
 });
 
 it("only sells a pair of pikes once", () => {
-	expect(canPayAt(grown, "pikes", 2, 1)).toBe(false);
-	const guards = purchaseAt(grown, "pikes", 3, 1, 100, 0);
+	expect(canPayAt(grown, "pikes", 2)).toBe(false);
+	const guards = purchaseAt(grown, "pikes", 3, 100, 0);
 	expect(guards.pikes).toBe(true);
-	expect(canPayAt(guards, "pikes", 6, 1)).toBe(false);
+	expect(canPayAt(guards, "pikes", 6)).toBe(false);
 });
 
 it("sells the engine first, then fire barrels one by one until the stack is full", () => {
-	expect(canPayAt(grown, "engine", 3, 1)).toBe(false);
-	expect(canPayAt(grown, "barrel", 6, 1)).toBe(false);
-	const deployed = purchaseAt(grown, "engine", 4, 1, 500, 0);
+	expect(canPayAt(grown, "engine", 3)).toBe(false);
+	expect(canPayAt(grown, "barrel", 6)).toBe(false);
+	const deployed = purchaseAt(grown, "engine", 4, 500, 0);
 	expect(deployed.engine).toBe(true);
-	expect(canPayAt(deployed, "engine", 6, 1)).toBe(false);
+	expect(canPayAt(deployed, "engine", 6)).toBe(false);
 	let stocked = deployed;
 	for (let n = 1; n <= BARRELS_MOST; n++) {
-		stocked = purchaseAt(stocked, "barrel", 4, 1, 600, 0);
+		stocked = purchaseAt(stocked, "barrel", 4, 600, 0);
 		expect(stocked.barrels).toBe(n);
 	}
-	expect(purchaseAt(stocked, "barrel", 4, 1, 600, 0)).toBe(stocked);
+	expect(purchaseAt(stocked, "barrel", 4, 600, 0)).toBe(stocked);
 });
 
 it("breaks the engine at the second blow, and lets the crew mend one by the morning", () => {
@@ -367,7 +367,7 @@ it("breaks the engine at the second blow, and lets the crew mend one by the morn
 	expect(broken.engine || broken.cracked).toBeFalsy();
 	// the stack by the workshop is not lost with it, and there is a new engine to be had
 	expect(broken.barrels).toBe(2);
-	expect(canPayAt(broken, "engine", 4, 1)).toBe(true);
+	expect(canPayAt(broken, "engine", 4)).toBe(true);
 	expect(engineBlow(broken)).toBe(broken);
 });
 

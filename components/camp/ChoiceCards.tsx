@@ -21,7 +21,7 @@ export function CardRow({ cards, onPick, small = false }: { cards: readonly Choi
 	return <View style={{ flexDirection: "row", justifyContent: "center", alignItems: "stretch", gap: small ? 6 : 12 }}>
 		{cards.map(({ id, art: src, name, about, note, shut, tone = "gold" }) => (
 			<Pressable key={id} testID={"choice-" + id} accessibilityRole="button" accessibilityLabel={[name, about, note].filter(Boolean).join(". ")} accessibilityState={{ disabled: !!shut }} disabled={shut} {...AT_ONCE} onPress={() => onPick(id)} style={{ flex: small ? 1 : undefined, width: small ? undefined : 216, opacity: shut ? .5 : 1 }}>
-				{({ pressed }) => <PixelFrame tone={shut ? "slate" : tone} pressed={pressed} style={{ flexGrow: 1, alignItems: "center", paddingHorizontal: small ? 5 : 12, paddingVertical: small ? 8 : 12, gap: small ? 4 : 6, transform: [{ translateY: pressed ? 2 : 0 }] }}>
+				{({ pressed }) => <PixelFrame tone={shut ? "slate" : tone} pressed={pressed} style={{ flexGrow: 1, alignItems: "center", paddingHorizontal: small ? 5 : 12, paddingTop: small ? 8 : 12, paddingBottom: small ? 12 : 16, gap: small ? 4 : 6, transform: [{ translateY: pressed ? 2 : 0 }] }}>
 					<Image source={src} style={[{ width: art, height: art }, { imageRendering: "pixelated" } as object]} />
 					<Text style={{ color: HUD_TONES[tone].bright, fontFamily: "SilkscreenBold", fontSize: small ? 10 : 15, lineHeight: small ? 13 : 19, textAlign: "center" }}>{name}</Text>
 					<Text style={{ color: "#E4DAF0", fontFamily: "Silkscreen", fontSize: small ? 9 : 12, lineHeight: small ? 12 : 16, textAlign: "center" }}>{about}</Text>

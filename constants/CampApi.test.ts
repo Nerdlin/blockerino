@@ -3,7 +3,7 @@ jest.mock("./Supabase", () => ({ supabase: { rpc: jest.fn() } }));
 
 import fs from "fs";
 import path from "path";
-import { BUILDING_COSTS, BUILDING_IDS, DISTRICT_COST, emptyCamp, STYLE_COSTS } from "./Camp";
+import { BUILDING_IDS, emptyCamp, SERVER_BUILDING_COSTS, SERVER_DISTRICT_COST, STYLE_COSTS } from "./Camp";
 import { addServerStones, importServerCamp, parsePlayerCamp, parseServerCamp } from "./CampApi";
 import { supabase } from "./Supabase";
 
@@ -46,11 +46,11 @@ describe("another player's camp", () => {
 });
 
 describe("the migration and the client agree", () => {
-	it("has the same building prices", () => {
+	it("has the building prices the client knows of", () => {
 		for (const id of BUILDING_IDS) {
 			const match = new RegExp(String.raw`WHEN '${id}' THEN \(ARRAY\[([\d, ]+)\]\)`).exec(SQL);
 			expect(match).not.toBeNull();
-			expect(match![1].split(",").map((n) => Number(n.trim()))).toEqual([...BUILDING_COSTS[id]]);
+			expect(match![1].split(",").map((n) => Number(n.trim()))).toEqual([...SERVER_BUILDING_COSTS[id]]);
 		}
 	});
 
@@ -119,8 +119,16 @@ describe("moving in and being paid once", () => {
 		expect(rpc.mock.calls[1][1]).toMatchObject({ p_districts: { mill: 1 }, p_owned_styles: ["wall:jade"], p_owned_hero: [] });
 	});
 
-	it("values a district as the client sells it", () => {
-		const totals = [0, 1, 2].map((level) => DISTRICT_COST.slice(0, level + 1).reduce((sum, price) => sum + price, 0));
+	it("moves the coins of a guest in although his buildings cost him less than the server thinks", async () => {
+		rpc.mockClear();
+		rpc.mockResolvedValue({ data: null, error: null });
+		await importServerCamp({ ...emptyCamp(), stones: 12, earned: 20, levels: { ...emptyCamp().levels, wall: 2 }, districts: { mill: 1 } });
+		// the server leaves no more coins than `earned` less what is built: 4 + 10 for the wall, 5 for the farm
+		expect(rpc.mock.calls[0][1]).toMatchObject({ p_stones: 12, p_earned: 4 + 10 + 5 + 12 });
+	});
+
+	it("values a district as the client knows", () => {
+		const totals = [0, 1, 2].map((level) => SERVER_DISTRICT_COST.slice(0, level + 1).reduce((sum, price) => sum + price, 0));
 		expect(REPAIR).toContain(`(array[${totals.join(", ")}])[v_level]`);
 	});
 });

@@ -47,7 +47,7 @@ function Coin({ index, price, duration, elapsed, width, destination }: FlightPro
 }
 
 type Props = {
-	/** sends a squad out */ flag?: boolean; big?: boolean;
+	/** sends a squad out */ flag?: boolean; /** paid in gems and not in coins */ gem?: boolean; big?: boolean;
 	/** what the money is for */ label: string; price: number; animate: boolean; width: number; destination: number;
 	pay: () => void; sound?: (cue: "coinOut") => void; affordable: boolean;
 	/** coins out of the purse so far, for the stall and the purse; 0 takes them back, `paid` marks the 0 after a sale */
@@ -58,7 +58,7 @@ type Props = {
 };
 
 /** The preview is reversible. Only a completed hold calls the existing atomic purchase. */
-export default function CampPayment({ flag, big, label, price, animate, width, destination, pay, affordable, sound, onCount, onDenied, onOffer, wide }: Props) {
+export default function CampPayment({ flag, gem = false, big, label, price, animate, width, destination, pay, affordable, sound, onCount, onDenied, onOffer, wide }: Props) {
 	const { t } = useLanguage();
 	const elapsed = useSharedValue(0);
 	// let go too early: the button says for a moment that it wants to be held
@@ -177,12 +177,12 @@ export default function CampPayment({ flag, big, label, price, animate, width, d
 	const fill = useAnimatedStyle(() => ({ width: `${Math.min(1, elapsed.value / duration) * 100}%` }));
 	return (
 		<>
-			{animate && affordable && !wide && <View style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0 }} pointerEvents="none">
+			{animate && affordable && !wide && !gem && <View style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0 }} pointerEvents="none">
 				{Array.from({ length: Math.min(POOL, price) }, (_, index) => <Coin key={index} {...{ index, price, duration, elapsed, width, destination }} />)}
 			</View>}
-			<ActionButton testID="camp-hire" icon={flag ? "swords" : "coin"} tone={affordable ? flag ? "fight" : "pay" : "short"} big={big} active={count !== null}
+			<ActionButton testID="camp-hire" icon={flag ? "swords" : gem ? "gem" : "coin"} tone={affordable ? flag ? "fight" : gem ? "find" : "pay" : "short"} big={big} active={count !== null}
 				label={label + ", " + price} onPressIn={() => start("touch")} onPressOut={() => cancel("touch")}
-				title={count !== null ? `${count} / ${price}` : !affordable ? t("camp.act.need", { n: price }) : hasty ? t("camp.act.hold") : flag ? t("camp.act.assault", { n: price }) : t("camp.act.pay", { n: price })}
+				title={count !== null ? `${count} / ${price}` : !affordable ? t(gem ? "camp.act.needGem" : "camp.act.need", { n: price }) : hasty ? t("camp.act.hold") : flag ? t("camp.act.assault", { n: price }) : t(gem ? "camp.act.payGem" : "camp.act.pay", { n: price })}
 				detail={label} keys={onGlass() ? undefined : flag ? "F" : "S"}>
 				{animate && <HudStrip testID="camp-hold-progress" fill={fill} />}
 			</ActionButton>

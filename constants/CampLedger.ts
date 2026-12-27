@@ -1,5 +1,5 @@
 import {
-	breakHeart, buildDistrict, buyHero, buyStyle, campBare, CAVE_HP, earnStones, settleCave, upgradeBuilding, wearHero, wearStyle,
+	SERVER_BUILDING_COSTS, SERVER_DISTRICT_COST, breakHeart, buildDistrict, buyHero, buyStyle, campBare, CAVE_HP, earnStones, settleCave, upgradeBuilding, wearHero, wearStyle,
 	type BuildingId, type CampState, type District, type StyleId,
 } from "./Camp";
 import type { HeroSlot } from "./CampHero";
@@ -13,8 +13,9 @@ export type CampOp =
 	| { k: "add"; at: number; n: number; gift?: true; sent?: { id: string; amount: number } }
 	/** coins spent one by one (hands, stalls, a run); `before` is what the server had when the last one was sent */
 	| { k: "spend"; at: number; n: number; before?: number }
-	| { k: "up"; at: number; id: BuildingId; to: number }
-	| { k: "plot"; at: number; id: District; to: number }
+	/** `n`: what has been paid for it here. The server asks more; as it is given the difference, `n` grows up to its price. Without it the server's price was paid */
+	| { k: "up"; at: number; id: BuildingId; to: number; n?: number; sent?: { id: string; amount: number } }
+	| { k: "plot"; at: number; id: District; to: number; n?: number; sent?: { id: string; amount: number } }
 	| { k: "look"; at: number; building: BuildingId; style: StyleId }
 	| { k: "hero"; at: number; slot: HeroSlot; item: string }
 	| { k: "heart"; at: number };
@@ -32,14 +33,18 @@ export interface Ledger {
 }
 export const emptyLedger = (): Ledger => ({ base: null, ops: [] });
 
+/** What the server takes for a purchase, and what it has to be given before it hears of it. */
+export const serverPrice = (op: Extract<CampOp, { k: "up" | "plot" }>) => (op.k === "up" ? SERVER_BUILDING_COSTS[op.id][op.to - 1] : SERVER_DISTRICT_COST[op.to - 1]) ?? 0;
+export const shortfall = (op: Extract<CampOp, { k: "up" | "plot" }>) => Math.max(0, serverPrice(op) - (op.n ?? serverPrice(op)));
+
 /** What one operation makes of a camp. One that no longer fits (the coins went elsewhere) leaves it as it was. */
 export function applyOp(was: CampState, op: CampOp): CampState {
 	const camp = settleCave(was, op.at);
 	switch (op.k) {
 		case "add": return op.gift && !campBare(camp) ? camp : earnStones(camp, op.n);
 		case "spend": return { ...camp, stones: Math.max(0, camp.stones - op.n) };
-		case "up": return camp.levels[op.id] >= op.to ? camp : upgradeBuilding(camp, op.id).camp;
-		case "plot": return (camp.districts?.[op.id] ?? 0) >= op.to ? camp : buildDistrict(camp, op.id);
+		case "up": return camp.levels[op.id] >= op.to ? camp : upgradeBuilding(camp, op.id, op.n ?? serverPrice(op)).camp;
+		case "plot": return (camp.districts?.[op.id] ?? 0) >= op.to ? camp : buildDistrict(camp, op.id, op.n ?? serverPrice(op));
 		case "look": return wearStyle(buyStyle(camp, op.building, op.style).camp, op.building, op.style);
 		case "hero": return wearHero(buyHero(camp, op.slot, op.item).camp, op.slot, op.item);
 		// the blow that brings the cave down takes whatever shields were left
@@ -65,7 +70,7 @@ export function readLedger(raw: string | null, normalize: (raw: unknown) => Camp
 		const kinds = ["add", "spend", "up", "plot", "look", "hero", "heart"];
 		return {
 			...rest, base: base ? normalize(base) : null,
-			ops: Array.isArray(ops) ? ops.filter((op) => !!op && kinds.includes(op.k) && count(op.at) && ((op.k !== "add" && op.k !== "spend") || count(op.n)) && ((op.k !== "up" && op.k !== "plot") || count(op.to))) : [],
+			ops: Array.isArray(ops) ? ops.filter((op) => !!op && kinds.includes(op.k) && count(op.at) && ((op.k !== "add" && op.k !== "spend") || count(op.n)) && ((op.k !== "up" && op.k !== "plot") || (count(op.to) && (op.n === undefined || op.n === 0 || count(op.n))))) : [],
 		};
 	} catch {
 		return emptyLedger();

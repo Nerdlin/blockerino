@@ -4,7 +4,7 @@ import { advanceExpedition, expeditionAction, freshFront, gems, passenger, seat,
 import { SITE } from "./CampLayout";
 import { encodeFront, restoreFront } from "./FrontStorage";
 import { fallWall, orderPlot, plotCost, plots, settlePlot } from "./Frontier";
-import { activeLevels, buyTool, farmed, frontWalls, heightOf, heightsOf, innerWalls, kindState, nextStep, pinHeights, raiseSite, siteX, SITES, toolsOf } from "./Works";
+import { activeFarm, activeLevels, buyTool, farmed, farmState, frontWalls, heightOf, heightsOf, innerWalls, kindState, nextStep, pinHeights, raiseSite, siteX, SITES, toolsOf } from "./Works";
 
 const L = (wall: number, tower = 0) => ({ wall, tower, fire: 1, flag: 0 });
 const on = (over: Partial<Front> = {}): Front => ({ ...freshFront, ...over });
@@ -104,12 +104,13 @@ describe("the stalls by the fire", () => {
 });
 
 describe("the hermit behind the rider", () => {
-	const rich = on({ island: 2, chests: 2 });
+	const rich = on({ island: 2, chests: 2, dock: 0 });
 	const riding = advanceExpedition(rich, "sage");
-	it("is won over for a gem at his hut", () => {
+	it("is won over for gems at his hut, and for nothing less", () => {
+		expect(expeditionAction(on({ island: 2, chests: 2 }), "sage", 0, false)).toBeNull();
 		expect(expeditionAction(rich, "sage", 0, false)).toBe("sage");
 		expect(passenger(riding)).toBe("guard");
-		expect(gems(riding)).toBe(gems(rich) - 1);
+		expect(gems(riding)).toBe(gems(rich) - 2);
 	});
 	it("gets off anywhere, waits, and is taken up again; no gem is lost or won by it", () => {
 		const down = setDown(riding, 300);
@@ -148,4 +149,21 @@ it("the castle crosses the sea as it stands; what was built on the plots stays",
 	expect(there.tools).toEqual({ bow: 1, hammer: 2 });
 	const back = advanceExpedition({ ...there, boat: true, course: 1 }, "sail");
 	expect(back.heights).toEqual({ west: 2, east: 1, p2: 1 });
+});
+
+describe("the farms as their bonus sees them", () => {
+	const land = (built: number, manor = 0) => on({ land: { cleared: 63, built, ...(manor ? { manor } : {}) } });
+	it("counts only the farms that stand, and the lowest of them", () => {
+		expect(activeFarm(on(), 0)).toBe(0);
+		expect(activeFarm(on(), 2)).toBe(2);
+		// an outer farm is of level 1, with a stone house of level 3
+		expect(activeFarm(land(1), 0)).toBe(1);
+		expect(activeFarm(land(8, 8), 0)).toBe(3);
+		expect(activeFarm(land(1 | 8, 1), 3)).toBe(1);
+		expect(activeFarm(land(1 | 8, 1 | 8), 3)).toBe(3);
+		expect(activeFarm(land(1, 1), 2)).toBe(2);
+		// walls and towers on the other plots are no farms
+		expect(activeFarm(land(2 | 4 | 16 | 32), 0)).toBe(0);
+		expect(farmState(land(1 | 8, 1), 2)).toEqual({ best: 3, active: 1, count: 3, behind: 2 });
+	});
 });

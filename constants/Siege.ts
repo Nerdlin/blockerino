@@ -88,8 +88,15 @@ export interface SiegeState extends VillageOrders {
 	runes?: import("./RuneBlocks").RuneRun;
 	/** Moves the week's rule adds to (or takes from) the wait between nights (constants/SiegeEvent). */
 	nightShift: number;
+	/** From the walls of the camp: holes every rubble row has on top of its own. */
+	lighter?: number;
+	/** From the farms of the camp: percent more coins for lines, and the hundredths of a coin not paid yet. */
+	farmPay?: number;
+	farmRest?: number;
 }
 
+/** A row pays so many hundredths of a coin more for each level of the farm by the castle: with the third nearly a whole one. */
+export const MILL_ROW = 30;
 /** Rows harvest grain, columns prepare a volley and multi-line clears load the forge.
  * Crossing lines brace the gate even in a new village. Resolve before the night check. */
 export function siegeLines(state: SiegeState, rows: number, columns: number): SiegeState {
@@ -99,20 +106,24 @@ export function siegeLines(state: SiegeState, rows: number, columns: number): Si
 	const d = state.districts;
 	const charge = Math.min(d?.range ?? 0, (state.volley ?? 0) + columns);
 	const tools = total >= 2 ? d?.forge ?? 0 : 0;
+	const pay = total;
+	// whole coins only: what is left of a coin waits for the next line
+	const share = (state.farmRest ?? 0) + pay * (state.farmPay ?? 0) + rows * MILL_ROW * (d?.mill ?? 0);
 	return {
 		...state,
 		...(state.route === undefined ? {} : { route: state.route | (rows ? 1 : 0) | (columns ? 2 : 0) }),
 		...(state.charge === undefined ? {} : { charge: Math.min(2, state.charge + total) }),
-		coins: state.coins + total + rows * (d?.mill ?? 0),
+		coins: state.coins + pay + Math.floor(share / 100),
+		...(state.farmPay || d?.mill ? { farmRest: share % 100 } : {}),
 		wallNext: state.wallNext || (rows > 0 && columns > 0),
 		volley: charge,
 		repairs: Math.max(state.repairs ?? 0, tools),
 	};
 }
 
-export function initialSiegeState(bonus: { firstNightExtra?: number; calmHands?: number; nightShift?: number; coins?: number; sturdy?: boolean; archerRows?: number } = {}): SiegeState {
+export function initialSiegeState(bonus: { firstNightExtra?: number; calmHands?: number; nightShift?: number; coins?: number; sturdy?: boolean; archerRows?: number; lighter?: number; farmPay?: number } = {}): SiegeState {
 	"worklet";
-	return { ...(bonus.sturdy ? { sturdy: true } : {}), ...(bonus.archerRows ? { archerRows: bonus.archerRows } : {}), nights: 0, movesToNight: SIEGE_FIRST_NIGHT_MOVES + (bonus.firstNightExtra ?? 0), calmHands: bonus.calmHands ?? 0, wideNext: false, wallNext: false, coins: bonus.coins ?? 0, farms: 0, builders: 0, nightShift: bonus.nightShift ?? 0 };
+	return { ...(bonus.sturdy ? { sturdy: true } : {}), ...(bonus.lighter ? { lighter: bonus.lighter } : {}), ...(bonus.farmPay ? { farmPay: bonus.farmPay } : {}), ...(bonus.archerRows ? { archerRows: bonus.archerRows } : {}), nights: 0, movesToNight: SIEGE_FIRST_NIGHT_MOVES + (bonus.firstNightExtra ?? 0), calmHands: bonus.calmHands ?? 0, wideNext: false, wallNext: false, coins: bonus.coins ?? 0, farms: 0, builders: 0, nightShift: bonus.nightShift ?? 0 };
 }
 
 /** The wait between night n and night n + 1 (n nights survived): shrinks slowly, never below the floor. */
@@ -305,7 +316,7 @@ export function siegeAfterMove(state: SiegeState, board: Board, handRefilled: bo
 	if (movesToNight > 0) return { state: { ...state, calmHands, movesToNight }, board, night: null, stolen: 0, overflow: false };
 	const night = state.nights + 1;
 	const shot = state.charge === 2 ? sweepFullestRow(board) : null;
-	const raised = raiseRubble(shot?.board ?? board, rowsForNight(night), state.wideNext ? 2 : 1, rng);
+	const raised = raiseRubble(shot?.board ?? board, rowsForNight(night), (state.wideNext ? 2 : 1) + (state.lighter ?? 0), rng);
 	const relief = state.builders * SIEGE_BUILDER_BLOCKS + (state.volley ?? 0) + (state.repairs ?? 0);
 	// Resolve the breach before the harvest. The line just cleared can still pay the raiders.
 	const breach = raised.overflow && !state.wallNext;
@@ -320,7 +331,7 @@ export function siegeAfterMove(state: SiegeState, board: Board, handRefilled: bo
 	const interest = state.deposit ? state.deposit + 1 : 0;
 	const delivery = state.route === 3 ? 3 : 0;
 	return {
-		state: { ...(state.sturdy ? { sturdy: true } : {}), ...(state.archerRows ? { archerRows: state.archerRows } : {}), ...(state.runes ? { runes: state.runes } : {}), ...(state.bought ? { bought: state.bought } : {}), ...(state.charge === undefined ? {} : { charge: 0 }), ...(state.districts ? { districts: state.districts } : {}), nights: night, movesToNight: movesBetweenNights(night, state.nightShift), calmHands, wideNext: false, wallNext: !!state.sturdy && state.wallNext && !raised.overflow, coins: state.coins - stolen + interest + delivery + state.farms * farmIncome(state.nights), farms: state.farms, builders: state.builders, nightShift: state.nightShift },
+		state: { ...(state.lighter ? { lighter: state.lighter } : {}), ...(state.farmPay ? { farmPay: state.farmPay, farmRest: state.farmRest ?? 0 } : {}), ...(state.sturdy ? { sturdy: true } : {}), ...(state.archerRows ? { archerRows: state.archerRows } : {}), ...(state.runes ? { runes: state.runes } : {}), ...(state.bought ? { bought: state.bought } : {}), ...(state.charge === undefined ? {} : { charge: 0 }), ...(state.districts ? { districts: state.districts } : {}), nights: night, movesToNight: movesBetweenNights(night, state.nightShift), calmHands, wideNext: false, wallNext: !!state.sturdy && state.wallNext && !raised.overflow, coins: state.coins - stolen + interest + delivery + state.farms * farmIncome(state.nights), farms: state.farms, builders: state.builders, nightShift: state.nightShift },
 		proceeds: interest + delivery, shot: shot?.removed ?? 0,
 		board: relief > 0 ? clearBlocks(raised.board, relief).board : raised.board,
 		night,

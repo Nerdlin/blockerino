@@ -315,8 +315,8 @@ function Squad({ hunter, fresh, post, from, west, knight, gone, armour, archers,
 	</>;
 }
 
-export function MilitaryPosts({ front, stations, scale, tier, quiet, sheet, alert, season, villager }: {
-	/** who comes for a bought shield */ villager: PeopleSheet; season: Season; front: Front; stations: Record<Station, number>; scale: number; tier: number; quiet: boolean; sheet: PeopleSheet; alert: boolean;
+export function MilitaryPosts({ front, stations, scale, tier, quiet, sheet, alert, villager }: {
+	/** who comes for a bought shield */ villager: PeopleSheet; front: Front; stations: Record<Station, number>; scale: number; tier: number; quiet: boolean; sheet: PeopleSheet; alert: boolean;
 }) {
 	// squads that were here when the scene opened stand at their posts; one bought later walks out from the keep
 	const [known] = React.useState(() => new Set(front.squads?.map((_, i) => i)));
@@ -332,23 +332,15 @@ export function MilitaryPosts({ front, stations, scale, tier, quiet, sheet, aler
 				<FrontArt name={slot === "bomb" ? "bomb" : "anvil"} height={scale * (slot === "bomb" ? 3.2 : 1.8)} scale={scale} />
 			</View>
 		</View>;
-	// the border: a banner on a pole, a lantern under it and a board that points the way out
-	const post = (slot: "westFlag" | "eastFlag") => {
-		const west = slot === "westFlag", { w, h } = spotSize("post"), pole = 3 / 6;
-		return <View testID={"post-" + slot} {...siegeTag({ siege: "build", siegeLight: "lantern" })} style={[styles.actor, { left: (stations[slot] - (west ? w - pole : pole)) * scale, top: (GROUND - h) * scale }]}>
-			<SpotArt name="post" season={season} k={scale / 6} flip={west} ms={quiet ? 0 : 190} />
-		</View>;
-	};
 	return <>
 		{(["west", "east"] as const).map(side => {
 			const slot = side === "west" ? "westShield" : "eastShield";
 			return <Stall key={side} testID={"post-" + slot} tool="shield" left={SHIELDS - taken(side)} x={stations[slot]} scale={scale} tag={siegeTag({ siege: "build", ...(taken(side) < SHIELDS ? { siegeGlow: "yes" as const } : {}) })} />;
 		})}
-		{post("westFlag")}{post("eastFlag")}
 		{tier === 6 && !front.hp.east && !front.bomb && !front.detonated && rack("bomb")}
 		{shopStands(front, "forge", tier) && rack("forge")}
 		{/* what is for sale lies on the anvil; while the smith is at it, it is the blade of the squire (Blade) */}
-		{canPayAt(front, "forge", tier, 0) && <View testID="sword-for-sale" {...siegeTag({ siegeGlow: "yes" })} style={[styles.actor, { left: (stations.forge - spotSize("sword").w / 2) * scale, top: (GROUND - 1.7 - spotSize("sword").h) * scale }]}><SpotArt name="sword" k={scale / 6} /></View>}
+		{canPayAt(front, "forge", tier) && <View testID="sword-for-sale" {...siegeTag({ siegeGlow: "yes" })} style={[styles.actor, { left: (stations.forge - spotSize("sword").w / 2) * scale, top: (GROUND - 1.7 - spotSize("sword").h) * scale }]}><SpotArt name="sword" k={scale / 6} /></View>}
 		{!front.sailing && front.squads?.map((team, i, all) => {
 			if (front.assault?.squad === team) return null;
 			const escort = !!front.bomb && team.knight && all.slice(0, i).filter(t => t.knight).length < 2;

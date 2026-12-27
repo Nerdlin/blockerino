@@ -126,7 +126,6 @@ for (const [, name, w, h] of text("components/camp/CaveArt.tsx").matchAll(/asset
 add(CAMP + "cave-back-near.png", ...num("components/camp/CaveArt.tsx", /src: NEAR, w: (\d+), h: (\d+)/) as [number, number]);
 // drawn one to one, whatever the density of the grid is: the scene takes its size from the picture (camp/GridArt.tsx)
 for (const art of Object.values(GRID)) if (art) add(fileOf(art.src), art.w * art.frames, art.h);
-add(CAMP + "huts.png", ...num("components/CampExpedition.tsx", /sheet: \[(\d+), (\d+)\]/) as [number, number]);
 add(CAMP + "torch-grip.png", ...num("components/CaveTunnel.tsx", /torch-grip\.png"\)\}.*width:(\d+)\*px,height:(\d+)\*px/).map(n => n * CELL / 12) as [number, number]);
 const [rockW, rockH] = num("components/Shore.tsx", /ROCKS=\{w:(\d+),h:(\d+)\}/);
 add(CAMP + "shore-rocks.png", rockW * CELL, rockH * CELL);

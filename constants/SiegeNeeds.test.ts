@@ -14,8 +14,8 @@ describe("what the rider is told he still needs", () => {
 		expect(bombNeeds(front({ squads: [knight] }), 6)).toEqual(["portal"]);
 		const ready = front({ hp: { west: 3, east: 0 }, squads: [knight] });
 		expect(bombNeeds(ready, 6)).toEqual([]);
-		expect(canPayAt(ready, "bomb", 6, 6)).toBe(true);
-		expect(canPayAt(front({ squads: [knight] }), "bomb", 6, 6)).toBe(false);
+		expect(canPayAt(ready, "bomb", 6)).toBe(true);
+		expect(canPayAt(front({ squads: [knight] }), "bomb", 6)).toBe(false);
 	});
 	it("says why the smith has no sword to sell", () => {
 		const whole = front({ land: { cleared: 63, built: 63 } });

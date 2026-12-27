@@ -1,6 +1,7 @@
 import { WORLD_PROPS } from "./CampWorld";
 import { freshFront, orderAssault, advanceExpedition, type Front } from "./CampFront";
 import { fallWall, houseStands, postponePlot, sheltered, CUT_MS, overlapsPlot, orderPlot, settlePlot, plotAt, frontier, clash, takeBlow, squadPosition, plots, travelMs, BUILDER_POST } from "./Frontier";
+import { GUARDS } from "./Edge";
 import { encodeFront, restoreFront } from "./FrontStorage";
 
 it("clears and builds each parcel once, persisting work and extending both flanks",()=>{
@@ -26,7 +27,7 @@ it("clears and builds each parcel once, persisting work and extending both flank
 		}
 	}
 	expect(front.land?.built).toBe(63);
-	expect(frontier(6,front.land?.built)).toEqual({west:115,east:466});
+	expect(frontier(6,front.land?.built)).toEqual({west:115,east:480});
 	expect(advanceExpedition({...front,boat:true},"sail").land).toBeUndefined();
 });
 
@@ -35,7 +36,7 @@ it("falls back to the inner wall when an outer one is lost, and lets it be built
 	const lost=fallWall(whole,"west");
 	expect(lost.land).toEqual({cleared:63,built:59,fallen:4});
 	expect(frontier(4,lost.land!.built).west).toBe(frontier(4).west);
-	expect(frontier(4,lost.land!.built).east).toBe(466);
+	expect(frontier(4,lost.land!.built).east).toBe(480);
 	expect(fallWall(lost,"west")).toBe(lost);
 	expect(fallWall(freshFront,"west")).toBe(freshFront);
 	// the tower on its boulder and the farm behind it stay, the one without a wall in front of it
@@ -43,8 +44,9 @@ it("falls back to the inner wall when an outer one is lost, and lets it be built
 	const again=orderPlot(lost,2,1000);
 	expect(settlePlot(again,again.land!.job!.due).land).toEqual({cleared:63,built:63});
 	// the house for hire outlives the wall before it
-	const east=fallWall(whole,"east");
-	expect(houseStands(whole.land)&&houseStands(east.land)).toBe(true);
+	expect(houseStands(whole.land)).toBe(false);
+	const settled:Front={...whole,land:{...whole.land!,felled:[...GUARDS]}}, east=fallWall(settled,"east");
+	expect(houseStands(settled.land)&&houseStands(east.land)).toBe(true);
 	// a wall lost on one island is not carried to the next
 	expect(advanceExpedition({...lost,boat:true},"sail").land).toBeUndefined();
 });

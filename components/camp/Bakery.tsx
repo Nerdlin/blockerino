@@ -31,7 +31,7 @@ export function BakeHouse({ loaves, season, scale }: { loaves: number; season: S
 }
 
 /** The far ends of the island they come running from, one after another. */
-const FAR = [520, 190, 500] as const;
+const FAR = [534, 190, 514] as const;
 /** The smell of bread: for every loaf on the shelf a vagrant runs to the bakery, however far he was. */
 export function BreadRun({ loaves, scale, quiet, sheet }: { loaves: number[]; scale: number; quiet: boolean; sheet: PeopleSheet }) {
 	return <>{loaves.map(baked => {

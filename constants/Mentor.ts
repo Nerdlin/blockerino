@@ -1,7 +1,7 @@
 import type { BuildingId } from "./Camp";
 import type { Front } from "./CampFront";
 import { SITE } from "./CampLayout";
-import { borders, HEARTH_X, STANDS, TENT_X } from "./CampWorld";
+import { borders, HEARTH_X, STANDS } from "./CampWorld";
 import { toolsOf } from "./Works";
 
 // The spirit of the old king meets the rider on the first island and leads him through the first purchases of a campaign:
@@ -11,7 +11,7 @@ import { toolsOf } from "./Works";
 export type Lesson = "fire" | "purse" | "recruit" | "bow" | "hammer" | "wall";
 export const LESSONS: readonly Lesson[] = ["fire", "purse", "recruit", "bow", "hammer", "wall"];
 /** Where each lesson is taken, in cells of the world. */
-export const LESSON_X: Record<Lesson, number> = { fire: HEARTH_X, purse: SITE.firstChest, recruit: TENT_X - 8, bow: STANDS.bow.x, hammer: STANDS.hammer.x, wall: borders(1).west + 3.7 };
+export const LESSON_X: Record<Lesson, number> = { fire: HEARTH_X, purse: SITE.firstChest, recruit: SITE.hearth + 1, bow: STANDS.bow.x, hammer: STANDS.hammer.x, wall: borders(1).west + 3.7 };
 
 /** Days after which a rider has seen enough, and coins earned that only an old camp has. */
 const DAYS = 8, EARNED = 80;

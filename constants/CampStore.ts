@@ -9,7 +9,7 @@ import { STARTER_COINS, campBare, CAVE_WEEK, DISTRICT_COST, nextCost, buildDistr
 import { heroCost, heroKey, type HeroSlot } from "./CampHero";
 import { buildDistrictOnServer, breakHeartOnServer, addServerStones, buyHeroOnServer, wearHeroOnServer, buyServerStones, buyStyleOnServer, fetchServerCamp, importServerCamp, upgradeOnServer, wearStyleOnServer, type ServerCamp } from "./CampApi";
 import { recallSnapshot } from "./CampSnapshot";
-import { applyOp, emptyLedger, readLedger, record, replay, type CampOp, type Ledger } from "./CampLedger";
+import { applyOp, emptyLedger, readLedger, record, replay, serverPrice, shortfall, type CampOp, type Ledger } from "./CampLedger";
 
 // The camp on this device is the one that is played: every purchase and every coin counts here at once, with a connection
 // or without. A guest has nothing else. For a signed-in player the server keeps the camp too: what he did waits in his
@@ -178,6 +178,24 @@ const lessen = (n: number) => (ledger: Ledger): Ledger => {
 	return { ...ledger, ops: had > n ? [{ k, at, n: had - n } as CampOp, ...rest] : rest };
 };
 
+/**
+ * The first line is a purchase that costs more on the server than it did here: the server is given the difference first. The same request
+ * is asked again until it is answered, and over the limit of the day the purchase waits for the next one; here it has counted long ago.
+ */
+async function topUp(asked: number, owner: string, ledger: Ledger, op: Extract<CampOp, { k: "up" | "plot" }>): Promise<Ledger | null> {
+	if (!op.sent && ledger.full === utcDay()) return null;
+	const sent = op.sent ?? { id: requestId(), amount: Math.min(100, shortfall(op)) };
+	if (!op.sent && !(await mark(asked, owner, (first) => ({ ...first, sent }) as CampOp))) return null;
+	const called = await addServerStones(sent.amount, sent.id);
+	if (called.kind !== "ok") return null;
+	const granted = Math.min(sent.amount, called.granted ?? sent.amount), over = granted < sent.amount;
+	const next = await adopt(asked, owner, called.server, (book) => {
+		const [first, ...rest] = book.ops as [typeof op, ...CampOp[]], { sent: _, ...line } = first;
+		return { ...book, ops: [{ ...line, n: (line.n ?? serverPrice(line)) + granted }, ...rest], ...(over ? { full: utcDay() } : {}) };
+	});
+	return over ? null : next;
+}
+
 /** Sends the first line of the book. Returns the book as it is afterwards, or null when the rest has to wait. */
 async function sendFirst(asked: number, owner: string, ledger: Ledger): Promise<Ledger | null> {
 	const op = ledger.ops[0], base = ledger.base ?? emptyCamp();
@@ -210,12 +228,19 @@ async function sendFirst(asked: number, owner: string, ledger: Ledger): Promise<
 		}
 		case "up": {
 			if (base.levels[op.id] >= op.to) return settled();
+			// the coins went elsewhere on another device: nothing is given for a purchase that cannot be paid
+			if (base.stones < (op.n ?? 0)) return settled();
+			if (shortfall(op)) return topUp(asked, owner, ledger, op);
 			const called = await upgradeOnServer(op.id);
 			if (called.kind === "error" || called.kind === "no_camp") return null;
 			return called.server ? adopt(asked, owner, called.server, drop) : settled();
 		}
 		case "plot": {
-			if ((base.districts?.[op.id] ?? 0) >= op.to || base.stones < (DISTRICT_COST[op.to - 1] ?? 0)) return settled();
+			if ((base.districts?.[op.id] ?? 0) >= op.to) return settled();
+			// the coins went elsewhere on another device: nothing is given for a purchase that cannot be paid
+			if (base.stones < (op.n ?? 0)) return settled();
+			if (shortfall(op)) return topUp(asked, owner, ledger, op);
+			if (base.stones < serverPrice(op)) return settled();
 			const server = await buildDistrictOnServer(op.id);
 			return server ? adopt(asked, owner, server, drop) : null;
 		}
@@ -316,7 +341,7 @@ export function saveVillageAction(district?: District, shown?: number): Promise<
 			}
 			const level = camp.districts?.[district] ?? 0;
 			stale = shown !== undefined && DISTRICT_COST[level] !== shown;
-			return stale || buildDistrict(camp, district) === camp ? null : { k: "plot", at, id: district, to: level + 1 };
+			return stale || buildDistrict(camp, district) === camp ? null : { k: "plot", at, id: district, to: level + 1, n: DISTRICT_COST[level] };
 		});
 		return done || stale ? view : null;
 	};
@@ -440,7 +465,10 @@ export function upgradeSavedBuilding(id: BuildingId, shown?: number): Promise<Ca
 			if (shown !== undefined && nextCost(now, id) !== shown) { reason = "changed"; return null; }
 			const result = upgradeBuilding(now, id);
 			if (!result.ok) { reason = result.reason; return null; }
-			return { k: "up", at: Date.now(), id, to: result.camp.levels[id] };
+			const at = Date.now(), to = result.camp.levels[id];
+			// the banner goes up with the hall, for nothing
+			const banner = id === "fire" ? Array.from({ length: Math.max(0, to - now.levels.flag) }, (_, i): CampOp => ({ k: "up", at, id: "flag", to: now.levels.flag + i + 1, n: 0 })) : [];
+			return [{ k: "up", at, id, to, n: nextCost(now, id)! }, ...banner];
 		});
 		return done ? { ok: true, camp, meta } : { ok: false, camp, meta, reason: reason! };
 	});

@@ -1,28 +1,32 @@
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
 import { type Front, freshFront, guardBlow, posts, settleAtDawn, SHIELDS, wears, canPayAt, purchaseAt } from "./CampFront";
 import { encodeFront, restoreFront } from "./FrontStorage";
-import { campGone, houseHire, houseHires, houseStands, lastTrees, plots, treeOf } from "./Frontier";
+import { campGone, GUARDS, lastGuard } from "./Edge";
+import { houseHire, houseHires, houseStands, plots, treeOf, type Clearing } from "./Frontier";
 import { glowAt, glowTargets } from "./Glow";
 import { gladesOf, standsOf, trunkShift, PLOT_TREES } from "./Wildwood";
 import { SITE } from "./CampLayout";
 import { raisedStep, RAISED } from "@/components/camp/Raise";
 
 const land = (cleared: number, built = 0) => ({ cleared, built });
+const bare = (built = 0) => ({ cleared: 63, built, felled: [...GUARDS] });
 
 describe("the vagrants and the house for hire", () => {
-	it("drives them away with the last tree of the east, and warns only before that one", () => {
-		expect(campGone(land(0b011111))).toBe(false);
-		expect(lastTrees(land(0b011111), 5)).toBe(true);
-		expect(lastTrees(land(0b001111), 5)).toBe(false);
-		// a tree of the west never matters
-		expect(lastTrees(land(0b011000), 0)).toBe(false);
-		expect(campGone(land(0b111000))).toBe(true);
-		expect(lastTrees(land(0b111000), 0)).toBe(false);
+	it("drives them away with the second of the two trees that guard them, and warns only before that one", () => {
+		const [one, two] = GUARDS;
+		// clearing every plot of the island does them no harm
+		expect(campGone(land(63, 63) as Clearing)).toBe(false);
+		expect(lastGuard(land(63) as Clearing, one)).toBe(false);
+		expect(campGone({ felled: [one] })).toBe(false);
+		expect(lastGuard({ felled: [one] }, two)).toBe(true);
+		expect(lastGuard({ felled: [one] }, two + 1)).toBe(false);
+		expect(campGone({ felled: [one, two] })).toBe(true);
+		expect(lastGuard({ felled: [one, two] }, two)).toBe(false);
 	});
 	it("opens the house behind the new wall, and never leaves the village without hands", () => {
-		expect(houseStands(land(0b111000))).toBe(false);
-		expect(houseStands(land(0b111000, 32))).toBe(true);
-		const front: Front = { ...freshFront, land: land(56, 32), strays: [{ key: "crew", tool: "hammer", x: 200 }], squads: [{ side: "west", archers: 3, knight: true, armour: 0 }] };
+		expect(houseStands(bare())).toBe(false);
+		expect(houseStands(bare(32))).toBe(true);
+		const front: Front = { ...freshFront, land: bare(32), strays: [{ key: "crew", tool: "hammer", x: 200 }], squads: [{ side: "west", archers: 3, knight: true, armour: 0 }] };
 		expect(houseHires(front)).toBe(true);
 		const first = houseHire(front);
 		expect(first.strays).toEqual([]);
@@ -36,14 +40,14 @@ describe("the vagrants and the house for hire", () => {
 describe("the squads", () => {
 	it("sells two shields a side once the keep is big enough", () => {
 		let front = freshFront;
-		expect(canPayAt(front, "westShield", 1, 1)).toBe(false);
+		expect(canPayAt(front, "westShield", 1)).toBe(false);
 		for (let i = 0; i < SHIELDS; i++) {
-			expect(canPayAt(front, "westShield", 2, 1)).toBe(true);
-			front = purchaseAt(front, "westShield", 2, 1, 100, 296);
+			expect(canPayAt(front, "westShield", 2)).toBe(true);
+			front = purchaseAt(front, "westShield", 2, 100, 296);
 		}
 		expect(front.squads).toHaveLength(SHIELDS);
-		expect(canPayAt(front, "westShield", 2, 1)).toBe(false);
-		expect(canPayAt(front, "eastShield", 2, 1)).toBe(true);
+		expect(canPayAt(front, "westShield", 2)).toBe(false);
+		expect(canPayAt(front, "eastShield", 2)).toBe(true);
 	});
 	it("lets a knight wear more coins than a squire, and takes them before anything else", () => {
 		expect(wears({ knight: true })).toBeGreaterThan(wears({ knight: false }));
@@ -72,7 +76,7 @@ describe("the save", () => {
 });
 
 describe("the golden light", () => {
-	const scene = { stands: ["bow" as const], stations: posts(260, 378), tier: 1, flag: 0, tower: 0, hammer: 1, cold: false, ready: false };
+	const scene = { stands: ["bow" as const], stations: posts(260, 378), tier: 1,  tower: 0, hammer: 1, cold: false, ready: false };
 	it("falls on the nearest thing for sale, and on the tree of a plot rather than on the plot", () => {
 		const list = glowTargets({ front: freshFront, ...scene });
 		const wall = glowAt(list, plots[5].x)!;
@@ -81,9 +85,9 @@ describe("the golden light", () => {
 		expect(glowAt(list, 300)).toBeUndefined();
 	});
 	it("moves from the camp to the house, and goes out when there is nobody to hire", () => {
-		const front: Front = { ...freshFront, land: land(56, 32) };
+		const front: Front = { ...freshFront, land: bare(32), strays: [{ key: "crew", tool: "hammer", x: 200 }] };
 		expect(glowAt(glowTargets({ front, ...scene }), SITE.tent)!.lit).toBeUndefined();
-		expect(glowAt(glowTargets({ front: { ...front, recruits: [1, 2, 3] }, ...scene }), SITE.tent)).toBeUndefined();
+		expect(glowAt(glowTargets({ front: { ...front, strays: [] }, ...scene }), SITE.tent)).toBeUndefined();
 	});
 });
 

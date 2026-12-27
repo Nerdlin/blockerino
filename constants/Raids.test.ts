@@ -1,6 +1,6 @@
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
 import { boardFront } from "./BoardCamp";
-import { advanceExpedition, chart, count, inBank, reignDue, damageFront, freshFront, gateDamage, gateHealth, gems, interestOn, orderAssault, portalX, resolveAssault, riftSites, settleAtDawn, BANK_ROOM, canPayAt, purchaseAt, goodsOf, RIFTS_ALL, STATION_COST, type Front, type Squad } from "./CampFront";
+import { CAVE_GAP, caveX, advanceExpedition, chart, count, inBank, reignDue, damageFront, freshFront, gateDamage, gateHealth, gems, interestOn, orderAssault, portalX, resolveAssault, riftSites, settleAtDawn, BANK_ROOM, canPayAt, purchaseAt, goodsOf, RIFTS_ALL, STATION_COST, type Front, type Squad } from "./CampFront";
 import { campSeason, campWeather, FIRST_WINTER, isWinter, SEASON_DAYS } from "./CampCalendar";
 import { hpOf, lairs, leadFlank, menace, MOST, raidParty, type Party } from "./Raids";
 import { moonForNight } from "./Siege";
@@ -98,8 +98,9 @@ describe("the revenge for a portal", () => {
 		const twice = hit(once, "east");
 		expect(twice.hp.east).toBe(0);
 		expect(gems(twice)).toBe(gems(front) + 2);
-		// the ground of the last one is where the cave opens
-		expect(portalX(twice, "east")).toBe(portalX(once, "east"));
+		// behind the last one, a good way off, the cave opens
+		expect(portalX(twice, "east")).toBe(portalX(once, "east") + CAVE_GAP);
+		expect(portalX(twice, "east")).toBe(caveX(twice));
 		expect(riftSites(twice).filter(r => r.side === "east").every(r => !r.open)).toBe(true);
 	});
 	it("counts the portals of the islands, more on each", () => {
@@ -111,10 +112,10 @@ describe("the revenge for a portal", () => {
 });
 
 it("keeps coming out of the cave in the east until the cave is gone", () => {
-	const open = on(1, 6, { hp: { west: 0, east: 0 } });
+	const open = on(1, 6, { dock: 0, hp: { west: 0, east: 0 } });
 	expect(lairs(open)).toEqual(["east"]);
 	expect(raidParty(open, "ordinary").east.length).toBeGreaterThan(0);
-	expect(raidParty(open, "ordinary").east.length).toBeLessThan(raidParty(on(1, 6, { hp: { west: 0, east: 3 } }), "ordinary").east.length);
+	expect(raidParty(open, "ordinary").east.length).toBeLessThan(raidParty(on(1, 6, { dock: 0, hp: { west: 0, east: 3 } }), "ordinary").east.length);
 	expect(lairs({ ...open, detonated: true })).toEqual([]);
 	expect(all(raidParty({ ...open, detonated: true }, "ordinary"))).toEqual([]);
 });
@@ -146,13 +147,13 @@ describe("the year and the purse", () => {
 		expect(isWinter(snow.days)).toBe(true);
 		expect(goodsOf({ ...sun, trade: 2 })).toBeGreaterThan(0);
 		expect(goodsOf({ ...snow, trade: 2 })).toBe(0);
-		expect([canPayAt(sun, "caravan", 2, 0), canPayAt(snow, "caravan", 2, 0)]).toEqual([true, false]);
+		expect([canPayAt(sun, "caravan", 2), canPayAt(snow, "caravan", 2)]).toEqual([true, false]);
 	});
 	it("lets the banker keep savings, and live through the winter on them", () => {
 		let front: Front = freshFront;
-		for (let i = 0; i < 40; i++) front = purchaseAt(front, "deposit", 2, 0, 0, 0);
+		for (let i = 0; i < 40; i++) front = purchaseAt(front, "deposit", 2, 0, 0);
 		expect(front.proceeds).toBe(BANK_ROOM);
-		expect(canPayAt(front, "deposit", 2, 0)).toBe(false);
+		expect(canPayAt(front, "deposit", 2)).toBe(false);
 		expect([0, 3, 4, 8, 12, 24].map(interestOn)).toEqual([0, 0, 1, 2, 3, 3]);
 		expect(settleAtDawn({ ...freshFront, proceeds: 12 }).proceeds).toBe(15);
 		// what he was given today he gives back in the morning, or the same coin could be earned over and over

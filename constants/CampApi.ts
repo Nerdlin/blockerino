@@ -1,6 +1,6 @@
 import { supabase } from "./Supabase";
 import { type HeroSlot, type HeroWear, heroOf, ownedHeroOf } from "./CampHero";
-import { caveFields, BUILDING_IDS, CAMP_MAX_LEVEL, emptyCamp, STYLE_IDS, ownedStylesOf, stylesOf, type BuildingId, type CampState, type CampStyles, type StyleId } from "./Camp";
+import { caveFields, DISTRICTS, SERVER_BUILDING_COSTS, SERVER_DISTRICT_COST, BUILDING_IDS, CAMP_MAX_LEVEL, emptyCamp, STYLE_IDS, ownedStylesOf, stylesOf, type BuildingId, type CampState, type CampStyles, type StyleId } from "./Camp";
 
 // The camp on the server (supabase/migrations/20261202110000_siege_camps.sql). This file only asks and reads the answers;
 // the server decides what is allowed (prices, daily limits, who may see a camp).
@@ -98,9 +98,12 @@ export async function addServerStones(amount: number, request: string): Promise<
 /** A camp made before the account existed moves in once (the server ignores it when the account already has one). */
 export async function importServerCamp(camp: CampState): Promise<CampCall> {
 	try {
+		// the server counts what is built at its own prices, and takes only the coins that are left of `earned` after that
+		const built = BUILDING_IDS.reduce((sum, id) => sum + SERVER_BUILDING_COSTS[id].slice(0, camp.levels[id]).reduce((a, b) => a + b, 0), 0)
+			+ DISTRICTS.reduce((sum, id) => sum + SERVER_DISTRICT_COST.slice(0, camp.districts?.[id] ?? 0).reduce((a, b) => a + b, 0), 0);
 		const { data, error } = await supabase.rpc("camp_import", {
 			p_stones: camp.stones,
-			p_earned: camp.earned,
+			p_earned: Math.max(camp.earned, built + camp.stones),
 			p_wall: camp.levels.wall,
 			p_tower: camp.levels.tower,
 			p_fire: camp.levels.fire,

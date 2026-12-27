@@ -20,8 +20,8 @@ export const isleSkill = (front: Pick<Front, "island">, skill: Skill): Skill => 
 
 /** Where they stand, cells: the altar in the western wood behind the stocks, the crypt far in the east before the last portals (on the
  * fourth island past the mine), the monolith beyond the eastern outer wall, the healer in its shelter. CampLayout.test.ts measures them. */
-export const altarX = 73, monolithX = 477.6, healerX = 454.2;
-export const cryptX = (island?: number) => (islandNumber(island) === 4 ? 567 : 554);
+export const altarX = 73, monolithX = 491.6, healerX = 468.2;
+export const cryptX = (island?: number) => (islandNumber(island) === 4 ? 581 : 568);
 /** half of each, cells */
 export const HALF = { altar: 9, crypt: 11.25, monolith: 5.25, healer: 5.5 } as const;
 export type Place = "altar" | "crypt" | "monolith";
@@ -35,7 +35,7 @@ export const hidesPlace = (front: Pick<Front, "island">, x: number, tall: boolea
 // ---- the monolith of the fourth island -------------------------------------------------------------------------------------------
 
 /** Three signs to fill, each by one shard of any element or by so many coins. */
-export const SIGNS = 3, SIGN_COINS = 6;
+export const SIGNS = 3, SIGN_COINS = 4;
 export const monolithHere = (front: Pick<Front, "island">) => islandNumber(front.island) === 4;
 export const charged = (front: Pick<Front, "island" | "monolith">) => monolithHere(front) && (front.monolith ?? 0) >= SIGNS;
 export const wantsSign = (front: Front) => monolithHere(front) && (front.monolith ?? 0) < SIGNS;
@@ -53,7 +53,7 @@ export const caveStrength = (front: Pick<Front, "island" | "monolith">) => (char
 // ---- the altar of two idols ------------------------------------------------------------------------------------------------------
 
 export type Pact = "dark" | "light";
-export const DARK = { coins: 10, wall: .25, nights: 2, bows: 1.4, shards: 2 } as const, LIGHT = { coins: 3, days: 2, ripens: .6 } as const;
+export const DARK = { coins: 8, wall: .25, nights: 2, bows: 1.4, shards: 2 } as const, LIGHT = { coins: 3, days: 2, ripens: .6 } as const;
 /** After a gift the idols sleep for so many days. */
 export const IDOLS_REST = 3;
 export const altarHere = (front: Pick<Front, "island">) => islandNumber(front.island) >= 2;

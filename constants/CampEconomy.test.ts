@@ -38,7 +38,7 @@ it("two taps on a card, or a card tap while the rider pays, buy one level", asyn
 	await saveCamp({ ...emptyCamp(), stones: 100 });
 	const [first, second] = await Promise.all([upgradeSavedBuilding("wall"), upgradeSavedBuilding("wall")]);
 	expect([first.ok, second.ok]).toEqual([true, true]);
-	expect(await loadCamp()).toMatchObject({ stones: 96, levels: { wall: 1 } });
+	expect(await loadCamp()).toMatchObject({ stones: 99, levels: { wall: 1 } });
 	// the next tap, after the first is done, is a new purchase
 	await upgradeSavedBuilding("wall");
 	expect((await loadCamp()).levels.wall).toBe(2);
@@ -47,7 +47,7 @@ it("two taps on a card, or a card tap while the rider pays, buy one level", asyn
 it("two taps on a district buy one level", async () => {
 	await saveCamp({ ...emptyCamp(), stones: 100 });
 	await Promise.all([saveVillageAction("mill"), saveVillageAction("mill")]);
-	expect(await loadCamp()).toMatchObject({ stones: 95, districts: { mill: 1 } });
+	expect(await loadCamp()).toMatchObject({ stones: 97, districts: { mill: 1 } });
 });
 
 it("two taps on buying a coin spend the player's coins once", async () => {
@@ -104,17 +104,17 @@ it("what the server does not take in a day stays in the book and goes the next d
 	expect((await book()).ops).toEqual([]);
 });
 
-it("a night pays three coins, rounded up in a richer week", () => {
-	expect(stonesForRun(5)).toBe(15);
-	expect(stonesForRun(3, 1.5)).toBe(14);
+it("a night pays two coins, rounded up in a richer week", () => {
+	expect(stonesForRun(5)).toBe(10);
+	expect(stonesForRun(3, 1.25)).toBe(8);
 });
 
 it("the first real run of a day pays a bonus once", async () => {
-	expect(await earnRunStones(1)).toBe(3);
-	expect(await earnRunStones(4)).toBe(12 + FIRST_RUN_BONUS);
-	expect(await earnRunStones(4)).toBe(12);
+	expect(await earnRunStones(1)).toBe(2);
+	expect(await earnRunStones(4)).toBe(8 + FIRST_RUN_BONUS);
+	expect(await earnRunStones(4)).toBe(8);
 	at("2026-12-03T12:00:00Z");
-	expect(await earnRunStones(2)).toBe(6 + FIRST_RUN_BONUS);
+	expect(await earnRunStones(2)).toBe(4 + FIRST_RUN_BONUS);
 });
 
 it("the island pays for every coin picked up there, without a single run over the board", async () => {
@@ -139,7 +139,7 @@ it("a run plays with the camp's own purse: what it earns and spends is there at 
 it("a night pays as it is survived, and the nights together pay what a finished run did", async () => {
 	const nights = [];
 	for (let n = 1; n <= 4; n++) nights.push(await nightPay(n));
-	expect(nights.map((night) => night.coins)).toEqual([3, 3, 3, 3]);
+	expect(nights.map((night) => night.coins)).toEqual([2, 2, 2, 2]);
 	// the bonus of the first run of a day comes with its second night, once
 	expect(nights.map((night) => night.bonus)).toEqual([0, FIRST_RUN_BONUS, 0, 0]);
 	expect((await nightPay(2)).bonus).toBe(0);
@@ -152,8 +152,8 @@ it("a finished run tells an open hub the new balance and leaves a note of what i
 	const stop = onCampChange((change) => seen.push(change.camp.stones));
 	await earnRunStones(4);
 	stop();
-	expect(seen).toEqual([18]);
-	expect(takeRunReport()).toEqual({ nights: 4, coins: 18, bonus: FIRST_RUN_BONUS });
+	expect(seen).toEqual([12]);
+	expect(takeRunReport()).toEqual({ nights: 4, coins: 12, bonus: FIRST_RUN_BONUS });
 	expect(takeRunReport()).toBeNull();
 });
 
@@ -167,6 +167,6 @@ it("a screen that stayed open under the game gets the note of the run", async ()
 	act(() => { tree = TestRenderer.create(React.createElement(Probe)); });
 	expect(seen).toBeNull();
 	await act(async () => { await earnRunStones(2); });
-	expect(seen).toMatchObject({ nights: 2, coins: 6 + FIRST_RUN_BONUS });
+	expect(seen).toMatchObject({ nights: 2, coins: 4 + FIRST_RUN_BONUS });
 	act(() => tree.unmount());
 });

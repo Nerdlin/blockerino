@@ -71,8 +71,8 @@ it("lets the heart be broken by the camp's own strength alone and settles one re
 	const ready = await loadCamp();
 	const [win, duplicate] = await Promise.all([saveVillageAction(), saveVillageAction()]);
 	expect(duplicate).toBeNull();
-	const base = campPayout(ready, 12, 5, true);
-	expect(campPayout(win!.camp, 12, 5, true).extra).toBe(base.extra * 2 + 17);
+	const base = campPayout(ready, 12, 5);
+	expect(campPayout(win!.camp, 12, 5).extra).toBe(base.extra * 2 + 17);
 	expect(caveWinCoins(win!.camp, "win")).toBe(25);
 	expect(caveWinCoins(win!.camp, "loss")).toBe(0);
 	jest.setSystemTime(Date.now() + CAVE_WEEK - 1);
@@ -87,7 +87,7 @@ it("lets the heart be broken by the camp's own strength alone and settles one re
 });
 
 it("charges a district once per tier and stops at level three", async () => {
-	await saveCamp({ ...emptyCamp(), stones: 55, earned: 55 });
+	await saveCamp({ ...emptyCamp(), stones: 16, earned: 16 });
 	for (let i = 1; i <= 3; i++) expect((await saveVillageAction("forge"))?.camp.districts?.forge).toBe(i);
 	expect(await saveVillageAction("forge")).toBeNull();
 	expect((await loadCamp()).stones).toBe(0);
@@ -110,7 +110,7 @@ it("serializes simultaneous pickups and spends those exact coins on an upgrade",
 	await saveCamp({ ...emptyCamp(), stones: 2, earned: 2 });
 	await Promise.all([collectRaidCoin(), collectRaidCoin()]);
 	expect(await loadCamp()).toMatchObject({ stones: 4, earned: 4 });
-	expect(await upgradeSavedBuilding("wall")).toMatchObject({ ok: true, camp: { stones: 0, levels: { wall: 1 } } });
+	expect(await upgradeSavedBuilding("wall")).toMatchObject({ ok: true, camp: { stones: 3, levels: { wall: 1 } } });
 	expect(mockAdd).not.toHaveBeenCalled();
 });
 
@@ -224,27 +224,26 @@ describe("a camp on the device (a guest)", () => {
 		expect(await loadCamp()).toEqual({ stones: 7, earned: 9, levels: { wall: 1, tower: 0, fire: 2, flag: 0 }, styles: { wall: "classic", tower: "classic", fire: "classic", flag: "classic" }, ownedStyles: [], hero: { legend: "silver", mount: "chestnut", cape: "red", body: "human", outfit: "king", weapon: "sword" }, ownedHero: [] });
 	});
 
-	it("pays a run's stones, three per night, and never asks the server", async () => {
+	it("pays a run's stones, two per night, and never asks the server", async () => {
 		// the first run of the day has its bonus on top
-		expect(await earnRunStones(3)).toBe(15);
+		expect(await earnRunStones(3)).toBe(10);
 		expect(await earnRunStones(0)).toBe(0);
-		expect(await earnRunStones(2)).toBe(6);
+		expect(await earnRunStones(2)).toBe(4);
 		const camp = await loadCamp();
-		expect(camp.stones).toBe(21);
-		expect(camp.earned).toBe(21);
+		expect(camp.stones).toBe(14);
+		expect(camp.earned).toBe(14);
 		expect(mockFetch).not.toHaveBeenCalled();
 		expect(mockAdd).not.toHaveBeenCalled();
 	});
 
 	it("builds with stones on the device, and refuses what they do not cover", async () => {
 		await earnRunStones(1);
-		await earnRunStones(1);
 		const [first, second] = [await upgradeSavedBuilding("wall"), await upgradeSavedBuilding("wall")];
 		expect(first.ok).toBe(true);
 		expect(second.ok).toBe(false);
 		const camp = await loadCamp();
 		expect(camp.levels.wall).toBe(1);
-		expect(camp.stones).toBe(2);
+		expect(camp.stones).toBe(1);
 		expect(mockUpgrade).not.toHaveBeenCalled();
 	});
 
@@ -253,11 +252,11 @@ describe("a camp on the device (a guest)", () => {
 		await earnRunStones(1);
 		const [upgrade, earned] = await Promise.all([upgradeSavedBuilding("wall"), earnRunStones(4)]);
 		expect(upgrade.ok).toBe(true);
-		// 12 for the nights and 6 for the first real run of the day
-		expect(earned).toBe(18);
+		// 8 for the nights and 4 for the first real run of the day
+		expect(earned).toBe(12);
 		const camp = await loadCamp();
-		expect(camp.stones).toBe(6 - 4 + 18);
-		expect(camp.earned).toBe(24);
+		expect(camp.stones).toBe(4 - 1 + 12);
+		expect(camp.earned).toBe(16);
 	});
 
 	it("cannot buy stones: coins live in an account", async () => {
@@ -295,22 +294,22 @@ describe("a camp in an account", () => {
 	it("sends a run's stones and shows the camp the server answers with", async () => {
 		mockFetch.mockResolvedValue({ kind: "ok", server: serverCamp(3) });
 		mockAdd.mockResolvedValue({ kind: "ok", server: serverCamp(7) });
-		expect(await earnRunStones(4)).toBe(18);
+		expect(await earnRunStones(4)).toBe(12);
 		await syncCamp();
-		expect(mockAdd).toHaveBeenCalledWith(18, expect.any(String));
+		expect(mockAdd).toHaveBeenCalledWith(12, expect.any(String));
 		expect((await loadCamp()).stones).toBe(7);
 	});
 
 	it("keeps the stones of a run when the server cannot be reached, and sends them later", async () => {
 		mockFetch.mockResolvedValue({ kind: "error" });
-		expect(await earnRunStones(5)).toBe(21);
-		expect((await loadCamp()).stones).toBe(21);
+		expect(await earnRunStones(5)).toBe(14);
+		expect((await loadCamp()).stones).toBe(14);
 		expect(mockAdd).not.toHaveBeenCalled();
 		// back online: the waiting stones go out once
 		mockFetch.mockResolvedValue({ kind: "ok", server: serverCamp(2) });
 		mockAdd.mockResolvedValue({ kind: "ok", server: serverCamp(7) });
 		const view = await syncCamp();
-		expect(mockAdd).toHaveBeenCalledWith(21, expect.any(String));
+		expect(mockAdd).toHaveBeenCalledWith(14, expect.any(String));
 		expect(view.camp.stones).toBe(7);
 		await syncCamp();
 		expect(mockAdd).toHaveBeenCalledTimes(1);
@@ -326,7 +325,7 @@ describe("a camp in an account", () => {
 		mockAdd.mockResolvedValue({ kind: "ok", server: serverCamp(24) });
 		await syncCamp();
 		const calls = mockAdd.mock.calls;
-		expect(calls.map(([amount]) => amount)).toEqual([21, 21, 21, 1]);
+		expect(calls.map(([amount]) => amount)).toEqual([14, 14, 14, 1]);
 		expect(new Set(calls.slice(0, 3).map(([, id]) => id)).size).toBe(1);
 		expect(calls[3][1]).not.toBe(calls[0][1]);
 		expect(calls[0][1].length).toBeGreaterThanOrEqual(8);
@@ -349,25 +348,76 @@ describe("a camp in an account", () => {
 		await earnRunStones(5);
 		await syncCamp();
 		expect(mockImport.mock.calls[0][0]).toMatchObject({ stones: 50, earned: 60, districts: { mill: 2 }, ownedStyles: ["wall:jade"] });
-		expect((await loadCamp()).stones).toBe(71);
+		expect((await loadCamp()).stones).toBe(64);
 		expect(mockAdd).not.toHaveBeenCalled();
 		mockImport.mockResolvedValue({ kind: "ok", server: serverCamp(50) });
-		mockAdd.mockResolvedValue({ kind: "ok", server: serverCamp(71) });
-		expect((await syncCamp()).camp.stones).toBe(71);
+		mockAdd.mockResolvedValue({ kind: "ok", server: serverCamp(64) });
+		expect((await syncCamp()).camp.stones).toBe(64);
 		expect(mockAdd).toHaveBeenCalledTimes(1);
 	});
 
-	it("builds through the server (it has the prices) and shows its answer", async () => {
+	it("builds through the server and shows its answer: what the server asks more is given to it first", async () => {
 		await known(10);
-		mockUpgrade.mockResolvedValue({ kind: "ok", server: serverCamp(6, { wall: 1 }) });
+		mockAdd.mockResolvedValue({ kind: "ok", server: serverCamp(13), granted: 3 });
+		mockUpgrade.mockResolvedValue({ kind: "ok", server: serverCamp(9, { wall: 1 }) });
 		const result = await upgradeSavedBuilding("wall");
 		// the wall stands at once; the server hears of it in the background
 		expect(result.ok).toBe(true);
 		expect(result.camp.levels.wall).toBe(1);
 		expect(mockUpgrade).not.toHaveBeenCalled();
 		await syncCamp();
+		expect(mockAdd.mock.calls).toEqual([[3, expect.any(String)]]);
 		expect(mockUpgrade).toHaveBeenCalledWith("wall");
-		expect((await loadCamp()).stones).toBe(6);
+		expect((await loadCamp()).stones).toBe(9);
+		expect((await book()).ops).toEqual([]);
+	});
+
+	it("asks for the difference again under the same id, and never shows a coin more or less meanwhile", async () => {
+		await known(10);
+		await upgradeSavedBuilding("wall");
+		mockAdd.mockResolvedValue({ kind: "error" });
+		expect((await syncCamp()).camp).toMatchObject({ stones: 9, levels: { wall: 1 } });
+		expect(mockUpgrade).not.toHaveBeenCalled();
+		// the difference has come, the answer about the wall has not
+		mockAdd.mockResolvedValue({ kind: "ok", server: serverCamp(13), granted: 3 });
+		mockUpgrade.mockResolvedValue({ kind: "error" });
+		expect((await syncCamp()).camp).toMatchObject({ stones: 9, levels: { wall: 1 } });
+		expect(new Set(mockAdd.mock.calls.map(([, id]) => id)).size).toBe(1);
+		mockFetch.mockResolvedValue({ kind: "ok", server: serverCamp(13) });
+		mockUpgrade.mockResolvedValue({ kind: "ok", server: serverCamp(9, { wall: 1 }) });
+		expect((await syncCamp()).camp).toMatchObject({ stones: 9, levels: { wall: 1 } });
+		expect(mockAdd).toHaveBeenCalledTimes(2);
+		expect((await book()).ops).toEqual([]);
+	});
+
+	it("waits for the next day when the server takes no more, and the wall stands here all the while", async () => {
+		await known(10);
+		await upgradeSavedBuilding("wall");
+		mockAdd.mockResolvedValue({ kind: "ok", server: serverCamp(11), granted: 1 });
+		expect((await syncCamp()).camp).toMatchObject({ stones: 9, levels: { wall: 1 } });
+		mockFetch.mockResolvedValue({ kind: "ok", server: serverCamp(11) });
+		expect((await syncCamp()).camp).toMatchObject({ stones: 9, levels: { wall: 1 } });
+		expect(mockAdd).toHaveBeenCalledTimes(1);
+		jest.setSystemTime(new Date("2026-12-03T00:01:00Z"));
+		mockAdd.mockResolvedValue({ kind: "ok", server: serverCamp(13), granted: 2 });
+		mockUpgrade.mockResolvedValue({ kind: "ok", server: serverCamp(9, { wall: 1 }) });
+		expect((await syncCamp()).camp).toMatchObject({ stones: 9, levels: { wall: 1 } });
+		expect(mockAdd.mock.calls.map(([n]) => n)).toEqual([3, 2]);
+	});
+
+	it("a purchase from before the prices fell is paid as it was sold", async () => {
+		await known(10);
+		await AsyncStorage.setItem("CAMP_LEDGER_V1:u1", JSON.stringify({ ...(await book()), ops: [{ k: "up", at: Date.now(), id: "wall", to: 1 }] }));
+		mockUpgrade.mockResolvedValue({ kind: "ok", server: serverCamp(6, { wall: 1 }) });
+		expect((await syncCamp()).camp).toMatchObject({ stones: 6, levels: { wall: 1 } });
+		expect(mockAdd).not.toHaveBeenCalled();
+	});
+
+	it("the banner goes up with the hall and costs nothing", async () => {
+		await known(10);
+		const { camp } = await upgradeSavedBuilding("fire");
+		expect(camp).toMatchObject({ stones: 7, levels: { fire: 1, flag: 1 } });
+		expect((await book()).ops).toMatchObject([{ k: "up", id: "fire", to: 1, n: 3 }, { k: "up", id: "flag", to: 1, n: 0 }]);
 	});
 
 	it("plays a whole evening without a connection and tells the server everything afterwards, in order", async () => {
@@ -381,7 +431,7 @@ describe("a camp in an account", () => {
 		await buySavedStyle("fire", "ember");
 		await buySavedHero("cape", "blue");
 		const evening = await loadCamp();
-		expect(evening).toMatchObject({ stones: 40 - 4 - 2 - 5 + 30 - 25 - 10, levels: { wall: 1 }, districts: { mill: 1 }, styles: { fire: "ember" }, hero: { cape: "blue" } });
+		expect(evening).toMatchObject({ stones: 40 - 1 - 2 - 3 + 30 - 25 - 10, levels: { wall: 1 }, districts: { mill: 1 }, styles: { fire: "ember" }, hero: { cape: "blue" } });
 		// a restart without a network: the same camp
 		expect((await syncCamp()).camp).toEqual(evening);
 		// the network is back
@@ -397,11 +447,11 @@ describe("a camp in an account", () => {
 		mockLook.mockImplementation(async () => ({ kind: "ok", server: answer("look", 25, () => { camp.ownedStyles = ["fire:ember"]; camp.styles = { ...camp.styles, fire: "ember" }; }) }));
 		mockHero.mockImplementation(async () => ({ kind: "ok", server: answer("cape", 10, () => { camp.ownedHero = ["cape:blue"]; camp.hero = { ...camp.hero, cape: "blue" }; }) }));
 		const after = await syncCamp();
-		expect(told).toEqual(["wall", "hire", "hire", "mill", "add 30", "look", "cape"]);
+		expect(told).toEqual(["add 3", "wall", "hire", "hire", "add 2", "mill", "add 30", "look", "cape"]);
 		expect(after.camp).toMatchObject({ stones: evening.stones, levels: evening.levels, districts: evening.districts, styles: evening.styles, hero: evening.hero });
 		expect((await book()).ops).toEqual([]);
 		await syncCamp();
-		expect(told).toHaveLength(7);
+		expect(told).toHaveLength(9);
 	});
 
 	it("does not pay twice for a recruit whose answer was lost, and builds a level once", async () => {
@@ -410,9 +460,9 @@ describe("a camp in an account", () => {
 		await upgradeSavedBuilding("wall");
 		// heard, but the answer never came back
 		mockLoss.mockResolvedValueOnce({ data: null, error: { message: "network" } });
-		expect((await syncCamp()).camp.stones).toBe(15);
-		mockFetch.mockResolvedValue({ kind: "ok", server: serverCamp(15, { wall: 1 }) });
-		expect((await syncCamp()).camp).toMatchObject({ stones: 15, levels: { wall: 1 } });
+		expect((await syncCamp()).camp.stones).toBe(18);
+		mockFetch.mockResolvedValue({ kind: "ok", server: serverCamp(18, { wall: 1 }) });
+		expect((await syncCamp()).camp).toMatchObject({ stones: 18, levels: { wall: 1 } });
 		expect(mockLoss).toHaveBeenCalledTimes(1);
 		expect(mockUpgrade).not.toHaveBeenCalled();
 		expect((await book()).ops).toEqual([]);
@@ -420,10 +470,11 @@ describe("a camp in an account", () => {
 
 	it("takes the server's word where it refuses: the coins went elsewhere on another device", async () => {
 		await known(10);
-		await upgradeSavedBuilding("wall");
+		await upgradeSavedBuilding("tower");
 		mockFetch.mockResolvedValue({ kind: "ok", server: serverCamp(1) });
-		mockUpgrade.mockResolvedValue({ kind: "not_enough", server: serverCamp(1) });
-		expect((await syncCamp()).camp).toMatchObject({ stones: 1, levels: { wall: 0 } });
+		expect((await syncCamp()).camp).toMatchObject({ stones: 1, levels: { tower: 0 } });
+		// and nothing is given for what cannot be bought
+		expect(mockAdd).not.toHaveBeenCalled();
 		const refused = await upgradeSavedBuilding("tower");
 		expect(refused.ok).toBe(false);
 		if (!refused.ok) expect(refused.reason).toBe("stones");
@@ -433,6 +484,7 @@ describe("a camp in an account", () => {
 		await known(10);
 		await upgradeSavedBuilding("wall");
 		let reply!: (value: unknown) => void;
+		mockAdd.mockResolvedValue({ kind: "ok", server: serverCamp(13), granted: 3 });
 		mockUpgrade.mockReturnValue(new Promise((done) => { reply = done; }));
 		const talk = syncCamp();
 		for (let i = 0; i < 30; i++) await Promise.resolve();
@@ -500,15 +552,15 @@ it("does not spend the last camp coin twice on simultaneous recruits", async () 
 it("sells a level once when the card and the stand of the scene order it one after the other", async () => {
 	await saveCamp({ ...emptyCamp(), stones: 100 });
 	// both showed the price of the first level; the second order comes after the first has been carried out
-	expect(await upgradeSavedBuilding("wall", 4)).toMatchObject({ ok: true, camp: { stones: 96, levels: { wall: 1 } } });
-	expect(await upgradeSavedBuilding("wall", 4)).toMatchObject({ ok: false, reason: "changed", camp: { stones: 96, levels: { wall: 1 } } });
-	expect(await loadCamp()).toMatchObject({ stones: 96, levels: { wall: 1 } });
+	expect(await upgradeSavedBuilding("wall", 1)).toMatchObject({ ok: true, camp: { stones: 99, levels: { wall: 1 } } });
+	expect(await upgradeSavedBuilding("wall", 1)).toMatchObject({ ok: false, reason: "changed", camp: { stones: 99, levels: { wall: 1 } } });
+	expect(await loadCamp()).toMatchObject({ stones: 99, levels: { wall: 1 } });
 	// the same moment: one order, both hear the same answer
-	const [a, b] = await Promise.all([upgradeSavedBuilding("wall", 10), upgradeSavedBuilding("wall", 10)]);
+	const [a, b] = await Promise.all([upgradeSavedBuilding("wall", 3), upgradeSavedBuilding("wall", 3)]);
 	expect(a).toEqual(b);
-	expect(await loadCamp()).toMatchObject({ stones: 86, levels: { wall: 2 } });
+	expect(await loadCamp()).toMatchObject({ stones: 96, levels: { wall: 2 } });
 	// a district is sold by the same rule
-	await saveVillageAction("mill", 5);
-	await saveVillageAction("mill", 5);
-	expect(await loadCamp()).toMatchObject({ stones: 81, districts: { mill: 1 } });
+	await saveVillageAction("mill", 3);
+	await saveVillageAction("mill", 3);
+	expect(await loadCamp()).toMatchObject({ stones: 93, districts: { mill: 1 } });
 });

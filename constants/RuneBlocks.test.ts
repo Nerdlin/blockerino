@@ -63,3 +63,20 @@ it("the night of the board keeps the count of the sortie", () => {
 	expect(night).toBe(1);
 	expect(state.runes).toEqual(runes);
 });
+
+it("wakes sooner with higher towers: ten percent more often a level", () => {
+	// the board is wiped each time, so only the wait decides
+	const wakes = (haste: number) => {
+		let run = freshRunes(false, haste), woke = 0;
+		for (let move = 0; move < 1000; move++) {
+			const board = fill(newEmptyBoard(8), 7, [0]);
+			run = runeMove(run, board, [], () => 0);
+			woke += awake(board);
+		}
+		return woke;
+	};
+	const plain = wakes(0);
+	for (const haste of [10, 30, 60]) expect(Math.abs(wakes(haste) / plain - (1 + haste / 100))).toBeLessThan(.01);
+	expect(freshRunes(false, 0)).toEqual(freshRunes());
+	expect(siegeAfterMove({ ...initialSiegeState(), movesToNight: 1, runes: freshRunes(false, 40) }, newEmptyBoard(8), false).state.runes?.haste).toBe(40);
+});

@@ -56,7 +56,7 @@ export function ActionButton(props: Props) {
 	// the action keeps its name for whoever reads the screen aloud, and a few words for the eyes
 	if (clean) return <>
 		<Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} pointerEvents="none" {...{ onPress, onPressIn, onPressOut }} style={{ position: "absolute", width: 1, height: 1, opacity: 0 }} />
-		{!mute && <Caption text={detail && tone === "pay" ? detail : title} detail={tone === "short" ? detail : undefined} keys={keys} big={big} stay={tone === "fight"} />}
+		{!mute && <Caption text={detail && (tone === "pay" || (tone === "find" && icon === "gem" && !!onPressIn)) ? detail : title} detail={tone === "short" ? detail : tone === "find" && icon === "gem" && !!onPressIn ? title : undefined} keys={keys} big={big} stay={tone === "fight"} />}
 	</>;
 	return (
 		<Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} {...AT_ONCE} {...{ onPress, onPressIn, onPressOut }}

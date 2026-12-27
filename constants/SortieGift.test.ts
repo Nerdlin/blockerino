@@ -1,5 +1,5 @@
 import { freshFront, settleAtDawn } from "./CampFront";
-import { skillOf, skillReady, spendSkill } from "./HeroSkill";
+import { skillOf, skillReady, spendSkill, ZEAL_MOST } from "./HeroSkill";
 import { bringGift, cardsValid, countFeats, featsOf, giftOf, giftWords, HASTE_MOST, HASTE_MS, NO_FEATS, pickCard, spendSupply, STRONG, SUPPLIES, type Card } from "./SortieGift";
 import { challenges } from "./i18n/challenges";
 
@@ -75,4 +75,11 @@ describe("what a sortie brings into the camp", () => {
 			expect(words[`camp.supply.${id}.about`]).toBeTruthy();
 		}
 	});
+});
+
+it("counts the feats for more with a higher hall", () => {
+	const haste = (clears: number, hall: number) => giftOf({ clears, combos: 0 }, false, [], () => 0, hall).haste;
+	expect([0, 1, 3, 6].map((hall) => haste(2, hall))).toEqual([6000, 6600, 7800, 9600]);
+	// never more than the rider can hold
+	expect([0, 1, 3, 6, 9].map((hall) => haste(99, hall))).toEqual([HASTE_MOST, 49500, 58500, ZEAL_MOST, ZEAL_MOST]);
 });

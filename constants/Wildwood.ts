@@ -14,6 +14,9 @@ const grove = (...trees: [Plant, number, boolean?][]): Tree[] => trees.map(([pla
 
 /** The front row, west to east. The six plots a builder can clear keep a tree of their own (PLOT_TREES). */
 export const GROVES: readonly (readonly Tree[])[] = [
+	// from the shore to the western portal
+	grove(["fir-lean", -15], ["oak-gnarled", -8.5], ["pine-old", -2]),
+	grove(["maple", 7.5], ["fir-broad-b", 13], ["snag-b", 18.5], ["oak-broad", 24.5]),
 	// the deep wood of the western portal
 	grove(["fir-tall", 31.5], ["twin", 37], ["pine-high", 42.5, true], ["fir-broad", 46.5]),
 	grove(["oak-broad", 55.5], ["fir-lean", 61], ["snag", 65.5]),
@@ -29,16 +32,18 @@ export const GROVES: readonly (readonly Tree[])[] = [
 	// past the east gate
 	grove(["birch-b", 401.5], ["maple", 406]),
 	grove(["oak-broad-b", 426, true], ["fir-tall-b", 424.4]),
-	grove(["maple-b", 452]),
+	grove(["maple-b", 463.5]),
 	// the deep wood round the camp of the vagrants and the eastern portal
-	grove(["oak-gnarled", 471.5, true], ["birch-twin", 477], ["fir-lean", 481.5]),
-	grove(["pine-high", 490.5], ["fir-broad", 495], ["twin", 502.5], ["fir-tall", 507.5, true]),
-	grove(["snag", 517], ["oak-broad", 522, true], ["fir-tall-b", 527.5]),
-	grove(["pine-old", 538.5, true], ["fir-lean", 544, true], ["maple", 548.5]),
-	grove(["fir-broad", 558.5, true], ["birch", 563.5], ["oak-gnarled-b", 569, true]),
-	grove(["fir-tall", 579.5], ["twin", 585], ["pine-old-b", 591.5], ["fir-broad-b", 595.5, true]),
-	grove(["snag-b", 604], ["oak-broad-b", 608.5]),
-	grove(["fir-tall-b", 634]),
+	grove(["oak-gnarled", 485.5, true], ["birch-twin", 491], ["fir-lean", 495.5]),
+	grove(["pine-high", 504.5], ["fir-broad", 509], ["twin", 516.5], ["fir-tall", 521.5, true]),
+	grove(["snag", 531], ["oak-broad", 536, true], ["fir-tall-b", 541.5]),
+	grove(["pine-old", 552.5, true], ["fir-lean", 558, true], ["maple", 562.5]),
+	grove(["fir-broad", 572.5, true], ["birch", 577.5], ["oak-gnarled-b", 583, true]),
+	grove(["fir-tall", 593.5], ["twin", 599], ["pine-old-b", 605.5], ["fir-broad-b", 609.5, true]),
+	grove(["snag-b", 618], ["oak-broad-b", 622.5]),
+	grove(["fir-tall-b", 648]),
+	// between the last portal of the road and the rock of the cave
+	grove(["pine-old", 655], ["snag", 660.5], ["fir-lean", 666]),
 ];
 export const WOOD: readonly Tree[] = GROVES.flat();
 /** The tree on each plot of constants/Frontier.ts until it is cut down. */
@@ -77,7 +82,7 @@ const KIN: Record<number, Kin> = {
  * The great weeping blossoms of the last island, each alone: in a glade of either thicket, where the western wood gives way to the
  * meadow, and past the east wall of the camp, on ground where nothing is ever built. Cells; `look`: which of the two drawings.
  */
-export const BLOSSOMS: readonly { x: number; look: 1 | 2; flip?: boolean }[] = [{ x: 71, look: 2 }, { x: 254, look: 1 }, { x: 391, look: 2, flip: true }, { x: 556, look: 1, flip: true }];
+export const BLOSSOMS: readonly { x: number; look: 1 | 2; flip?: boolean }[] = [{ x: 71, look: 2 }, { x: 254, look: 1 }, { x: 391, look: 2, flip: true }, { x: 570, look: 1, flip: true }];
 /** Where the trunk is, in sixths of a cell from the middle of the picture, for the trees that lean: the axe, the mark and the fall go by the trunk. */
 const TRUNK: Partial<Record<Plant, number>> = { leaning: -13, birch: -3, "birch-b": 2.5, "maple-slim": -3, "pine-old-b": 5, "oak-gnarled": 2, "oak-gnarled-b": -3, "snag-b": 4, "fir-lean": -4, "fir-tall-b": 1, "sapling-birch": -2 };
 /** how far to move a tree so that its trunk stands on its place, cells */
@@ -100,7 +105,7 @@ export function groundKin(plant: Plant, i: number, island: number): Plant {
 }
 
 /** The two thickets, cells: from the portal to the outer wall in the west, from the vagrants to the portal in the east. */
-export const DEEP = { west: [10, 104], east: [478, 630], fade: 14 } as const;
+export const DEEP = { west: [-20, 104], east: [492, 684], fade: 14 } as const;
 const ease = (v: number) => { const t = Math.max(0, Math.min(1, v)); return t * t * (3 - 2 * t); };
 const within = (x: number, [from, to]: readonly [number, number]) => ease((x - from + DEEP.fade) / DEEP.fade) * (1 - ease((x - to) / DEEP.fade));
 /** How deep in the wood this place is: 0 in the open, 1 under a closed roof of boughs. */
@@ -115,22 +120,26 @@ export type Stand = { from: number; to: number; dark: number; fade: number };
 // the camp of the first day, the statue, the fields, the road past the east gate, and a gap or two in the deep wood
 const VILLAGE_GLADE = 318;
 const OPENINGS: readonly (readonly [x: number, half: number, open: number])[] = [
-	[66, 6, 0.85], [203, 9, 1], [240, 8, 1], [VILLAGE_GLADE, 27, 1], [370, 10, 1], [402, 10, 1], [513, 7, 0.9], [555, 8, 0.9],
+	[66, 6, 0.85], [203, 9, 1], [240, 8, 1], [VILLAGE_GLADE, 27, 1], [370, 10, 1], [402, 10, 1], [527, 7, 0.9], [569, 8, 0.9],
 ];
 /** Half the glade the axe makes on each plot, and half the wood that stands there before: farm, tower, wall and again. */
 const CUT = [13, 10, 11, 13, 10, 11];
 /** The glades of an island, the same eight in every one but a little elsewhere, then the six plots, open once cleared. */
-export function gladesOf(island: number, cleared: number, plotsAt: readonly { x: number }[]): Glade[] {
+export function gladesOf(island: number, cleared: number, plotsAt: readonly { x: number }[], felled: readonly number[] = []): Glade[] {
 	const random = seeded(311 + island * 97);
 	return [
 		...OPENINGS.map(([x, half, open]) => island === 1 || x === VILLAGE_GLADE ? { x, half, open } : { x: x + (random() - 0.5) * 9, half: half * (0.8 + random() * 0.45), open }),
 		...plotsAt.map(({ x }, i) => ({ x, half: CUT[i], open: cleared & (1 << i) ? 1 : 0 })),
+		// a tree of the edge leaves a gap as wide as its own crown
+		...felled.map((x) => ({ x, half: 6.5, open: 1 })),
 	];
 }
 /** The closed wood: the two thickets, and a dark stand of its own round the tree of every plot nobody has cleared. */
-export function standsOf(inset: number, cleared: number, plotsAt: readonly { x: number }[]): Stand[] {
+export function standsOf(inset: number, cleared: number, plotsAt: readonly { x: number }[], felled: readonly number[] = []): Stand[] {
+	// the closed wood draws back before the axe
+	const west = Math.min(DEEP.west[1], ...felled.filter((x) => x < VILLAGE_GLADE).map((x) => x - 4)), east = Math.max(DEEP.east[0], ...felled.filter((x) => x > VILLAGE_GLADE).map((x) => x + 4));
 	return [
-		{ from: DEEP.west[0] + inset, to: DEEP.west[1], dark: 1, fade: DEEP.fade }, { from: DEEP.east[0], to: DEEP.east[1], dark: 1, fade: DEEP.fade },
+		{ from: DEEP.west[0] + inset, to: west, dark: 1, fade: DEEP.fade }, { from: east, to: DEEP.east[1], dark: 1, fade: DEEP.fade },
 		...plotsAt.map(({ x }, i) => ({ from: x - CUT[i] * 0.75, to: x + CUT[i] * 0.75, dark: cleared & (1 << i) ? 0 : 0.8, fade: 8 })),
 	];
 }
@@ -142,11 +151,13 @@ const DARK: readonly Plant[] = ["fir-tall", "pine-high", "fir-tall-b", "maple", 
 /** The middle layer drifts slower than the road (0.74 of the camera): this is the cell whose surroundings a tree of it is seen in. */
 export const seenFrom = (x: number) => (x - 320 * 0.26) / 0.74;
 /** Trunks of many heights behind the road: a dense stand in the deep wood, a tree here and there behind the village. */
-export const BACKDROP: readonly Backdrop[] = (() => {
-	const random = seeded(4211), last: Plant[] = [], out: Backdrop[] = [];
-	for (let x = -6; x < 646;) {
+/** the wood at the shore: tall dark trees only */
+const COAST: readonly Plant[] = ["fir-tall", "pine-high", "fir-lean", "twin", "pine-old", "fir-broad", "fir-tall-b", "oak-broad"];
+const rowOf = (seed: number, from: number, to: number, only?: readonly Plant[], last: Plant[] = []): Backdrop[] => {
+	const random = seeded(seed), out: Backdrop[] = [];
+	for (let x = from; x < to;) {
 		const deep = thicket(seenFrom(x));
-		const kinds = deep > 0.4 ? DARK : OPEN;
+		const kinds = only ?? (deep > 0.4 ? DARK : OPEN);
 		for (let n = Math.round(deep > 0.4 ? 3 + random() * 2.4 : 1 + random() * 2); n > 0; n--) {
 			const free = kinds.filter((k) => !last.includes(k));
 			const plant = free[Math.floor(random() * free.length)];
@@ -158,7 +169,8 @@ export const BACKDROP: readonly Backdrop[] = (() => {
 		x += deep > 0.4 ? 1 + random() * 4 : 10 + random() * 14;
 	}
 	return out;
-})();
+};
+export const BACKDROP: readonly Backdrop[] = [...rowOf(977, -44, -9, COAST), ...rowOf(4225, -6, 700)];
 
 const grown = new Map<number, readonly Backdrop[]>([[1, BACKDROP]]);
 /** The middle layer of an island: the same places, its own kinds, and still no kind twice among neighbours. */

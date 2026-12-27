@@ -254,7 +254,8 @@ describe("the camp above the board in Siege", () => {
 			const hunt = count("camp-drop");
 			expect(hunt).toBeGreaterThan(0);
 			await act(async () => { jest.advanceTimersByTime(20400); });
-			expect(count("camp-drop")).toBe(2 * hunt);
+			// the harvest of the mill: a coin, and one more for the farms of the first level
+			expect(count("camp-drop")).toBe(3 * hunt);
 			await act(async () => { jest.advanceTimersByTime(DAY_MS - 26300); });
 			expect(count("camp-drop")).toBe(0);
 		} finally {
