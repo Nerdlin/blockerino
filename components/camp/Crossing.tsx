@@ -8,7 +8,7 @@ import { PixelFrame, PixelIcon } from "./PixelHud";
 const DARK_MS = 700, LIGHT_MS = 1300, WORDS_MS = 6200;
 
 /** The sea between two islands: the picture goes dark at the end of one crossing and comes back with the name of the new shore. */
-export function Crossing({ sailing, landed, title, detail, big, quiet }: { sailing?: number; landed?: number; title: string; detail: string; big: boolean; quiet: boolean }) {
+export function Crossing({ sailing, landed, title, detail, big, quiet, hidden = false, told = false }: { /** a scene of the new shore is shown first: neither the dark nor the name may lie over it */ hidden?: boolean; /** and it has said the name */ told?: boolean; sailing?: number; landed?: number; title: string; detail: string; big: boolean; quiet: boolean }) {
 	const veil = useSharedValue(0), words = useSharedValue(0);
 	const [named, setNamed] = useState(false);
 	useEffect(() => {
@@ -31,9 +31,10 @@ export function Crossing({ sailing, landed, title, detail, big, quiet }: { saili
 	}, [landed, sailing, veil, words, quiet]);
 	const dark = useAnimatedStyle(() => ({ opacity: veil.value }));
 	const text = useAnimatedStyle(() => ({ opacity: words.value, transform: [{ translateY: (1 - words.value) * 8 }] }));
+	if (hidden) return null;
 	return <>
 		<Animated.View testID="sea-veil" pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: "#080A14" }, dark]} />
-		{named && <Animated.View testID="island-name" pointerEvents="none" style={[{ position: "absolute", top: big ? "17%" : "22%", alignSelf: "center" }, text]}>
+		{named && !told && <Animated.View testID="island-name" pointerEvents="none" style={[{ position: "absolute", top: big ? "17%" : "22%", alignSelf: "center" }, text]}>
 			<PixelFrame style={{ alignItems: "center", paddingHorizontal: 18, paddingVertical: 9 }}>
 				<Text style={{ color: "#FFE08A", fontFamily: "SilkscreenBold", fontSize: big ? 26 : 14, textAlign: "center" }}>{title}</Text>
 				<View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginVertical: 3 }}>

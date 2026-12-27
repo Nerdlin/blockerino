@@ -40,7 +40,7 @@ const STANDING = ["back", "build", "fire"].map((id) => LAYERS.indexOf(id as (typ
 const snap = (v: number) => (Math.abs(v - Math.round(v)) < 0.05 ? Math.round(v) : v);
 const WHITE: [number, number, number] = [1, 1, 1];
 /** the colour of a light that shines without a picture, where it is not the gold of a lantern */
-const BARE: Partial<Record<LightKind, [number, number, number]>> = { frost: [0.5, 0.82, 1], venom: [0.6, 0.95, 0.25], blast: [1, 0.8, 0.42] };
+const BARE: Partial<Record<LightKind, [number, number, number]>> = { rift: [0.95, 0.4, 0.9], frost: [0.5, 0.82, 1], venom: [0.6, 0.95, 0.25], blast: [1, 0.8, 0.42] };
 
 export class Mirror {
 	private nodes = new Map<Element, Node>();

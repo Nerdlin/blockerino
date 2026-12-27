@@ -1,6 +1,7 @@
 import { atom } from "jotai";
 import { carrying, chaseEnd, chaseLoses, strikeThief, thiefAt, type Chase } from "./HeroHit";
 import { SITE } from "./CampLayout";
+import { remembered } from "./Cutscene";
 import { merchantGone } from "./MerchantWood";
 import { isWinter } from "./CampCalendar";
 import { STARTER_CHEST, WORLD_W, CORE_X, RIFT_EAST, RIFT_WEST, RIFT_HP, hitRift, type Flank, type RiftHealth, type Stand } from "./CampWorld";
@@ -43,6 +44,7 @@ export type Front = {
 	mine?: number; tech?: number;
 	/** who has nothing left and waits for a coin */ strays?: Stray[];
 	/** the old king has nothing left to teach */ taught?: boolean;
+	/** the short scenes that have been shown (Cutscene.ts) */ scenes?: import("./Cutscene").CutId[];
 	/** which of the first coins on the glade are in the purse already, a bit for each (CampLayout.ts, STREWN) */ gathered?: number;
 	/** which of the two celebrations have been shown: 1 the last cave, 2 all five */ hailed?: number;
 	/** the merchant of the first two islands: the day he was last given a coin for tomorrow, and the day his goods were poured out */ trade?: number; traded?: number;
@@ -461,7 +463,7 @@ function crossSea(f:Front):Front{
   dog:f.dog,tamed:f.tamed,mounts:f.mounts,steed:f.steed,blessings:blessings(f),guides:guides(f),passenger:aboard,
   pikes:f.pikes,deposit:f.deposit,caravan:f.caravan,proceeds:f.proceeds,lent:f.lent,vault:f.vault,squads:f.squads,
   bankedGems:(f.bankedGems??0)+earnedHere(f)-(f.credited??0),
-  recruits:f.recruits,hermit:aboard?"riding":f.hermit,blessed:f.blessed,tech:f.tech,taught:f.taught,hailed:f.hailed};
+  recruits:f.recruits,hermit:aboard?"riding":f.hermit,blessed:f.blessed,tech:f.tech,taught:f.taught,hailed:f.hailed,...(f.scenes?{scenes:f.scenes}:{}),...(f.skill?{skill:f.skill}:{}),...(f.supply?{supply:f.supply}:{})};
 }
 /** What time takes from an island nobody looks after: first one outer wall, then the other, and at last the houses of the farmers. Clearings, farms and towers stay. */
 function neglect(land:NonNullable<Front["land"]>,decay:number):NonNullable<Front["land"]>{
@@ -588,7 +590,7 @@ export function chasePosition(chase: Chase, now: number) {
 	return { x: thiefAt(chase, ms).x, carrying: carrying(chase, ms), escaped: !chase.slain && now >= chaseEnd(chase) };
 }
 /** Nothing is left but what the old king has taught. */
-export const lostFront = (front: Front): Front => ({ ...freshFront, ...(front.taught ? { taught: true } : {}), ...(front.defeated ? (front.held ? { held: front.held } : {}) : { held: (front.days ?? 0) + 1 }), defeated: true });
+export const lostFront = (front: Front): Front => ({ ...freshFront, ...remembered(front), ...(front.defeated ? (front.held ? { held: front.held } : {}) : { held: (front.days ?? 0) + 1 }), defeated: true });
 /** Ends a chase that has run its time; with `strikeAt` the rider swings there and may cut the thief down first. */
 export function resolveChase(front: Front, now: number, strikeAt?: number): Front {
 	const { chase } = front;

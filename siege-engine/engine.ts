@@ -416,6 +416,13 @@ export class SiegeEngine {
 		const s = this.state, C = SIEGE_CONFIG.camera, view = s.width / CELL;
 		this.cameraWas = this.camera.x;
 		const gaze = s.gaze?.value ?? -1;
+		if (s.jump?.value) {
+			s.jump.value = false;
+			this.camera = { x: gaze >= 0 ? clampCamera(gaze, view, s.bounds[0], s.bounds[1]) : this.aim(), v: 0 };
+			this.lead = { x: this.camera.x - this.hero.x, v: 0 };
+			this.cameraWas = this.camera.x;
+			return;
+		}
 		if (gaze >= 0) {
 			// an easy spring, so that the eye turns and does not jump; let go, the lead brings it back to the rider the same way
 			this.camera = springStep(this.camera, clampCamera(gaze, view, s.bounds[0], s.bounds[1]), 16, 8, dt);

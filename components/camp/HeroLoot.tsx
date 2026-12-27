@@ -24,6 +24,8 @@ export const heroBlink = makeMutable(1);
 export const heroKnock = makeMutable(0);
 /** the cell the camera looks at instead of the rider while the crown is away from him, or -1 (constants/HeroHit.ts, gazeAt) */
 export const lootGaze = makeMutable(-1);
+/** the next look is a cut and not a pan; the renderer takes it back once it has jumped */
+export const eyeJumps = makeMutable(false);
 
 /** an archer this close to where the coin fell shoots the man who picks it up */
 const ARCHER_SAVES = 10;

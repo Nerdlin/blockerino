@@ -7,6 +7,7 @@ import { BARRELS_MOST, LOAVES_MOST, PIER_COINS, BOMB_FROM, eatLoaves, frontAtom,
 import { RIFT_HP, WORLD_W } from "./CampWorld";
 import { SITES } from "./Works";
 import { chargeValid } from "./HeroSkill";
+import { CUTS } from "./Cutscene";
 import { SUPPLIES } from "./SortieGift";
 
 type Storage = {
@@ -63,7 +64,7 @@ function sound(front: Front, marching: number | undefined): boolean {
 		(front.resting !== undefined && (!KEEPERS.includes(front.resting?.guide) || !location(front.resting.x))) ||
 		(front.tools !== undefined && (!integer(front.tools?.bow, 4) || !integer(front.tools.hammer, 2))) ||
 		!validList(front.blessings,["speed","harvest","shield","charge"]) ||
-		!validList(front.mounts,MOUNTS) || (front.steed !== undefined && !MOUNTS.includes(front.steed)) ||
+		!validList(front.scenes,[...CUTS]) || !validList(front.mounts,MOUNTS) || (front.steed !== undefined && !MOUNTS.includes(front.steed)) ||
 		!Object.entries(front.coasts ?? {}).every(coastValid)) return false;
 	const land = front.land;
 	if (land && (!integer(land.cleared,63) || !integer(land.built,63) || (land.built & ~land.cleared) ||

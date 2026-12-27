@@ -131,10 +131,27 @@ function set(next: boolean) {
 
 /** Why it stands still: it goes on when none of these is left. */
 const reasons = new Set<string>();
+/** A scene of the camp itself (constants/Cutscene.ts) stops the hour, or slows it, but the sea and the music go on. */
+const HEARD = new Set(["scene", "slow"]);
+let hushed = false;
+const hushers = new Set<(hushed: boolean) => void>();
+/** Told when nothing of the island may be heard any more, and when it may again. */
+export function onCampHush(listener: (hushed: boolean) => void): () => void {
+	hushers.add(listener);
+	return () => void hushers.delete(listener);
+}
+function settle() {
+	set(scenes > 0 && reasons.size > 0);
+	const next = scenes > 0 && [...reasons].some((reason) => !HEARD.has(reason));
+	if (next === hushed) return;
+	hushed = next;
+	hushers.forEach((listener) => listener(next));
+}
 export function holdCamp(reason: string, on: boolean) {
+	if (reasons.has(reason) === on) return;
 	if (on) reasons.add(reason);
 	else reasons.delete(reason);
-	set(scenes > 0 && reasons.size > 0);
+	settle();
 }
 
 let scenes = 0;
@@ -146,12 +163,12 @@ let stopWatching = () => {};
 export function openCampClock(alone = false): () => void {
 	takeFrames();
 	if (!scenes++) stopWatching = watch(alone);
-	set(reasons.size > 0);
+	settle();
 	return () => {
 		if (--scenes) return;
 		stopWatching();
 		for (const reason of ["away", "blur"]) reasons.delete(reason);
-		set(false);
+		settle();
 	};
 }
 function watch(alone: boolean): () => void {
