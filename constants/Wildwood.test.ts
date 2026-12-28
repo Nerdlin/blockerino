@@ -2,7 +2,7 @@ import { RIFT_EAST, RIFT_WEST, WORLD_W } from "./CampWorld";
 import { plots } from "./Frontier";
 import { FOREST_SHEET, PLANTS, type Plant } from "./ForestArt";
 import { KEPT, UNDERGROWTH } from "./Undergrowth";
-import { BACKDROP, GROVES, GROWN, PLOT_TREES, WOOD, backdropOf, groundKin, kinOf, plantSize, seenFrom, thicket } from "./Wildwood";
+import { CAMP_TREES, BACKDROP, GROVES, GROWN, PLOT_TREES, WOOD, backdropOf, groundKin, kinOf, plantSize, seenFrom, thicket } from "./Wildwood";
 
 const kind = (plant: Plant) => plant.replace(/-b$/, "");
 
@@ -74,7 +74,8 @@ it("keeps the first island as planted, and gives the others their own trees of n
 
 it("still keeps a kind from standing beside itself on every island", () => {
 	for (const island of [2, 3, 4, 5]) {
-		const front = WOOD.map((t) => kinOf(t.plant, island));
+		// (the last ones hide the camps of the vagrants, two to a camp and each on its own islands: Camps.test.ts)
+		const front = WOOD.slice(0, -CAMP_TREES).map((t) => kinOf(t.plant, island));
 		const clashes = front.filter((plant, i) => front.slice(Math.max(0, i - 3), i).includes(plant));
 		// the iron thicket has few kinds to choose from
 		expect([island, clashes.length <= (island === 4 ? 2 : 0)]).toEqual([island, true]);

@@ -67,7 +67,16 @@ export const FAR_GROVES: readonly (readonly Tree[])[] = [
 	grove(["fir-broad-b", 692], ["birch", 698.5], ["fir-tall", 705]),
 	grove(["oak-gnarled", 736, true], ["maple-b", 742], ["pine-high", 748]),
 ];
-export const WOOD: readonly Tree[] = [...GROVES, ...SHORE_GROVES, ...FAR_GROVES].flat();
+/** The trees that hide the other camps of the vagrants (Camps.ts), two to a camp: each stands only on the islands that have its camp. */
+const CAMP_GROVES: readonly (readonly Tree[])[] = [
+	grove(["fir-tall", 46.6], ["oak-gnarled", 57.7]),
+	grove(["fir-lean", -56.4], ["oak-broad-b", -45.3]),
+	grove(["fir-tall-b", 26.1], ["pine-old", 37.2]),
+	grove(["oak-gnarled-b", -61.4], ["fir-broad", -50.3]),
+	grove(["pine-high", 624.6], ["oak-broad", 631.6]),
+];
+export const CAMP_TREES = CAMP_GROVES.flat().length;
+export const WOOD: readonly Tree[] = [...GROVES, ...SHORE_GROVES, ...FAR_GROVES, ...CAMP_GROVES].flat();
 /** The tree on each plot of constants/Frontier.ts until it is cut down. */
 export const PLOT_TREES: readonly Plant[] = ["willow", "oak-broad", "pine-old-b", "oak-gnarled", "leaning", "twin",
 	"pine-high", "birch", "fir-broad", "maple", "fir-lean", "maple-slim", "birch-twin", "pine-old"];

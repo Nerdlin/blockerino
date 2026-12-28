@@ -1,6 +1,7 @@
 import { caveX, ISLANDS, islandNumber, mineOf, riftSites, SHRINE_X, type Front } from "./CampFront";
 import { SITE } from "./CampLayout";
 import { FARM_X, KEEP_X, VILLAGE, WORLD_PROPS, type WorldProp } from "./CampWorld";
+import { campTree } from "./Camps";
 import { lastGuard } from "./Edge";
 import { CUT_MS, emptyLand, frontier, overlapsPlot, plots, treeOf, type Clearing } from "./Frontier";
 import { hidesPlace } from "./Isles";
@@ -18,6 +19,9 @@ export const TALL = 9;
 /** Is there room for something green here, on this island? `own`: the camp of whoever looks, with its ship and its mine. */
 export function clearOfThings(x: number, tall: boolean, isle: Isle, road: Road, own = true): boolean {
 	const island = islandNumber(isle.island), sites = riftSites(isle), pier = SITE.pier + ISLANDS[island - 1].inset;
+	// what hides a camp of the vagrants stands whatever is near it, until the axe or a wall comes; nothing else grows in a camp
+	const camp = campTree(x, island, tall);
+	if (camp) return camp === "stays" && !(x > road.west - 5 && x < road.east + 5);
 	// no roots in the sea
 	if (x < pier + 26 || sites.some((it) => Math.abs(x - it.x) <= 9)) return false;
 	if (tall && x > road.west - 5 && x < road.east + 5) return false;
@@ -78,7 +82,7 @@ const YARD_KEEPS = /^(grass-low|flowers|stones)/, BARE_KEEPS = /^(grass-low|flow
 /** What of the undergrowth is gone, by its place in UNDERGROWTH. The bank of the water keeps its reeds. */
 export function goneGrowth(front: Isle & Pick<Front, "land">, line: Road): number[] {
 	const road = roadOf(line, front.land), bare = bareGround(front, line);
-	return UNDERGROWTH.flatMap((g, i) => !g.shore && ((g.x > road.west - 3 && g.x < road.east + 3 && !YARD_KEEPS.test(g.plant)) || (!BARE_KEEPS.test(g.plant) && bare(g.x))) ? [i] : []);
+	return UNDERGROWTH.flatMap((g, i) => !g.shore && (campTree(g.x, front.island, false) || (g.x > road.west - 3 && g.x < road.east + 3 && !YARD_KEEPS.test(g.plant)) || (!BARE_KEEPS.test(g.plant) && bare(g.x))) ? [i] : []);
 }
 /** Offset from the feeding place to its bush. */
 export const DEN = 4;

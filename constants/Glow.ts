@@ -3,6 +3,7 @@ import { canPayAt, expeditionAction, hireable, islandOf, dockLeft, ruinX } from 
 import { DOG_X, SITE } from "./CampLayout";
 import { BOOTHS, HEARTH_X, STANDS, type Booth } from "./CampWorld";
 import { FARM_TIER } from "./Works";
+import { campsOf, seatedIn } from "./Camps";
 import { emptyLand, houseHires, houseStands, plots, treeOf } from "./Frontier";
 
 /**
@@ -38,6 +39,7 @@ export function glowTargets({ front, stands, lots = [], stations, tier, tower, c
 	if (expeditionAction(front, "bell", tower, ready)) list.push({ x: SITE.bell + inset, reach: 6, mark: true });
 	if (houseStands(land)) { if (houseHires(front)) list.push({ x: SITE.tent, reach: 12 }); }
 	else if (hireable(front)) list.push({ x: SITE.hearth, reach: 10, lit: [SITE.hearth, SITE.tent] });
+	for (const { id, hearth, tent } of campsOf(front)) if (seatedIn(front, id)) list.push({ x: hearth, reach: 8, lit: [hearth, tent] });
 	if (!front.dog) list.push({ x: DOG_X, reach: 6, mark: true });
 	if (!dockLeft(front) && (front.beacon ?? 0) < 3) list.push({ x: SITE.beacon + inset, reach: 6 });
 	(["west", "east"] as const).forEach((side, i) => { if (!front.hp[side] && !((front.gates ?? 0) & (1 << i))) list.push({ x: ruinX(front, side), reach: 8 }); });

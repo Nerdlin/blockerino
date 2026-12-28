@@ -28,6 +28,10 @@ Written 2026-10-20 from what the owner stated; items marked **TO CONFIRM** need 
 - The pictures of the Siege (`assets/camp`, `assets/images/camp-*`) are drawn with SpriteCook (paid credits) or by the scripts
   in `scripts/`. Nothing in them comes from ElevenLabs since 2026-12-27: the oaks, the dusk and the side tents of
   the narrow view, made there on 2026-12-12, were drawn anew with SpriteCook.
+- The coins of the Siege are synthesized in code (`siege-engine/audio/synth.ts`); `assets/sounds/coinIn.wav` and `coinOut.wav` are the same
+  notes rendered by `scripts/coin_sounds.py`. No recording is used.
+- The masters of the stalls, their pennants and the small things of the yard (`assets/camp/maker-*`, `pennant-*`, `yard-*`) were made in SpriteCook
+  (sources in `scripts/art/siege/yard`) and set on the grid by `scripts/yard-art.py`, which also mutes the fence and lights the tools on the racks.
 - The Siege has no spoken voice: the herald was taken out on 2026-12-28. His recordings (ElevenLabs, 2026-12-27, paid Starter
   plan) are kept only as sources in `scripts/art/siege/voice` and are not in the app.
 - Screenshots in `docs/screenshots/` are screenshots of the game itself.

@@ -164,6 +164,18 @@ export const GRID: Readonly<Record<string, GridPicture | undefined>> = {
 	"stall-hammer": { src: require("../assets/camp/stall-hammer.png"), w: 56, h: 54, frames: 5 },
 	"stall-scythe": { src: require("../assets/camp/stall-scythe.png"), w: 56, h: 54, frames: 5 },
 	"stall-shield": { src: require("../assets/camp/stall-shield.png"), w: 56, h: 54, frames: 3 },
+	"maker-bow": { src: require("../assets/camp/maker-bow.png"), w: 32, h: 21, frames: 2 },
+	"maker-hammer": { src: require("../assets/camp/maker-hammer.png"), w: 32, h: 21, frames: 2 },
+	"maker-scythe": { src: require("../assets/camp/maker-scythe.png"), w: 32, h: 21, frames: 2 },
+	"pennant-bow": { src: require("../assets/camp/pennant-bow.png"), w: 27, h: 84, frames: 1 },
+	"pennant-hammer": { src: require("../assets/camp/pennant-hammer.png"), w: 27, h: 84, frames: 1 },
+	"pennant-scythe": { src: require("../assets/camp/pennant-scythe.png"), w: 27, h: 84, frames: 1 },
+	"yard-arrows": { src: require("../assets/camp/yard-arrows.png"), w: 23, h: 27, frames: 1 },
+	"yard-barrels": { src: require("../assets/camp/yard-barrels.png"), w: 32, h: 27, frames: 1 },
+	"yard-bench": { src: require("../assets/camp/yard-bench.png"), w: 39, h: 25, frames: 1 },
+	"yard-block": { src: require("../assets/camp/yard-block.png"), w: 31, h: 28, frames: 1 },
+	"yard-cart": { src: require("../assets/camp/yard-cart.png"), w: 42, h: 25, frames: 1 },
+	"yard-crates": { src: require("../assets/camp/yard-crates.png"), w: 25, h: 32, frames: 1 },
 	"wall-thorns": { src: require("../assets/camp/own-wall-thorns.png"), w: 26, h: 13, frames: 1 },
 };
 /** pixels of the grid to a cell: the one density of the renderer */

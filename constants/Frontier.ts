@@ -1,5 +1,6 @@
 import { SITE } from "./CampLayout";
 import { BUILDING_COSTS } from "./Camp";
+import { hidesCamp } from "./Camps";
 import { campGone, GUARDS } from "./Edge";
 import { dropRune } from "./Runes";
 import { hireable, hurtSquad, spentSquad, type Front, type Assault, type Attacker } from "./CampFront";
@@ -49,7 +50,7 @@ export const emptyLand: Clearing = {cleared:0,built:0};
 export function overlapsPlot(prop:WorldProp,cleared:number) {
  const tree=prop.motion==="wind" && prop.h>9;
  // the two that hide the camp of the vagrants fall to the axe and to nothing else (Edge.ts)
- if(!tree || GUARDS.includes(prop.tree ?? -1))return false;
+ if(!tree || GUARDS.includes(prop.tree ?? -1) || hidesCamp(prop.tree ?? -1))return false;
  const center=prop.x+prop.w/2;
  return plots.some(({x,type},i)=>{
   const radius=type==="wall"?12:type==="farm"?8:5;

@@ -45,5 +45,8 @@ export const GRID_FOLK: Readonly<Record<string, PeopleSheet | undefined>> = {
 	"squad-walk": { src: require("../assets/camp/grid/squad-walk.png"), frames: 8, w: 32, h: 32, ppc: 8 },
 	"squad-rest": { src: require("../assets/camp/grid/squad-rest.png"), frames: 8, w: 32, h: 32, ppc: 8 },
 	"squad-shot": { src: require("../assets/camp/grid/squad-shot.png"), frames: 8, w: 32, h: 32, ppc: 8 },
+	"maker-run-bow": { src: require("../assets/camp/maker-run-bow.png"), frames: 8, w: 32, h: 32, ppc: 8 },
+	"maker-run-hammer": { src: require("../assets/camp/maker-run-hammer.png"), frames: 8, w: 32, h: 32, ppc: 8 },
+	"maker-run-scythe": { src: require("../assets/camp/maker-run-scythe.png"), frames: 8, w: 32, h: 32, ppc: 8 },
 	"squad-run": { src: require("../assets/camp/grid/squad-run.png"), frames: 8, w: 32, h: 32, ppc: 8 },
 };

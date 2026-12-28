@@ -9,6 +9,8 @@ import { BANNER_OUT, CAVE_GAP, ISLANDS, landmark, posts, riftSites, stationAt } 
 import { altarX, cryptX, HALF, healerX, monolithX, placesOn } from "./Isles";
 import { SPOTS } from "./SpotArt";
 import { GRID, GRID_CELL } from "./GridArt";
+import { SHIELD_TIER } from "./CampFront";
+import { yardThings } from "./YardArt";
 import { SIZE } from "./SceneScale";
 import { FORT_CELL, WALL_FOOT, WALL_WIDE } from "./BuildingArt";
 
@@ -96,6 +98,21 @@ it("gives the keeper of the gems a place of his own on every level and island, a
 	// no station of the yard is within reach of him, and bread is still asked for before the door of the bakery
 	expect(SITE.gems - 3).toBeGreaterThan(SITE.bakery + 3);
 	for (let wall = 1; wall <= 6; wall++) { const { west, east } = borders(wall); expect(stationAt(SITE.gems, posts(west, east))).toBeNull(); }
+});
+
+it("sets the small things of the yard on ground where nothing is built yet, and never one on another", () => {
+	const found = new Set<string>(), seen = new Set<string>();
+	for (let wall = 1; wall <= 6; wall++) for (const tier of [1, 2, 3, 4, 5, 6]) for (let district = 0; district <= 3; district++) for (const engine of [false, true]) for (const ring of [0, 63, 16383, 16383 & ~36]) {
+		const things = yardThings({ tier, land: { cleared: 0, built: ring }, walls: borders(wall), mill: !!district, forge: !!district });
+		things.forEach((it) => seen.add(it.name));
+		const ground = footprints({ wall, built: tier * 4, district, engine, ring }).filter((t) => !["smithy", "anvil"].includes(t.name) || tier >= 5);
+		if (tier >= SHIELD_TIER) ground.push(around("west shields", SITE.westShield, STALL), around("east shields", SITE.eastShield, STALL));
+		ground.push(around("keeper", SITE.gems, 1.7));
+		const small = things.map((it) => around(it.name, it.x, GRID[it.name]!.w / GRID_CELL));
+		overlaps([...ground, ...small].sort((a, b) => a.from - b.from), .4).filter((it) => it.includes("yard-")).forEach((it) => found.add(it));
+	}
+	expect([...found]).toEqual([]);
+	expect(seen.size).toBe(6);
 });
 
 it("puts the hut of the hermit deep in the wood, clear of the dog, the chest, the mine and every portal", () => {

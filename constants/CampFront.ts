@@ -3,6 +3,7 @@ import { carrying, chaseEnd, chaseLoses, strikeThief, thiefAt, type Chase } from
 import { SITE } from "./CampLayout";
 import { remembered } from "./Cutscene";
 import { merchantGone } from "./MerchantWood";
+import { campsAtDawn, leftBy, seatedIn, type CampId } from "./Camps";
 import { campGone } from "./Edge";
 import { snowy } from "./CampCalendar";
 import { taxed } from "./Edict";
@@ -101,6 +102,7 @@ export type Front = {
 	/** gems the hermits have cost beyond the first of each */ dues?: number;
 	/** blows the portal with the tentacles by the pier still bears; 0 once it is broken, nothing written while nobody has touched it */ dock?: number;
 	/** vagrants by the fire of this island; two while nothing is written */ vagrants?: number;
+	/** the same for its other camps (Camps.ts) */ camps?: Partial<Record<CampId, number>>;
 	/** who came by day the last time (Guests.ts), and the morning the next one is due; the day whose night the minstrel sings for */
 	guest?: import("./Guests").Visit; visit?: number; song?: number;
 	/** he has won the war once: the Endless Siege is open to him (Endless.ts); the one he is in */ crowned?: true; endless?: import("./Endless").Endless;
@@ -433,13 +435,14 @@ export function fillPlaces(front: Front): Front {
 /** The king throws a coin on the ground at `x`. Nobody is hired by that alone: somebody has to see it, run there and pick it up. */
 export const tossCoin = (front: Front, x: number): Front => (hireable(front) ? { ...front, tossed: [...(front.tossed ?? []), Math.round(x * 10) / 10] } : front);
 /** One of them has picked it up: he is a villager now, and comes along. */
-export function joinForGold(front: Front, x: number, now: number, key?: string): Front {
+export function joinForGold(front: Front, x: number, now: number, key?: string, camp?: CampId): Front {
 	if (key !== undefined) {
 		const stray = front.strays?.find(s => s.key === key);
 		if (!stray) return front;
 		return count({ ...front, strays: front.strays?.filter(s => s !== stray),
 			...(stray.tool === "scythe" ? { spare: (front.spare ?? 0) + 1 } : {}) }, { hired: 1 });
 	}
+	if (camp) return seatedIn(front, camp) ? count(welcome({ ...front, camps: leftBy(front, camp) }, now, x), { hired: 1 }) : front;
 	if (!hireable(front)) return front;
 	return count(welcome({ ...front, vagrants: seekers(front) - 1 }, now, x), { hired: 1 });
 }
@@ -752,7 +755,7 @@ const refill = (front: Front): Front => {
 export const BANK_ROOM = 24, BANK_SHARE = 4, BANK_PAYS = 3;
 export const interestOn = (kept = 0) => Math.min(BANK_PAYS, Math.floor(kept / BANK_SHARE));
 export function settleAtDawn(was: Front): Front {
-	let front: Front = { ...refill(fillPlaces(isleDawn(colossusRests(ageRunes(arrive(was)))))), here: nightsHere(was) + 1 };
+	let front: Front = { ...refill(fillPlaces(isleDawn(colossusRests(ageRunes(campsAtDawn(arrive(was))))))), here: nightsHere(was) + 1 };
 	if(front.lent) front={...front,lent:undefined};
 	if(front.cracked) front={...front,cracked:undefined};
 	if(front.horn||front.decay) front={...front,horn:undefined,decay:Math.max(0,(front.decay??0)-1)};
