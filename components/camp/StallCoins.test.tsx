@@ -1,7 +1,14 @@
 import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
 import { onFx, type SiegeFx } from "@/siege-engine/fx";
-import { StallCoins, slotAt, slotsFilled } from "./StallCoins";
+import { GRID, GRID_CELL } from "@/constants/GridArt";
+import { STANDS } from "@/constants/CampWorld";
+import { StallCoins, slotAt, slotRow, slotsFilled } from "./StallCoins";
+
+it("hangs the slots of a stall over its pennant", () => {
+	const top = 24 - GRID["pennant-bow"]!.h / GRID_CELL;
+	for (const { x } of Object.values(STANDS)) for (const i of [0, 1, 2, 3]) expect(slotRow(x, 4, i) + .7).toBeLessThan(top);
+});
 
 beforeAll(() => new Promise(done => setTimeout(done, 100)));
 beforeEach(() => jest.useFakeTimers());

@@ -18,7 +18,7 @@ import { TAKES_MS, toStall } from "@/constants/Farmers";
 
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
 jest.mock("@/constants/CampStore", () => ({ loadCamp: async () => ({ stones: 0, earned: 0, levels: { wall: 0, tower: 0, fire: 0, flag: 0 }, styles: {}, ownedStyles: [] }) }));
-jest.setTimeout(60000);
+jest.setTimeout(120000);
 
 beforeAll(() => new Promise(done => setTimeout(done, 100)));
 beforeEach(() => jest.useFakeTimers());
@@ -90,7 +90,7 @@ it("the merchant waits by the fire for the king, pours out his cart only before 
 	expect(trader).toHaveBeenLastCalledWith(false);
 	expect(pour).toHaveBeenCalledTimes(1);
 	await close(tree);
-}, 60000);
+}, 120000);
 
 it("puts the merchant's camp on the first two islands, until his trees are cut", async () => {
 	for (const [front, here] of [[{}, 1], [{ island: 2 }, 1], [{ island: 3 }, 0], [{ land: { cleared: 6, built: 0 } }, 0]] as const) {

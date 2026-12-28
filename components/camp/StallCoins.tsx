@@ -2,7 +2,7 @@ import { setTimeout, clearTimeout } from "@/constants/CampTime";
 import React, { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withTiming, type SharedValue } from "react-native-reanimated";
-import { coinHeight } from "@/constants/CampWorld";
+import { coinHeight, STANDS } from "@/constants/CampWorld";
 import { emitFx } from "@/siege-engine/fx";
 import { siegeTag } from "@/siege-engine/tag";
 import GemArt from "./GemArt";
@@ -29,7 +29,9 @@ export function slotAt(slots: number, i: number): { across: number; up: number }
 }
 const slotX = (target: number, slots: number, i: number) => target + slotAt(slots, i).across;
 /** gems hang higher: over the thatch of a hut, not in it */
-const slotRow = (slots: number, i: number, gem = false) => ROW - (gem ? 2.4 : 0) - slotAt(slots, i).up;
+export const slotRow = (target: number, slots: number, i: number, gem = false) => ROW - (gem ? 2.4 : 0) - (Object.values(STANDS).some((it) => Math.abs(it.x - target) < .1) ? OVER_PENNANT : 0) - slotAt(slots, i).up;
+/** over a stall of the tools they hang clear of its pennant (Makers.tsx) */
+const OVER_PENNANT = 2.2;
 
 type Common = { scale: number; heroX: SharedValue<number>; quiet: boolean; /** gems and not coins */ gem?: boolean };
 const Piece = ({ gem, size }: { gem?: boolean; size: number }) => gem ? <GemArt size={size} /> : <CoinArt size={size} />;
@@ -119,10 +121,10 @@ export function StallCoins({ offer, target, price, count, paid = false, scale, h
 	if (!showing && after?.kind !== "spilled") return null;
 	return (
 		<View testID="stall-coins" pointerEvents="none" style={{ position: "absolute", left: 0, top: 0 }} {...siegeTag({ siege: "units" })}>
-			{showing && Array.from({ length: slots }, (_, i) => <Slot key={i} x={slotX(at, slots, i)} row={slotRow(slots, i, gems)} n={i} full={i < filled} gem={gems} scale={scale} heroX={heroX} quiet={quiet} />)}
+			{showing && Array.from({ length: slots }, (_, i) => <Slot key={i} x={slotX(at, slots, i)} row={slotRow(at, slots, i, gems)} n={i} full={i < filled} gem={gems} scale={scale} heroX={heroX} quiet={quiet} />)}
 			{after?.kind === "spilled" && Array.from({ length: after.n }, (_, i) =>
 				// right to left, from the slots that were full
-				<Spilled key={after.key * 100 + i} x={slotX(at, slots, after.from - 1 - i)} from={slotRow(slots, after.from - 1 - i, gems)} order={i} gem={job.current.gem} scale={scale} heroX={heroX} />)}
+				<Spilled key={after.key * 100 + i} x={slotX(at, slots, after.from - 1 - i)} from={slotRow(at, slots, after.from - 1 - i, gems)} order={i} gem={job.current.gem} scale={scale} heroX={heroX} />)}
 		</View>
 	);
 }
