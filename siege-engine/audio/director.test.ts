@@ -196,6 +196,21 @@ test("coins, arrows and hammers cannot come faster than their gap", () => {
 	expect(audio.stats.voices).toBeGreaterThan(0);
 });
 
+test("drop, slot and completed payment use the decoded foley reel", async () => {
+	const { audio, owner, ctx } = setup();
+	audio.ambience(day, owner);
+	for (let i = 0; i < 6; i++) await Promise.resolve();
+	const clips = (["coinBounce", "coinSlot", "paid"] as const).map(id => {
+		const n = ctx().nodes.length;
+		emitFx(EVERY[id]);
+		const played = sources(ctx().nodes.slice(n));
+		expect(played).toHaveLength(1);
+		expect(played[0].buffer).toBeTruthy();
+		return played[0].buffer;
+	});
+	expect(new Set(clips).size).toBe(1);
+});
+
 test("camp calls rotate between decoded takes, with a cooldown per role", async () => {
 	const { audio, owner, ctx } = setup();
 	audio.ambience(day, owner);
@@ -308,7 +323,7 @@ test("a hoof in the cave is sent to the echo", () => {
 const RECIPES: Record<string, (k: synth.Kit, t: number) => void> = {
 	...Object.fromEntries((["grass", "stone", "wood", "snow", "cave"] as const).map((surface) => [`hoof on ${surface}`, (k: synth.Kit, t: number) => synth.hoof(k, t, { surface, gait: "trot", gain: 0.24, wet: true })])),
 	twang: synth.twang, whistle: (k, t) => synth.whistle(k, t, 0.65), thud: synth.thud,
-	coinBounce: (k, t) => synth.coinBounce(k, t, 0.3), coinSlot: (k, t) => synth.coinSlot(k, t, 20), coinPick: synth.coinPick, purse: (k, t) => synth.purse(k, t, 3),
+	coinBounce: (k, t) => synth.coinBounce(k, t, 0.3), coinSlot: (k, t) => synth.coinSlot(k, t, 20), coinPick: synth.coinPick, paid: synth.paid, purse: (k, t) => synth.purse(k, t, 3),
 	sparkle: synth.sparkle, raise: synth.raise, treeFall: synth.treeFall,
 	wallBlow: (k, t) => synth.wallBlow(k, t, false), breach: (k, t) => synth.wallBlow(k, t, true), thump: (k, t) => synth.thump(k, t, 9),
 	hammer: (k, t) => synth.hammer(k, t, "build"), chop: (k, t) => synth.hammer(k, t, "chop"), chest: synth.chest,
@@ -444,7 +459,7 @@ describe("behind another app", () => {
 
 /** one of each: a new kind of event does not compile until it is written here, and does not pass until it has a voice */
 const EVERY: Record<SiegeFx["t"], SiegeFx> = {
-	hoof: hoof(), arrowLoose: { t: "arrowLoose", x: 0, toX: 5, flightMs: 500 }, arrowHit: { t: "arrowHit", x: 0 }, coinBounce: { t: "coinBounce", x: 0, vel: 1 }, coinPick: { t: "coinPick", x: 0 }, purse: { t: "purse", n: 0 }, coinSlot: { t: "coinSlot", x: 0, row: 16, n: 0 },
+	hoof: hoof(), arrowLoose: { t: "arrowLoose", x: 0, toX: 5, flightMs: 500 }, arrowHit: { t: "arrowHit", x: 0 }, coinBounce: { t: "coinBounce", x: 0, vel: 1 }, coinPick: { t: "coinPick", x: 0 }, paid: { t: "paid", x: 0 }, purse: { t: "purse", n: 0 }, coinSlot: { t: "coinSlot", x: 0, row: 16, n: 0 },
 	rune: { t: "rune", kind: "ice", x: 0 }, curse: { t: "curse", x: 0, up: 3 }, arc: { t: "arc", x: 0, toX: 4 }, flare: { t: "flare", x: 0 }, thunder: { t: "thunder" },
 	wallBlow: { t: "wallBlow", x: 0, breach: false }, shake: { t: "shake", px: 2 }, rumble: { t: "rumble", level: 0.2 }, hammer: { t: "hammer", x: 0, kind: "build" }, spark: { t: "spark", x: 0 }, raise: { t: "raise", x: 0, w: 6 }, treeFall: { t: "treeFall", x: 0, h: 12, way: 1 }, chest: { t: "chest", x: 0, row: 20 },
 	nightFalls: { t: "nightFalls", night: 3, blood: false }, duskBell: { t: "duskBell" }, wrath: { t: "wrath" }, caveOpen: { t: "caveOpen", x: 0 }, caveBreak: { t: "caveBreak", x: 0 }, ooze: { t: "ooze", x: 0 }, stoneThrow: { t: "stoneThrow", x: 0, toX: 5, flightMs: 500 }, stoneHit: { t: "stoneHit", x: 0 },

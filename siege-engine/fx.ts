@@ -15,6 +15,7 @@ export type SiegeFx =
 	| { t: "arrowHit"; x: number; magic?: boolean }
 	/** `vel` 1 at the first bounce, less at the next ones */ | { t: "coinBounce"; x: number; vel: number }
 	| { t: "coinPick"; x: number }
+	| { t: "paid"; x: number }
 	/** a coin settles in the purse, the n-th of a handful */ | { t: "purse"; n: number }
 	/** a paid coin lands in slot `n` of the price, `row` cells from the top */ | { t: "coinSlot"; x: number; row: number; n: number }
 	/** `wood` a palisade, `out` the side the blow came from */ | { t: "wallBlow"; x: number; breach: boolean; wood?: boolean; tentacle?: boolean; out?: 1 | -1 }

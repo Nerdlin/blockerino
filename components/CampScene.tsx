@@ -2032,7 +2032,10 @@ function SurfaceScene({
 	const stall = (target: number, cost: number, gem = false) => ({
 		wide,
 		onCount: (count: number, paid = false) => {
-			if (paid && !gem) setOwed({ n: cost, seen: coins });
+			if (paid && !gem) {
+				emitFx({ t: "paid", x: target });
+				setOwed({ n: cost, seen: coins });
+			}
 			setHeld({ count, paid, price: cost, target, gem });
 		},
 		onOffer: (on: boolean) => setOffer(was => on ? { target, price: cost, gem } : was?.target === target && was.price === cost ? null : was),

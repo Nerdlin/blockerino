@@ -8,6 +8,7 @@ import { createBand, type Band } from "./music";
 import { voiceBank, type VoiceBank, type VoiceLanguage } from "./voice";
 import { themeFor, type ThemeId } from "./scores";
 import * as synth from "./synth";
+import { FOLEY } from "./foley";
 import { CALLS } from "./calls";
 import { EDGE, RECORDED, type Recorded } from "./ambient/bank";
 
@@ -61,7 +62,7 @@ const SFX_BUS = 2.5;
  * What is left between them, decibels: a thing the player does or needs to hear stands level with a coin, what goes on all the
  * time (hooves, wheels) lies under it, and only a cave or a wall coming down is louder. Measured on the rendered sound.
  */
-const TRIM: Partial<Record<SiegeFx["t"], number>> = { nightFalls: 2, shout: 3, purse: 4, coinSlot: 2, arrowLoose: 2, catapult: -4, fireBurst: -2, treeFall: -3, built: 2, growl: -4, graze: 7, fuse: 4, wheels: -2, foeDown: 5, bless: -3, aegis: -3, hoofFire: 3, castOff: 4, spearBreak: 3, caveOpen: -3, caveBreak: -6, caveBlast: -5, collapse: -3, hoof: -3 };
+const TRIM: Partial<Record<SiegeFx["t"], number>> = { nightFalls: 2, shout: 3, purse: -1, coinSlot: -1, arrowLoose: 2, catapult: -4, fireBurst: -2, treeFall: -3, built: 2, growl: -4, graze: 7, fuse: 4, wheels: -2, foeDown: 5, bless: -3, aegis: -3, hoofFire: 3, castOff: 4, spearBreak: 3, caveOpen: -3, caveBreak: -6, caveBlast: -5, collapse: -3, hoof: -3 };
 const trim = (id: SiegeFx["t"]) => 10 ** ((TRIM[id] ?? 0) / 20);
 /** the band is mixed low, with room for its drums: this brings it to the loudness of the songs of the app */
 const MUSIC_BUS = 1.5;
@@ -416,7 +417,7 @@ export function createDirector(host?: AudioHost) {
 	}
 
 	function kit(out: AudioNode): synth.Kit {
-		return { ctx: graph!.ctx, out, noise: graph!.noise, random, sources: [], end: 0 };
+		return { ctx: graph!.ctx, out, foley: unpacked.get(FOLEY), noise: graph!.noise, random, sources: [], end: 0 };
 	}
 
 	function panner(to: AudioNode, pan: number, t: number) {
@@ -562,6 +563,7 @@ export function createDirector(host?: AudioHost) {
 				if (vel) play(e.t, place(e.x), (k, t) => synth.coinBounce(k, t, vel));
 				break;
 			}
+			case "paid": play(e.t, place(e.x), synth.paid); break;
 			case "coinPick": play(e.t, place(e.x), synth.coinPick); break;
 			case "purse": play(e.t, { level: 1, pan: 0.5 }, (k, t) => synth.purse(k, t, e.n)); break;
 			case "coinSlot": play(e.t, place(e.x), (k, t) => synth.coinSlot(k, t, e.n)); break;
@@ -636,7 +638,7 @@ export function createDirector(host?: AudioHost) {
 			case "built":
 				play(e.t, place(e.x), synth.built);
 				// and whoever has built it is content
-				if (g.ctx.currentTime - (called.builders ?? -99) >= HOARSE.builders && play("shout", place(e.x), (k, t) => synth.shout(k, t + 0.42, "builders"))) called.builders = g.ctx.currentTime;
+				if (g.ctx.currentTime - (called.builders ?? -99) >= HOARSE.builders && play("shout", place(e.x), (k, t) => call(k, t + 0.42, "builders"))) called.builders = g.ctx.currentTime;
 				break;
 			case "crownFall": play(e.t, place(e.x), synth.crownFall); break;
 			case "crownUp": play(e.t, place(e.x), synth.crownUp); break;
@@ -825,6 +827,7 @@ export function createDirector(host?: AudioHost) {
 			ambienceOwner = owner;
 			ambienceAt = now;
 			// a flock does not wait for its tape to be unpacked (once; after that the tape is kept)
+			void tape(FOLEY);
 			void tape(RECORDED.flush.raw);
 			if (!tapes.has(CALLS.alarm[0])) for (const group of Object.values(CALLS)) for (const raw of group) void tape(raw);
 			rain = s.cave ? 0 : clamp01(s.rain);

@@ -1,5 +1,5 @@
-// Every new sound of the Siege, made from oscillators and two buffers of noise. A recipe only schedules nodes into the
-// kit it is given; who may play, how loud and from where is the director's business (director.ts).
+// The director decodes one shared reel. Recipes also work before it loads or if decoding fails.
+import { CUES } from "./foley";
 // No clicks: each envelope starts at 0, ramps, and is back at 0 before its source stops.
 
 import type { SkillKind } from "@/constants/HeroSkill";
@@ -9,6 +9,7 @@ import type { HoofGait, Surface } from "../fx";
 export type Noise = { white: AudioBuffer; brown: AudioBuffer };
 export type Kit = {
 	ctx: BaseAudioContext;
+	foley?: AudioBuffer;
 	/** where the recipe plays into */
 	out: AudioNode;
 	noise: Noise;
@@ -18,6 +19,25 @@ export type Kit = {
 	/** when the last of them stops */
 	end: number;
 };
+
+/** Each hit owns its source, envelope and stop time, just like a synthesized voice. */
+function sample(k: Kit, t: number, cue: keyof typeof CUES, level: number, rate = 1) {
+	if (!k.foley) return false;
+	const [offset, length] = CUES[cue], source = k.ctx.createBufferSource(), gain = k.ctx.createGain();
+	source.buffer = k.foley;
+	source.detune.value = 1200 * Math.log2(rate);
+	gain.gain.value = level;
+	source.connect(gain);
+	gain.connect(k.out);
+	source.start(t, offset + .03, length - .03);
+	k.sources.push(source);
+	k.end = Math.max(k.end, t + (length - .03) / rate);
+	return true;
+}
+
+export function paid(k: Kit, t: number) {
+	if (!sample(k, t + .085, "paid", .19)) coinPick(k, t + .085);
+}
 
 /** Two seconds of seeded noise, white and brown, made once for a context. The ends are blended, so a loop has no seam. */
 export function makeNoise(ctx: BaseAudioContext): Noise {
@@ -137,6 +157,12 @@ const vary = (k: Kit, by: number) => 1 + (k.random() * 2 - 1) * by;
 
 export function hoof(k: Kit, t: number, o: { surface: Surface; gait: HoofGait; gain: number; wet?: boolean }) {
 	const hit = (at: number, level: number) => {
+		const hard = o.surface === "stone" || o.surface === "cave";
+		if (sample(k, at, hard || k.random() < .5 ? "clop" : "step", level * (o.surface === "snow" ? .35 : .65), vary(k, .08))) {
+			if (o.surface === "wood") sample(k, at, "hammer", level * .35, .86);
+			if (o.wet) sample(k, at, "drip", level * .16, 1.5);
+			return;
+		}
 		const r = vary(k, 0.06), g = level * vary(k, 0.12);
 		switch (o.surface) {
 			case "grass":
@@ -162,6 +188,7 @@ export function hoof(k: Kit, t: number, o: { surface: Surface; gait: HoofGait; g
 }
 
 export function twang(k: Kit, t: number) {
+	if (sample(k, t, "bow", .12, vary(k, .065))) return;
 	const r = vary(k, 0.08);
 	tone(k, { t, peak: 0.1, dur: 0.07, freq: 220 * r, to: 150 * r, type: "triangle" });
 	// the string goes on humming for a moment
@@ -175,6 +202,7 @@ export function whistle(k: Kit, t: number, flight: number) {
 }
 
 export function thud(k: Kit, t: number) {
+	if (sample(k, t, "arrow", .19, vary(k, .1))) return;
 	const r = vary(k, 0.1);
 	hiss(k, { t, peak: 0.14, dur: 0.045, filters: [["lowpass", 1500 * r]] });
 	tone(k, { t, peak: 0.12, dur: 0.06, freq: 180 * r, to: 110 * r });
@@ -183,6 +211,7 @@ export function thud(k: Kit, t: number) {
 }
 
 export function coinBounce(k: Kit, t: number, vel: number) {
+	if (sample(k, t, "drop", .19 * vel, vary(k, .055))) return;
 	// a small disc of gold: partials that do not agree, and the harder it lands the longer it rings
 	const cents = (k.random() * 2 - 1) * 60, peak = 0.085 * vel, dur = 0.05 + 0.16 * vel;
 	for (const [freq, share, ring] of [[2489, 1, 1], [3640, 0.6, 0.8], [5510, 0.35, 0.5], [7350, 0.12, 0.3]]) tone(k, { t, peak: peak * share, attack: 0.001, dur: dur * ring, freq, cents });
@@ -191,6 +220,7 @@ export function coinBounce(k: Kit, t: number, vel: number) {
 
 /** A coin lands in its slot of the price: each one a little higher than the one before. */
 export function coinSlot(k: Kit, t: number, n: number) {
+	if (sample(k, t, "ring", .135, .94 + Math.min(12, Math.max(0, n)) * .012)) return;
 	const up = 1 + 0.012 * Math.max(0, Math.min(n, 12));
 	tone(k, { t, peak: 0.08, attack: 0.001, dur: 0.09, freq: 2093 * up });
 	tone(k, { t, peak: 0.04, attack: 0.001, dur: 0.09, freq: 3136 * up });
@@ -198,6 +228,7 @@ export function coinSlot(k: Kit, t: number, n: number) {
 
 /** A coin among the others in the purse: a short double chink, muffled by the leather. */
 export function purse(k: Kit, t: number, n: number) {
+	if (sample(k, t, "tink", .12, 1 + Math.min(n, 10) * .01)) return;
 	const up = 1 + 0.03 * Math.min(n, 6) + (k.random() - 0.5) * 0.04;
 	tone(k, { t, peak: 0.05, attack: 0.001, dur: 0.06, freq: 1760 * up });
 	tone(k, { t: t + 0.055, peak: 0.035, attack: 0.001, dur: 0.05, freq: 2349 * up });
@@ -209,11 +240,13 @@ export function purse(k: Kit, t: number, n: number) {
 
 /** Only a glint: the app's own coin cue already says it was picked up. */
 export function coinPick(k: Kit, t: number) {
+	if (sample(k, t, "tink", .17, 1.08)) return;
 	tone(k, { t, peak: 0.03, dur: 0.05, freq: 3136, to: 4186 });
 }
 
 /** Wet slap on the pier, followed by the flex of the planks and falling spray. */
 export function tentacleHit(k: Kit, t: number) {
+	if (sample(k, t, "wet", .31, .88)) return;
 	const r = vary(k, 0.08);
 	hiss(k, { t, peak: 0.22, dur: 0.09, filters: [["bandpass", 860 * r, 0.8]] });
 	tone(k, { t, peak: 0.18, dur: 0.21, freq: 145 * r, to: 52 });
@@ -228,6 +261,7 @@ export function runeHit(k: Kit, t: number) {
 }
 
 export function wallBlow(k: Kit, t: number, breach: boolean, wood = false) {
+	if (sample(k, t, breach ? "breakWall" : wood ? "timber" : "stone", breach ? .32 : .19, vary(k, .08))) return;
 	// boards crack where stone only thuds
 	if (wood) tone(k, { t, peak: 0.085, dur: 0.12, freq: 270 * vary(k, 0.09), to: 160, type: "triangle" });
 	if (wood) for (let i = 0; i < (breach ? 5 : 1); i++) hiss(k, { t: t + i * 0.055 + k.random() * 0.02, peak: 0.13 * (1 - i / 8), attack: 0.001, dur: 0.03, filters: [["bandpass", 1100 + k.random() * 900, 2]] });
@@ -240,6 +274,7 @@ export function wallBlow(k: Kit, t: number, breach: boolean, wood = false) {
 
 /** A blow that finds a body: steel rings short and dull, a spear goes in with a knock, teeth only snap. */
 export function clash(k: Kit, t: number, by: "blade" | "spear" | "bite") {
+	if (sample(k, t, by === "bite" ? "grunt" : by === "blade" ? "gear" : "arrow", .16, vary(k, .1))) return;
 	const r = vary(k, 0.08);
 	if (by === "blade") for (const [freq, share] of [[1870, 1], [2930, 0.6], [4410, 0.3]]) tone(k, { t, peak: 0.037 * share, attack: 0.002, dur: 0.11 * share + 0.03, freq: freq * r, to: freq * r * 0.98 });
 	if (by === "bite") hiss(k, { t, peak: 0.1, attack: 0.001, dur: 0.02, filters: [["bandpass", 1900 * r, 2]] });
@@ -249,6 +284,7 @@ export function clash(k: Kit, t: number, by: "blade" | "spear" | "bite") {
 
 /** One of them rears back: a dry rasp in the throat, rising. */
 export function snarl(k: Kit, t: number) {
+	if (sample(k, t, "grunt", .145, vary(k, .14))) return;
 	const throat = k.ctx.createBiquadFilter(), r = vary(k, 0.12);
 	throat.type = "bandpass";
 	throat.frequency.setValueAtTime(700, t);
@@ -261,6 +297,7 @@ export function snarl(k: Kit, t: number) {
 
 /** A light beast at full stretch: two small hooves in the turf. */
 export function bolting(k: Kit, t: number) {
+	if (sample(k, t, "leather", .14, 1.24)) return;
 	for (const at of [0, 0.065]) {
 		hiss(k, { t: t + at, peak: 0.07, dur: 0.035, filters: [["lowpass", 620 * vary(k, 0.1)]] });
 		tone(k, { t: t + at, peak: 0.05, dur: 0.045, freq: 125 * vary(k, 0.1), to: 78 });
@@ -269,6 +306,7 @@ export function bolting(k: Kit, t: number) {
 
 /** A tool falls on the road: the handle knocks twice, the iron answers. */
 export function toolFall(k: Kit, t: number) {
+	if (sample(k, t, "gear", .17, .82)) return;
 	for (const [at, peak] of [[0, 0.12], [0.085, 0.06]]) tone(k, { t: t + at, peak, dur: 0.05, freq: 410 * vary(k, 0.08), to: 260, type: "triangle" });
 	tone(k, { t, peak: 0.028, attack: 0.001, dur: 0.14, freq: 2210 * vary(k, 0.05) });
 }
@@ -278,6 +316,7 @@ export function thump(k: Kit, t: number, px: number) {
 }
 
 export function hammer(k: Kit, t: number, kind: "build" | "chop") {
+	if (sample(k, t, kind === "chop" ? "axe" : "hammer", .17, vary(k, .09))) return;
 	const r = vary(k, 0.07);
 	if (kind === "chop") {
 		hiss(k, { t, peak: 0.18, dur: 0.06, filters: [["lowpass", 900 * r]] });
@@ -296,12 +335,17 @@ export function sparkle(k: Kit, t: number) {
 
 /** Timber is set down: a dull knock and the dust. */
 export function raise(k: Kit, t: number) {
+	if (sample(k, t, "snap", .14, vary(k, .1))) return;
 	tone(k, { t, peak: 0.16, dur: 0.16, freq: 140, to: 70, type: "triangle" });
 	hiss(k, { t, peak: 0.12, attack: 0.01, dur: 0.3, filters: [["lowpass", 900]] });
 }
 
 /** The trunk groans and cracks, the crown rushes down and the ground takes it. */
 export function treeFall(k: Kit, t: number) {
+	if (sample(k, t, "snap", .18, .7)) {
+		sample(k, t + .54, "breakWall", .17, .88);
+		return;
+	}
 	creak(k, t, 0.12, 0.45, 520, 300);
 	for (const at of [0, 0.09, 0.2]) hiss(k, { t: t + at, peak: 0.12, attack: 0.001, dur: 0.03, filters: [["bandpass", 1500, 2]] });
 	hiss(k, { t: t + 0.12, peak: 0.1, attack: 0.3, dur: 0.5, filters: [["bandpass", 2600]] });
@@ -324,6 +368,7 @@ function creak(k: Kit, t: number, peak: number, dur: number, from: number, to: n
 
 /** The lid creaks open, then the coins ring out, each lower than the last. */
 export function chest(k: Kit, t: number) {
+	if (sample(k, t, "chest", .18)) return;
 	// a creak is a slow saw heard through a narrow band: its own teeth make the wood stick and slip
 	const wood = k.ctx.createBiquadFilter();
 	wood.type = "bandpass";
@@ -352,10 +397,15 @@ function call(k: Kit, t: number, base: number, length: number) {
 	}
 }
 export function horn(k: Kit, t: number) {
+	if (sample(k, t, "horn", .2)) return;
 	call(k, t, 147, 0.52);
 }
 
 export function bloodAlarm(k: Kit, t: number) {
+	if (sample(k, t, "horn", .19, .89)) {
+		sample(k, t + 1.08, "call", .16, .94);
+		return;
+	}
 	call(k, t, 123, 0.42);
 	call(k, t + 1.04, 123, 0.7);
 	for (let i = 0; i < 4; i++)
@@ -364,6 +414,7 @@ export function bloodAlarm(k: Kit, t: number) {
 
 /** Dusk: a big cracked bell in the yard, three slow strokes. Lower and duller than the ship's, so nobody takes one for the other. */
 export function duskBell(k: Kit, t: number) {
+	if (sample(k, t, "bell", .16, 1.05)) return;
 	for (let i = 0; i < 3; i++)
 		for (const [times, share, dur] of [[0.5, 0.6, 2], [1, 1, 1.7], [1.19, 0.5, 1.2], [1.5, 0.35, 1], [2.01, 0.4, 0.7], [2.62, 0.2, 0.35]])
 			tone(k, { t: t + i * 1.05, peak: 0.1 * share * (1 - i * 0.18), attack: 0.004, dur, freq: 262 * times });
@@ -397,6 +448,7 @@ export function owl(k: Kit, t: number) {
 }
 
 export function drip(k: Kit, t: number) {
+	if (sample(k, t, "drip", .07)) return;
 	tone(k, { t, peak: 0.05, dur: 0.06, freq: 1400 * vary(k, 0.15), to: 900 });
 }
 
@@ -425,6 +477,7 @@ export function caveOpen(k: Kit, t: number) {
 
 /** It gives way: the shell cracks, the body hits the ledge and what was inside spills. */
 export function caveBreak(k: Kit, t: number) {
+	if (sample(k, t, "debris", .18, .65)) return;
 	for (let i = 0; i < 7; i++) hiss(k, { t: t + i * 0.045 + k.random() * 0.03, peak: 0.2 * (1 - i / 10), dur: 0.035, filters: [["bandpass", 500 + k.random() * 2200, 1.4]] });
 	tone(k, { t: t + 0.3, peak: 0.22, attack: 0.004, dur: 0.45, freq: 85, to: 36 });
 	hiss(k, { t: t + 0.32, peak: 0.16, attack: 0.02, dur: 0.6, brown: true, filters: [["lowpass", 900]], to: 140, glide: 0.6 });
@@ -445,12 +498,14 @@ function whoosh(k: Kit, t: number, peak: number, from: number, to: number, dur: 
 
 /** A brute heaves a rock: a short grunt and the rock cutting the air. */
 export function stoneThrow(k: Kit, t: number) {
+	if (sample(k, t, "snap", .14, .8)) return;
 	tone(k, { t, peak: 0.07, attack: 0.03, dur: 0.14, freq: 120 * vary(k, 0.1), to: 78, type: "sawtooth" });
 	whoosh(k, t + 0.08, 0.07, 500, 1100, 0.35);
 }
 
 /** It bursts: a heavy knock, then pieces raining down. */
 export function stoneHit(k: Kit, t: number) {
+	if (sample(k, t, "debris", .22)) return;
 	tone(k, { t, peak: 0.18, dur: 0.16, freq: 110, to: 48 });
 	hiss(k, { t, peak: 0.18, dur: 0.1, filters: [["lowpass", 900]] });
 	for (let i = 0; i < 6; i++) hiss(k, { t: t + 0.06 + i * 0.05 + k.random() * 0.04, peak: 0.09 * (1 - i / 8), dur: 0.025, filters: [["bandpass", 900 + k.random() * 1800, 2]] });
@@ -458,6 +513,7 @@ export function stoneHit(k: Kit, t: number) {
 
 /** Something wet is spat out and slaps the ground. */
 export function spit(k: Kit, t: number) {
+	if (sample(k, t, "drip", .12, .8)) return;
 	hiss(k, { t, peak: 0.13, attack: 0.02, hold: 0.04, release: 0.14, filters: [["bandpass", 450, 5]], to: 1500, glide: 0.18 });
 	for (let i = 0; i < 4; i++) bubble(k, t + 0.03 + i * 0.055 + k.random() * 0.02, 130 + k.random() * 160, 0.06);
 	for (let i = 0; i < 3; i++) hiss(k, { t: t + 0.4 + i * 0.07 + k.random() * 0.04, peak: 0.08, dur: 0.04, filters: [["lowpass", 700]] });
@@ -478,6 +534,7 @@ export function wingBeat(k: Kit, t: number) {
 
 /** The long war horn: it swells up to its note, holds, and sags as the breath runs out. */
 export function warHorn(k: Kit, t: number) {
+	if (sample(k, t, "call", .19)) return;
 	const mouth = k.ctx.createBiquadFilter();
 	mouth.type = "lowpass";
 	mouth.frequency.setValueAtTime(300, t);
@@ -491,6 +548,7 @@ export function warHorn(k: Kit, t: number) {
 
 /** A fish leaps: it breaks the water, and falls back into it. */
 export function splash(k: Kit, t: number) {
+	if (sample(k, t, "splash", .18, vary(k, .07))) return;
 	hiss(k, { t, peak: 0.09, attack: 0.01, dur: 0.18, filters: [["bandpass", 2400, 0.8]] });
 	bubble(k, t + 0.04, 300, 0.04);
 	hiss(k, { t: t + 0.95, peak: 0.12, attack: 0.008, dur: 0.25, filters: [["lowpass", 2600]], to: 600, glide: 0.25 });
@@ -498,6 +556,7 @@ export function splash(k: Kit, t: number) {
 }
 
 export function spearBreak(k: Kit, t: number) {
+	if (sample(k, t, "snap", .19)) return;
 	hiss(k, { t, peak: 0.2, attack: 0.001, dur: 0.025, filters: [["bandpass", 2100, 1.5]] });
 	tone(k, { t, peak: 0.1, dur: 0.07, freq: 420 * vary(k, 0.08), to: 180, type: "triangle" });
 	for (const at of [0.04, 0.09]) hiss(k, { t: t + at, peak: 0.08, attack: 0.001, dur: 0.018, filters: [["bandpass", 1300 + k.random() * 900, 3]] });
@@ -524,6 +583,7 @@ export function caveBlast(k: Kit, t: number) {
 
 /** Rock slides over the mouth: a grinding rumble full of knocks that thin out. */
 export function collapse(k: Kit, t: number) {
+	if (sample(k, t, "breakWall", .31, .7)) return;
 	hiss(k, { t, peak: 0.28, attack: 0.15, hold: 0.6, release: 1, brown: true, filters: [["lowpass", 320]] });
 	for (let i = 0; i < 14; i++) {
 		const at = t + 0.15 + i * 0.085 + k.random() * 0.06, level = 0.14 * (1 - i / 18);
@@ -575,6 +635,7 @@ export function effort(k: Kit, t: number) {
 
 /** A leather strap and its buckle, or wood laid down beside the hearth. */
 export function gear(k: Kit, t: number) {
+	if (sample(k, t, "gear", .09)) return;
 	const metal = k.random() < .48;
 	hiss(k, { t, attack: .025, dur: .14, peak: .025, filters: [["bandpass", metal ? 1500 : 640, 1.1]] });
 	for (let n = 0; n < 2; n++) {
@@ -585,6 +646,7 @@ export function gear(k: Kit, t: number) {
 }
 
 export function rustle(k: Kit, t: number) {
+	if (sample(k, t, "leather", .065, .9)) return;
 	for (let i = 0; i < 3; i++) hiss(k, { t: t + i * (.08 + k.random() * .055), attack: .015, dur: .13, peak: .037 / (i + 1), filters: [["bandpass", 1700 + k.random() * 900, .74]] });
 }
 
@@ -603,6 +665,7 @@ export function shout(k: Kit, t: number, who: "alarm" | "archers" | "builders" |
 
 /** The skill of the rider, each with a voice of its own. */
 export function skill(k: Kit, t: number, kind: SkillKind) {
+	if (kind === "cry" && sample(k, t, "horn", .19, 1.27)) return;
 	switch (kind) {
 		// a short call on the horn, a fifth up, and the hooves of nobody: everybody looks up
 		case "cry": {
@@ -635,6 +698,7 @@ export function skill(k: Kit, t: number, kind: SkillKind) {
 
 /** The wolf: a short snarl and the thud of his landing. */
 export function pounce(k: Kit, t: number) {
+	if (sample(k, t, "grunt", .16, 1.16)) return;
 	tone(k, { t, peak: 0.1, attack: 0.015, dur: 0.2, freq: 150, to: 70, type: "sawtooth" });
 	hiss(k, { t, peak: 0.09, attack: 0.02, dur: 0.18, filters: [["bandpass", 700, 2]] });
 	tone(k, { t: t + 0.24, peak: 0.16, dur: 0.1, freq: 110, to: 55 });
@@ -642,6 +706,7 @@ export function pounce(k: Kit, t: number) {
 
 /** The ship's bell: twice two strokes on bronze. */
 export function shipBell(k: Kit, t: number) {
+	if (sample(k, t, "bell", .18, 1.38)) return;
 	for (const at of [0, 0.32, 1.15, 1.47])
 		for (const [times, share, dur] of [[0.5, 0.35, 1.8], [1, 1, 1.5], [1.2, 0.45, 1], [1.51, 0.3, 0.8], [2.02, 0.5, 0.7], [2.76, 0.3, 0.35], [4.1, 0.15, 0.15]])
 			tone(k, { t: t + at, peak: 0.075 * share, attack: 0.002, dur, freq: 932 * times });
@@ -649,6 +714,7 @@ export function shipBell(k: Kit, t: number) {
 
 /** The sail falls from the yard and fills with a clap. */
 export function sailFalls(k: Kit, t: number) {
+	if (sample(k, t, "snap", .14, .64)) return;
 	for (const [at, peak] of [[0.04, 0.1], [0.2, 0.16], [0.38, 0.1], [0.65, 0.06]]) hiss(k, { t: t + at, peak, attack: 0.006, dur: 0.1, brown: true, filters: [["lowpass", 900]] });
 }
 
@@ -692,6 +758,7 @@ export function snort(k: Kit, t: number) {
 
 /** A short whinny, more breath than voice: up, and shaking down again. */
 export function neigh(k: Kit, t: number) {
+	if (sample(k, t, "horse", .125, vary(k, .04))) return;
 	const throat = k.ctx.createBiquadFilter();
 	throat.type = "bandpass";
 	throat.frequency.setValueAtTime(1100, t);
@@ -707,6 +774,7 @@ export function neigh(k: Kit, t: number) {
 
 /** A wolf or a crocodile takes a new rider: a growl from deep in the chest. */
 export function growl(k: Kit, t: number) {
+	if (sample(k, t, "beast", .15)) return;
 	const chest = k.ctx.createBiquadFilter();
 	chest.type = "lowpass";
 	chest.frequency.setValueAtTime(260, t);
@@ -719,6 +787,7 @@ export function growl(k: Kit, t: number) {
 
 /** The work is done: the last peg goes in, and three warm notes of the day's own chord. */
 export function built(k: Kit, t: number) {
+	if (sample(k, t, "built", .17)) return;
 	hiss(k, { t, peak: 0.12, dur: 0.025, filters: [["bandpass", 1300, 1.6]] });
 	tone(k, { t, peak: 0.14, dur: 0.1, freq: 250, to: 165, type: "triangle" });
 	for (const [i, freq] of [392, 493.9, 587.3, 784].entries()) {
@@ -748,6 +817,7 @@ export function crownUp(k: Kit, t: number) {
 
 /** Leather takes a weight, a buckle clinks. */
 export function seat(k: Kit, t: number) {
+	if (sample(k, t, "leather", .14)) return;
 	creak(k, t, 0.09, 0.2, 640, 820);
 	hiss(k, { t: t + 0.12, peak: 0.1, attack: 0.008, dur: 0.09, filters: [["lowpass", 700]] });
 	tone(k, { t: t + 0.13, peak: 0.1, dur: 0.09, freq: 150, to: 95 });
@@ -756,6 +826,7 @@ export function seat(k: Kit, t: number) {
 
 /** The purse shaken twice, and hardly anything in it. */
 export function denied(k: Kit, t: number) {
+	if (sample(k, t, "pouch", .1, .82)) return;
 	for (const at of [0, 0.13]) {
 		hiss(k, { t: t + at, peak: 0.07, attack: 0.006, dur: 0.05, filters: [["lowpass", 900]] });
 		tone(k, { t: t + at, peak: 0.07, attack: 0.004, dur: 0.07, freq: 185, to: 140, type: "triangle" });
@@ -771,6 +842,7 @@ export function fuse(k: Kit, t: number) {
 
 /** Something heavy on wooden wheels: the axle complains, the rims knock on the stones. */
 export function wheels(k: Kit, t: number) {
+	if (sample(k, t, "snap", .09, .58)) return;
 	hiss(k, { t, peak: 0.13, attack: 0.12, hold: 0.3, release: 0.3, brown: true, filters: [["lowpass", 240]] });
 	creak(k, t + 0.05 + k.random() * 0.1, 0.05, 0.3, 380 + k.random() * 90, 300);
 	for (const at of [0.08, 0.4]) tone(k, { t: t + at + k.random() * 0.05, peak: 0.055, dur: 0.05, freq: 135 * vary(k, 0.12), to: 90, type: "triangle" });
@@ -786,6 +858,7 @@ export function riftHit(k: Kit, t: number) {
 
 /** One of them is gone: a small whimper that falls; a brute goes down like a wall. */
 export function foeDown(k: Kit, t: number, big: boolean) {
+	if (sample(k, t, big ? "beast" : "leather", .14, big ? .8 : 1.15)) return;
 	if (big) {
 		tone(k, { t, peak: 0.055, attack: 0.03, dur: 0.6, freq: 150, to: 48, type: "triangle" });
 		tone(k, { t: t + 0.42, peak: 0.09, dur: 0.3, freq: 84, to: 38 });
@@ -858,6 +931,7 @@ export function gull(k: Kit, t: number) {
 
 /** Grass torn and chewed, hardly heard. */
 export function graze(k: Kit, t: number) {
+	if (sample(k, t, "leather", .055, 1.22)) return;
 	hiss(k, { t: t + .14, attack: .03, dur: .16, peak: .045, filters: [["bandpass", 530 * vary(k, .18), 1.2]] });
 	if (k.random() < .15) hiss(k, { t: t + .34, attack: .045, dur: .24, peak: .046, filters: [["lowpass", 820], ["highpass", 180]] });
 	for (let i = 0; i < 3; i++) hiss(k, { t: t + i * 0.13 + k.random() * 0.03, peak: 0.035, attack: 0.008, dur: 0.05, filters: [["bandpass", 1500 + k.random() * 900, 1.2]] });
