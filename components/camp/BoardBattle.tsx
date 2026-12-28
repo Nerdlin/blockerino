@@ -120,7 +120,7 @@ export function BoardBattle({ strike, surge, threat, night, rest = false, west, 
 	useEffect(() => {
 		if (!surge || rest) return;
 		setWave(surge);
-		const marks = quiet ? [] : [950, 1500, 2050].map((ms) => setTimeout(() => { emitFx({ t: "wallBlow", x: west, breach: false }); emitFx({ t: "shake", px: 2 }); }, ms));
+		const marks = quiet ? [] : [950, 1500, 2050].map((ms) => setTimeout(() => { emitFx({ t: "wallBlow", x: west, breach: false }); }, ms));
 		const over = setTimeout(() => setWave(0), NIGHT_MS);
 		return () => { marks.forEach(clearTimeout); clearTimeout(over); };
 	}, [surge, rest, west, quiet]);

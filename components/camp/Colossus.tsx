@@ -1,7 +1,8 @@
+import { useHitFlash } from "./useHitFlash";
 import { campNow, setTimeout, clearTimeout, setInterval, clearInterval } from "@/constants/CampTime";
 import React, { useContext, useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
-import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withTiming, type SharedValue } from "react-native-reanimated";
+import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
 import { BOLT_DAMAGE, boltReaches, FoesContext, SpellContext, STONE_REACH, SweepContext, wardPace, WardsContext } from "@/constants/CampFoes";
 import type { Flank } from "@/constants/CampWorld";
 import { COLOSSUS_HP, COLOSSUS_PACE, COLOSSUS_STANDS, FIST, freshGiant, giantPicture, phaseOf, SKILL_BLOW, SKILL_REACH, SKILL_STUN_MS, stepGiant, type Phase } from "@/constants/Colossus";
@@ -45,7 +46,8 @@ export function Colossus({ side, portal, gate, down, march, stage, left, blow, c
 	const out = side === "west" ? -1 : 1, way = -out as 1 | -1;
 	const giant = useRef(freshGiant(portal)), hp = useRef(left), held = useRef(0), cold = useRef(0);
 	const [look, setLook] = useState<{ sheet: Sheet; frame: number; phase: Phase }>({ sheet: "walk", frame: 0, phase: phaseOf(left) });
-	const x = useSharedValue(portal), shown = useSharedValue(0), jolt = useSharedValue(0);
+	const x = useSharedValue(portal), shown = useSharedValue(0);
+	const pulse = useHitFlash(!quiet);
 	const foes = useContext(FoesContext), wards = useContext(WardsContext), spell = useContext(SpellContext), sweep = useContext(SweepContext), name = React.useId();
 	const [dead, setDead] = useState(false);
 	const speed = useRef(Math.max(COLOSSUS_PACE, Math.abs(gate + out * COLOSSUS_STANDS - portal) / ((march + LATE_MS) / 1000)));
@@ -57,12 +59,12 @@ export function Colossus({ side, portal, gate, down, march, stage, left, blow, c
 		if (hp.current <= 0 || stage === "away" || stage === "die") return;
 		hp.current = Math.max(0, hp.current - n);
 		now.current.hurt(hp.current);
-		if (!quiet) jolt.value = withSequence(withTiming(-way * .25, { duration: 40 }), withTiming(0, { duration: 60 }));
+		if (n > 0) pulse.hit();
 		if (hp.current > 0) return;
 		setDead(true);
 		now.current.fell(giant.current.x);
 	};
-	useEffect(() => { shown.value = withTiming(1, { duration: 900 }); return () => { cancelAnimation(shown); cancelAnimation(x); cancelAnimation(jolt); }; }, [shown, x, jolt]);
+	useEffect(() => { shown.value = withTiming(1, { duration: 900 }); return () => { cancelAnimation(shown); cancelAnimation(x); }; }, [shown, x]);
 	const works = !dead && (stage === "walk" || stage === "attack");
 	useEffect(() => {
 		if (!works) return;
@@ -77,7 +79,7 @@ export function Colossus({ side, portal, gate, down, march, stage, left, blow, c
 			const { sheet, frame } = giantPicture(next), phase = phaseOf(hp.current);
 			setLook((was) => (was.sheet === sheet && was.frame === frame && was.phase === phase ? was : { sheet, frame, phase }));
 			// the ground feels every other step of his
-			if (sheet === "walk" && frame !== foot) { foot = frame; if (frame % 2 === 0 && Math.abs(heroX.value - next.x) < 46) emitFx({ t: "shake", px: 1.4 }); }
+			if (sheet === "walk" && frame !== foot) { foot = frame;  }
 			for (const deed of deeds) {
 				const fists = next.x + way * ARM;
 				if (deed === "calls") { emitFx({ t: "growl", x: next.x }); emitFx({ t: "shake", px: 3 }); emitFx({ t: "curse", x: next.x, up: 8, loud: true }); live.call(next.x); continue; }
@@ -137,10 +139,10 @@ export function Colossus({ side, portal, gate, down, march, stage, left, blow, c
 		const walk = setInterval(() => setLook((was) => ({ ...was, sheet: "walk", frame: ++frame % 4 })), 420);
 		return () => clearInterval(walk);
 	}, [leaves, out, x, shown]);
-	const body = useAnimatedStyle(() => ({ opacity: shown.value, transform: [{ translateX: (x.value + jolt.value) * scale }, { scaleX: leaves ? -way : way }] }));
+	const body = useAnimatedStyle(() => ({ opacity: shown.value, transform: [{ translateX: x.value * scale }, { scaleX: leaves ? -way : way }] }));
 	const heart = !dead || look.frame < 2;
 	return <>
-		<Animated.View testID="colossus" pointerEvents="none" {...siegeTag({ siege: "units" })} style={[styles.actor, { top: GROUND * scale, width: 0, height: 0 }, body]}>
+		<Animated.View testID="colossus" pointerEvents="none" {...siegeTag({ siege: "units", siegeHit: pulse.lit ? "yes" : undefined })} style={[styles.actor, { top: GROUND * scale, width: 0, height: 0 }, body]}>
 			<Body {...look} scale={scale} />
 			{heart && <View {...siegeTag({ siegeLight: look.phase === 2 ? "fire" : "rift" })} style={{ position: "absolute", left: .7 * scale, top: -8.8 * scale, width: 1, height: 1, opacity: look.phase === 2 ? .34 : .26 }} />}
 		</Animated.View>

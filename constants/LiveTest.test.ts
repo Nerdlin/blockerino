@@ -7,7 +7,7 @@ import { BOLT, deerPicture, freshDeer, SCARE, stepDeer, type Deer } from "./Deer
 import { campGone, GUARDS, lastGuard } from "./Edge";
 import { encodeFront, restoreFront } from "./FrontStorage";
 import { GRID } from "./GridArt";
-import { DOCK_FRAMES, isTorn, LASH, lashPose, squadPose, SQUAD_BEAT, thrownTo, within } from "./Lash";
+import { DOCK_FRAMES, isTorn, CONTACT, SWEEP, LASH, lashPose, squadPose, SQUAD_BEAT, thrownTo, within } from "./Lash";
 import { CUT_MS, frontier, orderPlot, plots, postponePlot, resumePlot, settlePlot, walkMs } from "./Frontier";
 import { lairs, leadFlank, raidParty } from "./Raids";
 import { WOOD } from "./Wildwood";
@@ -111,10 +111,12 @@ describe("the portal by the pier", () => {
 		expect(chart(back)[0].portals).toBe(0);
 	});
 	it("raises its tentacle for the blink of an eye, strikes and rests", () => {
-		expect([0, LASH.wind - 1, LASH.wind, LASH.wind + LASH.lies, LASH.wind + LASH.lies + LASH.rests].map(lashPose)).toEqual(["wind", "wind", "down", "rest", "wind"]);
+		expect([0, LASH.wind - 1, CONTACT, CONTACT + LASH.lies, CONTACT + LASH.lies + LASH.rests].map(lashPose)).toEqual(["wind", "wind", "down", "rest", "wind"]);
 		// whoever sees it rise at the end of its reach still gets away; at its foot nobody does
 		expect(12 * LASH.wind / 1000).toBeGreaterThan(LASH.reach / 2);
-		expect(LASH.wind).toBeLessThan(500);
+		expect(SWEEP.map((_, i) => lashPose(LASH.wind + 25 * i))).toEqual(SWEEP);
+		expect(lashPose(CONTACT - 1)).toBe("snap");
+		expect(LASH).toMatchObject({ wind: 600, whip: 125, lies: 325, throwMs: 450 });
 		expect(within(50, 45)).toBe(true);
 		expect(within(45 + LASH.reach, 45)).toBe(false);
 		for (const x of [38, 45, 54]) expect(within(thrownTo(x, 45), 45)).toBe(false);
@@ -122,7 +124,7 @@ describe("the portal by the pier", () => {
 	it("falls on a squad with every one of its blows", () => {
 		for (let i = 0; i < 3; i++) {
 			const at = 5000 + i * SQUAD_BEAT;
-			expect([at - 100, at + 10, at + LASH.lies + 10].map((t) => squadPose(t, 5000, 3))).toEqual(["wind", "down", "rest"]);
+			expect([at - 150, at + 10, at + LASH.lies + 10].map((t) => squadPose(t, 5000, 3))).toEqual(["wind", "down", "rest"]);
 		}
 		expect(squadPose(5000 + 3 * SQUAD_BEAT, 5000, 3)).toBe("rest");
 	});

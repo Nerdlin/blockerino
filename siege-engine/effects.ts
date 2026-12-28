@@ -152,6 +152,12 @@ export class Effects {
 					if (e.wood) this.draw("dust", "chip", x + this.span(-3, 3), ground - this.span(6, 18), side(), -this.span(25, 90), this.span(0.6, 1.2), { color: this.pick(WOOD), g: 200, floor: ground - 1, bounce: 0.25, flip: i % 2 > 0 });
 					else this.rock(x + this.span(-3, 3), ground - this.span(6, 18), side(), -this.span(20, 80), this.span(0.7, 1.4), 2 + Math.floor(this.random() * (e.breach ? 5 : 2)), ground, 0.25);
 				}
+				if (e.tentacle && line !== null) {
+					for (let i = 0; i < 9; i++)
+						this.drop(x + this.span(-4, 4), ground, this.span(-25, 50), -this.span(22, 68), 1, 2, this.pick(WATERDROP), line + 2);
+					Object.assign(this.rings[this.at.ring], { x, y: line + 4, age: 0, wide: true });
+					this.at.ring = (this.at.ring + 1) % this.rings.length;
+				}
 				this.scuff(x + out * 3, ground, out * 20, 0.5, e.breach ? 12 : 6, earth);
 				if (e.breach) this.cloud(x - out * 8, ground, 34, 9, earth, 0.1);
 				return 0;

@@ -4,7 +4,7 @@ import { Image, View } from "react-native";
 import type { SharedValue } from "react-native-reanimated";
 import { ASSAULT_MS, DOCK_HP, RIFT_BLOWS, type Assault } from "@/constants/CampFront";
 import { GRID, GRID_CELL } from "@/constants/GridArt";
-import { BREATH_MS, BREATHS, DOCK_FRAMES, FLARE_MS, isTorn, LASH, lashPose, type LashPose, SINK_MS, squadPose, thrownTo, WHIP_MS, within } from "@/constants/Lash";
+import { BREATH_MS, BREATHS, DOCK_FRAMES, FLARE_MS, isTorn, LASH, lashPose, type LashPose, SINK_MS, squadPose, thrownTo, within } from "@/constants/Lash";
 import { emitFx } from "@/siege-engine/fx";
 import { siegeTag } from "@/siege-engine/tag";
 import { GridThing } from "./GridArt";
@@ -19,14 +19,14 @@ const UNDER = 5, MIDDLE = 46;
 /** rows of its roots under the planks */
 const ROOTS_UNDER = 15;
 /** how often the scene looks who is near, ms */
-const LOOK_MS = 40;
+const LOOK_MS = 16;
 
 export function DockPortal({ x, left, assault, heroX, rider, throwBack, lit = true, scale, quiet }: {
 	x: number; /** blows it still bears */ left: number; /** the squad that has been sent out */ assault?: Assault; heroX: SharedValue<number>;
 	/** the rider can be struck now */ rider: boolean; /** the tentacle has caught him: where he lands */ throwBack: (to: number, ms: number) => void; /** the remains are still there: no lighthouse stands on them */ lit?: boolean; scale: number; quiet: boolean;
 }) {
 	const { src, w, h, frames } = GRID.dock!, k = scale / GRID_CELL, alive = left > 0;
-	const [pose, setPose] = useState<LashPose>("rest"), [breath, setBreath] = useState(0), [whips, setWhips] = useState(false);
+	const [pose, setPose] = useState<LashPose>("rest"), [breath, setBreath] = useState(0);
 	const [flare, setFlare] = useState(false), [sinks, setSinks] = useState(false);
 	const was = useRef(left), shown = useRef<LashPose>("rest"), near = useRef<number>(undefined);
 	useEffect(() => {
@@ -62,17 +62,14 @@ export function DockPortal({ x, left, assault, heroX, rider, throwBack, lit = tr
 			setPose(next);
 			if (next === "wind") emitFx({ t: "growl", x });
 			if (next !== "down") return;
-			setWhips(true);
-			setTimeout(() => setWhips(false), WHIP_MS);
-			emitFx({ t: "wallBlow", x: x + LASH.reach - 2, breach: false, tentacle: true, out: 1 });
-			emitFx({ t: "shake", px: 3 });
+			emitFx({ t: "wallBlow", x: x + LASH.reach - 2, breach: false, tentacle: true, wood: true, out: 1 });
 			if (there && within(heroX.value, x)) toss(thrownTo(heroX.value, x), LASH.throwMs);
 		}, LOOK_MS);
 		return () => clearInterval(look);
 	}, [alive, x, heroX]);
 	if (!alive && !lit && !sinks) return null;
 	const torn = isTorn(left, DOCK_HP), F = DOCK_FRAMES;
-	const frame = flare ? F.hurt : !alive ? (sinks ? F.sinks : F.remains) : pose === "wind" ? F.wind : pose === "down" ? (whips ? F.whip : F.down) : torn ? F.torn : F[BREATHS[breath]];
+	const frame = flare ? F.hurt : !alive ? (sinks ? F.sinks : F.remains) : pose !== "rest" ? F[pose] : torn ? F.torn : F[BREATHS[breath]];
 	// the tentacle that has come down lies on the road and not under it: the whole of it heaves up by what is hidden by the grass
 	const lift = frame === F.down ? UNDER : 0;
 	const part = (from: number, rows: number, tag: object, testID?: string) =>
@@ -82,7 +79,7 @@ export function DockPortal({ x, left, assault, heroX, rider, throwBack, lit = tr
 	return <>
 		{/* what it has grown over the planks and down the piles */}
 		{(alive || sinks) && <GridThing name="dock-roots" x={x} floor={GROUND + ROOTS_UNDER / GRID_CELL} scale={scale} tag={siegeTag({ siege: "bank" })} />}
-		{part(0, h - UNDER, siegeTag({ siege: "build", ...(alive ? { siegeLight: "rift" as const } : {}) }), alive ? "dock-portal-" + (flare ? "hurt" : pose) : "dock-ruins")}
+		{part(0, h - UNDER, siegeTag({ siege: "build", siegeHit: flare ? "yes" : undefined, ...(alive ? { siegeLight: "rift" as const } : {}) }), alive ? "dock-portal-" + (flare ? "hurt" : pose) : "dock-ruins")}
 		{/* the slime runs over the edge of the bank */}
 		{part(h - UNDER, UNDER, siegeTag({ siege: "bank" }))}
 		{alive && left < DOCK_HP && <View testID="dock-portal-hp" style={{ position: "absolute", left: (x - 3) * scale, top: (GROUND - 10) * scale, width: 6 * scale, height: 4, backgroundColor: "#27102E" }}><View style={{ height: 4, width: `${100 * left / DOCK_HP}%`, backgroundColor: "#EE66D6" }} /></View>}

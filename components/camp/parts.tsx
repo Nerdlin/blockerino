@@ -24,7 +24,7 @@ export const HAMMERING = posesOf("hammer", "builder");
 export const REAPING = posesOf("reap", "farmer");
 /** Legs of somebody who runs for his life. */
 export const RUNNING = new Map(FOLK_ROLES.flatMap(role => [...posesOf(`run-${role}`, role)])).set(SQUAD_ARCHER, SQUAD_ART.run);
-const SHOOTING = posesOf("shot", "archer").set(SQUAD_ARCHER, SQUAD_ART.shot);
+export const SHOOTING = posesOf("shot", "archer").set(SQUAD_ARCHER, SQUAD_ART.shot);
 /** at work with the hammer, for whoever has no sheet of his own of it */
 export const HAMMER_SWING: PeopleSheet = FOLK_POSES.classic.hammer!;
 

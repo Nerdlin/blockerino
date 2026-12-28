@@ -5,6 +5,7 @@ import type { LayerId, LightKind } from "./config";
 // How the scene's components talk to the renderer. A tag is a `data-` attribute on the web and nothing at all on a phone.
 
 export type Tag = {
+	siegeHit?: "yes";
 	/** the depth row this thing and everything inside it belongs to */
 	siege?: LayerId | "skip" | "hero-walk" | "hero-run" | "hero-idle" | "hero-graze" | "hero-flap" | "rider" | "held";
 	siegeLight?: LightKind;

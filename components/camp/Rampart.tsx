@@ -1,8 +1,9 @@
+import { useHitFlash } from "./useHitFlash";
 import { setTimeout, clearTimeout } from "@/constants/CampTime";
 import React, { useEffect, useRef, useState } from "react";
 import { Image, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
-import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
+import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { STYLE_IDS, type StyleId } from "@/constants/Camp";
 import { GRID, GRID_CELL } from "@/constants/GridArt";
 import { FORT_CELL, WALL_DECK, WALL_FOOT, WALL_ROWS, WALL_WIDE } from "@/constants/BuildingArt";
@@ -140,7 +141,7 @@ export function Rampart({ damage = 0, level, look, scale, left, right = false, a
 	damage?: number; level: number; look: StyleId; scale: number; left: number; right?: boolean; animate?: boolean;
 	/** its blows are sounded even where nothing may move (reduced motion) */ heard?: boolean;
 }) {
-	const tremor = useSharedValue(0), engine = useSiegeEngineOn();
+	const flash = useHitFlash(animate), engine = useSiegeEngineOn();
 	const before = useRef(damage);
 	const [blow, setBlow] = useState({ n: 0, fell: 0 });
 	const edge = right ? left + 16 : left;
@@ -152,17 +153,15 @@ export function Rampart({ damage = 0, level, look, scale, left, right = false, a
 		if (heard) emitFx({ t: "wallBlow", x: edge, breach, wood: level <= 2, out: right ? 1 : -1 });
 		if (!animate) return;
 		setBlow(b => ({ n: b.n + 1, fell: breach ? b.fell + 1 : b.fell }));
-		emitFx({ t: "shake", px: breach ? 3 : 2 });
-		// inwards first: away from whoever struck
-		const d = right ? -1 : 1;
-		tremor.value = withSequence(withTiming(.5 * d, { duration: 45 }), withTiming(-.3 * d, { duration: 60 }), withTiming(.15 * d, { duration: 55 }), withTiming(0, { duration: 80 }));
+		if (breach) emitFx({ t: "shake", px: 3 });
+		else flash.hit();
 	}, [damage, level]);
-	useEffect(() => () => cancelAnimation(tremor), [tremor]);
+
 
 	const a = scale / FORT_CELL;
 	const w = TILE_W * a, h = TILE_H * a;
 	const base = right ? (left + 16) * scale - w : left * scale;
-	const impact = useAnimatedStyle(() => ({ left: base + tremor.value * scale }));
+	const impact = { left: base };
 	const torch = GRID["flame-torch"]!;
 	if (!level) return null;
 	const colors = PALETTE[look][level <= 2 ? 0 : 1];
@@ -176,7 +175,7 @@ export function Rampart({ damage = 0, level, look, scale, left, right = false, a
 	const block = (b: { x: number; y: number; w: number; h: number; turn: number; color: number }, key: React.Key, testID?: string) =>
 		<View key={key} testID={testID} style={[box(b.x, b.y, b.w, b.h), { backgroundColor: colors[b.color], borderColor: EDGE, borderWidth: Math.max(1, a), transform: [{ rotate: `${b.turn}deg` }] }]} />;
 	return (
-		<View style={{ position: "absolute", left: 0, top: 0 }} {...siegeTag({ siege: "build" })}>
+		<View style={{ position: "absolute", left: 0, top: 0 }} {...siegeTag({ siege: "build", siegeHit: flash.lit ? "yes" : undefined })}>
 			<Animated.View testID="rampart" style={[{ position: "absolute", top: GROUND * scale - h + 2, width: w, height: h - 2, overflow: "hidden", transform: [{ scaleX: right ? -1 : 1 }] }, impact]}>
 				{standing(level, stage).map(([from, to, lo, hi], i) => {
 					const win = box(from, lo, to - from, hi - lo);

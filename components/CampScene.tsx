@@ -100,6 +100,7 @@ import { Rampart, rampartWidth } from "./camp/Rampart";
 import { Fence } from "./camp/Fence";
 import { SECOND_SHOT_MS } from "./camp/Invaders";
 import { Flame } from "./camp/Flame";
+import { useHitFlash } from "./camp/useHitFlash";
 import { RiftRuins } from "./camp/RiftRuins";
 import { Cliff } from "./camp/Cliff";
 import { Caption, CleanContext, ReinMark, Reins, useClean } from "./camp/Reins";
@@ -558,7 +559,7 @@ function SurfaceScene({
 	const stage = !active || moon === "rest" || (!animate && phase === "walk") ? "away" : phase;
 	useEffect(() => {
 		if (!interactive || raidStage !== "walk") return;
-		if (moon === "wrath") { emitFx({ t: "wrath" }); emitFx({ t: "shake", px: 4 }); return; }
+		if (moon === "wrath") { emitFx({ t: "wrath" }); return; }
 		if (heardNight.current === night) return;
 		heardNight.current = night;
 		if (moon !== "rest") emitFx({ t: "nightFalls", night, blood: moon === "blood" });
@@ -1349,7 +1350,7 @@ function SurfaceScene({
 		try {
 			const coins = market.coins;
 			// in the first nights an empty purse costs a fright and not the crown
-			if (coins <= 0 && crownSafe(view.front)) { market.sound?.("woodHit"); emitFx({ t: "shake", px: 2 }); return; }
+			if (coins <= 0 && crownSafe(view.front)) { market.sound?.("woodHit"); return; }
 			if (coins > 0 && !await market.hire?.(handful(coins))) return;
 			const chase = { now: campNow(), rider: heroX.value, from: x, coins, who };
 			setFront(prev => (prev.chase && occupied(prev.chase, chase.now, chase.rider)) || prev.defeated ? prev : { ...prev, chase: newChase({ ...chase, portal: portalX(prev, side) }) });
@@ -1392,7 +1393,7 @@ function SurfaceScene({
 		emitFx({ t: "riftHit", x });
 		emitFx({ t: "curse", x, up: 3, loud: burst });
 		// the first blow wakes it: they pour out, and a knight sets out after his king
-		if (front.crypt === undefined) { setPack(campNow()); emitFx({ t: "shake", px: 3 }); emitFx({ t: "say", line: "crypt" }); }
+		if (front.crypt === undefined) { setPack(campNow()); emitFx({ t: "say", line: "crypt" }); }
 		setFront(prev => { const struck = strikeNest(prev, blow); return prev.crypt === undefined ? sendToCrypt(struck, campNow()) : struck; });
 	}, [front, setFront]);
 	// the last nest is gone: the light comes back into the wood, and the healer pitches his tent
@@ -1621,18 +1622,18 @@ function SurfaceScene({
 	const lead = useSharedValue(0);
 	const heading = useSharedValue<1 | -1>(1);
 	// Ride beside the escort. A direction press cancels the route, leaving the crew on duty.
-	const navigate = React.useCallback((destination: number, duration?: number) => {
+	const navigate = React.useCallback((destination: number, duration?: number, thrownBack = false) => {
 		cancelAnimation(heroX);
 		manual.value = 1;
 		dir.value = velocity.value = lead.value = 0;
 		gallop.value = 1;
 		const ms = duration ?? Math.abs(heroX.value - destination) * 1000 / HERO_RUN;
-		heroX.value = withTiming(destination, {duration: ms, easing: Easing.linear}, finished => {
+		heroX.value = withTiming(destination, {duration: ms, easing: thrownBack ? Easing.out(Easing.quad) : Easing.linear}, finished => {
 			if (finished) gallop.value = 0;
 		});
 	}, [manual, heroX, dir, velocity, lead, gallop]);
 	/** the tentacle by the pier has caught him: he flies back towards the village and keeps his coins */
-	const thrown = React.useCallback((to: number, ms: number) => { heading.value = 1; heroSafe.value = Math.max(heroSafe.value, campNow() + 900); emitFx({ t: "snort", x: heroX.value }); navigate(to, ms); }, [navigate, heroX, heading]);
+	const thrown = React.useCallback((to: number, ms: number) => { heading.value = 1; heroSafe.value = Math.max(heroSafe.value, campNow() + 900); emitFx({ t: "snort", x: heroX.value }); navigate(to, ms, true); }, [navigate, heroX, heading]);
 	const shift = useSharedValue(false);
 	const doubleTap = useSharedValue(false);
 	const lastTap = React.useRef({ time: 0, dir: 0 });
@@ -2606,6 +2607,12 @@ function ForestRift({ hp, animate, clock, follow, p, scale, live }: {
 }) {
 	const w = p.w * scale, h = p.h * scale;
 	const centre = p.x + p.w / 2;
+	const pulse = useHitFlash(animate);
+	const previous = React.useRef(hp);
+	useEffect(() => {
+		if (hp < previous.current) pulse.hit();
+		previous.current = hp;
+	}, [hp]);
 	const height = useSharedValue(1);
 	useEffect(() => {
 		if (hp) height.value = 1;
@@ -2622,7 +2629,7 @@ function ForestRift({ hp, animate, clock, follow, p, scale, live }: {
 	});
 	return (
 		<Animated.View testID={live ? (hp ? (p.flip ? "camp-rift-east" : "camp-rift-west") : "camp-rift-ruins") : undefined}
-			{...siegeTag({ siege: "back", ...(hp ? { siegeLight: "rift" as const } : {}) })}
+			{...siegeTag({ siege: "back", siegeHit: pulse.lit ? "yes" : undefined, ...(hp ? { siegeLight: "rift" as const } : {}) })}
 			style={[{ position: "absolute", left: p.x * scale, top: (24 - p.h) * scale, width: w, height: h, overflow: "hidden", transformOrigin: "50% 100%" }, ruins]}>
 			<Animated.Image source={p.src} resizeMode="stretch" style={[{ width: 12 * w, height: 2 * h }, PIXELATED, frame]} />
 			{hp > 0 && hp < RIFT_HP && <View style={{ position: "absolute", left: "15%", top: 0, width: "70%", height: 4, backgroundColor: "#27102E" }}>

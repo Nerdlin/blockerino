@@ -1,3 +1,5 @@
+import { siegeTag } from "@/siege-engine/tag";
+import { useHitFlash } from "./useHitFlash";
 import { campNow, setTimeout, clearTimeout } from "@/constants/CampTime";
 import React, { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
@@ -55,6 +57,7 @@ export function Floater({ stage, flank, portal, hover, delay, march = MARCH_MS, 
 	const plan = useRef<Flight>({ from: hover, portal });
 	/** where it is on its way in, and over the camp */
 	const place = () => start.value ? floatAt(plan.current, campNow() - start.value) : { x: portal + (hover - portal) * inbound.value, h: 3 + (FLOAT_H - 3) * Math.min(1, inbound.value * 3) };
+	const pulse = useHitFlash(!quiet);
 	const wounds = useRef(0);
 
 	const settle = useRef<(how: "shot" | "gone" | "flees") => void>(() => {});
@@ -129,14 +132,14 @@ export function Floater({ stage, flank, portal, hover, delay, march = MARCH_MS, 
 		felt.current = sweep.id;
 		if (stage !== "attack" || (sweep.kind !== "gust" && sweep.kind !== "fire")) return;
 		const at = place();
-		if (sweep.kind === "gust" ? Math.abs(at.x - sweep.x) <= (sweep.reach ?? GUST_REACH) : at.h < LOW && (at.x - sweep.x) * (at.x - sweep.to) <= 0) settle.current("shot");
+		if (sweep.kind === "gust" ? Math.abs(at.x - sweep.x) <= (sweep.reach ?? GUST_REACH) : at.h < LOW && (at.x - sweep.x) * (at.x - sweep.to) <= 0) { pulse.hit(); settle.current("shot"); }
 	}, [sweep, stage]);
 	// the archers see it all the way; the sword reaches it only while it is down among the people
 	const foes = React.useContext(FoesContext), foeKey = React.useId();
 	useEffect(() => {
 		if (!foes || (stage !== "attack" && stage !== "walk") || end) return;
 		foes.set(foeKey, { kind: "flyer", at: () => { const at = place(); return start.value && at.h < LOW ? at.x : null; }, air: () => place(),
-			urgent: () => now.current.holding, left: () => hpOf("flyer", level) - wounds.current, hurt: n => { if ((wounds.current += n) >= hpOf("flyer", level)) settle.current("shot"); } });
+			urgent: () => now.current.holding, left: () => hpOf("flyer", level) - wounds.current, hurt: n => { if (n > 0) pulse.hit(); if ((wounds.current += n) >= hpOf("flyer", level)) settle.current("shot"); } });
 		return () => { foes.delete(foeKey); };
 	}, [foes, foeKey, stage, end]);
 
@@ -181,7 +184,7 @@ export function Floater({ stage, flank, portal, hover, delay, march = MARCH_MS, 
 	const act = down ? "die" : holding ? "loot" : prey && !end ? "dive" : "walk";
 	if (stage === "away" || end === "gone") return null;
 	return <>
-		{!sunk && <Animated.View testID={down ? "camp-flyer-down" : "camp-flyer"} style={[styles.actor, foeBox(scale), { top: (GROUND - MONSTER_SIZE) * scale }, style]}>
+		{!sunk && <Animated.View {...siegeTag({ siegeHit: pulse.lit ? "yes" : undefined })} testID={down ? "camp-flyer-down" : "camp-flyer"} style={[styles.actor, foeBox(scale), { top: (GROUND - MONSTER_SIZE) * scale }, style]}>
 			<FoeArt kind="flyer" act={act} scale={scale} frame={act === "die" ? falls : act === "dive" ? dives : frame} />
 		</Animated.View>}
 

@@ -222,10 +222,10 @@ export class Baker {
 	}
 
 	/** The part `crop` of a picture at exactly `w` x `h` grid pixels, bent by the wind if asked. */
-	get(url: string, crop: Crop, w: number, h: number, wind = 0, field = false, lift = 1, rim = 0, rich = 1, rimColor: number = SIEGE_CONFIG.moonlit.rim, /** depth of the snow on it, 0..3 */ snow = 0): Texture | undefined {
+	get(url: string, crop: Crop, w: number, h: number, wind = 0, field = false, lift = 1, rim = 0, rich = 1, rimColor: number = SIEGE_CONFIG.moonlit.rim, /** depth of the snow on it, 0..3 */ snow = 0, hit = false): Texture | undefined {
 		const s = this.source(url);
 		if (!s) return undefined;
-		const key = `${url}|${crop.x.toFixed(1)},${crop.y.toFixed(1)},${crop.w.toFixed(1)},${crop.h.toFixed(1)}|${w}x${h}|${field ? "f" : ""}${wind}|${lift}${rim ? "r" + rim + "," + rimColor : ""}|${rich}${snow ? "s" + snow : ""}${s.cloth ? "c" + this.own + Object.values(this.crest).join() : ""}`;
+		const key = `${hit ? "hit:" : ""}${url}|${crop.x.toFixed(1)},${crop.y.toFixed(1)},${crop.w.toFixed(1)},${crop.h.toFixed(1)}|${w}x${h}|${field ? "f" : ""}${wind}|${lift}${rim ? "r" + rim + "," + rimColor : ""}|${rich}${snow ? "s" + snow : ""}${s.cloth ? "c" + this.own + Object.values(this.crest).join() : ""}`;
 		const known = this.baked.get(key);
 		if (known) {
 			known.used = this.frame;
@@ -241,6 +241,14 @@ export class Baker {
 		}
 		if (snow) whiten(canvas, snow);
 		if (lift !== 1 || rim || rich !== 1) brighten(canvas, lift, rim, rich, rimColor);
+		if (hit) {
+			const ctx = canvas.getContext("2d")!;
+			ctx.save();
+			ctx.globalCompositeOperation = "source-atop";
+			ctx.fillStyle = "rgba(255,237,202,.78)";
+			ctx.fillRect(0, 0, w, h);
+			ctx.restore();
+		}
 		if (pad) canvas = bend(canvas, wind, field, pad);
 		const texture = textureOf(canvas);
 		this.baked.set(key, { texture, used: this.frame });

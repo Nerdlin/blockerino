@@ -196,6 +196,27 @@ test("coins, arrows and hammers cannot come faster than their gap", () => {
 	expect(audio.stats.voices).toBeGreaterThan(0);
 });
 
+test("camp calls rotate between decoded takes, with a cooldown per role", async () => {
+	const { audio, owner, ctx } = setup();
+	audio.ambience(day, owner);
+	for (let i = 0; i < 6; i++) await Promise.resolve();
+	for (const who of ["alarm", "builders", "archers", "rider"] as const) {
+		const take = () => {
+			const n = ctx().nodes.length;
+			emitFx({ t: "shout", x: 0, who });
+			return sources(ctx().nodes.slice(n)).filter(s => s.buffer);
+		};
+		ctx().currentTime += 11;
+		const first = take();
+		expect(first).toHaveLength(1);
+		expect(take()).toHaveLength(0);
+		ctx().currentTime += 11;
+		const next = take();
+		expect(next).toHaveLength(1);
+		expect(next[0].buffer).not.toBe(first[0].buffer);
+	}
+});
+
 test("warning, combat and background voices have distinct priorities", () => {
 	expect(priority("nightFalls")).toBeGreaterThan(priority("arrowHit"));
 	expect(priority("wallBlow")).toBeGreaterThan(priority("hoof"));

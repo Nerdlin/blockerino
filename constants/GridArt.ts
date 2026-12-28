@@ -14,7 +14,7 @@ export const GRID: Readonly<Record<string, GridPicture | undefined>> = {
 	"colossus-walk": { src: require("../assets/camp/own-colossus-walk.png"), w: 128, h: 126, frames: 4 },
 	"colossus-walk-hot": { src: require("../assets/camp/own-colossus-walk-hot.png"), w: 128, h: 126, frames: 4 },
 	"crypt": { src: require("../assets/camp/own-crypt.png"), w: 180, h: 114, frames: 2 },
-	"dock": { src: require("../assets/camp/own-dock.png"), w: 128, h: 112, frames: 11 },
+	"dock": { src: require("../assets/camp/own-dock.png"), w: 128, h: 112, frames: 16 },
 	"dock-roots": { src: require("../assets/camp/own-dock-roots.png"), w: 122, h: 19, frames: 1 },
 	"dog": { src: require("../assets/camp/grid-dog.png"), w: 20, h: 14, frames: 16 },
 	"drop-bow": { src: require("../assets/camp/drop-bow.png"), w: 26, h: 26, frames: 2 },

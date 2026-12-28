@@ -19,11 +19,11 @@ import Svg, { Path } from "react-native-svg";
 import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useFrameCallback, useSharedValue, withDelay, withRepeat, withSequence, withTiming, type SharedValue } from "react-native-reanimated";
 import type { PeopleSheet } from "@/constants/CampPeople";
 import { KEEP_X, FARM_X, TENT_X, hireRoute, HIRE_MS, HIRE_CHANGE_MS, COIN_LAND_MS, STANDS, type Stand } from "@/constants/CampWorld";
-import { emitFx } from "@/siege-engine/fx";
+import { emitFx, watchFx } from "@/siege-engine/fx";
 import { FOLK_RUN, DEER_STRIDE, footStride, runs, legPhase, type Leg } from "@/constants/Stride";
 import { GRID, GRID_CELL } from "@/constants/GridArt";
 import { GridArt } from "./GridArt";
-import { BOW_DOWN, BREATH, GROUND, HAMMERING, inBox, PIXELATED, REAPING, RESTING, RUNNING, SheetView, Perch, seeded, styles } from "./parts";
+import { BOW_DOWN, BREATH, GROUND, HAMMERING, SHOOTING, inBox, PIXELATED, REAPING, RESTING, RUNNING, SheetView, Perch, seeded, styles } from "./parts";
 import { Arrow } from "./arrow";
 import { type GreedStage, BurnPatch } from "./raiders";
 import { type Drops, CoinArt, CoinDrop, Litter } from "./drops";
@@ -149,7 +149,8 @@ export type Roster = Map<string, { x: () => number; tool: Stand }>;
 export const RosterContext = React.createContext<Roster | null>(null);
 
 /** A person who walks to `to` (the middle of him, in cells) and waits or strolls there. The frame follows the distance. */
-export function Walker({ who, sheet, scale, x: shared, from, feet = GROUND, down, face, work, morph, bend = false, testID, ...walk }: Walk & {
+export function Walker({ routine, who, sheet, scale, x: shared, from, feet = GROUND, down, face, work, morph, bend = false, testID, ...walk }: Walk & {
+	routine?: { stage: GreedStage; dusk?: boolean; hero: SharedValue<number>; gallop: SharedValue<number>; task?: "hammer" | "bow"; order: number };
 	sheet: PeopleSheet; scale: number; /** where he is, when somebody else needs to know */ x?: SharedValue<number>; from?: number; feet?: number; /** how far below the road he stands at a place: a worklet */ down?: (x: number) => number;
 	/** which way he looks while standing */ face?: number; /** what he does while standing */ work?: PeopleSheet; /** the man he is turning into */ morph?: PeopleSheet; bend?: boolean; testID?: string;
 	/** a resident who can be robbed: his key in Front.strays and what he holds */ who?: { key: string; tool: Stand };
@@ -170,14 +171,49 @@ export function Walker({ who, sheet, scale, x: shared, from, feet = GROUND, down
 	const clock = useSharedValue(0);
 	const zero = useSharedValue(0);
 	const change = useSharedValue(0);
-	const rest = work ?? RESTING.get(sheet);
+	const stage = routine?.stage, task = routine?.task, dusk = !!routine?.dusk;
+	const [inspect, setInspect] = React.useState(false);
+	const check = task === "hammer" ? HAMMERING.get(sheet) : task === "bow" ? SHOOTING.get(sheet) : undefined;
+	const checking = !!check && inspect && !moving && !walk.quiet && stage === "away";
+	const rest = checking ? check : work ?? RESTING.get(sheet);
 	const pose = rest ?? sheet;
 	const quiet = !!walk.quiet;
+	const cheer = useSharedValue(0);
+	const alarm = useSharedValue(0);
+	const reacts = !!routine;
+	useEffect(() => {
+		if (!reacts || quiet) return;
+		let calm: number | undefined;
+		const stop = watchFx(e => {
+			if (e.t !== "shout" || e.who !== "alarm") return;
+			alarm.value = e.x < x.value ? -1 : 1;
+			clearTimeout(calm);
+			calm = setTimeout(() => { alarm.value = 0; }, 840);
+		});
+		return () => { stop(); clearTimeout(calm); alarm.value = 0; };
+	}, [reacts, quiet, x, alarm]);
+	const order = routine?.order ?? 0;
+	useEffect(() => {
+		setInspect(false);
+		if (quiet || !check || moving || stage !== "away" || (task === "bow" ? !dusk : dusk)) return;
+		let end: number | undefined;
+		const start = setTimeout(() => {
+			setInspect(true);
+			end = setTimeout(() => setInspect(false), 1050);
+		}, task === "bow" ? 220 : 540);
+		return () => { clearTimeout(start); clearTimeout(end); };
+	}, [quiet, check, moving, stage, task, dusk]);
+	useEffect(() => {
+		if (quiet || stage !== "die") return;
+		cheer.value = withDelay(70 * (order % 5), withSequence(withTiming(1, { duration: 170 }), withTiming(0, { duration: 230 })));
+		return () => { cancelAnimation(cheer); cheer.value = 0; };
+	}, [stage, quiet, order, cheer]);
 	useEffect(() => {
 		clock.value = 0;
-		if (!quiet) clock.value = withRepeat(withTiming(pose.frames - .51, { duration: rest ? pose.frames * 150 : bend ? 1500 : 2600, easing: Easing.linear }), -1, false);
+		if (checking) clock.value = withSequence(withTiming(task === "bow" ? 4 : 2, { duration: 390 }), withDelay(250, withTiming(0, { duration: 380 })));
+		else if (!quiet) clock.value = withRepeat(withTiming(pose.frames - .51, { duration: rest ? pose.frames * 150 : bend ? 1500 : 2600, easing: Easing.linear }), -1, false);
 		return () => cancelAnimation(clock);
-	}, [clock, pose.frames, quiet, !!rest, bend]);
+	}, [clock, pose.frames, quiet, !!rest, bend, checking, task]);
 	useEffect(() => {
 		change.value = morph ? withTiming(1, { duration: 600 }) : 0;
 		return () => cancelAnimation(change);
@@ -188,10 +224,12 @@ export function Walker({ who, sheet, scale, x: shared, from, feet = GROUND, down
 	const body = useAnimatedStyle(() => {
 		step.value = Math.floor(legPhase(gait.value, x.value) * frames);
 		const wave = Math.sin(clock.value / pose.frames * Math.PI * 2);
+		const dx = !moving && !quiet && routine && stage === "away" && routine.gallop.value ? routine.hero.value - x.value : 0;
+		const glance = Math.abs(dx) > 1 && Math.abs(dx) < 10;
 		return { transform: [
 			{ translateX: (x.value - w / 2) * scale },
-			{ translateY: down ? down(x.value) * scale : 0 },
-			{ scaleX: moving || face === undefined ? facing.value : face },
+			{ translateY: ((down ? down(x.value) : 0) - (moving ? 0 : cheer.value * .42)) * scale },
+			{ scaleX: !moving && alarm.value ? alarm.value : glance ? Math.sign(dx) : moving || face === undefined ? facing.value : face },
 			// whole rows go, nothing is tipped or squeezed: he breathes, or bends over his work
 			{ scaleY: moving || rest || wave < .1 ? 1 : bend ? BOW_DOWN : BREATH },
 		] };

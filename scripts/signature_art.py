@@ -147,7 +147,34 @@ def whipping(p, turn=52, at=(69, 44)):
             dx, dy = x - at[0], y - at[1]; u, v = round(at[0] + dx * np.cos(a) + dy * np.sin(a)), round(at[1] - dx * np.sin(a) + dy * np.cos(a))
             if 0 <= u < w and 0 <= v < h and arm[v, u, 3]: out[y, x] = arm[v, u]
     return out
-save("dock", beast + [swelling(beast[0]), swelling(beast[1]), whipping(beast[2])])
+def sweep(p, turn):
+    """Anchor the root to the outer lip. Let the tip trail the shoulder."""
+    out = p.copy()
+    out[:55, 79:] = 0
+    out[:34, 70:] = 0
+    for y in range(0, 108):
+        for x in range(77, 128):
+            dx, dy = x - 79, y - 45
+            dy -= min(1, max(0, dx / 30)) * max(0, (turn - 86) * .55)
+            radius = (dx*dx + dy*dy)**.5
+            a = np.deg2rad(turn * min(1, radius / 12) ** (0.66 if turn == 132 else 1) * (1 - .22 * min(1, radius / 46)))
+            stretch = 1 + .52 * max(0, (turn - 65) / 75)
+            u = round(79 + dx*1.05*np.cos(a) + dy*np.sin(a)/stretch)
+            v = round(45 - dx*1.05*np.sin(a) + dy*np.cos(a)/stretch)
+            if (79 if v >= 34 else 70) <= u < 128 and 0 <= v < 52 and p[v, u, 3]: out[y, x] = p[v, u]
+    if turn == 132:
+        out[98:, 95:112] = 0
+        for pixels in crumbs(out[..., 3] > 0, 6): out[pixels] = 0
+        # Round the inner elbow using the immediate contour on either side.
+        mask = out[..., 3].copy()
+        for y in range(35, 76):
+            for x in range(78, 105):
+                count = np.count_nonzero(mask[y-1:y+2, x-1:x+2])
+                if count <= 2: out[y, x] = 0
+                elif not mask[y, x] and count >= 6:
+                    out[y, x] = next(out[v, u] for v, u in ((y-1,x),(y,x-1),(y,x+1),(y+1,x)) if mask[v, u])
+    return out
+save("dock", beast + [swelling(beast[0]), swelling(beast[1]), whipping(beast[2])] + [sweep(beast[2], a) for a in (22, 48, 78, 105, 132)])
 def rooted():
     """dark arms of it over the planks of the pier, and a few that hang down along the piles"""
     out = np.zeros((19, 122, 4), beast[0].dtype)

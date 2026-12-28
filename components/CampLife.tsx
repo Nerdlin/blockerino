@@ -269,6 +269,7 @@ export function CampWorldLife({ heights: built, bowsHeld, hammersHeld, mill = 0,
 	for (const baked of front.loaves ?? []) smelt.current.add(baked + LOAF_MS);
 	useEffect(() => { born.current = true; }, []);
 	const asleep = stage !== "away" || !daylight || dusk;
+	const routine = { stage, dusk, hero: heroX, gallop };
 	const [roster] = React.useState<Roster>(() => new Map());
 	const bedtime = (i: number) => CORE_X + 10 + i * 3;
 	const workerX=useSharedValue(rightWall-6);
@@ -632,7 +633,7 @@ export function CampWorldLife({ heights: built, bowsHeld, hammersHeld, mill = 0,
 			<Dusk top={-skyRows * scale} on={stage !== "away"} />
 			{/* the two by the tent sit by its fire at night */}
 			{beggars > 0 && <Walker key="vag1" testID="camp-vagrant" x={vagrantX[1]} sheet={folk("poor")} scale={scale} to={asleep ? SITE.hearth + 2.5 : TENT_X - 1} roam={asleep ? 0 : 3} speed={2} />}
-			{Array.from({ length: front.spare ?? 0 }, (_, i) => <Walker key={"spare" + i} testID="camp-spare" sheet={folk("villager")} scale={scale} from={(i === (front.spare ?? 0) - 1 ? idleFrom.current : undefined) ?? SITE.keep + 7 + i * 2.4} to={asleep ? bedtime(9 + i) : SITE.keep + 7 + i * 2.4} roam={asleep ? 0 : 2} speed={asleep ? FOLK_RUN : 5} roamSpeed={1.3} pause={3200 + i * 700} />)}
+			{Array.from({ length: front.spare ?? 0 }, (_, i) => <Walker key={"spare" + i} testID="camp-spare" quiet={quiet} routine={{ ...routine, order: i + 3 }} face={asleep && i < 2 ? (i ? -1 : 1) : undefined} sheet={folk("villager")} scale={scale} from={(i === (front.spare ?? 0) - 1 ? idleFrom.current : undefined) ?? SITE.keep + 7 + i * 2.4} to={asleep ? (i < 2 ? SITE.hearth + (i ? 5 : -5) : bedtime(9 + i)) : SITE.keep + 7 + i * 2.4} roam={asleep ? 0 : 2} speed={asleep ? FOLK_RUN : 5} roamSpeed={1.3} pause={3200 + i * 700} />)}
 			{beggars > 1 && <Walker key="vag0" testID="camp-vagrant" x={vagrantX[0]} sheet={folk("poor")} scale={scale} to={asleep ? SITE.hearth - 2.5 : TENT_X - 13} roam={asleep ? 0 : 3} speed={2} roamSpeed={1.3} pause={2200} />}
 
 			{FARMS.flatMap(farm => farmers.filter(it => it.farm === farm).map((it, hand) => gone[reaperKey(it.id)] ? null : <Farmhand bush={bush} key={reaperKey(it.id)} man={it} hand={hand} housed={farmLevel(front, mill, farm) === 2} night={asleep}
@@ -659,8 +660,8 @@ export function CampWorldLife({ heights: built, bowsHeld, hammersHeld, mill = 0,
 				// a first purchase turns the vagrant himself into the worker; a better tool leaves the old hand at his work
 				if (payment?.id === id && level <= 1) return null;
 				if (gone[standWho[id].key]) return null;
-				return <Walker key={id} testID={"camp-worker-" + id} who={level ? standWho[id] : undefined} x={standX[id]} sheet={folk(level ? role : "villager")} scale={scale}
-					to={asleep ? bedtime(i) : level ? x - 11 : x - 4.5} roam={asleep ? 0 : level ? 3 : 2.5} speed={asleep ? FOLK_RUN : 6} roamSpeed={1.4} />;
+				return <Walker key={id} testID={"camp-worker-" + id} quiet={quiet} routine={{ ...routine, order: i, task: level ? id : undefined }} face={asleep ? (i === 1 ? -1 : 1) : undefined} who={level ? standWho[id] : undefined} x={standX[id]} sheet={folk(level ? role : "villager")} scale={scale}
+					to={asleep ? bedtime(i) : level ? x - 11 : x - 4.5} roam={asleep ? 0 : level ? 3 : 2.5} speed={asleep ? FOLK_RUN : 6} roamSpeed={1.4} pause={id === "hammer" ? 2350 : 1700} />;
 			})}
 			{hero && heroX && !!mountUp && <MountPowers mount={mountUp} dark={!daylight || stage !== "away"} walls={{ west: leftWall, east: rightWall }} {...{ aegis, breath, heroX, gallop, front, scale, quiet }} />}
 			{hero && <Rider eating={eating && stage !== "attack"} flap={flap} guide={riderGuide(front)} uncrowned={front.chase?.crown} passenger={passenger} sprite={heroSheets(hero)} scale={scale} x={heroX} gallop={gallop} fighting={!!swinging} />}

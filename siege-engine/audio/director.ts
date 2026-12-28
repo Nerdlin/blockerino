@@ -8,6 +8,7 @@ import { createBand, type Band } from "./music";
 import { voiceBank, type VoiceBank, type VoiceLanguage } from "./voice";
 import { themeFor, type ThemeId } from "./scores";
 import * as synth from "./synth";
+import { CALLS } from "./calls";
 import { EDGE, RECORDED, type Recorded } from "./ambient/bank";
 
 export type Ambience = {
@@ -120,6 +121,25 @@ export function createDirector(host?: AudioHost) {
 	let bank: VoiceBank | null = null;
 	const spoken: Partial<Record<Line, number>> = {}, tapes = new Map<string, Promise<AudioBuffer | null>>();
 	let speaking: { line: Line; until: number; source: AudioBufferSourceNode } | undefined;
+	const lastTake: Partial<Record<keyof typeof CALLS, number>> = {};
+	function call(k: synth.Kit, t: number, role: keyof typeof CALLS, ambient = false) {
+		const options = CALLS[role], last = lastTake[role];
+		const index = last === undefined ? Math.floor(random() * options.length) : (last + 1 + Math.floor(random() * (options.length - 1))) % options.length;
+		const raw = options[index], buffer = unpacked.get(raw);
+		if (!buffer) {
+			void tape(raw);
+			return ambient ? synth.effort(k, t) : synth.shout(k, t, role);
+		}
+		lastTake[role] = index;
+		const source = k.ctx.createBufferSource(), gain = k.ctx.createGain();
+		source.buffer = buffer;
+		gain.gain.value = ambient ? .53 : role === "alarm" ? .21 : .18;
+		source.connect(gain);
+		gain.connect(k.out);
+		source.start(t);
+		k.sources.push(source);
+		k.end = Math.max(k.end, t + buffer.duration);
+	}
 	const called: Partial<Record<keyof typeof HOARSE, number>> = {};
 	/** how often each kind was heard, for tests and the console */
 	const heard: Partial<Record<SiegeFx["t"], number>> = {};
@@ -338,6 +358,7 @@ export function createDirector(host?: AudioHost) {
 			source.start(t);
 			const until = t + buffer.duration, own = { line, until, source };
 			speaking = own;
+			for (const v of voices) if (v.id === "shout" && v.end > t) ramp(v.out.gain, v.at.level * .28, t, .025);
 			source.onended = () => { source.disconnect(); if (speaking === own) speaking = undefined; };
 			heard.say = (heard.say ?? 0) + 1;
 			for (const [bus, level] of [[music.gain, musicVolume * MUSIC_BUS], [ambience.gain, AMBIENCE_BUS]] as const) {
@@ -635,7 +656,7 @@ export function createDirector(host?: AudioHost) {
 				const now = g.ctx.currentTime, before = called[e.who];
 				if (before !== undefined && now - before < HOARSE[e.who]) break;
 				const spot = e.who === "alarm" ? { level: Math.max(0.3, distanceGain(e.x - camera)), pan: panOf(e.x - camera) } : place(e.x);
-				if (play(e.t, spot, (k, t) => synth.shout(k, t, e.who))) called[e.who] = now;
+				if (play(e.t, spot, (k, t) => call(k, t, e.who))) called[e.who] = now;
 				break;
 			}
 			case "skill": play(e.t, place(e.x), (k, t) => synth.skill(k, t, e.kind)); break;
@@ -805,6 +826,7 @@ export function createDirector(host?: AudioHost) {
 			ambienceAt = now;
 			// a flock does not wait for its tape to be unpacked (once; after that the tape is kept)
 			void tape(RECORDED.flush.raw);
+			if (!tapes.has(CALLS.alarm[0])) for (const group of Object.values(CALLS)) for (const raw of group) void tape(raw);
 			rain = s.cave ? 0 : clamp01(s.rain);
 			wet = s.cave ? 0 : clamp01(s.wet ?? rain);
 			const fire = clamp01(s.fire);
@@ -847,7 +869,7 @@ export function createDirector(host?: AudioHost) {
 				if (morning && sea > 0.35) void tape(RECORDED.gull.raw);
 				const camp = !!s.camp && morning && !s.dawn && rift < .2 && !chase;
 				scatter("gear", camp, between(5, 14), synth.gear, between(-.52, .52));
-				scatter("effort", camp && fire > .2, between(10, 23), synth.effort, between(-.36, .36));
+				scatter("effort", camp && fire > .2 && !speaking, between(9, 17), (k, t) => call(k, t, "builders", true), between(-.36, .36));
 				scatter("afterRain", !rain && wet > .1 && wood > .35, between(.6, 2.2), synth.raindrop, between(-.65, .65));
 				scatter("canopy", morning && rift < .3 && wood > 0.45 && s.season !== "winter", between(6, 19), synth.bird, -0.32);
 				layer("birds", morning && s.season !== "winter" ? (s.season === "autumn" ? 0.24 : 0.36) * (1 + 0.6 * wood) * (1 - 0.7 * sea) * clamp01(1 - 1.65 * rift) * (1 - s.night) : 0);

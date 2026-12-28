@@ -289,7 +289,7 @@ export class SiegeEngine {
 	private react(e: SiegeFx) {
 		if (this.state.still) return;
 		const shaken = this.effects.handle(e, this.stageNow());
-		if (shaken) this.shake = Math.max(this.shake, shaken);
+		if (shaken && (e.t === "caveBlast" || e.t === "stoneHit" || e.t === "collapse")) this.shake = Math.max(this.shake, shaken);
 		if (e.t === "pounce") this.leap = 0;
 		if (e.t === "shake") this.shake = Math.max(this.shake, e.px);
 		const x = "x" in e && e.x !== undefined ? e.x * SIXTHS : 0, ground = this.state.ground * SIXTHS;

@@ -16,7 +16,7 @@ type Node = {
 	x: number; y: number; w: number; h: number;
 	m: M; alpha: number; clip: boolean;
 	fill: ReturnType<typeof parseColor>; edge: ReturnType<typeof parseColor>; edgeWidth: number;
-	url?: string; tag?: string; light?: LightKind; wind?: string; glow?: boolean; cold?: boolean; like?: number; smoke?: boolean;
+	url?: string; tag?: string; light?: LightKind; wind?: string; hit?: boolean; glow?: boolean; cold?: boolean; like?: number; smoke?: boolean;
 	/** its own for as long as it lives, so its flame wavers the same wherever the camera is */ seed: number;
 };
 export type Item = { layer: number; texture: Texture | null; x: number; y: number; w: number; h: number; flip: boolean; tilt: M | null; tint: number; alpha: number; /** rows he has sunk into himself as he breathes: they are left out over his legs, nothing is squeezed */ dip?: number; /** a raider: out of the light he is a black shape */ foe?: boolean };
@@ -33,7 +33,7 @@ export type Shot = {
 	/** the golden light: where on the screen, how strong (0 and up in whole steps), only on what is tagged for it */
 	glow?: { at: number[]; step: number; mark: boolean } | null;
 };
-type Ctx = { layer: number; alpha: number; clips: { m: M; box: Box }[]; wind?: string; seed: number; light?: { kind: LightKind; done: boolean }; hero?: "hero-walk" | "hero-run" | "hero-idle" | "hero-graze" | "hero-flap"; forest: boolean; shade: number; glow?: boolean; cold?: boolean; /** the row whose light it takes, when that is not its own */ like?: number };
+type Ctx = { layer: number; alpha: number; clips: { m: M; box: Box }[]; wind?: string; seed: number; light?: { kind: LightKind; done: boolean }; hero?: "hero-walk" | "hero-run" | "hero-idle" | "hero-graze" | "hero-flap"; forest: boolean; shade: number; hit?: boolean; glow?: boolean; cold?: boolean; /** the row whose light it takes, when that is not its own */ like?: number };
 
 const UNITS = LAYERS.indexOf("units"), BUILD = LAYERS.indexOf("build");
 /** the rows the buildings, the trees by the road and the stands are in */
@@ -91,7 +91,7 @@ export class Mirror {
 				else this.restyled.add(el);
 			}
 		});
-		this.observer.observe(host, { subtree: true, childList: true, attributes: true, attributeFilter: ["style", "class", "src", "d", "fill", "data-siege", "data-siege-light", "data-siege-wind", "data-siege-glow", "data-siege-cold", "data-siege-like", "data-siege-smoke"] });
+		this.observer.observe(host, { subtree: true, childList: true, attributes: true, attributeFilter: ["style", "class", "src", "d", "fill", "data-siege", "data-siege-light", "data-siege-wind", "data-siege-hit", "data-siege-glow", "data-siege-cold", "data-siege-like", "data-siege-smoke"] });
 	}
 
 	private make(el: Element): Node {
@@ -160,6 +160,7 @@ export class Mirror {
 		node.tag = el.dataset.siege;
 		node.light = el.dataset.siegeLight as LightKind | undefined;
 		node.wind = el.dataset.siegeWind;
+		node.hit = el.dataset.siegeHit === "yes";
 		node.glow = el.dataset.siegeGlow === "yes";
 		node.cold = el.dataset.siegeCold ? el.dataset.siegeCold === "yes" : undefined;
 		const like = LAYERS.indexOf(el.dataset.siegeLike as (typeof LAYERS)[number]);
@@ -220,9 +221,10 @@ export class Mirror {
 		let m = mul(parent, node.m);
 		if (node.tag === "rider") this.mounted = true;
 		if (node.smoke) this.chimney(mul(parent, node.m), node.w, shot);
-		if (node.tag || node.light || node.wind || node.glow || node.cold !== undefined || node.like !== undefined) {
+		if (node.tag || node.light || node.wind || node.hit || node.glow || node.cold !== undefined || node.like !== undefined) {
 			ctx = { ...ctx };
 			if (node.glow) ctx.glow = true;
+			if (node.hit && !shot.still) ctx.hit = true;
 			if (node.cold !== undefined) ctx.cold = node.cold;
 			if (node.like !== undefined) ctx.like = node.like;
 			const layer = LAYERS.indexOf(node.tag as (typeof LAYERS)[number]);
@@ -459,13 +461,13 @@ export class Mirror {
 			const rim = lit ? G.rimAmount * gold : living && h >= N.minHeight ? Math.max(N.rimAmount * shot.night * (foe ? 0.48 : 1), ctx.hero || foe ? 0 : N.sun.amount * (1 - shot.night)) : 0;
 			// a building cut off by its scaffold has no roof yet: snow lies only on a top that is there
 			const snow = (ctx.cold ?? kin === BUILD) && w >= px(9) && h >= px(9) && !field ? shot.snow : 0;
-			const texture = this.baker.get(url, crop, w, h, wind, field, lift, rim, rich, lit ? G.rim : shot.night < 0.3 ? N.sun.rim : shot.blood ? N.bloodRim : N.rim, snow);
+			const texture = this.baker.get(url, crop, w, h, wind, field, lift, rim, rich, lit ? G.rim : shot.night < 0.3 ? N.sun.rim : shot.blood ? N.bloodRim : N.rim, snow, ctx.hit);
 			const pad = texture ? (texture.width - w) / 2 : 0;
 			if (foe && shot.dark > 0.05) {
 				const at = eyeIn(url, crop);
 				if (at) this.shines.push({ texture: this.baker.eye(), x: x + (m[0] < 0 ? w - at[0] - EYE.w : at[0]), y: y + at[1], flip: false, alpha: alpha * shot.dark });
 			}
-			if (texture) this.items.push({ layer: ctx.layer, texture, x: x - pad, y, w: texture.width, h, flip: m[0] < 0, tilt: null, tint, alpha, foe, ...(ctx.hero === "hero-graze" && !shot.still && Math.sin(shot.time * 2.3) > .55 ? { dip: 1 } : breathes || (ctx.hero && shot.heaves) ? { dip: Math.max(1, Math.round(h * (1 - squash))) } : {}) });
+			if (texture) this.items.push({ layer: ctx.layer, texture, x: x - pad, y, w: texture.width, h, flip: m[0] < 0, tilt: null, tint, alpha, foe: foe && !ctx.hit, ...(ctx.hero === "hero-graze" && !shot.still && Math.sin(shot.time * 2.3) > .55 ? { dip: 1 } : breathes || (ctx.hero && shot.heaves) ? { dip: Math.max(1, Math.round(h * (1 - squash))) } : {}) });
 		}
 		if (ctx.light?.kind === "window") {
 			if (ctx.light.done) return;

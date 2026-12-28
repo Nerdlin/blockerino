@@ -1,3 +1,4 @@
+import { useHitFlash } from "./useHitFlash";
 import { campNow, setTimeout, clearTimeout, setInterval, clearInterval } from "@/constants/CampTime";
 import { siegeTag, useSiegeEngineOn } from "@/siege-engine/tag";
 import { BREATH_BITE_MS, BREATH_BURNS, burnsAt, GLOOM_LAG, GLOOM_PACE, GLOOM_REACH, pounce, POUNCE_DAMAGE, POUNCE_REACH, small } from "@/constants/MountPowers";
@@ -87,10 +88,12 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 	const told = useRef(slain);
 	told.current = slain;
 	/** Every blow comes through here, whoever deals it. */
+	const pulse = useHitFlash(!quiet);
 	const hurt = useRef((damage: number) => { void damage; });
 	hurt.current = damage => {
 		const man = current.current;
 		if (man.fallen || home || gone || (man.stage !== "walk" && man.stage !== "attack")) return;
+		if (damage > 0) pulse.hit();
 		man.hits += damage;
 		if (man.hits < hp) { setHits(man.hits); return; }
 		man.fallen = true;
@@ -371,12 +374,6 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 		foes.set(foeKey, { kind, at: () => (fade.value < .5 ? null : seenAt()), left: () => (current.current.fallen ? 0 : hp - current.current.hits), urgent: () => laden, hurt: n => hurt.current(n), chill: () => { cold.value = campNow() + CHILL.ms; }, cold: () => campNow() < cold.value || (!!ward?.ice && rimePace(kind, (seenAt() - ward.gate) * ward.out) < 1) });
 		return () => { foes.delete(foeKey); };
 	}, [foes, foeKey, alive, fade, x, laden, cold, ward]);
-	const struck = useRef(0);
-	useEffect(() => {
-		// every blow that does not finish it knocks it back for a moment; in the style only, the walk goes on
-		if (hits > struck.current && !quiet) recoil.value = withSequence(withTiming(-(endAt > startAt ? 1 : -1) * .6, { duration: 45 }), withTiming(0, { duration: 45 }));
-		struck.current = hits;
-	}, [hits]);
 	const eff: GreedStage = fallen && stage !== "away" ? "die" : stage;
 	/** the day has come and he is still on his feet: back into the dark with him */
 	const flees = eff === "die" && !fallen;
@@ -530,7 +527,7 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 	return (
 		<>
 			<Animated.View testID={dirX === 1 ? "camp-invader-west" : "camp-invader-east"} style={[styles.actor, foeBox(scale), { top: (GROUND - MONSTER_SIZE) * scale }, style]}>
-				<View testID={"camp-"+kind}>
+				<View {...siegeTag({ siegeHit: pulse.lit ? "yes" : undefined })} testID={"camp-"+kind}>
 					<FoeArt kind={skin} act={shown} scale={scale} frame={fallen ? frame : seen} />
 					{spell?.kind === "frost" && !fallen && kind !== "brute" && <Ice numb={numb} scale={scale} />}
 				</View>

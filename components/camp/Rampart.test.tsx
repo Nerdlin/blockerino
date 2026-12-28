@@ -54,7 +54,7 @@ it("cracks, loses chips and falls, telling the world of each blow", async () => 
 		await act(async () => tree.update(wall(.2)));
 		expect(count(tree, "rampart-impact")).toBeGreaterThan(0);
 		expect(count(tree, "rampart-chip")).toBe(6);
-		expect(heard).toEqual([{ t: "wallBlow", x: 100, breach: false, wood: false, out: -1 }, { t: "shake", px: 2 }]);
+		expect(heard).toEqual([{ t: "wallBlow", x: 100, breach: false, wood: false, out: -1 }]);
 		await act(async () => { jest.advanceTimersByTime(500); });
 		expect(count(tree, "rampart-chip")).toBe(0);
 		await act(async () => tree.update(wall(.7)));
