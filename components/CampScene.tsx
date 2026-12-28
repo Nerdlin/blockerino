@@ -46,7 +46,7 @@ import { campGone, lastGuard } from "@/constants/Edge";
 import { bareGround, clearOfThings, edgeTrees, enclosedTrees, goneGrowth, openPlots, orderAxe, roadOf, TREE_REACH, yardGlades } from "@/constants/Axe";
 import { glowTargets } from "@/constants/Glow";
 import type { Line } from "@/constants/Narrator";
-import { activeLevels, atHall, FARM_TIER, farmed as anyFarm, frontWalls, heightsOf, innerWalls, kindOf, MANOR_TIER, nextStep, pinHeights, plotOf, raiseSite, SITE_REACH, siteX, SITES, TOOL_COST, standsOf as standingOf, toolsOf, type Site, type Tool } from "@/constants/Works";
+import { activeLevels, atHall, FARM_TIER, farmed as anyFarm, frontWalls, heightsOf, innerWalls, kindOf, MANOR_TIER, nextStep, pinHeights, plotOf, raiseSite, SITE_REACH, siteX, SITES, TOOL_COST, standsOf as standingOf, toolsOf, towerX, type Site, type Tool } from "@/constants/Works";
 import type { Outline } from "@/constants/RaiseArt";
 import { Raise, Scaffold, usePast } from "./camp/Raise";
 import { GridArt, GridThing, Stall } from "./camp/GridArt";
@@ -239,7 +239,7 @@ function Campfire({ x, scale, animate }: { x: number; scale: number; animate: bo
 /** rows of the pikemen's stall above its counter */
 const COUNTER = 32;
 const nobody: Stray[] = [];
-const NO_HEIGHTS: Record<Site, number> = { west: 0, east: 0, tower: 0, p1: 0, p2: 0, p4: 0, p5: 0, p6: 0, p8: 0, p9: 0, p10: 0, p12: 0, p13: 0 };
+const NO_HEIGHTS: Record<Site, number> = { west: 0, east: 0, tower: 0, yard: 0, p1: 0, p2: 0, p4: 0, p5: 0, p6: 0, p8: 0, p9: 0, p10: 0, p12: 0, p13: 0 };
 /** A building going up: which one, how the camp stood before, and when the hammers begin and end. Of the walls and the towers only the one at `site` grows, from `from`. */
 export type Rise = { id: BuildingId; site?: Site; from: number; before: Record<BuildingId, number> } & Progress;
 /** What is paid for on this island and not done yet, as the picture needs it: a scaffold that waits, or one with a builder before it. */
@@ -264,7 +264,7 @@ function raisedBox({ id, site }: Pick<Rise, "id" | "site">, levels: Record<Build
 		const w = rampartWidth(heights[site]);
 		return { x: wallEdge(site, heights) + (site === "west" || site === "p2" || site === "p8" ? w / 2 : -w / 2), w, h: SIZE.wall(heights[site]) };
 	}
-	if (id === "tower" && site) return { x: site === "tower" ? SITE.tower : plots[plotOf(site)].x, w: 9, h: SIZE.tower(heights[site]) };
+	if (id === "tower" && site) return { x: towerX(site), w: 9, h: SIZE.tower(heights[site]) };
 	return keepBox(levels);
 }
 /** What stands before the rider and can be raised: a wall, a tower, or one of the three yards of the village. */
@@ -898,7 +898,7 @@ function SurfaceScene({
 	const island = islandOf(own ? front : freshFront);
 	const islandId = islandNumber(own ? front.island : 1);
 	const missionName = nameOf(mission), deedName = nameOf(wanted);
-	function nameOf(mission: Mission | null): string { return !mission || !shop?.expedition ? "" : mission==="pier" ? t("camp.pier") : mission==="beast" ? t("camp.hero.item.mount."+(beastOf(front) ?? "stag")) : mission==="shrine"?(language==="ru"?{speed:"Лучники",shield:"Строители",harvest:"Фермеры",charge:"Рыцари"}:{speed:"Archers",shield:"Builders",harvest:"Farmers",charge:"Knights"})[island.shrine]:
+	function nameOf(mission: Mission | null): string { return !mission || !shop?.expedition ? "" : mission==="pier" ? t("camp.pier") : mission==="beast" ? t("camp.hero.item.mount."+(beastOf(front) ?? "stag")) : mission==="shrine"?t("camp.statue."+island.shrine):
      mission==="sage"||mission==="tower"?(language==="ru"?{watch:"Баллиста",guard:"Рог сбора",baker:"Пекарня",groom:"Конюшня"}:{watch:"Ballista",guard:"Rally horn",baker:"Bakery",groom:"Stable"})[mission==="tower"?brought(front)??island.sage:island.sage]:shop.expedition.labels[mission]; }
 	const inset = island.inset;
 	// the crossing runs on one clock: the ship and the rider on her deck both move by voyageX
@@ -2116,6 +2116,7 @@ function SurfaceScene({
 		: !hammers && (trunk >= 0 && axe?.tree === trunk || plot >= 0 && job?.index === plot || near === "hall" && !!workAt(front, HALL)) ? t("camp.need.hammer") : plotNeeds ? t("camp.need." + plotNeeds) : typeof lotOffer === "string" ? lotOffer
 		: byScythes && noScythe ? t("camp.need.scythe." + noScythe)
 		: tool && toolNeeds(front, levels, tool) ? t("camp.need." + toolNeeds(front, levels, tool))
+		: spot === "shrine" && own && blessing(front, island.shrine) ? t("camp.statue." + island.shrine)
 		: spot === "stocks" && !front.boat ? (front.launch ? t("camp.ship.rolls") : yard.busy ? t("camp.ship.work") : !hammers ? t("camp.ship.wall") : yard.ready && front.hp.west ? t("camp.ship.portal") : "")
 		: (spot === "bell" || spot === "boat") && !front.boat ? t("camp.ship.none") : boarding && (spot === "bell" || spot === "boat") ? t("camp.ship.crew")
 		: slot === "bomb" && own && tier >= 5 && !front.detonated && !front.bomb ? t("camp.need.bomb", { n: bombNeeds(front, tier).map(need => t(`camp.need.${need}`)).join(", ") })
@@ -2720,7 +2721,7 @@ const SWING_MS = 560;
 const noWounds: Partial<Record<Flank, number>> = {};
 const NO_RUNES: Rune[] = [];
 /** the middle of every tower */
-const TOWERS_AT = { tower: SITE.tower, p1: plots[1].x, p4: plots[4].x, p6: plots[6].x, p9: plots[9].x, p10: plots[10].x, p13: plots[13].x };
+const TOWERS_AT = { tower: SITE.tower, yard: SITE.yard, p1: plots[1].x, p4: plots[4].x, p6: plots[6].x, p9: plots[9].x, p10: plots[10].x, p13: plots[13].x };
 
 
 const WorldSides = React.memo(function WorldSides({ bowsLeft, hammersLeft, scythes, kept, heights, tier, portals, farmed = false, warned = false, own = false, broken = false, island = 1, rises, works, blood, land, westWear, eastWear, inset, crop, rifts, hasEngine, season, depth, skyRows, districts, cavern, spawning, dark, snow, follow, view, levels, styles, earned, scale, animate }: { /** what can still be bought at the two stalls; not told of another player's camp */ bowsLeft?: number; hammersLeft?: number; /** those that hang on the rack of the third, paid for */ scythes?: number; /** how high every wall and tower stands */ heights: Record<Site, number>; /** the same as written in the save: a ruin remembers its height there */ kept?: Partial<Record<Site, number>>; tier: number; /** where every portal stands or stood */ portals: ReturnType<typeof riftSites>; /** the pier lies broken */ broken?: boolean; /** the last trees that hide the merchant's camp are marked */ farmed?: boolean; /** the last trees that hide the vagrants are marked */ warned?: boolean; rises: readonly Rise[]; /** the same with the yards of the village */ works: readonly Work[]; /** the ship of this rider lies on the stocks here */ own?: boolean; /** 1..5: its wood */ island?: number; blood:boolean; land: Clearing; westWear: number; eastWear: number; depth: number; skyRows: number; inset: number; crop: SharedValue<number>; rifts: RiftHealth; hasEngine: boolean; season: ReturnType<typeof siegeSeason>; districts?: Districts; cavern?: boolean; spawning: boolean; dark: boolean; snow: boolean; follow: SharedValue<number>; view: number; levels: Record<BuildingId, number>; styles?: CampStyles; earned: number; scale: number; animate: boolean }) {
@@ -2925,6 +2926,9 @@ const WorldSides = React.memo(function WorldSides({ bowsLeft, hammersLeft, scyth
 			{own && <Spot name="stream" testID="mill-stream" season={season} scale={scale} x={SITE.mill - 4} ms={animate && live && season !== "winter" ? 150 : 0} floor={GROUND_Y + 20 / 6} tag={siegeTag({ siege: "bank", siegeGlow: "yes" })} />}
 			{/* a boulder where the tower of the castle will be built upon it */}
 			{!heights.tower && <Spot name="boulder" testID="tower-boulder" x={SITE.tower} floor={GROUND_Y + 1 / 6} season={season} scale={scale} tag={siegeTag({ siege: "build", siegeGlow: "yes" })} />}
+			{/* the same behind the western gate, with a tower of its own */}
+			{heights.yard ? <LiftedTower x={SITE.yard} level={heights.yard} rise={rises.find(it => it.site === "yard")} look={styles?.tower ?? "classic"} scale={scale} season={season} quiet={!animate} />
+				: own && <Spot name="boulder" testID="yard-boulder" x={SITE.yard} floor={GROUND_Y + 1 / 6} season={season} scale={scale} tag={siegeTag({ siege: "build", siegeGlow: "yes" })} />}
 			{/* the ground of the workshop is marked out as soon as the builders have time for it */}
 			{own && !districts?.forge && tier >= FARM_TIER && !shopStands({ land }, "forge", tier) && <Spot name="scaffold" testID="forge-ground" x={SITE.forge} season={season} scale={scale} tag={siegeTag({ siege: "back", siegeGlow: "yes" })} />}
 			{DISTRICTS.map(id => {

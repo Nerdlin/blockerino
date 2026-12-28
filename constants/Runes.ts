@@ -11,12 +11,12 @@ export const RUNES: readonly Rune[] = ["fire", "ice", "bolt", "gold"];
 export type Shards = Partial<Record<Rune, number>>;
 /** What a rune can be set into: every wall and tower (Works.ts), the mill by the castle and the farms on the plots. */
 export type RuneSite = Site | "mill" | "p0" | "p3" | "p7" | "p11";
-export const RUNE_SITES: readonly RuneSite[] = ["west", "east", "tower", "p1", "p2", "p4", "p5", "mill", "p0", "p3", "p6", "p7", "p8", "p9", "p10", "p11", "p12", "p13"];
+export const RUNE_SITES: readonly RuneSite[] = ["west", "east", "tower", "yard", "p1", "p2", "p4", "p5", "mill", "p0", "p3", "p6", "p7", "p8", "p9", "p10", "p11", "p12", "p13"];
 /** `left`: mornings until it is used up; without it the rune stays. */
 export type Setting = { kind: Rune; left?: number };
 export type Settings = Partial<Record<RuneSite, Setting>>;
 type Kind = "wall" | "tower" | "farm";
-export const runeKind = (site: RuneSite): Kind => (site === "mill" || site === "p0" || site === "p3" || site === "p7" || site === "p11" ? "farm" : site === "tower" || site === "p1" || site === "p4" || site === "p6" || site === "p9" || site === "p10" || site === "p13" ? "tower" : "wall");
+export const runeKind = (site: RuneSite): Kind => (site === "mill" || site === "p0" || site === "p3" || site === "p7" || site === "p11" ? "farm" : site === "tower" || site === "yard" || site === "p1" || site === "p4" || site === "p6" || site === "p9" || site === "p10" || site === "p13" ? "tower" : "wall");
 const FITS: Readonly<Record<Kind, readonly Rune[]>> = { tower: ["fire", "ice", "bolt", "gold"], wall: ["fire", "ice", "bolt"], farm: ["gold"] };
 export const fits = (site: RuneSite, rune: Rune) => FITS[runeKind(site)].includes(rune);
 

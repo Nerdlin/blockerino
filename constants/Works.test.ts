@@ -35,7 +35,7 @@ describe("every wall by itself", () => {
 		const land = { cleared: 63, built: 63 };
 		expect(new Set(Object.values(heightsOf(on({ land }), L(3, 3))))).toEqual(new Set([3, 0]));
 		const { front, levels } = pay(on({ land }), L(3, 3), "p5");
-		expect(heightsOf(front, levels)).toEqual({ west: 3, east: 3, tower: 3, p1: 3, p2: 3, p4: 3, p5: 4, p6: 0, p8: 0, p9: 0, p10: 0, p12: 0, p13: 0 });
+		expect(heightsOf(front, levels)).toEqual({ west: 3, east: 3, tower: 3, yard: 0, p1: 3, p2: 3, p4: 3, p5: 4, p6: 0, p8: 0, p9: 0, p10: 0, p12: 0, p13: 0 });
 	});
 	it("does not lift the others while the order is on its way", () => {
 		const pinned = pinHeights(on({ land: { cleared: 63, built: 63 } }), L(2, 2));

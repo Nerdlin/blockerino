@@ -8,11 +8,11 @@ import { FARM_BITS, FARM_MASK, plots } from "./Frontier";
 // `levels` of the camp is the best the builders have made so far (that is what the account keeps); how high each of them
 // stands on this island is kept with the expedition, in `front.heights`.
 
-/** The inner wall of either side, the tower of the castle, and what was built on a plot (its number in Frontier.plots). */
-export type Site = "west" | "east" | "tower" | "p1" | "p2" | "p4" | "p5" | "p6" | "p8" | "p9" | "p10" | "p12" | "p13";
+/** The inner wall of either side, the tower of the castle, the one behind the western gate (`yard`), and what was built on a plot (its number in Frontier.plots). */
+export type Site = "west" | "east" | "tower" | "yard" | "p1" | "p2" | "p4" | "p5" | "p6" | "p8" | "p9" | "p10" | "p12" | "p13";
 export type Heights = Partial<Record<Site, number>>;
-export const SITES: readonly Site[] = ["west", "east", "tower", "p1", "p2", "p4", "p5", "p6", "p8", "p9", "p10", "p12", "p13"];
-export const WALL_SITES: readonly Site[] = ["west", "east", "p2", "p5", "p8", "p12"], TOWER_SITES: readonly Site[] = ["tower", "p1", "p4", "p6", "p9", "p10", "p13"];
+export const SITES: readonly Site[] = ["west", "east", "tower", "yard", "p1", "p2", "p4", "p5", "p6", "p8", "p9", "p10", "p12", "p13"];
+export const WALL_SITES: readonly Site[] = ["west", "east", "p2", "p5", "p8", "p12"], TOWER_SITES: readonly Site[] = ["tower", "yard", "p1", "p4", "p6", "p9", "p10", "p13"];
 type Kind = "wall" | "tower";
 export const kindOf = (site: Site): Kind => (WALL_SITES.includes(site) ? "wall" : "tower");
 /** The plot a site stands on, or -1 for what belongs to the castle. */
@@ -31,7 +31,8 @@ export function heightOf(front: Land, levels: Levels, site: Site): number {
 		// a lookout may go up in the wood before the tower of the castle does
 		return Math.max(1, Math.min(front.heights?.[site] ?? best, Math.max(1, best)));
 	}
-	return Math.max(0, Math.min(front.heights?.[site] ?? best, best));
+	// a camp from before there was a place for the tower behind the western gate has none
+	return Math.max(0, Math.min(front.heights?.[site] ?? (site === "yard" ? 0 : best), best));
 }
 export const heightsOf = (front: Land, levels: Levels) => Object.fromEntries(SITES.map((site) => [site, heightOf(front, levels, site)])) as Record<Site, number>;
 
@@ -67,11 +68,13 @@ export function nextStep(front: Land, levels: Levels, site: Site): Step | "first
 	return { to, lead: to > levels[kind], price: BUILDING_COSTS[kind][to - 1] };
 }
 
+/** The middle of a tower. */
+export const towerX = (site: Site) => (site === "tower" || site === "yard" ? SITE[site] : plots[plotOf(site)].x);
 /** Where the rider stops to pay for it, and how near he has to be. */
 export function siteX(site: Site, walls: Sides): number {
 	const plot = plotOf(site);
 	if (plot >= 0) return plots[plot].x;
-	if (site === "tower") return SITE.tower;
+	if (site === "tower" || site === "yard") return SITE[site];
 	const { west, east } = borders({ west: Math.max(1, walls.west), east: Math.max(1, walls.east) });
 	return site === "west" ? west + 3.7 : east - 3.7;
 }

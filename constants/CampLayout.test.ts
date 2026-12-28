@@ -30,6 +30,8 @@ function footprints({ wall, built, district, engine, ring }: { wall: number; bui
 	const things: Foot[] = [
 		around("keep", KEEP_X, keepFor({ any: built }).w),
 		around("tower", SITE.tower, 8.6),
+		// with the outer western wall lost the engine is rolled back to the inner one, and stands before this tower
+		...(engine && west > 200 ? [] : [around("yard tower", SITE.yard, 8.6)]),
 		around("treasury", SITE.treasury, 6.4),
 		around("anvil", SITE.anvil, 3.3), around("bomb", SITE.bomb, 3.3),
 		around("bakery", SITE.bakery, SPOTS.bakery[2] / SPOTS.bakery[5]), 		// the shops of the outer ground stand once the outer wall does; the engine rolls with the line of the walls
@@ -130,6 +132,17 @@ it("raises the walls level by level without squeezing their bricks", () => {
 		expect(left + SCAFFOLD.w).toBeGreaterThan(west);
 		expect(right).toBeLessThan(east);
 	}
+});
+
+it("has a tower behind either gate of the village, each at a man's distance from its wall", () => {
+	for (let wall = 1; wall <= 6; wall++) {
+		const { west, east } = borders(wall);
+		const gaps = [SITE.yard - 4.3 - (west + wallWidth(wall)), east - wallWidth(wall) - (SITE.tower + 4.3)];
+		for (const gap of gaps) { expect(gap).toBeGreaterThan(-.35); expect(gap).toBeLessThan(30); }
+	}
+	// he pays for the wall and for the tower at places of their own, and the scythes are a third one
+	expect(SITE.yard - (borders(6).west + 3.7)).toBeGreaterThan(5.8);
+	expect(STANDS.scythe.x - SITE.yard).toBeGreaterThan(5.8);
 });
 
 it("lets the rider reach every station of the yard on its own", () => {

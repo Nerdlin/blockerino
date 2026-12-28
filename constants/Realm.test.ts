@@ -67,8 +67,8 @@ describe("a squad for the other flank", () => {
 		const moved = shiftSquad(four, "east");
 		expect(moved.squads!.filter((s) => s.side === "east")).toHaveLength(3);
 		expect(moved.squads).toHaveLength(SQUADS_MOST);
-		expect([shieldsLeft(moved, "west"), canPayAt(moved, "westShield", 3)]).toEqual([0, false]);
-		expect([shieldsLeft(shiftSquad(both, "east"), "west"), canPayAt(shiftSquad(both, "east"), "westShield", 3)]).toEqual([1, true]);
+		expect([shieldsLeft(moved, "west"), canPayAt(moved, "westShield", 4)]).toEqual([0, false]);
+		expect([shieldsLeft(shiftSquad(both, "east"), "west"), canPayAt(shiftSquad(both, "east"), "westShield", 4)]).toEqual([1, true]);
 		expect(restoreFront(encodeFront(moved), 10).squads).toEqual(moved.squads);
 	});
 	it("stands on either side of the door, clear of the hall and of the shields", () => {

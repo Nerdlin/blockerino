@@ -77,9 +77,9 @@ it("a wall of ice holds them at its gate, a wall that has flared up stops them",
 	expect([wardPace({ ...ward, stunned: now + 9 }, "raider", 114, now, 0), wardPace({ ...ward, stunned: now + 9 }, "brute", 114, now, 0), wardPace({ ...ward, stunned: now + 9 }, "flyer", 114, now, 0)]).toEqual([0, .35, 1]);
 });
 
-const heights = { west: 4, east: 4, tower: 4, p1: 0, p2: 4, p4: 0, p5: 0, p6: 0, p8: 0, p9: 0, p10: 0, p12: 0, p13: 0 }, life = { heroX: { value: 300 } as never, scale: 8, live: false };
+const heights = { west: 4, east: 4, tower: 4, yard: 0, p1: 0, p2: 4, p4: 0, p5: 0, p6: 0, p8: 0, p9: 0, p10: 0, p12: 0, p13: 0 }, life = { heroX: { value: 300 } as never, scale: 8, live: false };
 it("is seen in the building it was set into, and is gone with it", async () => {
-	const dress = (more: object) => <RuneDress runes={{ tower: { kind: "ice" }, p1: { kind: "fire" }, p2: { kind: "bolt" }, mill: { kind: "gold", left: 1 } }} thorns heights={heights} edges={{ west: 260, east: 392, p2: 115, p5: 480, p8: 98, p12: 592 }} damage={{ p2: 0, east: 0 }} towers={{ tower: 354, p1: 148, p4: 452, p6: 127.5, p9: 63.25, p10: 566, p13: 646 }} farms={{ mill: 236 }} {...life} {...more} />;
+	const dress = (more: object) => <RuneDress runes={{ tower: { kind: "ice" }, p1: { kind: "fire" }, p2: { kind: "bolt" }, mill: { kind: "gold", left: 1 } }} thorns heights={heights} edges={{ west: 260, east: 392, p2: 115, p5: 480, p8: 98, p12: 592 }} damage={{ p2: 0, east: 0 }} towers={{ tower: 354, yard: 265, p1: 148, p4: 452, p6: 127.5, p9: 63.25, p10: 566, p13: 646 }} farms={{ mill: 236 }} {...life} {...more} />;
 	let tree!: TestRenderer.ReactTestRenderer;
 	await act(async () => { tree = TestRenderer.create(dress({})); });
 	expect(["rune-tower-ice", "rune-tower-fire", "rune-wall-bolt", "rune-wall-thorns", "rune-farm-gold"].map(id => has(tree, id))).toEqual([true, false, true, true, true]);

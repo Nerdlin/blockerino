@@ -83,7 +83,7 @@ describe("the vows", () => {
 		const poor = reign(["purse"]);
 		expect([1, 2, 3, 6].map((n) => hirePrice(poor, n))).toEqual([2, 3, 4, 8]);
 		expect([1, 2, 3, 6].map((n) => hirePrice({ ...poor, edict: "thrift" }, n))).toEqual([1, 2, 2, 5]);
-		expect(purchaseAt(poor, "westShield", 3, 1, 1).squads).toHaveLength(1);
+		expect(purchaseAt(poor, "westShield", 4, 1, 1).squads).toHaveLength(1);
 	});
 	it("has its words in both languages, without long dashes", () => {
 		expect(Object.keys(endless.ru).sort()).toEqual(Object.keys(endless.en).sort());

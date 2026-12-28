@@ -94,7 +94,7 @@ function sound(front: Front, marching: number | undefined): boolean {
 		(s.side !== "west" && s.side !== "east") || !integer(s.archers, 4) || !integer(s.armour, 6))) return false;
 	const strays = front.strays ?? [];
 	if (!Array.isArray(strays) || strays.length > 14 || new Set(strays.map(s => s.key)).size !== strays.length ||
-		strays.some(s => !/^(west|east|crew|field|hunter|hand[0-2]|farm[0-5]|tower(?:[0-6]|9|10|13)(?::[12])?|gunner[01])$/.test(s.key) || !["bow", "hammer", "scythe"].includes(s.tool) || !location(s.x))) return false;
+		strays.some(s => !/^(west|east|crew|field|hunter|hand[0-2]|farm[0-5]|tower(?:[0-6]|9|10|13|yard)(?::[12])?|gunner[01])$/.test(s.key) || !["bow", "hammer", "scythe"].includes(s.tool) || !location(s.x))) return false;
 	if (front.forging && (!integer(front.forging.start) || !integer(front.forging.index, teams.length - 1))) return false;
 	if (front.assault) {
 		const order = front.assault;

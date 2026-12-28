@@ -89,5 +89,5 @@ export function progressOf(it: { due?: number; left?: number; pace?: number }, f
 
 const whole = (n: unknown) => Number.isSafeInteger(n) && (n as number) >= 0;
 export const worksValid = (works: Front["works"]) => works === undefined || (Array.isArray(works) && works.length <= 24 && new Set(works.map((it) => it?.id)).size === works.length
-	&& works.every((it) => !!it && /^(west|east|tower|hall|mill|forge|range|p\d{1,2})$/.test(it.id) && Number.isFinite(it.x) && whole(it.from) && it.from <= 6 && whole(it.left) && whole(it.due ?? 0)
+	&& works.every((it) => !!it && /^(west|east|tower|yard|hall|mill|forge|range|p\d{1,2})$/.test(it.id) && Number.isFinite(it.x) && whole(it.from) && it.from <= 6 && whole(it.left) && whole(it.due ?? 0)
 		&& (it.pace === undefined || (it.pace >= 1 && it.pace <= 4)) && (it.was === undefined || (Array.isArray(it.was) && it.was.length === 4 && it.was.every(whole)))));

@@ -109,10 +109,10 @@ export function RuneOffer({ runes, title, about, onPick, style }: { runes: reado
 /** Every building of this island with a rune in it, over the pictures of the buildings and behind the people. `thorns`: before every wall that is stormed. */
 export const RuneDress = React.memo(function RuneDress({ runes, thorns, heights, edges, damage, towers, farms, ...life }: Life & {
 	runes?: Settings; thorns: boolean; heights: Record<Site, number>; /** the outer foot of every wall */ edges: Readonly<Record<"west" | "east" | "p2" | "p5" | "p8" | "p12", number>>;
-	/** how far the wall that is stormed is gone, by its site */ damage: Partial<Record<Site, number>>; /** the middle of every tower, and of every farm that stands */ towers: Readonly<Record<"tower" | "p1" | "p4" | "p6" | "p9" | "p10" | "p13", number>>; farms: Partial<Record<RuneSite, number>>;
+	/** how far the wall that is stormed is gone, by its site */ damage: Partial<Record<Site, number>>; /** the middle of every tower, and of every farm that stands */ towers: Readonly<Record<"tower" | "yard" | "p1" | "p4" | "p6" | "p9" | "p10" | "p13", number>>; farms: Partial<Record<RuneSite, number>>;
 }) {
 	return <>
-		{(["tower", "p1", "p4", "p6", "p9", "p10", "p13"] as const).map((site) => runes?.[site] && heights[site] > 0 && <TowerRune key={site + runes[site]!.kind} x={towers[site]} level={heights[site]} kind={runes[site]!.kind} {...life} />)}
+		{(["tower", "yard", "p1", "p4", "p6", "p9", "p10", "p13"] as const).map((site) => runes?.[site] && heights[site] > 0 && <TowerRune key={site + runes[site]!.kind} x={towers[site]} level={heights[site]} kind={runes[site]!.kind} {...life} />)}
 		{(["west", "p2", "east", "p5", "p8", "p12"] as const).map((site) => {
 			const kind = runes?.[site]?.kind, spikes = thorns && damage[site] !== undefined;
 			// a wall that is nearly down has lost its crown

@@ -20,7 +20,7 @@ import { StyleSheet, View } from "react-native";
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withTiming, type SharedValue } from "react-native-reanimated";
 import { TOWER_ARCHERS, farmExtra, towerPace, type CampState, type StyleId } from "@/constants/Camp";
-import { TOWER_SITES, TOWER_REACH, onWatch, catchesOf, activeFarm, activeLevels, FARM_TIER, frontWalls, heightsOf, innerWalls, plotOf, toolsOf, type Site } from "@/constants/Works";
+import { TOWER_SITES, TOWER_REACH, onWatch, catchesOf, activeFarm, activeLevels, FARM_TIER, frontWalls, heightsOf, innerWalls, plotOf, toolsOf, towerX, type Site } from "@/constants/Works";
 import { archerCount, knightCount, monsterCount, residentCount, towerPerchRow } from "@/constants/CampLife";
 import { type HeroWear, heroSheets } from "@/constants/CampHero";
 import { PEOPLE, type PeopleSheet } from "@/constants/CampPeople";
@@ -255,7 +255,7 @@ export function CampWorldLife({ heights: built, bowsHeld, hammersHeld, mill = 0,
   const alert=live.length>0;
 	/** a tower by its site: how high it is, whether the builders are at it, and where its archer is, up there or on the ground beside it */
 	const towerAt = (site: Site) => {
-		const level = Math.max(1, heights[site]), x = site === "tower" ? SITE.tower : plots[plotOf(site)].x, up = raising.find(it => it.site === site && it.start !== undefined), busy = !!up;
+		const level = Math.max(1, heights[site]), x = towerX(site), up = raising.find(it => it.site === site && it.start !== undefined), busy = !!up;
 		const spot = x + (x < SITE.keep ? 5.6 : -5.6);
 		return { site, level, x, busy, was: up ? up.from : level, spot, manX: busy ? spot : x + towerMiddle(level, towerLook), row: busy ? GROUND : towerFloor(level, towerLook) };
 	};
@@ -327,7 +327,7 @@ export function CampWorldLife({ heights: built, bowsHeld, hammersHeld, mill = 0,
 		const spot = rear ? (x < SITE.keep ? leftWall + 6 : rightWall - 6) : at.spot;
 		const n = TOWER_ARCHERS[busy ? Math.max(1, was) : level] ?? 1;
 		const seats = Array.from({length:n}, (_,seat) => ({
-			id: "tower" + plotOf(site) + (seat ? ":" + seat : ""), offset: (seat - (n - 1) / 2) * (n === 3 ? 1.4 : 1.9), compact: n === 3,
+			id: "tower" + (site === "yard" ? site : plotOf(site)) + (seat ? ":" + seat : ""), offset: (seat - (n - 1) / 2) * (n === 3 ? 1.4 : 1.9), compact: n === 3,
 		})).filter(({id}) => !gone[id]);
 		return seats.map(({id, offset, compact}, i) => ({...at, spot, id, offset, compact, rear, top: i === seats.length - 1, manX: at.manX + offset}));
 	});

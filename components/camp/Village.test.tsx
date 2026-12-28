@@ -144,7 +144,7 @@ it("mans every forward deck, leaves rear decks and returns after a breach", asyn
 });
 
 it("sends the archer of a tower down while the builders are at it, and up again to the new platform", async () => {
-	const land = { cleared: 2, built: 2 }, high = (p1: number) => ({ west: 3, east: 3, tower: 3, p1, p2: 0, p4: 0, p5: 0, p6: 0, p8: 0, p9: 0, p10: 0, p12: 0, p13: 0 });
+	const land = { cleared: 2, built: 2 }, high = (p1: number) => ({ west: 3, east: 3, tower: 3, yard: 0, p1, p2: 0, p4: 0, p5: 0, p6: 0, p8: 0, p9: 0, p10: 0, p12: 0, p13: 0 });
 	const at = (raising: { site: "p1"; from: number; start: number }[], p1: number) => scene({ land }, { heights: high(p1), raising });
 	const tree = await show(at([], 2));
 	expect(count(tree, "tower-archer")).toBe(3);

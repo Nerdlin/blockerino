@@ -36,16 +36,16 @@ describe("the vagrants and the house for hire", () => {
 });
 
 describe("the squads", () => {
-	it("sells two shields a side once the keep is big enough", () => {
+	it("sells two shields a side once the castle is of stone", () => {
 		let front = freshFront;
-		expect(canPayAt(front, "westShield", 1)).toBe(false);
+		for (const tier of [1, 2, 3]) expect(canPayAt(front, "westShield", tier)).toBe(false);
 		for (let i = 0; i < SHIELDS; i++) {
-			expect(canPayAt(front, "westShield", 2)).toBe(true);
-			front = purchaseAt(front, "westShield", 2, 100, 296);
+			expect(canPayAt(front, "westShield", 4)).toBe(true);
+			front = purchaseAt(front, "westShield", 4, 100, 296);
 		}
 		expect(front.squads).toHaveLength(SHIELDS);
-		expect(canPayAt(front, "westShield", 2)).toBe(false);
-		expect(canPayAt(front, "eastShield", 2)).toBe(true);
+		expect(canPayAt(front, "westShield", 4)).toBe(false);
+		expect(canPayAt(front, "eastShield", 4)).toBe(true);
 	});
 	it("lets a knight wear more coins than a squire, and takes them before anything else", () => {
 		expect(wears({ knight: true })).toBeGreaterThan(wears({ knight: false }));

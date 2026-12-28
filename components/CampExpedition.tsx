@@ -99,7 +99,8 @@ const guide=islandOf(front).sage;
 		{/* set down on the way: he waits there for a coin */}
 		{!front.sailing && front.resting && <RestingSage key={front.resting.x} {...front.resting} from={heroX?.value} scale={scale} quiet={quiet} />}
 		<View testID="forest-statue" {...siegeTag({ siegeGlow: "yes" })} style={{position:"absolute",opacity:blessing(front,islandOf(front).shrine)?1:.89}}>
-      <Detail id={0} x={SHRINE_X} h={8.6} scale={scale}/>
+      {/* the archer blesses the archers, the farmer the farmers: every one has the stone of his own trade */}
+      <GridThing name={"statue-"+islandOf(front).shrine} x={SHRINE_X} scale={scale}/>
     </View>
     {/* the runes cut in its stone burn for as long as its blessing holds */}
     {blessing(front,islandOf(front).shrine) && <Spot name="runes" testID="statue-runes" x={SHRINE_X} floor={24-8.6+52/6} ms={quiet?0:260} scale={scale} tag={siegeTag({siegeLight:"rune",siegeGlow:"yes"})}/>}

@@ -38,6 +38,7 @@ export const SITE = {
 	anvil: CORE_X + 42 + YARD,
 	bomb: CORE_X + 46.2 + YARD,
 	tower: TOWER_X,
+	/** the tower behind the western gate, as the other one stands behind the eastern: between the wall and the stall of the scythes */ yard: CORE_X - 22.6,
 	banner: BANNER_X,
 	bakery: CORE_X + 67 + YARD,
 	/** the keeper of the gems while there is no ship: the first ground from the castle on which nothing ever stands, in the shelter of the east wall */ gems: CORE_X + 73.2 + YARD,

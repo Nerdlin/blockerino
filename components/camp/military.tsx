@@ -8,7 +8,7 @@ import { SITE } from "@/constants/CampLayout";
 import { useWalk, Walker } from "./people";
 import { emitFx } from "@/siege-engine/fx";
 import { shieldsLeft } from "@/constants/Shift";
-import { canPayAt, BOMB_FROM, convoyStep, convoyWaits, SHIELDS, SMITH_MS, shopStands, type Front, type Station, type Assault, ASSAULT_MS } from "@/constants/CampFront";
+import { canPayAt, BOMB_FROM, convoyStep, convoyWaits, SHIELDS, SHIELD_TIER, SMITH_MS, shopStands, type Front, type Station, type Assault, ASSAULT_MS } from "@/constants/CampFront";
 import Svg, { Path } from "react-native-svg";
 import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useDerivedValue, useFrameCallback, useSharedValue, withRepeat, withTiming, type SharedValue } from "react-native-reanimated";
 import type { PeopleSheet } from "@/constants/CampPeople";
@@ -340,7 +340,7 @@ export function MilitaryPosts({ front, stations, scale, tier, quiet, sheet, aler
 			</View>
 		</View>;
 	return <>
-		{(["west", "east"] as const).map(side => {
+		{tier >= SHIELD_TIER && (["west", "east"] as const).map(side => {
 			const slot = side === "west" ? "westShield" : "eastShield";
 			return <Stall key={side} testID={"post-" + slot} tool="shield" left={Math.min(SHIELDS - taken(side), shieldsLeft(front, side))} x={stations[slot]} scale={scale} tag={siegeTag({ siege: "build", ...(shieldsLeft(front, side) ? { siegeGlow: "yes" as const } : {}) })} />;
 		})}

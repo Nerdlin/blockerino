@@ -321,13 +321,16 @@ it("wins the beast of an island over for one gem, once", () => {
 /** a camp whose outer walls stand on both sides */
 const grown: Front = { ...freshFront, land: { cleared: 36, built: 36 } };
 
-it("opens the shops one after another, and only behind an outer wall", () => {
+it("opens the shops one after another: those of the outer ground behind an outer wall, the forge with the iron castle", () => {
 	const west: Front = { ...freshFront, land: { cleared: 4, built: 4 } }, east: Front = { ...freshFront, land: { cleared: 32, built: 32 } };
 	// a village inside its first walls has none of them, however tall its castle is
-	for (const id of ["pikes", "engine", "barrel", "forge"] as const) for (let tier = 0; tier <= 6; tier++) expect(canPayAt(freshFront, id, tier)).toBe(false);
+	for (const id of ["pikes", "engine", "barrel"] as const) for (let tier = 0; tier <= 6; tier++) expect(canPayAt(freshFront, id, tier)).toBe(false);
 	const opens = (front: Front, shop: "pikes" | "workshop" | "forge") => [0, 1, 2, 3, 4, 5, 6].find(tier => shopStands(front, shop, tier));
 	expect([opens(west, "pikes"), opens(west, "workshop"), opens(west, "forge")]).toEqual([3, 4, 5]);
 	expect([opens(east, "pikes"), opens(east, "workshop"), opens(east, "forge")]).toEqual([undefined, undefined, 5]);
+	expect(opens(freshFront, "forge")).toBe(5);
+	const squire = purchaseAt(freshFront, "westShield", 4, 1, 1);
+	expect([4, 5].map(tier => canPayAt(squire, "forge", tier))).toEqual([false, true]);
 	// with the wall lost they stand there still, and sell nothing until there is a new one
 	const lost = fallWall(west, "west");
 	expect(shopStands(lost, "pikes", 6) && shopStands(lost, "workshop", 6)).toBe(true);

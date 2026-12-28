@@ -617,13 +617,15 @@ export function stationAt(x: number, locations: Record<Station, number>): Statio
 }
 /**
  * The great shops come late, as the camp grows from a tent to a castle and its walls move outward: the stall of the pikemen, the
- * workshop of the engine behind the outer western wall, the forge with either of the outer walls.
+ * workshop of the engine behind the outer western wall, the forge in the yard of the iron castle.
  */
 export type Shop = "pikes" | "workshop" | "forge";
 export const SHOP_TIER: Record<Shop, number> = { pikes: 3, workshop: 4, forge: 5 };
+/** The shields of the squires hang by the castle from its stone walls on; the iron one has the forge, where they become knights. */
+export const SHIELD_TIER = 4;
 export function shopStands(front: Pick<Front, "land">, shop: Shop, tier: number) {
 	const rings = (front.land?.built ?? 0) | (front.land?.fallen ?? 0);
-	return tier >= SHOP_TIER[shop] && !!(rings & (shop === "forge" ? 36 | 256 | 4096 : 4 | 256));
+	return tier >= SHOP_TIER[shop] && (shop === "forge" || !!(rings & (4 | 256)));
 }
 /** It sells only while the wall before it is whole. */
 export const shopOpen = (front: Pick<Front, "land">, shop: Shop, tier: number) => shopStands(front, shop, tier) && (shop === "forge" || !!(front.land!.built & (4|256)));
@@ -668,7 +670,7 @@ export function canPayAt(front: Front, slot: Station, tier: number) {
 		case "pikes": return shopOpen(front, "pikes", tier) && !front.pikes;
 		case "deposit": return tier >= 2 && (front.proceeds ?? 0) < BANK_ROOM;
 		case "caravan": return tier >= 2 && !front.caravan && !snowy(front);
-		case "westShield": case "eastShield": return tier >= 2 && group.length < SHIELDS && (front.squads?.length ?? 0) < 2 * SHIELDS;
+		case "westShield": case "eastShield": return tier >= SHIELD_TIER && group.length < SHIELDS && (front.squads?.length ?? 0) < 2 * SHIELDS;
 		case "westCoin": case "eastCoin": return group.some(team => team.armour < wears(team)) && !front.assault;
 		case "forge": return shopOpen(front, "forge", tier) && !front.assault && !!front.squads?.some(team => !team.knight);
 		case "barrel": return shopOpen(front, "workshop", tier) && !!front.engine && (front.barrels ?? 0) < BARRELS_MOST;
