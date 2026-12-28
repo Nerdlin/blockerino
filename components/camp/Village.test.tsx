@@ -13,7 +13,7 @@ import { TRADE_X } from "@/constants/CampLayout";
 import { MERCHANT_X } from "@/constants/MerchantWood";
 import { FOLK_RUN, runs } from "@/constants/Stride";
 import { CoinRelay } from "./drops";
-import { PACE } from "./Merchant";
+import { meets, PACE } from "./Merchant";
 import { TAKES_MS, toStall } from "@/constants/Farmers";
 
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
@@ -71,6 +71,26 @@ it("the merchant walks at the pace of his donkey, and is home before the dusk", 
 	expect(runs(PACE)).toBe(false);
 	expect(900 + (16 + TRADE_X - MERCHANT_X) / PACE * 1000 + 1300).toBeLessThan(DAY_MS - DUSK_MS);
 });
+
+it("the merchant waits by the fire for the king, pours out his cart only before him, and leaves with the next coin", async () => {
+	const pour = jest.fn(), trader = jest.fn(), king = { value: 400 }, at = (front: Partial<Front>) => scene(front, { pour, trader, heroX: king as any });
+	const tree = await show(at({ days: 2, trade: 1 }));
+	await step(900 + 16 / PACE * 1000 + 500);
+	await step(30000);
+	expect([meets(400), pour.mock.calls.length]).toEqual([false, 0]);
+	king.value = TRADE_X + 9;
+	await step(400);
+	expect(pour).toHaveBeenCalledTimes(1);
+	// empty now, he holds out his hand for as long as it takes
+	await act(async () => tree.update(at({ days: 2, traded: 2 })));
+	await step(30000);
+	expect(trader).toHaveBeenLastCalledWith(true);
+	await act(async () => tree.update(at({ days: 2, traded: 2, trade: 2 })));
+	await step(2000);
+	expect(trader).toHaveBeenLastCalledWith(false);
+	expect(pour).toHaveBeenCalledTimes(1);
+	await close(tree);
+}, 60000);
 
 it("puts the merchant's camp on the first two islands, until his trees are cut", async () => {
 	for (const [front, here] of [[{}, 1], [{ island: 2 }, 1], [{ island: 3 }, 0], [{ land: { cleared: 6, built: 0 } }, 0]] as const) {

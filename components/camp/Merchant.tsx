@@ -21,6 +21,8 @@ export const PACE = 3.2;
 /** cells he covers from one picture of his walk to the next */
 const STEP = .29;
 const SET_OUT_MS = 900;
+/** Is the king beside his train: from the cart to the man who leads it, and a few cells to either side? */
+export const meets = (rider: number) => rider > TRADE_X - 5 && rider < TRADE_X + 6.6 + 5;
 /** the middle of the cart, of the donkey in its shafts and of the man who leads it, cells from the cart (scripts/npc_sheets.py) */
 const sheetOf = (src: PeopleSheet["src"], w: number, h: number, ppc: number): PeopleSheet => ({ src, frames: 8, w, h, ppc });
 const TRAIN = [
@@ -30,9 +32,10 @@ const TRAIN = [
 ];
 
 /**
- * The merchant of the first two islands. Every morning he comes from his camp in the western wood to the fire of the village,
- * pours out what the coin of yesterday has become, waits for the next one and goes home. `pour` is told when he has
- * emptied the cart. The camp and he are gone for good once the trees around it are cut (constants/MerchantWood.ts).
+ * The merchant of the first two islands. Every morning he comes from his camp in the western wood to the fire of the village and
+ * waits there for the king. When the king stops by he throws him what the coin of yesterday has become, holds out his hand for the
+ * next one, and goes home once he has it; at dusk he goes in any case, and what nobody came for stays in his cart. `pour` is told
+ * when he has emptied it. The camp and he are gone for good once the trees around it are cut (constants/MerchantWood.ts).
  */
 export function Merchant({ front, day, season, pour, collect, present, ...drops }: Omit<React.ComponentProps<typeof CoinDrop>, "x"> & {
 	front: Front; /** he travels by daylight only */ day: boolean; season: Season; pour?: () => void; collect?: (slot: number) => void; /** he stands by the fire, or has left it */ present?: (here: boolean) => void;
@@ -58,11 +61,21 @@ export function Merchant({ front, day, season, pour, collect, present, ...drops 
 		}, quiet || delivered ? 0 : SET_OUT_MS);
 		return () => clearTimeout(go);
 	}, [day, travels, paid, today, quiet, delivered, x, visit]);
-	const { moving, dir } = useWalk(x, { to: visiting ? TRADE_X : MERCHANT_X, speed: PACE, quiet, onArrive: () => {
-		if (!visiting || delivered || paid) return;
-		if (goodsOf(front)) emitFx({ t: "chest", x: TRADE_X + 2, row: 20 });
-		pour?.();
-	} });
+	const { moving, dir } = useWalk(x, { to: visiting ? TRADE_X : MERCHANT_X, speed: PACE, quiet });
+	const { heroX } = drops, laden = goodsOf(front) > 0;
+	const empty = React.useRef(pour);
+	empty.current = pour;
+	// nothing is poured out before an empty road: the king has to come to him
+	useEffect(() => {
+		if (!visiting || moving || delivered || paid || !heroX) return;
+		const look = setInterval(() => {
+			if (Math.abs(x.value - TRADE_X) > .5 || !meets(heroX.value)) return;
+			clearInterval(look);
+			if (laden) emitFx({ t: "chest", x: TRADE_X + 2, row: 20 });
+			empty.current?.();
+		}, 150);
+		return () => clearInterval(look);
+	}, [visiting, moving, delivered, paid, laden, heroX, x]);
 	useEffect(() => {
 		tell.current?.(visiting && delivered && !paid && !moving);
 		return () => tell.current?.(false);
