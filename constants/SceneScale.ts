@@ -28,7 +28,12 @@ export const towerMiddle=(level:number,look:string)=>level===2||(look==="jade"&&
 /** How far in from its outer foot a wall of this level reaches, in cells. */
 export const wallDepth=(level:number)=>level?(WALL_FOOT+WALL_WIDE[level])/FORT_CELL:0;
 /** Archer `i` of a wall stands on the ground behind it and shoots over the top: cells in from the outer foot. The pikeman is before him. */
-export const bowmanAt=(level:number,i:number)=>wallDepth(level)+2.8+i*2;
+export const bowmanAt=(level:number,i:number)=>wallDepth(level)+2.8+rankAt(i);
+/**
+ * Where man `i` of a crowd stands, cells from its first one: `wide` of them side by side, `step` apart, and every next row in the gaps
+ * between those of the rows before it. However many they are, they keep to the same stretch of ground.
+ */
+export const rankAt=(i:number,wide=8,step=2)=>(i%wide+[0,.5,.25,.75][Math.floor(i/wide)%4])*step;
 /** The pikeman holds the wall from close behind it, his spear through the gateway. */
 export const pikemanAt=(level:number)=>wallDepth(level)+.9;
 export const mirrorScene = typeof CSS!=="undefined" && CSS.supports("-webkit-box-reflect","below");

@@ -217,11 +217,11 @@ export const reaperOf = (key: string) => (key.startsWith("reap") ? Number(key.sl
  * first one of the mill fetches berries in winter. At dusk he runs behind the nearest whole wall; a mill or a stone house lets him in.
  * His place on the way comes from the clock, so it survives a remount.
  */
-export function Farmhand({ bush, man, hand, housed, night, shelter, harvest, winter, from, villager, sheet, scale, quiet = false, onBush }: {
-	/** where the berries of the winter grow */ bush: number; man: Farmer; /** which of the men of his farm he is */ hand: number; /** the farm has a door to bolt behind him */ housed: boolean; night: boolean; shelter: number; harvest: boolean; winter: boolean;
+export function Farmhand({ bush, man, hand: number, housed, night, shelter, harvest, winter, from, villager, sheet, scale, quiet = false, onBush }: {
+	/** where the berries of the winter grow */ bush: number; man: Farmer; /** which of the men of his farm he is: from the seventh on they work between the others */ hand: number; /** the farm has a door to bolt behind him */ housed: boolean; night: boolean; shelter: number; harvest: boolean; winter: boolean;
 	/** he comes back from somewhere */ from?: number; /** in what he sets out */ villager: PeopleSheet; sheet: PeopleSheet; scale: number; quiet?: boolean; onBush?: () => void;
 }) {
-	const spot = ROWS[man.farm][hand % 6], arrives = toField(man.farm);
+	const hand = number % 6, spot = ROWS[man.farm][hand] + [0, 1.5, .75, 2.2][Math.floor(number / 6) % 4], arrives = toField(man.farm);
 	const phaseAt = (age: number) => (age < toStall ? "go" : age < toStall + TAKES_MS ? "take" : age < arrives ? "walk" : "work");
 	const [phase, setPhase] = React.useState(() => phaseAt(campNow() - man.since));
 	const [met] = React.useState(() => {
@@ -245,7 +245,7 @@ export function Farmhand({ bush, man, hand, housed, night, shelter, harvest, win
 		const timer = setTimeout(() => setTending(true), 3200 + hand * 700);
 		return () => clearTimeout(timer);
 	}, [night, harvest, hand]);
-	const leads = man.farm === "mill" && !hand, berries = leads && winter && harvest && !night;
+	const leads = man.farm === "mill" && !number, berries = leads && winter && harvest && !night;
 	const picking = React.useRef<number>(undefined);
 	useEffect(() => () => clearTimeout(picking.current), [berries]);
 	const who = React.useMemo(() => ({ key: reaperKey(man.id), tool: "scythe" as const }), [man.id]);

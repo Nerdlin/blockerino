@@ -32,8 +32,8 @@ export function nextTask(front: Pick<Front, "land" | "works">, may: (x: number) 
 	return all.find((it) => it.due !== undefined) ?? all.find((it) => may(it.x));
 }
 
-/** Two builders do more than one, though not twice as much. */
-export const paceOf = (hands: number) => 1 + .6 * (Math.max(1, Math.min(4, hands)) - 1);
+/** Two builders do more than one, though not twice as much; and so on with every one of them. */
+export const paceOf = (hands: number) => 1 + .6 * (Math.max(1, hands) - 1);
 /** He stands before it and swings the hammer. */
 export function handsOn(front: Front, now: number, key = nextTask(front)?.key, hands = 1): Front {
 	const task = tasksOf(front).find((it) => it.key === key), pace = paceOf(hands);
@@ -90,4 +90,4 @@ export function progressOf(it: { due?: number; left?: number; pace?: number }, f
 const whole = (n: unknown) => Number.isSafeInteger(n) && (n as number) >= 0;
 export const worksValid = (works: Front["works"]) => works === undefined || (Array.isArray(works) && works.length <= 24 && new Set(works.map((it) => it?.id)).size === works.length
 	&& works.every((it) => !!it && /^(west|east|tower|yard|hall|mill|forge|range|p\d{1,2})$/.test(it.id) && Number.isFinite(it.x) && whole(it.from) && it.from <= 6 && whole(it.left) && whole(it.due ?? 0)
-		&& (it.pace === undefined || (it.pace >= 1 && it.pace <= 4)) && (it.was === undefined || (Array.isArray(it.was) && it.was.length === 4 && it.was.every(whole)))));
+		&& (it.pace === undefined || (it.pace >= 1 && Number.isFinite(it.pace))) && (it.was === undefined || (Array.isArray(it.was) && it.was.length === 4 && it.was.every(whole)))));

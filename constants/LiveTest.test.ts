@@ -1,6 +1,6 @@
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
 import { clearOfThings, edgeTrees, EDGE, orderAxe, roadOf, standing, TALL } from "./Axe";
-import { besieged, CAVE_GAP, caveX, chart, canHire, canPayAt, damageFront, CHEST_GEMS, wantedDeed, DOCK_HP, dockLeft, dockX, expeditionAction, advanceExpedition, freshFront, gemCost, gems, gemsShort, pickCoin, tossCoin, ISLANDS, orderAssault, portalX, posts, resolveAssault, ASSAULT_MS, riftSites, ruinX, SAGE_GEMS, seat, setDown, settleAtDawn, SPARE_MOST, VAGRANTS_MOST, vagrantsHere, type Front } from "./CampFront";
+import { besieged, CAVE_GAP, caveX, chart, canPayAt, damageFront, CHEST_GEMS, wantedDeed, DOCK_HP, dockLeft, dockX, expeditionAction, advanceExpedition, freshFront, gemCost, gems, gemsShort, pickCoin, tossCoin, ISLANDS, orderAssault, portalX, posts, resolveAssault, ASSAULT_MS, riftSites, ruinX, SAGE_GEMS, seat, setDown, settleAtDawn, VAGRANTS_MOST, vagrantsHere, type Front } from "./CampFront";
 import { borders, KEEP_X, WORLD_PROPS } from "./CampWorld";
 import { SHORE_X, SITE } from "./CampLayout";
 import { BOLT, deerPicture, freshDeer, SCARE, stepDeer, type Deer } from "./Deer";
@@ -183,13 +183,12 @@ describe("the fire of the vagrants", () => {
 		front = settleAtDawn(settleAtDawn(front));
 		expect(vagrantsHere(front)).toBe(VAGRANTS_MOST);
 	});
-	it("keeps a few men in reserve, who take the empty places in the morning", () => {
+	it("keeps everybody who was hired in reserve, and they take the empty places in the morning", () => {
 		let front = on(1);
-		for (let i = 0; i < SPARE_MOST; i++) front = pickCoin(tossCoin({ ...front, vagrants: 2 }, 500), 500, 10);
-		expect(front.spare).toBe(SPARE_MOST);
-		expect(canHire(front)).toBe(false);
+		for (let i = 0; i < 30; i++) front = pickCoin(tossCoin({ ...front, vagrants: 2 }, 500), 500, 10);
+		expect(front.spare).toBe(30);
 		front = settleAtDawn({ ...front, squads: [{ side: "east", archers: 3, knight: true, armour: 0 }] });
-		expect([front.spare, front.squads![0].archers]).toEqual([SPARE_MOST - 1, 4]);
+		expect([front.spare, front.squads![0].archers]).toEqual([29, 4]);
 	});
 	it("is empty for good without its trees", () => {
 		const gone = on(1, { land: { cleared: 0, built: 0, felled: [...GUARDS] } });

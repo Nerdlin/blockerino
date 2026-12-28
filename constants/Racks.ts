@@ -8,19 +8,16 @@ import { toolsOf, type Tool } from "./Works";
 // without a trade comes for it, and only then the village has one archer or one builder more. The scythes do the same (Farmers.ts).
 
 type Levels = Record<BuildingId, number>;
-/** Where the village stops: no more of them are ever drawn at once than a phone draws sixty times a second. */
-export const TOOL_MOST: Record<Tool, number> = { bow: 12, hammer: 4 };
 /** Somebody on his way to the rack. */
 export type Taking = { tool: Tool; since: number };
 
 export const onRack = (front: Pick<Front, "rack">, tool: Tool) => front.rack?.[tool] ?? 0;
 /** Nobody has set out for so many of them yet. */
 const loose = (front: Front, tool: Tool) => onRack(front, tool) - (front.taking?.filter((it) => it.tool === tool).length ?? 0);
-/** Why no tool is sold now: the rack is full, or the village is. Null while one can be bought. */
-export const toolNeeds = (front: Front, levels: Levels, tool: Tool): "rack" | "tools" | null =>
-	onRack(front, tool) >= RACK ? "rack" : toolsOf(front, levels, tool) + onRack(front, tool) >= TOOL_MOST[tool] ? "tools" : null;
-export const buyTool = (front: Front, levels: Levels, tool: Tool): Front =>
-	toolNeeds(front, levels, tool) ? front : { ...front, rack: { ...front.rack, [tool]: onRack(front, tool) + 1 } };
+/** Why no tool is sold now: the rack is full. There is no other limit: the village has as many archers and builders as the king has coins and men. */
+export const toolNeeds = (front: Front, tool: Tool): "rack" | null => (onRack(front, tool) >= RACK ? "rack" : null);
+export const buyTool = (front: Front, tool: Tool): Front =>
+	toolNeeds(front, tool) ? front : { ...front, rack: { ...front.rack, [tool]: onRack(front, tool) + 1 } };
 
 /** From the door of the hall until the tool is in his hands. */
 export const fetchMs = (tool: Tool) => walkMs(IDLE_X, STANDS[tool].x) + TAKES_MS;
@@ -36,7 +33,7 @@ export function settleTools(front: Front, levels: Levels, now: number): Front {
 	const there = front.taking?.filter((it) => now >= it.since + fetchMs(it.tool)) ?? [];
 	if (!there.length) return front;
 	const got = (tool: Tool) => there.filter((it) => it.tool === tool).length, left = front.taking!.filter((it) => !there.includes(it));
-	const held = (tool: Tool) => Math.min(TOOL_MOST[tool], toolsOf(front, levels, tool) + got(tool)), hangs = (tool: Tool) => Math.max(0, onRack(front, tool) - got(tool));
+	const held = (tool: Tool) => toolsOf(front, levels, tool) + got(tool), hangs = (tool: Tool) => Math.max(0, onRack(front, tool) - got(tool));
 	const rack = { bow: hangs("bow"), hammer: hangs("hammer") };
 	return { ...front, taking: left.length ? left : undefined, rack: rack.bow || rack.hammer ? rack : undefined, tools: { bow: held("bow"), hammer: held("hammer") } };
 }
@@ -51,7 +48,7 @@ export function settleFolk(front: Front, levels: Levels): Front {
 	if (!n) return { ...front, folk: 1 };
 	return {
 		...front, folk: 1, recruits: front.recruits!.slice(0, 1),
-		tools: { bow: Math.min(TOOL_MOST.bow, toolsOf(front, levels, "bow") + 1), hammer: Math.max(toolsOf(front, levels, "hammer"), Number(n > 1)) },
+		tools: { bow: toolsOf(front, levels, "bow") + 1, hammer: Math.max(toolsOf(front, levels, "hammer"), Number(n > 1)) },
 		...(n > 2 ? { spare: (front.spare ?? 0) + 1 } : {}),
 	};
 }

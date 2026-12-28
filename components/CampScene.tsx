@@ -6,7 +6,7 @@ import { FoesContext, foeInReach, placesOf, SpellContext, STONE_REACH, SweepCont
 import { campSeason, campWeather, FIRST_WINTER, winterDays } from "@/constants/CampCalendar";
 import { marchOf, nextRound, roundDone } from "@/constants/Endless";
 import { CALM_MS, menace as menaceOf, lairs, leadFlank, RAID_MS, raidParty, STONE_BLOW, WALL_BLOW, WRATH_WAKES_MS, type Moon } from "@/constants/Raids";
-import { count, gateHealth, inBank, reignDue, riftSites, riftsBroken, robBank, STATION_COST, caveX, dockLeft, dockX, gemCost, gemsShort, wantedDeed, type Mission, hireable, pickCoin, tossCoin, SPARE_MOST, vagrantsHere, type Tally } from "@/constants/CampFront";
+import { count, gateHealth, inBank, reignDue, riftSites, riftsBroken, robBank, STATION_COST, caveX, dockLeft, dockX, gemCost, gemsShort, wantedDeed, type Mission, hireable, pickCoin, tossCoin, vagrantsHere, type Tally } from "@/constants/CampFront";
 import { HudHint, HudLink, HudStamina, HudStats, PixelButton, PixelFrame, SteerButton, PixelIcon, AT_ONCE } from "./camp/PixelHud";
 import { Chimney } from "./camp/Bakery";
 import { MERCHANT_X, lastShelter } from "@/constants/MerchantWood";
@@ -519,7 +519,7 @@ function SurfaceScene({
 		try {
 			if (!await spend(hirePrice(front, TOOL_COST[tool]))) return;
 			// it hangs on the rack until a villager without a trade comes for it (constants/Racks.ts)
-			setFront(prev => buyTool(prev, levels, tool));
+			setFront(prev => buyTool(prev, tool));
 			shop?.sound?.("woodHit");
 		} finally {
 			spending.current = false;
@@ -1941,7 +1941,7 @@ function SurfaceScene({
 		try {
 			if (await spend(1, { hired: 1 })) setFront(prev => ({ ...prev, strays: prev.strays?.filter(s => s.key !== needy.key),
 				// a farmer of an old save has no scythe any more: he gets up as a villager
-				...(needy.tool === "scythe" ? { spare: Math.min(SPARE_MOST, (prev.spare ?? 0) + 1) } : {}) }));
+				...(needy.tool === "scythe" ? { spare: (prev.spare ?? 0) + 1 } : {}) }));
 		} finally { spending.current = false; }
 	};
 	/** opens the choice of the idols, while he stands before them and they are awake */
@@ -2049,7 +2049,7 @@ function SurfaceScene({
 	const free = interactive && !fighting && !purchasable && !needy && !front.sailing;
 	/** the hermit who was set down here waits for his coin: whoever stops beside him means him, not the stall behind */
 	const seating = free && !!front.resting && !!shop?.hire && Math.abs(front.resting.x - restX) < .1;
-	const arming = free && !seating && !!tool && !!shop?.hire && !toolNeeds(front, levels, tool);
+	const arming = free && !seating && !!tool && !!shop?.hire && !toolNeeds(front, tool);
 	const selling = free && !seating && !tool && !!near && !(near === "hall" && workAt(front, HALL)) && price !== null && !!shop?.label(near) && !shop.locked?.[near];
 	const growing = free && !seating && !plotAvailable && !arming && !selling && !!raising;
 	// ---- the altar of the two idols, and the monolith that wants a shard or a few coins
@@ -2115,12 +2115,12 @@ function SurfaceScene({
 	const hint = !interactive || !!collapse || crowded || mission || front.sailing || landing || mapOpen ? "" : altar && !altarAwake(front) ? t("camp.altar.rests", { n: (front.altar ?? 0) + IDOLS_REST - (front.days ?? 0) }) : near && shop?.locked?.[near] ? shop.locked[near]!
 		: !hammers && (trunk >= 0 && axe?.tree === trunk || plot >= 0 && job?.index === plot || near === "hall" && !!workAt(front, HALL)) ? t("camp.need.hammer") : plotNeeds ? t("camp.need." + plotNeeds) : typeof lotOffer === "string" ? lotOffer
 		: byScythes && noScythe ? t("camp.need.scythe." + noScythe)
-		: tool && toolNeeds(front, levels, tool) ? t("camp.need." + toolNeeds(front, levels, tool))
+		: tool && toolNeeds(front, tool) ? t("camp.need." + toolNeeds(front, tool))
 		: spot === "shrine" && own && blessing(front, island.shrine) ? t("camp.statue." + island.shrine)
 		: spot === "stocks" && !front.boat ? (front.launch ? t("camp.ship.rolls") : yard.busy ? t("camp.ship.work") : !hammers ? t("camp.ship.wall") : yard.ready && front.hp.west ? t("camp.ship.portal") : "")
 		: (spot === "bell" || spot === "boat") && !front.boat ? t("camp.ship.none") : boarding && (spot === "bell" || spot === "boat") ? t("camp.ship.crew")
 		: slot === "bomb" && own && tier >= 5 && !front.detonated && !front.bomb ? t("camp.need.bomb", { n: bombNeeds(front, tier).map(need => t(`camp.need.${need}`)).join(", ") })
-		: atTent && deserted ? t(vagrantsHere(front) ? "camp.vagrants.busy" : "camp.vagrants.none")
+		: atTent && deserted ? t("camp.vagrants.none")
 		: wants ? t(`camp.need.${wants}`)
 		: spot === "heart" && !front.hp.east && !front.detonated ? t("camp.cave.bomb") + ". " + (bombNeeds(front, tier).length ? t("camp.need.bomb", { n: bombNeeds(front, tier).map(need => t(`camp.need.${need}`)).join(", ") }) : t("camp.need.go"))
 		: own && gemsShort(front, spot) ? t(spot === "sage" ? "camp.gem.sage" : "camp.gem.need", { n: gemsShort(front, spot) }) : own && spot === "sage" && brought(front) ? t("camp.sage.busy") : own && atPortal && stage === "away" ? t("camp.wrath.warn") : "";
@@ -2254,7 +2254,7 @@ function SurfaceScene({
 	const worn = { [frontSite(land, "west")]: westWear, [frontSite(land, "east")]: eastWear }, farmsAt = { ...(mill ? { mill: SITE.mill + 6.4 } : {}), ...Object.fromEntries(plots.flatMap(({x,type},i) => type === "farm" && land.built & (1 << i) ? [["p" + i, x + 9]] : [])) };
 	const underground = underRock && cave && !rifts.east && !collapse;
 	const pierX = PIER_X + inset;
-	const glows = !interactive || !own || !shop || landing ? undefined : glowTargets({ front, stands: [...(["hall"] as const).filter(id => shop.price(id) !== null && !shop.locked?.[id]), ...(["bow", "hammer"] as const).filter(id => !toolNeeds(front, levels, id))], scythe: fieldsOpen && !noScythe, lots: lots.filter(it => { const offer = offerOf(it.id); return !!offer && typeof offer === "object"; }), stations, trees: brink, tier, tower: heights.tower, cold, ready: !!shop.expedition?.ready });
+	const glows = !interactive || !own || !shop || landing ? undefined : glowTargets({ front, stands: [...(["hall"] as const).filter(id => shop.price(id) !== null && !shop.locked?.[id]), ...(["bow", "hammer"] as const).filter(id => !toolNeeds(front, id))], scythe: fieldsOpen && !noScythe, lots: lots.filter(it => { const offer = offerOf(it.id); return !!offer && typeof offer === "object"; }), stations, trees: brink, tier, tower: heights.tower, cold, ready: !!shop.expedition?.ready });
 	const world = (
 		<FoesContext.Provider value={foes}><SweepContext.Provider value={sweep}><SpellContext.Provider value={spell}><WardsContext.Provider value={wards}>
 				<WorldSides {...(own && shop?.hire ? { bowsLeft: onRack(front, "bow"), hammersLeft: onRack(front, "hammer"), scythes: front.scythes ?? 0 } : undefined)} broken={own && !!front.pier} farmed={own && merchantHere(front) && ((plotAvailable && lastShelter(land, plot)) || (!!land.job && lastShelter(land, land.job.index)))} warned={(!!marked && fellable && lastGuard(land, marked.tree)) || (!!axe && lastGuard(land, axe.tree))} rises={rises} works={works} land={land} westWear={westWear} eastWear={eastWear} inset={inset} crop={crop} rifts={rifts} portals={portals} hasEngine={hasEngine} season={season} depth={depth} skyRows={skyRows} districts={yards} kept={own ? front.heights : undefined} heights={heights} tier={tier} cavern={cave} own={own && !!shop} island={islandId} blood={moon==="blood" || wrath} spawning={stage === "walk"} dark={dark} snow={weather === "snow"} follow={focus ? battleView : heroX} view={width} levels={levels} styles={styles} earned={earned} scale={scale} animate={animate} />

@@ -4,7 +4,7 @@ import TestRenderer, { act } from "react-test-renderer";
 import { getAnimatedStyle } from "react-native-reanimated";
 import CampLife, { CampWorldLife } from "./CampLife";
 import { orderPlot } from "@/constants/Frontier";
-import { TENT_X } from "@/constants/CampWorld";
+import { borders, TENT_X } from "@/constants/CampWorld";
 import { Walker } from "./camp/people";
 import { squadPostX } from "./camp/military";
 import { RESTING } from "./camp/parts";
@@ -317,6 +317,23 @@ describe("the people of the wide camp", () => {
 		expect(host(tree, "camp-wall-walker")).toHaveLength(5);
 		await act(async () => tree.unmount());
 	});
+
+	it("keeps a crowd in order: forty archers, ten builders, thirty farmers, and nobody outside the walls or in the shoes of his neighbour", async () => {
+		let tree!: TestRenderer.ReactTestRenderer;
+		const farmers = Array.from({ length: 30 }, (_, id) => ({ id, farm: "mill" as const, since: 0 }));
+		const at = (over: object) => world({ bowsHeld: 40, hammersHeld: 10, front: { ...freshFront, farmers, spare: 12 }, ...over });
+		await act(async () => { tree = TestRenderer.create(at({})); });
+		await act(async () => { jest.advanceTimersByTime(100); });
+		expect([host(tree, "camp-wall-walker").length, host(tree, "camp-mate").length, host(tree, "camp-spare").length]).toEqual([40, 9, 12]);
+		const spots = tree.root.findAll(n => typeof n.type !== "string" && n.props?.spot !== undefined && n.props?.inward !== undefined).map(n => n.props.spot as number);
+		const west = spots.filter(x => x < 300), { west: gate, east } = borders(2);
+		expect([west.length, new Set(spots).size]).toEqual([20, 40]);
+		for (const x of spots) { expect(x).toBeGreaterThan(gate); expect(x).toBeLessThan(east); }
+		expect(Math.max(...west) - Math.min(...west)).toBeLessThan(17);
+		await act(async () => tree.update(at({ stage: "attack", daylight: false })));
+		await act(async () => { jest.advanceTimersByTime(3000); });
+		await act(async () => tree.unmount());
+	}, 60000);
 
 	it("a vagrant runs for the coin on the grass, and is hired only when he has picked it up", async () => {
 		let tree!: TestRenderer.ReactTestRenderer;

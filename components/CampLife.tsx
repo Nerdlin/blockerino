@@ -1,7 +1,7 @@
 import { campNow, setTimeout, clearTimeout } from "@/constants/CampTime";
 import type { Season } from "@/siege-engine/scenery";
 import { siegeTag, useSiegeEngineOn } from "@/siege-engine/tag";
-import { bowmanAt, engineFloor, riderPpc, SIZE, towerFloor, towerMiddle, towerRoofed, wallDepth } from "@/constants/SceneScale";
+import { bowmanAt, engineFloor, rankAt, riderPpc, SIZE, towerFloor, towerMiddle, towerRoofed, wallDepth } from "@/constants/SceneScale";
 import { LOAF_MS, blessing, shopStands, vagrantsHere, passenger as riderGuide, islandOf, beastHere, beastOf, wildHere, type Front, type Station, freshFront, type Assault, type Stray } from "@/constants/CampFront";
 import { farmYield, runeAt } from "@/constants/Runes";
 import { masterExtra } from "@/constants/Doctrines";
@@ -229,8 +229,8 @@ export function CampWorldLife({ heights: built, bowsHeld, hammersHeld, mill = 0,
 	const cover = { west: westDown || !high.west ? SITE.keep - 4 : leftWall + 10, east: eastDown || !high.east ? SITE.keep + 4 : rightWall - 6 };
 	/** archer `i` of a side: on the ground behind his wall; by the keep once it is lost */
 	const bowman = (flank: "west" | "east", i: number) => flank === "west"
-		? westDown ? SITE.keep - 9 - i * 2 : leftWall + bowmanAt(high.west, i)
-		: eastDown ? SITE.keep + 9 + i * 2 : rightWall - bowmanAt(high.east, i);
+		? westDown ? SITE.keep - 9 - rankAt(i) : leftWall + bowmanAt(high.west, i)
+		: eastDown ? SITE.keep + 9 + rankAt(i) : rightWall - bowmanAt(high.east, i);
 	/** one man for every bow that somebody has taken off the rack */
 	const archers = bowsHeld ?? toolsOf(front, camp.levels, "bow");
 	const night4bows = stage !== "away" || dusk;
@@ -574,9 +574,9 @@ export function CampWorldLife({ heights: built, bowsHeld, hammersHeld, mill = 0,
 				marked={work} hammer={hammer} />}
 		{/* every other man with a hammer: at the same work, or by the stall while there is none */}
 		{!front.bomb && !quiet && Array.from({ length: Math.max(0, hammers - 1) }, (_, i) => i === 0 && gone.hand1 ? null : <Mate key={"mate" + i} who={i ? undefined : MATE} sheet={folk("builder")} scale={scale} quiet={quiet}
-			at={work && !work.tree ? work.x + 3.5 + i * 2.4 : undefined} rest={asleep ? bedtime(1 + i) : STANDS.hammer.x - 11 - i * 3} from={born.current ? STANDS.hammer.x : undefined} />)}
+			at={work && !work.tree ? work.x + 3.5 + rankAt(i, 4, 2.4) : undefined} rest={asleep ? bedtime(1) + rankAt(i, 9, 3) : STANDS.hammer.x - 11 - rankAt(i, 4, 2.4)} from={born.current ? STANDS.hammer.x : undefined} />)}
 		{cropping && !!crops.mill && blessing(front,"harvest") && <CoinDrop {...drops} x={FARM_X + 22} onLost={() => keep("field")} />}
-		{Array.from({ length: yieldOf("mill") }, (_, n) => <CoinDrop key={"mill" + n} {...drops} x={FARM_X + 19 - n * 1.6} onLost={() => keep("field")} />)}
+		{Array.from({ length: yieldOf("mill") }, (_, n) => <CoinDrop key={"mill" + n} {...drops} x={FARM_X + 19 - rankAt(n, 8, 1.6)} onLost={() => keep("field")} />)}
 		{front.barrels ? <BarrelStack n={front.barrels} scale={scale} /> : null}
 		{engineHit && high.west > 0 && <Catapult front={front} line={leftWall} shelter={cover.west + 3} battle={stage === "attack"} asleep={asleep} shot={volley?.time ?? 0} incendiary={!!volley?.fire} scale={scale} quiet={quiet}
 			sheet={folk("builder")} season={season} gone={gone} back={gunnerBack} blow={engineHit} ready={engineReady} />}
@@ -644,12 +644,12 @@ export function CampWorldLife({ heights: built, bowsHeld, hammersHeld, mill = 0,
 			{tossed.map((coin, i) => <TossedCoin key={"tossed" + coin + ":" + i} x={coin} from={heroX} scale={scale} quiet={quiet} />)}
 			{Array.from({ length: front.spare ?? 0 }, (_, i) => {
 				const come = front.coming?.filter(it => campNow() < comesAt(it)) ?? [], he = come[i - ((front.spare ?? 0) - come.length)];
-				const post = SITE.keep + 7 + i * 2.4;
+				const post = SITE.keep + 7 + rankAt(i, 6, 2.4);
 				return <Walker key={he ? "come" + he.since + ":" + he.x : "spare" + i} testID="camp-spare" quiet={quiet} routine={{ ...routine, order: i + 3 }} face={asleep && i < 2 ? (i ? -1 : 1) : undefined} sheet={folk("villager")} scale={scale}
-					from={he ? onWay(he.x, post, campNow() - he.since) : (i === (front.spare ?? 0) - 1 ? idleFrom.current : undefined) ?? post} to={asleep ? bedtime(4 + i) : post} roam={asleep || he ? 0 : 2} speed={asleep || he ? FOLK_RUN : 5} roamSpeed={1.3} pause={3200 + i * 700} />;
+					from={he ? onWay(he.x, post, campNow() - he.since) : (i === (front.spare ?? 0) - 1 ? idleFrom.current : undefined) ?? post} to={asleep ? bedtime(4) + rankAt(i, 6, 3) : post} roam={asleep || he ? 0 : 2} speed={asleep || he ? FOLK_RUN : 5} roamSpeed={1.3} pause={3200 + i * 700} />;
 			})}
 			{/* one of them goes to the rack: he comes back from it as an archer or a builder */}
-			{front.taking?.map(({ tool, since }, i) => <Walker key={"take" + tool + since + ":" + i} testID={"camp-takes-" + tool} quiet={quiet} sheet={folk("villager")} scale={scale} from={onWay(SITE.keep + 7 + (front.spare ?? 0) * 2.4, STANDS[tool].x, campNow() - since)} to={STANDS[tool].x} speed={FOLK_RUN} onArrive={() => emitFx({ t: "spark", x: STANDS[tool].x })} />)}
+			{front.taking?.map(({ tool, since }, i) => <Walker key={"take" + tool + since + ":" + i} testID={"camp-takes-" + tool} quiet={quiet} sheet={folk("villager")} scale={scale} from={onWay(SITE.keep + 7 + rankAt(front.spare ?? 0, 6, 2.4), STANDS[tool].x, campNow() - since)} to={STANDS[tool].x} speed={FOLK_RUN} onArrive={() => emitFx({ t: "spark", x: STANDS[tool].x })} />)}
 
 			{FARMS.flatMap(farm => farmers.filter(it => it.farm === farm).map((it, hand) => gone[reaperKey(it.id)] ? null : <Farmhand bush={bush} key={reaperKey(it.id)} man={it} hand={hand} housed={farmLevel(front, mill, farm) === 2} night={asleep}
 				shelter={farmX(farm) > SITE.keep ? refuge.east : refuge.west} harvest={harvest} winter={winter} from={back.current[reaperKey(it.id)]} villager={folk("villager")} sheet={folk("farmer")} scale={scale} onBush={() => setBerries(true)} />))}

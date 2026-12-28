@@ -382,24 +382,16 @@ export const LOAVES_MOST = 3;
 /** From the oven until a vagrant from the far end of the island has reached the shelf. */
 export const LOAF_MS = 23000;
 const shortOf = (front: Front) => front.squads?.findIndex(s => s !== front.assault?.squad && s.archers < 4) ?? -1;
-/** Is there work for so many more people? */
-const places = (front: Front) => Math.max(0, SPARE_MOST - (front.spare ?? 0)) + (front.strays?.length ?? 0)
-	+ (front.squads ?? []).reduce((n, s) => n + (s === front.assault?.squad ? 0 : 4 - s.archers), 0);
-export const canBake = (front: Front) => trained(front, "baker") && (front.loaves?.length ?? 0) < Math.min(LOAVES_MOST, places(front));
-/** Why the oven is cold: the loaves are out already, or there is nobody to bake for. */
-export const bakeNeeds = (front: Front): "bread" | "full" | null => !trained(front, "baker") || canBake(front) ? null : front.loaves?.length ? "bread" : "full";
+export const canBake = (front: Front) => trained(front, "baker") && (front.loaves?.length ?? 0) < LOAVES_MOST;
+/** Why the oven is cold: the loaves are out already. */
+export const bakeNeeds = (front: Front): "bread" | null => (trained(front, "baker") && !canBake(front) ? "bread" : null);
 export const bake = (front: Front, now: number): Front => canBake(front) ? { ...front, loaves: [...(front.loaves ?? []), now] } : front;
-/** Whoever has reached the bakery by now eats his loaf and stays: as a recruit, in the place of one who is missed, or as an archer. */
+/** Whoever has reached the bakery by now eats his loaf and stays as a villager. */
 export function eatLoaves(front: Front, now: number): Front {
 	const loaves = front.loaves ?? [], left = loaves.filter(t => t + LOAF_MS > now);
 	let next = front;
-	for (const baked of loaves) if (!left.includes(baked)) {
-		const at = shortOf(next);
-		// he sets out from the shelf, at the hour he came to it
-		if ((next.spare ?? 0) < SPARE_MOST) next = welcome(next, baked + LOAF_MS, SITE.bakery);
-		else if (next.strays?.length) next = { ...next, strays: next.strays.slice(1) };
-		else if (at >= 0) next = { ...next, squads: next.squads!.map((s, i) => i === at ? { ...s, archers: s.archers + 1 } : s) };
-	}
+	// he sets out from the shelf, at the hour he came to it
+	for (const baked of loaves) if (!left.includes(baked)) next = welcome(next, baked + LOAF_MS, SITE.bakery);
 	return left.length === loaves.length ? front : { ...next, loaves: left.length ? left : undefined };
 }
 
@@ -407,17 +399,17 @@ export function eatLoaves(front: Front, now: number): Front {
 // Two of them at most sit by the fire in the eastern wood, and every morning one more comes, for as long as the trees that hide
 // their camp stand (Edge.ts). Whoever is hired takes the first work there is; with none to do he waits by the castle.
 
-export const VAGRANTS_MOST = 2, SPARE_MOST = 6;
+export const VAGRANTS_MOST = 2;
 /** Those who look for work today, by their fire or at the house that stands there later. */
 export const seekers = (front: Pick<Front, "vagrants">) => Math.min(VAGRANTS_MOST, front.vagrants ?? VAGRANTS_MOST);
 export const vagrantsHere = (front: Pick<Front, "vagrants" | "land">) => (campGone(front.land) ? 0 : seekers(front));
-/** Is there room by the castle for one more man? */
-export const canHire = (front: Front) => (front.spare ?? 0) + (front.tossed?.length ?? 0) < SPARE_MOST;
-/** Somebody there who has not been thrown a coin yet, and room for him. */
-export const hireable = (front: Front) => seekers(front) > (front.tossed?.length ?? 0) && canHire(front);
+/** Somebody there who has not been thrown a coin yet. The village never says that it is full. */
+export const hireable = (front: Front) => seekers(front) > (front.tossed?.length ?? 0);
+/** Whoever set out so long ago has come in, from any end of the island. */
+const CAME_MS = 120000;
 /** One more villager without a trade, on his way to the castle from `x`. */
 const welcome = (front: Front, since: number, x: number): Front => ({
-	...front, recruits: front.recruits?.length ? front.recruits : [since], spare: (front.spare ?? 0) + 1, coming: [...(front.coming ?? []), { since, x: Math.round(x * 10) / 10 }].slice(-SPARE_MOST),
+	...front, recruits: front.recruits?.length ? front.recruits : [since], spare: (front.spare ?? 0) + 1, coming: [...(front.coming ?? []).filter((it) => since - it.since < CAME_MS), { since, x: Math.round(x * 10) / 10 }],
 });
 /** The men who wait take the places that have fallen free. */
 export function fillPlaces(front: Front): Front {

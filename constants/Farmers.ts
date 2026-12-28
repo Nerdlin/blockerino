@@ -17,7 +17,7 @@ type Told = Pick<Front, "farmers" | "land" | "recruits" | "spare" | "coming" | "
 export const SCYTHE_COST = 4;
 /** So many tools hang on a rack at once: scythes, and bows and hammers on theirs (Racks.ts). */
 export const RACK = 4;
-/** Places on a farm of the first level, and on one with a mill or a stone house. */
+/** Men a farm of the first level has rows for, and one with a mill or a stone house. More may come: they share the rows (farmFor). */
 export const PLACES = { field: 4, mill: 6 } as const;
 /** `mill`: the level of the farm by the castle. */
 export function farmLevel(front: Pick<Front, "land">, mill: number, farm: Farm): 0 | 1 | 2 {
@@ -37,10 +37,13 @@ export function farmersOf(front: Told, mill: number): readonly Farmer[] {
 }
 export const onFarm = (front: Told, mill: number, farm: Farm) => farmersOf(front, mill).filter((it) => it.farm === farm);
 export const roomOn = (front: Told, mill: number, farm: Farm) => Math.max(0, placesOn(front, mill, farm) - onFarm(front, mill, farm).length);
-export const roomLeft = (front: Told, mill: number) => FARMS.reduce((n, farm) => n + roomOn(front, mill, farm), 0);
-/** The nearest farm to the stall that still has a place. */
-export const farmFor = (front: Told, mill: number): Farm | undefined =>
-	FARMS.filter((farm) => roomOn(front, mill, farm) > 0).sort((a, b) => Math.abs(farmX(a) - STANDS.scythe.x) - Math.abs(farmX(b) - STANDS.scythe.x))[0];
+const nearest = (a: Farm, b: Farm) => Math.abs(farmX(a) - STANDS.scythe.x) - Math.abs(farmX(b) - STANDS.scythe.x);
+const roomy = (front: Told, mill: number) => FARMS.filter((farm) => roomOn(front, mill, farm) > 0).sort(nearest)[0];
+/** The nearest farm to the stall that still has a place; with none left the one that is crowded least. Undefined only while there is no farm. */
+export function farmFor(front: Told, mill: number): Farm | undefined {
+	const crowd = (farm: Farm) => onFarm(front, mill, farm).length / placesOn(front, mill, farm);
+	return roomy(front, mill) ?? FARMS.filter((farm) => placesOn(front, mill, farm) > 0).sort((a, b) => crowd(a) - crowd(b) || nearest(a, b))[0];
+}
 
 // ---- the stall ----------------------------------------------------------------------------------------------------------------
 
@@ -49,9 +52,9 @@ export function atScythes(x: number) {
 	"worklet";
 	return Math.abs(x - STANDS.scythe.x) < 3.1;
 }
-/** Why no scythe is sold now: the rack is full, or every farm has its men (or there is none yet). Null while one can be bought. */
-export const scytheNeeds = (front: Told, mill: number): "hands" | "farm" | "room" | null =>
-	(front.scythes ?? 0) >= RACK ? "hands" : FARMS.every((farm) => !placesOn(front, mill, farm)) ? "farm" : roomLeft(front, mill) <= (front.scythes ?? 0) ? "room" : null;
+/** Why no scythe is sold now: the rack is full, or there is no farm yet. Null while one can be bought. */
+export const scytheNeeds = (front: Told, mill: number): "hands" | "farm" | null =>
+	(front.scythes ?? 0) >= RACK ? "hands" : FARMS.every((farm) => !placesOn(front, mill, farm)) ? "farm" : null;
 export const buyScythe = (front: Front, mill: number): Front => (scytheNeeds(front, mill) ? front : { ...front, scythes: (front.scythes ?? 0) + 1 });
 
 // ---- the way of a villager ------------------------------------------------------------------------------------------------------
@@ -83,8 +86,6 @@ export function takeScythe(front: Front, mill: number, now: number): Front {
 
 // ---- what becomes of him --------------------------------------------------------------------------------------------------------
 
-/** As many villagers without a trade as the village feeds (CampFront.SPARE_MOST). */
-const IDLE_MOST = 6;
 /**
  * His scythe is gone. "villager": he is one of those who wait for work again. "vagrant": his last coin went as well, and he is back at the
  * fire in the wood while there is room. "taken": a flyer has carried him off.
@@ -93,12 +94,12 @@ export function loseScythe(front: Front, mill: number, id: number, how: "village
 	const farmers = farmersOf(front, mill);
 	if (!farmers.some((it) => it.id === id)) return front;
 	const next: Front = { ...front, farmers: farmers.filter((it) => it.id !== id) };
-	if (how === "villager" && (front.spare ?? 0) < IDLE_MOST) return { ...next, spare: (front.spare ?? 0) + 1 };
+	if (how === "villager") return { ...next, spare: (front.spare ?? 0) + 1 };
 	return how === "taken" || front.vagrants === undefined ? next : { ...next, vagrants: Math.min(2, front.vagrants + 1) };
 }
 /**
  * The book of the farmers is opened: a camp from before keeps the men its farms had, and the third man of the village, who used to stand in
- * the field, is one of them. A new campaign begins with nobody. Then whoever has no place any more (a stone house that fell) looks for another.
+ * the field, is one of them. A new campaign begins with nobody. Then whoever has no row of his own any more (a stone house that fell) looks for one on another farm.
  */
 export function settleFarmers(front: Front, mill: number): Front {
 	let next = front;
@@ -108,7 +109,8 @@ export function settleFarmers(front: Front, mill: number): Front {
 		next = { ...front, farmers: farm ? [...old, { id: old.length, farm, since: 0 }] : [...old], ...(farm ? { recruits: front.recruits!.slice(0, 2) } : {}) };
 	}
 	for (const farm of FARMS) for (const it of onFarm(next, mill, farm).slice(placesOn(next, mill, farm))) {
-		const other = farmFor(next, mill);
+		const other = roomy(next, mill) ?? (placesOn(next, mill, farm) ? farm : farmFor(next, mill));
+		if (other === farm) continue;
 		next = other ? { ...next, farmers: next.farmers!.map((man) => (man === it ? { ...man, farm: other } : man)) } : loseScythe(next, mill, it.id, "villager");
 	}
 	return next;
@@ -119,5 +121,5 @@ export const cropOf = (front: Told, mill: number, farm: Farm, now: number, gone:
 
 const whole = (n: unknown) => Number.isSafeInteger(n) && (n as number) >= 0;
 export const farmersValid = (front: Pick<Front, "farmers" | "scythes">) => (front.scythes === undefined || (whole(front.scythes) && front.scythes <= RACK))
-	&& (front.farmers === undefined || (Array.isArray(front.farmers) && front.farmers.length <= FARMS.length * PLACES.mill && new Set(front.farmers.map((it) => it?.id)).size === front.farmers.length
+	&& (front.farmers === undefined || (Array.isArray(front.farmers) && new Set(front.farmers.map((it) => it?.id)).size === front.farmers.length
 		&& front.farmers.every((it) => !!it && FARMS.includes(it.farm) && whole(it.id) && whole(it.since))));

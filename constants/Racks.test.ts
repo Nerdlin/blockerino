@@ -4,7 +4,7 @@ import { dropWork, handsOff, handsOn, nextTask, orderWork, settleWork, WORK_MS }
 import { advanceExpedition, freshFront, gems, pickCoin, tossCoin, type Front } from "./CampFront";
 import { comesAt, RACK } from "./Farmers";
 import { encodeFront, restoreFront } from "./FrontStorage";
-import { buyTool, fetchMs, onRack, settleFolk, settleTools, takeTool, TOOL_MOST, toolNeeds } from "./Racks";
+import { buyTool, fetchMs, onRack, settleFolk, settleTools, takeTool, toolNeeds } from "./Racks";
 import { frontWalls, raiseSite, standsOf, toolsOf } from "./Works";
 
 const L = { wall: 0, tower: 0, fire: 1, flag: 0 }, T = 1e9;
@@ -14,17 +14,22 @@ const held = (front: Front) => [toolsOf(front, L, "bow"), toolsOf(front, L, "ham
 describe("the racks of the bows and the hammers", () => {
 	it("a coin makes a tool and not a man: four hang there, and the rack is full", () => {
 		let front = on();
-		for (let i = 1; i <= RACK; i++) { front = buyTool(front, L, "bow"); expect(onRack(front, "bow")).toBe(i); }
-		expect([RACK, held(front), toolNeeds(front, L, "bow"), toolNeeds(front, L, "hammer")]).toEqual([4, [0, 0], "rack", null]);
-		expect(buyTool(front, L, "bow")).toBe(front);
+		for (let i = 1; i <= RACK; i++) { front = buyTool(front, "bow"); expect(onRack(front, "bow")).toBe(i); }
+		expect([RACK, held(front), toolNeeds(front, "bow"), toolNeeds(front, "hammer")]).toEqual([4, [0, 0], "rack", null]);
+		expect(buyTool(front, "bow")).toBe(front);
 	});
-	it("a villager takes one, and there is room for the next: up to twelve archers in a hut or in a castle", () => {
+	it("a villager takes one, and there is room for the next: as many archers and builders as he pays for", () => {
 		let front = on();
-		for (let i = 0; i < 40; i++) {
-			front = takeTool({ ...buyTool(front, L, "bow"), spare: 1 }, L, 0, T + i * 1e5);
-			front = settleTools(front, L, T + i * 1e5 + fetchMs("bow"));
+		for (const tool of ["hammer", "bow"] as const) for (let i = 0; i < 60; i++) {
+			front = takeTool({ ...buyTool(front, tool), spare: 1 }, L, 0, T + i * 1e5);
+			front = settleTools(front, L, T + i * 1e5 + fetchMs(tool));
 		}
-		expect([toolsOf(front, L, "bow"), toolNeeds(front, L, "bow")]).toEqual([TOOL_MOST.bow, "tools"]);
+		expect([held(front), toolNeeds(front, "bow"), toolNeeds(front, "hammer")]).toEqual([[60, 60], null, null]);
+		expect(restoreFront(encodeFront(front), 0).tools).toEqual({ bow: 60, hammer: 60 });
+		// the work of sixty is quick, and still has an end
+		const many = handsOn(orderWork(front, { id: "west", x: 230, from: 1 }), T, "west", 60);
+		expect(many.works![0].due).toBeGreaterThan(T);
+		expect(restoreFront(encodeFront(many), T).works).toEqual(many.works);
 	});
 	it("he has to walk there first, and nobody else is sent for the same one", () => {
 		const front = takeTool(on({ rack: { bow: 1 }, spare: 2 }), L, 0, T);

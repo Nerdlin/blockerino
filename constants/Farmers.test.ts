@@ -5,7 +5,7 @@ import { SITE, TRADE_X, WAITS } from "./CampLayout";
 import { borders, ENGINE_WIDE, engineAt, KEEP_X, standAt, STANDS, WORLD_PROPS } from "./CampWorld";
 import { hirePrice } from "./Edict";
 import {
-	atScythes, atWork, buyScythe, comesAt, cropOf, farmersOf, farmFor, farmLevel, FARMS, freeHands, loseScythe, onFarm, PLACES, placesOn, RACK, roomLeft, SCYTHE_COST, scytheNeeds, settleFarmers, takeScythe, toField, toStall, type Farmer,
+	atScythes, atWork, buyScythe, comesAt, cropOf, farmersOf, farmFor, farmLevel, FARMS, freeHands, loseScythe, onFarm, PLACES, placesOn, RACK, SCYTHE_COST, scytheNeeds, settleFarmers, takeScythe, toField, toStall, type Farmer,
 } from "./Farmers";
 import { encodeFront, restoreFront } from "./FrontStorage";
 import { GRID, GRID_CELL } from "./GridArt";
@@ -52,10 +52,9 @@ describe("the stall of the scythes", () => {
 		for (let i = 1; i <= RACK; i++) { front = buyScythe(front, 0); expect(front.scythes).toBe(i); }
 		expect(scytheNeeds(front, 0)).toBe("hands");
 		expect(buyScythe(front, 0)).toBe(front);
-		// never more scythes than there are places for
-		expect(scytheNeeds(on({ land: { cleared: 1, built: 1 }, farmers: men("p0", 4) }), 0)).toBe("room");
-		expect(scytheNeeds(on({ land: { cleared: 1, built: 1 }, farmers: men("p0", 3), scythes: 1 }), 0)).toBe("room");
-		for (const words of [siegecamp.ru, siegecamp.en]) for (const why of ["hands", "farm", "room"]) expect(words["camp.need.scythe." + why]).toBeTruthy();
+		// a farm that has all its rows filled is no reason to sell none
+		expect(scytheNeeds(on({ land: { cleared: 1, built: 1 }, farmers: men("p0", 40), scythes: 3 }), 0)).toBeNull();
+		for (const words of [siegecamp.ru, siegecamp.en]) for (const why of ["hands", "farm"]) expect(words["camp.need.scythe." + why]).toBeTruthy();
 	});
 	it("opens with the farms, beside the hammers, clear of the other stalls, the castle and the engine", () => {
 		const prop = WORLD_PROPS.filter((p) => p.stall === "scythe"), wide = GRID["stall-scythe"]!.w / GRID_CELL, { x } = STANDS.scythe;
@@ -92,15 +91,17 @@ describe("the villager who takes one", () => {
 		expect(took).toMatchObject({ farmers: [{ id: 0, farm: "mill", since: there }] });
 		expect([took.scythes, took.spare, took.coming]).toEqual([undefined, undefined, undefined]);
 	});
-	it("goes to the nearest farm with a place: the mill, then the field in the west, then the one in the east", () => {
+	it("goes to the nearest farm with a place: the mill, then the field in the west, then the one in the east; then they share, evenly and without end", () => {
 		let front = on({ land: BOTH }), order: string[] = [];
-		for (let i = 0; i < 14; i++) { front = takeScythe({ ...front, scythes: 1, spare: 1 }, 1, T + i); }
+		for (let i = 0; i < 36; i++) { front = takeScythe({ ...front, scythes: 1, spare: 1 }, 1, T + i); }
 		order = front.farmers!.map((it) => it.farm);
-		expect(order).toEqual([...Array(4).fill("mill"), ...Array(4).fill("p0"), ...Array(4).fill("p3")]);
-		expect([front.scythes, front.spare, roomLeft(front, 1), farmFor(front, 1)]).toEqual([1, 1, 0, undefined]);
-		expect(new Set(front.farmers!.map((it) => it.id)).size).toBe(12);
-		// the mill grows by a level: there is work for two more
-		expect(roomLeft(front, 2)).toBe(2);
+		expect(order.slice(0, 12)).toEqual([...Array(4).fill("mill"), ...Array(4).fill("p0"), ...Array(4).fill("p3")]);
+		expect(FARMS.map((farm) => onFarm(front, 1, farm).length)).toEqual([12, 12, 12, 0, 0]);
+		expect([front.scythes, front.spare]).toEqual([undefined, undefined]);
+		expect(new Set(front.farmers!.map((it) => it.id)).size).toBe(36);
+		expect(settleFarmers(front, 1)).toBe(front);
+		expect(restoreFront(encodeFront(front), T).farmers).toHaveLength(36);
+		// the mill grows by a level: it is the roomiest now
 		expect(farmFor(front, 2)).toBe("mill");
 	});
 	it("earns a coin a harvest from the day he is on the field", () => {
@@ -124,7 +125,7 @@ describe("a scythe that is lost", () => {
 	});
 	it("a second blow sends him back to the fire of the vagrants, and a flyer takes him for good", () => {
 		expect(loseScythe(front, 0, 1, "vagrant")).toMatchObject({ vagrants: 1 });
-		expect(loseScythe({ ...front, spare: 6 }, 0, 1, "villager")).toMatchObject({ spare: 6, vagrants: 1 });
+		expect(loseScythe({ ...front, spare: 6 }, 0, 1, "villager")).toMatchObject({ spare: 7, vagrants: 0 });
 		const taken = loseScythe(front, 0, 1, "taken");
 		expect([taken.farmers!.length, taken.spare, taken.vagrants]).toEqual([2, undefined, 0]);
 	});
@@ -141,11 +142,13 @@ describe("the book of the farmers", () => {
 		// without a farm he has nothing to work on, and nobody is taken from the village
 		expect(settleFarmers({ ...freshFront, days: 3, recruits: [1, 2, 3] }, 0)).toMatchObject({ farmers: [], recruits: [1, 2, 3] });
 	});
-	it("finds another place for whoever has lost his, or he is a villager", () => {
+	it("finds another row for whoever has lost his, and without a farm he is a villager", () => {
 		const crowded = on({ land: { ...BOTH, manor: 0 }, farmers: men("p0", 6) });
 		expect(FARMS.map((farm) => onFarm(settleFarmers(crowded, 0), 0, farm).length)).toEqual([0, 4, 2, 0, 0]);
 		const alone = settleFarmers(on({ land: { cleared: 1, built: 1 }, farmers: men("p0", 5) }), 0);
-		expect([alone.farmers!.length, alone.spare]).toEqual([4, 1]);
+		expect([alone.farmers!.length, alone.spare]).toEqual([5, undefined]);
+		const bare = settleFarmers(on({ farmers: men("p0", 5) }), 0);
+		expect([bare.farmers!.length, bare.spare]).toEqual([0, 5]);
 	});
 	it("goes through the save, and a damaged one is mended", () => {
 		const front = on({ land: BOTH, farmers: men("p0", 2), scythes: 2, spare: 1 });

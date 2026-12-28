@@ -1,6 +1,6 @@
 import {
 	advanceExpedition, bake, BOMB_FROM, BOMB_SPEED, bombTarget, canBake, CONVOY_REACH, convoyStep, convoyWaits, eatLoaves, expeditionAction, freshFront, gems,
-	goodsOf, LOAF_MS, LOAVES_MOST, merchantHere, payTrade, PIER_COINS, pourGoods, SPARE_MOST, TRADE_COINS, TRADE_GIFT, wantsTrade, type Front,
+	goodsOf, LOAF_MS, LOAVES_MOST, merchantHere, payTrade, PIER_COINS, pourGoods, TRADE_COINS, TRADE_GIFT, wantsTrade, type Front,
 } from "./CampFront";
 import { handsOn } from "./Builder";
 import { SITE } from "./CampLayout";
@@ -43,12 +43,12 @@ describe("the merchant", () => {
 
 describe("the bakery", () => {
 	const baker = front({ guides: ["baker"] });
-	it("sells no more bread than there is room for people", () => {
+	it("sells no more bread than the shelf holds", () => {
 		expect(canBake(front())).toBe(false);
 		let f = baker;
 		for (let i = 0; i < 6; i++) f = bake(f, 1000 + i);
 		expect(f.loaves).toHaveLength(LOAVES_MOST);
-		expect(canBake({ ...baker, spare: SPARE_MOST })).toBe(false);
+		expect([canBake(f), canBake({ ...baker, spare: 30 })]).toEqual([false, true]);
 	});
 	it("keeps the loaf on the shelf until its vagrant has come for it", () => {
 		const f = bake(bake(baker, 1000), 3000);

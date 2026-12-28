@@ -134,7 +134,7 @@ describe("the hermit behind the rider", () => {
 it("keeps all of it in the save, and leaves out what cannot be", () => {
 	const front = on({ days: 4, heights: { west: 2, east: 1 }, tools: { bow: 2, hammer: 1 }, guides: [], resting: { guide: "baker", x: 301.5 } });
 	expect(restoreFront(encodeFront(front), 0)).toEqual(front);
-	const broken = restoreFront(encodeFront({ ...front, heights: { west: 9 }, tools: { bow: 40, hammer: 0 }, resting: { guide: "cook" as never, x: 3 } }), 0);
+	const broken = restoreFront(encodeFront({ ...front, heights: { west: 9 }, tools: { bow: -4, hammer: 0 }, resting: { guide: "cook" as never, x: 3 } }), 0);
 	expect([broken.days, broken.heights, broken.tools, broken.resting]).toEqual([4, undefined, undefined, undefined]);
 });
 

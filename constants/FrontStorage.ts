@@ -1,7 +1,7 @@
 import { enterTunnel, raidValid } from "./CaveRaid";
 import { FARM_MASK, PLOT_MASK, plots, RING } from "./Frontier";
 import { settleWork, worksValid } from "./Builder";
-import { racksValid, TOOL_MOST } from "./Racks";
+import { racksValid } from "./Racks";
 import { knownValid } from "./Chronicle";
 import { guestsValid } from "./Guests";
 import { farmersValid } from "./Farmers";
@@ -11,7 +11,7 @@ import { WOOD } from "./Wildwood";
 import { recallSnapshot } from "./CampSnapshot";
 import { readStay, stayAtom, type CampStay } from "./CampStay";
 import type { createStore } from "jotai";
-import { BARRELS_MOST, DOCK_HP, SPARE_MOST, VAGRANTS_MOST, LOAVES_MOST, PIER_COINS, BOMB_FROM, eatLoaves, frontAtom, freshFront, lostFront, finishSword, resolveAssault, advanceExpedition, settleLaunch, SHIP_COINS, type Front } from "./CampFront";
+import { BARRELS_MOST, DOCK_HP, VAGRANTS_MOST, LOAVES_MOST, PIER_COINS, BOMB_FROM, eatLoaves, frontAtom, freshFront, lostFront, finishSword, resolveAssault, advanceExpedition, settleLaunch, SHIP_COINS, type Front } from "./CampFront";
 import { RIFT_HP, WORLD_W } from "./CampWorld";
 import { LAND, resettled } from "./Resettle";
 import { CAMERA_WEST } from "./CampLayout";
@@ -30,6 +30,8 @@ type Storage = {
 };
 type Store = ReturnType<typeof createStore>;
 const integer = (n: number, max = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(n) && n >= 0 && n <= max;
+/** Not a rule of the game, which has none: more people of a trade than this are a damaged save. */
+const CROWD = 9999;
 const location = (n: number) => Number.isFinite(n) && n >= CAMERA_WEST && n <= WORLD_W;
 
 const validList = (items: string[] | undefined, allowed: string[]) => items === undefined ||
@@ -65,7 +67,7 @@ function sound(front: Front, marching: number | undefined): boolean {
 	if (!integer(front.days ?? 0) || !integer(front.island ?? 1) || front.island === 0 ||
 		!integer(front.proceeds ?? 0) || !integer(front.lent ?? 0) || !integer(front.vault ?? 0) || !integer(front.chests ?? 0, 7) || !integer(front.ship ?? 0, SHIP_COINS) ||
 		!integer(front.tech ?? 0, 2) || !integer(front.gathered ?? 0, 63) || !integer(front.hailed ?? 0, 2) || !integer(front.course ?? 1, 5) ||
-		!integer(front.bankedGems ?? 0) || !integer(front.tamed ?? 0, 7) || !integer(front.dues ?? 0, 9) || !integer(front.vagrants ?? 0, VAGRANTS_MOST) || !integer(front.spare ?? 0, SPARE_MOST) || !knownValid(front.known) || !guestsValid(front) || !farmersValid(front) || !endlessValid(front) ||
+		!integer(front.bankedGems ?? 0) || !integer(front.tamed ?? 0, 7) || !integer(front.dues ?? 0, 9) || !integer(front.vagrants ?? 0, VAGRANTS_MOST) || !integer(front.spare ?? 0, CROWD) || !knownValid(front.known) || !guestsValid(front) || !farmersValid(front) || !endlessValid(front) ||
 		!integer(front.trade ?? 0) || !integer(front.traded ?? 0) || !integer(front.pier ?? 0, PIER_COINS) || !location(front.convoy ?? 0) ||
 		(front.loaves !== undefined && (!Array.isArray(front.loaves) || front.loaves.length > LOAVES_MOST || front.loaves.some(t => !integer(t))))) return false;
 	for (const t of [front.shipAt, front.launch, front.bell, front.landed, front.sailing, front.bomb, front.fallen.west, front.fallen.east, front.chase?.start]) {
@@ -78,7 +80,7 @@ function sound(front: Front, marching: number | undefined): boolean {
 	if (!validCoast(front) || !integer(front.credited ?? 0,6) || !validList(front.guides,KEEPERS) ||
 		(front.passenger !== undefined && !KEEPERS.includes(front.passenger)) ||
 		(front.resting !== undefined && (!KEEPERS.includes(front.resting?.guide) || !location(front.resting.x))) ||
-		(front.tools !== undefined && (!integer(front.tools?.bow, TOOL_MOST.bow) || !integer(front.tools.hammer, TOOL_MOST.hammer))) ||
+		(front.tools !== undefined && (!integer(front.tools?.bow, CROWD) || !integer(front.tools.hammer, CROWD))) ||
 		!validList(front.blessings,["speed","harvest","shield","charge"]) ||
 		!validList(front.scenes,[...CUTS]) || !validList(front.mounts,MOUNTS) || (front.steed !== undefined && !MOUNTS.includes(front.steed)) ||
 		!Object.entries(front.coasts ?? {}).every(coastValid)) return false;
@@ -87,7 +89,7 @@ function sound(front: Front, marching: number | undefined): boolean {
 		(land.job && (!integer(land.job.index,plots.length-1) || !integer(land.job.left ?? 0) || !integer(land.job.due ?? 0))) || (land.axe && (land.job || !integer(land.axe.tree,WOOD.length-1) || !location(land.axe.x) || !integer(land.axe.left ?? 0) || !integer(land.axe.due ?? 0))))) return false;
 	const teams = front.squads ?? [];
 	if (!worksValid(front.works) || !racksValid(front) || (front.tossed !== undefined && (!Array.isArray(front.tossed) || front.tossed.length > VAGRANTS_MOST || !front.tossed.every(location))) ||
-		(front.coming !== undefined && (!Array.isArray(front.coming) || front.coming.length > SPARE_MOST || !front.coming.every(it => !!it && integer(it.since) && location(it.x))))) return false;
+		(front.coming !== undefined && (!Array.isArray(front.coming) || !front.coming.every(it => !!it && integer(it.since) && location(it.x))))) return false;
 	const hires = front.recruits ?? [];
 	if (!Array.isArray(hires) || hires.length > 3 || hires.some(t => !integer(t))) return false;
 	if (!Array.isArray(teams) || teams.length > 4 || teams.some(s =>
