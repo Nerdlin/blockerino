@@ -4,8 +4,6 @@ import { FoesContext, SpellContext, WardsContext, type Foes, type Ward } from "@
 import { CALL, COLOSSUS_HP, COLOSSUS_STANDS, FIST, SKILL_BLOW, SKILL_STUN_MS } from "@/constants/Colossus";
 import { castSpell, skillOf, type Spell } from "@/constants/HeroSkill";
 import { campNow } from "@/constants/CampTime";
-import { LINES } from "@/constants/Narrator";
-import { voiceBank } from "@/siege-engine/audio/voice";
 import { Colossus, ColossusBar } from "./Colossus";
 import type { GreedStage } from "./raiders";
 
@@ -108,11 +106,4 @@ it("the bar shows what is left", async () => {
 	await act(async () => { tree = TestRenderer.create(<ColossusBar left={COLOSSUS_HP / 4} name="Siege Colossus" width={800} />); });
 	expect(tree.root.findAll(n => n.props?.testID === "colossus-hp")[0].props.style.width).toBeCloseTo(288 / 4, -1);
 	await act(async () => tree.unmount());
-});
-
-it("the herald has words for the altar, the crypt, the Colossus and the victory in both languages", () => {
-	for (const line of ["pact", "crypt", "colossus", "triumph"] as const) {
-		expect(LINES).toContain(line);
-		for (const language of ["ru", "en"] as const) expect(voiceBank(language)[line]!.length).toBeGreaterThan(10000);
-	}
 });

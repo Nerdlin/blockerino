@@ -3,9 +3,7 @@
 // Everything is a no-op where there is no AudioContext.
 
 import { onFx, type SiegeFx } from "../fx";
-import { maySay, RULES, type Line } from "@/constants/Narrator";
 import { createBand, type Band } from "./music";
-import { voiceBank, type VoiceBank, type VoiceLanguage } from "./voice";
 import { themeFor, type ThemeId } from "./scores";
 import * as synth from "./synth";
 import { FOLEY } from "./foley";
@@ -53,8 +51,6 @@ const GAPS: Partial<Record<SiegeFx["t"], number>> = { flush: 2, coinBounce: 0.04
 const UNLOCK = ["pointerdown", "keydown", "touchend"];
 /** seconds before a voice of the same kind is heard again: a camp that calls out all the time is a market */
 const HOARSE = { alarm: 9, archers: 7, builders: 5, rider: 1 } as const;
-/** the herald stands over everything, and the band makes room for him */
-const VOICE_BUS = 1.5, UNDER_VOICE = 0.42;
 const AMBIENCE_BUS = 0.95;
 /** The recipes are written soft: this brings them up to the recorded cues of the app and over the music. */
 const SFX_BUS = 2.5;
@@ -88,7 +84,7 @@ type Voice = { id: SiegeFx["t"]; end: number; out: GainNode; at: Place; since: n
 /** how loud and from which side; `over` seconds later it has moved to `toLevel` and `toPan` */
 type Place = { level: number; pan: number; toLevel?: number; toPan?: number; over?: number };
 /** `master` is the loudness of the effects, `music` that of the band; both go out the same way */
-type Graph = { ctx: AudioContext; master: GainNode; sfx: GainNode; ambience: GainNode; music: GainNode; /** the herald */ voice: GainNode; noise: synth.Noise; echo?: GainNode };
+type Graph = { ctx: AudioContext; master: GainNode; sfx: GainNode; ambience: GainNode; music: GainNode; noise: synth.Noise; echo?: GainNode };
 
 export function createDirector(host?: AudioHost) {
 	let env = host;
@@ -118,10 +114,7 @@ export function createDirector(host?: AudioHost) {
 	const layers = new Map<Recorded, { gain: GainNode; source?: AudioBufferSourceNode }>(), unpacked = new Map<string, AudioBuffer>();
 	let rumble = 0, rain = 0, wet = 0, night: number | null = null;
 	let ambienceOwner: object | null = null, ambienceAt = 0;
-	/** the herald: his lines in the language of the app, or nobody; what he has said and is saying */
-	let bank: VoiceBank | null = null;
-	const spoken: Partial<Record<Line, number>> = {}, tapes = new Map<string, Promise<AudioBuffer | null>>();
-	let speaking: { line: Line; until: number; source: AudioBufferSourceNode } | undefined;
+	const tapes = new Map<string, Promise<AudioBuffer | null>>();
 	const lastTake: Partial<Record<keyof typeof CALLS, number>> = {};
 	function call(k: synth.Kit, t: number, role: keyof typeof CALLS, ambient = false) {
 		const options = CALLS[role], last = lastTake[role];
@@ -184,13 +177,13 @@ export function createDirector(host?: AudioHost) {
 				node.connect(master);
 				return node;
 			};
-			const sfx = bus(SFX_BUS), ambience = bus(AMBIENCE_BUS), voice = bus(VOICE_BUS), music = ctx.createGain();
+			const sfx = bus(SFX_BUS), ambience = bus(AMBIENCE_BUS), music = ctx.createGain();
 			music.gain.value = 0;
 			music.gain.setValueAtTime(0, ctx.currentTime);
 			music.connect(exit);
 			// it may start by itself later than asked, or be taken away by a call
 			ctx.onstatechange = () => claim();
-			return { ctx, master, sfx, ambience, music, voice, noise: synth.makeNoise(ctx) };
+			return { ctx, master, sfx, ambience, music, noise: synth.makeNoise(ctx) };
 		} catch {
 			broken = true;
 			return null;
@@ -336,44 +329,10 @@ export function createDirector(host?: AudioHost) {
 		k.sources.push(source);
 		k.end = Math.max(k.end, t + buffer.duration / rate);
 	}
-	/** He is cut short: a weightier line, the switch, or the end of the scene. */
-	function mute(t: number) {
-		speaking?.source.stop(t);
-		speaking = undefined;
-	}
-	function say(line: Line) {
-		const raw = bank?.[line];
-		if (!raw || !running()) return;
-		const now = graph!.ctx.currentTime;
-		if (!maySay(line, now, spoken, speaking)) return;
-		spoken[line] = now;
-		void tape(raw).then((buffer) => {
-			// a line that comes late is worse than none
-			if (!buffer || !bank || !running() || graph!.ctx.currentTime - now > 1.2) return;
-			const { ctx, voice, music, ambience } = graph!, t = ctx.currentTime + 0.02;
-			if (speaking && t < speaking.until && RULES[speaking.line].weight >= RULES[line].weight) return;
-			mute(t);
-			const source = ctx.createBufferSource();
-			source.buffer = buffer;
-			source.connect(voice);
-			source.start(t);
-			const until = t + buffer.duration, own = { line, until, source };
-			speaking = own;
-			for (const v of voices) if (v.id === "shout" && v.end > t) ramp(v.out.gain, v.at.level * .28, t, .025);
-			source.onended = () => { source.disconnect(); if (speaking === own) speaking = undefined; };
-			heard.say = (heard.say ?? 0) + 1;
-			for (const [bus, level] of [[music.gain, musicVolume * MUSIC_BUS], [ambience.gain, AMBIENCE_BUS]] as const) {
-				ramp(bus, level * UNDER_VOICE, t, 0.08);
-				bus.setTargetAtTime(level, until, 0.35);
-			}
-		});
-	}
-
 	/** Drops everything that would go on by itself; only for when the master is already at 0. */
 	function silence() {
 		if (!graph) return;
 		const t = graph.ctx.currentTime;
-		mute(t);
 		for (const bed of beds.values()) bed.stop(t);
 		beds.clear();
 		for (const { source } of layers.values()) source?.stop(t);
@@ -434,7 +393,7 @@ export function createDirector(host?: AudioHost) {
 	/** One voice of a kind, if it may sound now. */
 	function play(id: SiegeFx["t"], spot: Place, recipe: (k: synth.Kit, t: number) => void): boolean {
 		const g = graph!, rank = priority(id);
-		const busy = g.ctx.currentTime < Math.max(warningUntil, speaking?.until ?? 0);
+		const busy = g.ctx.currentTime < warningUntil;
 		const share = trim(id) * (!busy || rank === 2 ? 1 : rank === 1 ? 0.74 : 0.42);
 		const at: Place = { ...spot, level: spot.level * share, ...(spot.toLevel === undefined ? {} : { toLevel: spot.toLevel * share }) };
 		if (Math.max(at.level, at.toLevel ?? 0) < 0.002) return false;
@@ -524,7 +483,6 @@ export function createDirector(host?: AudioHost) {
 	function hear(e: SiegeFx) {
 		if (e.t === "victory" || e.t === "defeat") return crown(e.t);
 		// the level is a state, not a sound: remembered even while nothing may play
-		if (e.t === "say") return say(e.line);
 		if (e.t === "rumble") rumble = Math.max(0, Math.min(0.3, e.level));
 		if (!running()) return;
 		try {
@@ -789,11 +747,6 @@ export function createDirector(host?: AudioHost) {
 			musicVolume = next;
 			apply();
 		},
-		/** The herald: in which language, or none at all. */
-		setVoice(language: VoiceLanguage | null) {
-			bank = language && voiceBank(language);
-			if (!bank && graph) mute(graph.ctx.currentTime);
-		},
 		/** Told when the Siege takes the music over and when it gives it back. Returns the way to stop listening. */
 		onClaim(told: (on: boolean) => void): () => void {
 			claims.add(told);
@@ -872,7 +825,7 @@ export function createDirector(host?: AudioHost) {
 				if (morning && sea > 0.35) void tape(RECORDED.gull.raw);
 				const camp = !!s.camp && morning && !s.dawn && rift < .2 && !chase;
 				scatter("gear", camp, between(5, 14), synth.gear, between(-.52, .52));
-				scatter("effort", camp && fire > .2 && !speaking, between(9, 17), (k, t) => call(k, t, "builders", true), between(-.36, .36));
+				scatter("effort", camp && fire > .2, between(9, 17), (k, t) => call(k, t, "builders", true), between(-.36, .36));
 				scatter("afterRain", !rain && wet > .1 && wood > .35, between(.6, 2.2), synth.raindrop, between(-.65, .65));
 				scatter("canopy", morning && rift < .3 && wood > 0.45 && s.season !== "winter", between(6, 19), synth.bird, -0.32);
 				layer("birds", morning && s.season !== "winter" ? (s.season === "autumn" ? 0.24 : 0.36) * (1 + 0.6 * wood) * (1 - 0.7 * sea) * clamp01(1 - 1.65 * rift) * (1 - s.night) : 0);

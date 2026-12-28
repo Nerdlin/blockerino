@@ -1,7 +1,6 @@
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { useLanguage } from "@/constants/Localization";
-import { HERALD, voiceSetting } from "@/constants/SiegeVoice";
 import { buttonsSetting } from "@/constants/SiegeButtons";
 import { CrestEditor, MyCrest } from "./CrestEditor";
 import { PixelButton, PixelFrame } from "./PixelHud";
@@ -10,7 +9,6 @@ import { PixelButton, PixelFrame } from "./PixelHud";
 export function PauseMenu({ resume, leave, arms = false, children }: { /** opens on the coat of arms */ arms?: boolean; resume: () => void; leave: () => void; children?: React.ReactNode }) {
 	const { t } = useLanguage();
 	const buttons = buttonsSetting.useValue();
-	const voice = voiceSetting.useValue();
 	const [crest, setCrest] = React.useState(arms);
 	const item = (id: string, text: string, press: () => void, gold = false) => <PixelButton key={id} testID={"pause-" + id} tone={gold ? "gold" : "slate"} size={44} label={text} text={text} onPress={press} style={{ alignSelf: "stretch" }} />;
 	return (
@@ -20,7 +18,6 @@ export function PauseMenu({ resume, leave, arms = false, children }: { /** opens
 					{item("resume", t("camp.pause.resume"), resume, true)}
 					{item("crest", t("camp.pause.crest"), () => setCrest(true))}
 					{item("reins", t(buttons ? "camp.pause.buttons" : "camp.pause.touch"), () => buttonsSetting.set(!buttons))}
-					{HERALD && item("voice", t(voice ? "camp.pause.voiceOn" : "camp.pause.voiceOff"), () => voiceSetting.set(!voice))}
 					{item("leave", t("camp.pause.leave"), leave)}
 				</View>
 				<View style={styles.side}>

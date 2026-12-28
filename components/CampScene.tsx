@@ -45,7 +45,6 @@ import { BUILD_MS, CUT_MS, RING, fallWall, frontier, sheltered as behindWalls, s
 import { campGone, lastGuard } from "@/constants/Edge";
 import { bareGround, clearOfThings, edgeTrees, enclosedTrees, goneGrowth, openPlots, orderAxe, roadOf, TREE_REACH, yardGlades } from "@/constants/Axe";
 import { glowTargets } from "@/constants/Glow";
-import type { Line } from "@/constants/Narrator";
 import { activeLevels, atHall, FARM_TIER, farmed as anyFarm, frontWalls, heightsOf, innerWalls, kindOf, MANOR_TIER, nextStep, pinHeights, plotOf, raiseSite, SITE_REACH, siteX, SITES, TOOL_COST, standsOf as standingOf, toolsOf, towerX, type Site, type Tool } from "@/constants/Works";
 import type { Outline } from "@/constants/RaiseArt";
 import { Raise, Scaffold, usePast } from "./camp/Raise";
@@ -1176,13 +1175,11 @@ function SurfaceScene({
 		next = setTimeout(roll, 2500);
 		return () => clearTimeout(next);
 	}, [storm, interactive, animate]);
-	// a wall gives way: somebody cries out, and the herald calls everybody back
+	// a wall gives way: somebody cries out
 	const down = stage === "attack" && (westWear === 1 && !!outward.west ? "west" : eastWear === 1 && !!outward.east ? "east" : null);
 	useEffect(() => {
 		if (!down || !interactive || !own) return;
 		emitFx({ t: "shout", x: boundary[down], who: "alarm" });
-		const told = setTimeout(() => emitFx({ t: "say", line: "breach" }), 800);
-		return () => clearTimeout(told);
 	}, [down, interactive, own]);
 	// who has been brought down, written into the book in the morning
 	const downed = React.useRef(0);
@@ -1405,7 +1402,7 @@ function SurfaceScene({
 		emitFx({ t: "riftHit", x });
 		emitFx({ t: "curse", x, up: 3, loud: burst });
 		// the first blow wakes it: they pour out, and a knight sets out after his king
-		if (front.crypt === undefined) { setPack(campNow()); emitFx({ t: "say", line: "crypt" }); }
+		if (front.crypt === undefined) setPack(campNow());
 		setFront(prev => { const struck = strikeNest(prev, blow); return prev.crypt === undefined ? sendToCrypt(struck, campNow()) : struck; });
 	}, [front, setFront]);
 	// the last nest is gone: the light comes back into the wood, and the healer pitches his tent
@@ -1598,11 +1595,8 @@ function SurfaceScene({
 		const moment = { from: morning ? roman(Math.min(3999, before + 1)) : null, to: roman(Math.min(3999, cycle + 1)), start: campNow() };
 		setDawn(moment);
 		const bell = morning ? setTimeout(() => latest.current.shop?.sound?.("dawnBell"), animate ? DAWN.bell : 0) : undefined;
-		// the herald: a red night is over, or the first snow has come
-		const news = !morning || !own ? null : moonForNight(cycle) === "blood" ? "dawn" as const : campSeason(cycle, snowDays) === "winter" && campSeason(cycle - 1, snowDays) !== "winter" ? "winter" as const : null;
-		const told = news ? setTimeout(() => emitFx({ t: "say", line: news }), (animate ? DAWN.bell : 0) + 1450) : undefined;
 		const over = setTimeout(() => setDawn(null), dawnLength(moment, !animate));
-		return () => { clearTimeout(bell); clearTimeout(told); clearTimeout(over); setDawn(null); };
+		return () => { clearTimeout(bell); clearTimeout(over); setDawn(null); };
 	}, [cycle, interactive, animate]);
  useEffect(()=>{
   if(interactive&&front.dog&&(stage==="walk"||dusk)&&lair)latest.current.shop?.sound?.("dogBark");
@@ -2072,7 +2066,6 @@ function SurfaceScene({
 			setFront(prev => acceptPact(prev, pact, price === "wall" && bleeds ? { side: bleeds, bears: gateHealth(prev, bleeds, outward[bleeds], might) } : undefined));
 			setPraying(false);
 			emitFx(pact === "dark" ? { t: "curse", x: heroX.value, up: 5, loud: true } : { t: "bless", x: heroX.value });
-			emitFx({ t: "say", line: "pact" });
 			if (price === "wall" && bleeds) emitFx({ t: "wallBlow", x: boundary[bleeds], breach: false, out: bleeds === "west" ? -1 : 1 });
 		} finally { spending.current = false; }
 	};
@@ -2191,15 +2184,6 @@ function SurfaceScene({
 		return () => clearTimeout(still);
 	}, [ruin]);
 	useEffect(() => { if (stageable && ending === "taken") stageCut(crownCut); }, [stageable, ending]);
-	// the herald, whether a scene goes with it or not
-	const say = (line: Line, ms: number) => { const told = setTimeout(() => emitFx({ t: "say", line }), ms); return () => clearTimeout(told); };
-	useEffect(() => { if (interactive && own && raidStage === "walk" && moon === "blood") return say("blood", BLOOD_WAITS_MS + 500); }, [interactive, own, raidStage, moon]);
-	useEffect(() => { if (giant) return say("colossus", wrath ? 3700 : 2400); }, [giant?.id]);
-	useEffect(() => { if (interactive && own && collapse === "blast") return say("cave", 1100); }, [interactive, own, collapse]);
-	useEffect(() => { if (interactive && own && ending === "taken") return say("crown", 200); }, [interactive, own, ending]);
-	useEffect(() => { if (landing && interactive && named !== islandId) return say("isle", 1200); }, [landing, interactive]);
-	// behind the scene of a new shore the hour stands still, and the timers of the camp with it
-	useEffect(() => { if (cut?.held) emitFx({ t: "say", line: "isle" }); else if (cut?.id === "brute") emitFx({ t: "say", line: "brute" }); }, [cut]);
 	const endCut = (skipped: boolean) => {
 		const was = cut;
 		setCut(null);
@@ -2220,7 +2204,6 @@ function SurfaceScene({
 	}, [omen, dawn, day]);
 	const reign = own && interactive && !!shop && !front.tunnel && !collapse && !cut && reignDue(front);
 	const feast = own && interactive && !!shop && !front.tunnel && !collapse && !cut && !reign ? triumph(front) : 0;
-	useEffect(() => { if (feast === 2) return say("triumph", 900); }, [feast]);
 	const [loadedTower, setLoadedTower] = React.useState("");
 	const towerReady = loadedTower === (styles?.tower ?? "classic") + heights.tower;
 	// the tower of the castle has a height of its own
