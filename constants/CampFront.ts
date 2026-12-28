@@ -433,6 +433,16 @@ export function fillPlaces(front: Front): Front {
 /** The king throws a coin on the ground at `x`. Nobody is hired by that alone: somebody has to see it, run there and pick it up. */
 export const tossCoin = (front: Front, x: number): Front => (hireable(front) ? { ...front, tossed: [...(front.tossed ?? []), Math.round(x * 10) / 10] } : front);
 /** One of them has picked it up: he is a villager now, and comes along. */
+export function joinForGold(front: Front, x: number, now: number, key?: string): Front {
+	if (key !== undefined) {
+		const stray = front.strays?.find(s => s.key === key);
+		if (!stray) return front;
+		return count({ ...front, strays: front.strays?.filter(s => s !== stray),
+			...(stray.tool === "scythe" ? { spare: (front.spare ?? 0) + 1 } : {}) }, { hired: 1 });
+	}
+	if (!hireable(front)) return front;
+	return count(welcome({ ...front, vagrants: seekers(front) - 1 }, now, x), { hired: 1 });
+}
 export function pickCoin(front: Front, x: number, now: number): Front {
 	const at = front.tossed?.indexOf(x) ?? -1;
 	if (at < 0) return front;
@@ -705,10 +715,6 @@ export function purchaseAt(front: Front, slot: Station, tier: number, now: numbe
 
 
 export type Attacker = "raider" | "mask" | "brute" | "flyer" | "hunter" | "colossus";
-/** Nights of the first island on which the crown is safe and only a few come. */
-export const GRACE_NIGHTS = 2;
-/** A rider without a coin loses his crown to the next blow; not in the first nights of a campaign. */
-export const crownSafe = (front: Front) => (front.island ?? 1) === 1 && (front.days ?? 0) < GRACE_NIGHTS;
 
 export type { Chase } from "./HeroHit";
 /** The thief as of now: where he is and whether he has the loot. */

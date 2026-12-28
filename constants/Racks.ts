@@ -1,4 +1,4 @@
-import type { Front } from "./CampFront";
+import { seekers, VAGRANTS_MOST, type Front } from "./CampFront";
 import type { BuildingId } from "./Camp";
 import { freeHands, IDLE_X, RACK, spendHand, TAKES_MS, takeScythe, walkMs } from "./Farmers";
 import { STANDS } from "./CampWorld";
@@ -36,6 +36,17 @@ export function settleTools(front: Front, levels: Levels, now: number): Front {
 	const held = (tool: Tool) => toolsOf(front, levels, tool) + got(tool), hangs = (tool: Tool) => Math.max(0, onRack(front, tool) - got(tool));
 	const rack = { bow: hangs("bow"), hammer: hangs("hammer") };
 	return { ...front, taking: left.length ? left : undefined, rack: rack.bow || rack.hammer ? rack : undefined, tools: { bow: held("bow"), hammer: held("hammer") } };
+}
+
+/**
+ * His tool is gone with a raider. "villager": he has no trade now, and waits for the next tool on a rack. "vagrant": his last coin went as
+ * well, and he is back among those who look for work. "taken": a flyer has carried him off.
+ */
+export function disarmed(front: Front, levels: Levels, tool: Tool, how: "villager" | "vagrant" | "taken"): Front {
+	const held = { bow: toolsOf(front, levels, "bow"), hammer: toolsOf(front, levels, "hammer") };
+	if (!held[tool]) return front;
+	const next: Front = { ...front, tools: { ...held, [tool]: held[tool] - 1 } };
+	return how === "villager" ? { ...next, spare: (front.spare ?? 0) + 1 } : how === "vagrant" ? { ...next, vagrants: Math.min(VAGRANTS_MOST, seekers(front) + 1) } : next;
 }
 
 /**

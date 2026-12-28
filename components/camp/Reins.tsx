@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Platform, StyleSheet, Text, View, type GestureResponderEvent } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
-import { createReins, offered, onRein, tellRein } from "@/constants/Reins";
+import { createReins, onRein, tellRein } from "@/constants/Reins";
 
 /** Is the picture free of plates and buttons? Then it is steered by one finger anywhere on it. */
 export const CleanContext = React.createContext(false);
@@ -9,11 +9,36 @@ export const useClean = () => React.useContext(CleanContext);
 
 /** The sheet of glass over the scene that feels the finger. It lies under everything that can be pressed. */
 export function Reins({ width }: { width: number }) {
-	const [reins] = useState(() => createReins(tellRein, offered));
+	const start = useRef([0, 0]);
+	const second = useRef(false);
+	const pulse = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+	const [reins] = useState(() => {
+		let since = 0;
+		return createReins(rein => {
+			if (rein.t === "ride") {
+				if (rein.dir && !since) since = Date.now();
+				if (!rein.dir) {
+					const left = since + 120 - Date.now();
+					since = 0;
+					if (left > 0) {
+						pulse.current = setTimeout(() => { pulse.current = undefined; tellRein(rein); }, left);
+						return;
+					}
+				}
+			}
+			tellRein(rein);
+		});
+	});
+	const stopPulse = () => {
+		if (pulse.current === undefined) return;
+		clearTimeout(pulse.current);
+		pulse.current = undefined;
+		tellRein({ t: "ride", dir: 0, fast: false });
+	};
 	const timer = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
 	const stop = () => clearInterval(timer.current);
 	useEffect(() => {
-		const lose = () => { stop(); reins.drop(); };
+		const lose = () => { stop(); reins.drop(); stopPulse(); };
 		const web = Platform.OS === "web" && typeof window !== "undefined";
 		if (web) window.addEventListener("blur", lose);
 		return () => { if (web) window.removeEventListener("blur", lose); lose(); };
@@ -25,18 +50,27 @@ export function Reins({ width }: { width: number }) {
 			onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderTerminationRequest={() => false}
 			onResponderGrant={(e) => {
 				// the side is told by the place in the scene, the slide by the way over the glass
-				reins.down(e.nativeEvent.locationX, 0, Date.now());
+				stopPulse();
+				reins.down(e.nativeEvent.locationX, 0, Date.now(), width);
+				second.current = false;
 				start.current = [at(e)[0] - e.nativeEvent.locationX, at(e)[1]];
 				stop();
 				timer.current = setInterval(() => reins.rest(Date.now(), width), 30);
 			}}
-			onResponderMove={(e) => { const [x, y] = at(e); reins.move(x - start.current[0], y - start.current[1]); }}
+			onTouchStart={e => {
+				if (e.nativeEvent.touches.length === 2 && !second.current) {
+					second.current = true;
+					tellRein({ t: "tap" });
+				}
+			}}
+			onTouchEnd={e => { if (e.nativeEvent.touches.length < 2) second.current = false; }}
+			onResponderMove={(e) => { if (e.nativeEvent.touches?.length > 1) return; const [x, y] = at(e); reins.move(x - start.current[0], y - start.current[1]); }}
 			onResponderRelease={() => { stop(); reins.up(Date.now()); }}
-			onResponderTerminate={() => { stop(); reins.drop(); }}
+			onResponderTerminate={() => { stop(); reins.drop(); stopPulse(); }}
 		/>
 	);
 }
-const start = { current: [0, 0] };
+
 
 // drawn for the grid of the canvas, two pixels to a stroke
 const CHEVRON = ["##.....", ".##....", "..##...", "...##..", "....##.", ".....##", "....##.", "...##..", "..##...", ".##....", "##....."];

@@ -1,5 +1,5 @@
 import {
-	CAMERA_BACK_MS, CROWN_ARC, CROWN_FLIGHT_MS, CROWN_GRAB_MS, COIN_GRAB_MS, LOSS_PLATE_MS, LOSS_WORDS_MS, THIEF_SEEN_LEAST, THIEF_SEEN_MOST, gazeAt, lossOf, LIE_MS, TAKE_AFTER, WINDUP_MS, canTake, carrying, chaseEnd, chaseLoses, freshHunt, grabAt, handful, huntStep, killThief,
+	CAMERA_BACK_MS, CROWN_ARC, CROWN_FLIGHT_MS, CROWN_GRAB_MS, COIN_GRAB_MS, LOSS_PLATE_MS, LOSS_WORDS_MS, THIEF_SEEN_LEAST, armOf, touches, SEE_CELLS, gazeAt, lossOf, LIE_MS, TAKE_AFTER, WINDUP_MS, canTake, carrying, chaseEnd, chaseLoses, freshHunt, grabAt, HIT_REACH, huntStep, killThief,
 	landingFor, lootAt, newChase, occupied, pauseChase, replayChase, resumeChase, sees, strikeThief, thiefAt, type Chase, type Hunt, type HuntInput,
 } from "./HeroHit";
 import { freshFront, resolveChase } from "./CampFront";
@@ -14,18 +14,11 @@ describe("the loot", () => {
 		expect(newChase({ ...blow, coins: 1 })).toEqual({ start: 5, x: 100, from: 98, portal: 20, crown: false, by: 7, kind: "mask", land: 104.5 });
 		expect(newChase({ ...blow, coins: 0 }).crown).toBe(true);
 	});
-	it("is a bigger handful from a fuller purse", () => {
-		expect([0, 1, 5, 6, 12, 25, 400].map(handful)).toEqual([0, 1, 1, 2, 3, 5, 5]);
-		expect(newChase({ now: 5, rider: 100, from: 98, portal: 20, coins: 12 }).coins).toBe(3);
+	it("is a single coin however full the purse is", () => {
+		expect(newChase({ now: 5, rider: 100, from: 98, portal: 20, coins: 400 }).coins).toBeUndefined();
 	});
-	it("keeps the others back only while it can still be saved", () => {
-		const c = hit(false), grab = grabAt(c);
-		expect(occupied(c, c.start + grab - 100, 100)).toBe(true);
-		expect(occupied(c, c.start + grab + 500, 100)).toBe(true);
-		// he is far away with it: the next one strikes
-		expect(occupied(c, c.start + grab + 4500, 100)).toBe(false);
-		// nobody touches a rider without his crown
-		expect(occupied(hit(true), 1000 + grab + 4500, 100)).toBe(true);
+	it("protects from the others only when it is the crown", () => {
+		expect([occupied(hit(false)), occupied(hit(true)), occupied(killThief(hit(true), 900))]).toEqual([false, true, true]);
 	});
 	it("flies from his head, bounces and lies where it lands", () => {
 		const c = hit(false);
@@ -124,28 +117,30 @@ describe("the crown", () => {
 	it("tells the loss in turn: the thief, the rider, the line, the plate", () => {
 		const c = hit(true), at = lossOf(c);
 		expect(at.grab).toBe(grabAt(c));
-		// the portal is far: he is left to it
-		expect(at.back - at.grab).toBe(THIEF_SEEN_MOST);
+		// all the way to the portal it can still be won back
+		expect(at.gone - at.grab).toBeCloseTo((104.5 - 20) / 10 * 1000);
+		expect(at.back - at.gone).toBe(THIEF_SEEN_LEAST);
 		expect([at.words - at.back, at.plate - at.words, at.end - at.plate]).toEqual([CAMERA_BACK_MS, LOSS_WORDS_MS, LOSS_PLATE_MS]);
 		expect(chaseEnd(c)).toBe(c.start + at.end);
-		// a portal a step away: the thief is still seen with it for a while
-		const near = lossOf(hit(true, { portal: 106 }));
-		expect(near.back - near.grab).toBe(THIEF_SEEN_LEAST);
 	});
-	it("takes the eye with the crown and the thief, then back to the rider", () => {
+	it("takes the eye with the crown, leaves it to the rider for the pursuit, and shows him the loss", () => {
 		const c = hit(true), at = lossOf(c);
 		expect(gazeAt(c, 0, 100)).toBe(100);
 		expect(gazeAt(c, CROWN_FLIGHT_MS, 90)).toBe(104.5);
-		expect(gazeAt(c, at.grab + 1000, 90)).toBeCloseTo(thiefAt(c, at.grab + 1000).x);
+		expect(gazeAt(c, at.grab + 1000, 90)).toBe(-1);
+		expect(gazeAt(c, at.gone + 100, 90)).toBeCloseTo(20);
 		expect(gazeAt(c, at.back, 90)).toBe(90);
 		expect(gazeAt(c, at.words, 90)).toBe(-1);
 		// cut down in time, or a mere coin: the eye stays with the rider
 		expect(gazeAt(killThief(c, 900), 1000, 90)).toBe(-1);
 		expect(gazeAt(hit(false), 100, 90)).toBe(-1);
 	});
-	it("is lost a beat after the grab, and no blade saves it then", () => {
-		const c = hit(true);
-		const ms = grabAt(c) + 100;
+	it("is won back by a blade or an arrow on the way, and lost once the thief is through the portal", () => {
+		const c = hit(true), way = grabAt(c) + 2000, x = thiefAt(c, way).x, saved = strikeThief(c, way, x);
+		expect(saved.slain).toEqual({ ms: way, x, dropped: true });
+		expect([chaseLoses(saved), canTake(saved, way + 400, x)]).toEqual([false, true]);
+		expect(resolveChase(front(saved), chaseEnd(saved)).defeated).toBeFalsy();
+		const ms = lossOf(c).gone;
 		expect(strikeThief(c, ms, thiefAt(c, ms).x)).toBe(c);
 		expect(killThief(c, ms)).toBe(c);
 		expect(chaseLoses(c)).toBe(true);
@@ -173,23 +168,34 @@ describe("a hidden tab", () => {
 });
 
 describe("the raider who sees the rider", () => {
-	const sight = { portal: 20, gate: 200, down: false, night: 5, hunter: false };
+	const sight = { portal: 20, gate: 200, down: false, hunter: false };
 	it("sees him only outside the standing wall, within reach", () => {
 		expect(sees({ ...sight, raider: 180, rider: 167 })).toBe(true);
 		expect(sees({ ...sight, raider: 180, rider: 165 })).toBe(false);
 		expect(sees({ ...sight, raider: 195, rider: 201 })).toBe(false);
-		expect(sees({ ...sight, raider: 30, rider: 19 })).toBe(false);
+		// behind the portal he is no safer, if one of them is near
+		expect(sees({ ...sight, raider: 30, rider: 19 })).toBe(true);
+		expect(sees({ ...sight, raider: 19 + SEE_CELLS + 1, rider: 19, hunter: true })).toBe(false);
 		expect(sees({ ...sight, raider: 180, rider: 159, hunter: true })).toBe(true);
 	});
 	it("a wall hides the rider from everybody but the hunter of crowns", () => {
 		expect(sees({ ...sight, raider: 180, rider: 230 })).toBe(false);
 		expect(sees({ ...sight, raider: 180, rider: 230, hunter: true })).toBe(true);
-		expect(sees({ ...sight, raider: 180, rider: 230, hunter: true, night: 2 })).toBe(false);
 	});
-	it("comes into the village through a fallen wall, though not on the first two nights", () => {
+	it("comes into the village through a fallen wall, from the first night on", () => {
 		expect(sees({ ...sight, raider: 190, rider: 225, down: true })).toBe(true);
-		expect(sees({ ...sight, raider: 190, rider: 225, down: true, night: 2 })).toBe(false);
-		expect(sees({ ...sight, raider: 180, rider: 150, down: true, night: 1 })).toBe(true);
+	});
+	it("needs no swing when they run into each other, on the road or behind the portal, but never through a wall that stands", () => {
+		const at = { portal: 20, gate: 200, down: false };
+		expect([touches({ ...at, raider: 100, rider: 102.5 }), touches({ ...at, raider: 100, rider: 103 }), touches({ ...at, raider: 100, rider: 103, big: true })]).toEqual([true, false, true]);
+		expect(touches({ ...at, raider: 21, rider: 19 })).toBe(true);
+		expect([touches({ ...at, raider: 199, rider: 201 }), touches({ ...at, raider: 199, rider: 201, down: true }), touches({ ...at, raider: 203, rider: 201 })]).toEqual([false, true, true]);
+		// the other flank
+		expect([touches({ portal: 620, gate: 440, down: false, raider: 441, rider: 439 }), touches({ portal: 620, gate: 440, down: false, raider: 442, rider: 443 })]).toEqual([false, true]);
+	});
+	it("reaches as far as his lunge can land", () => {
+		expect(armOf("raider")).toBeGreaterThan(HIT_REACH);
+		expect(armOf("brute")).toBeGreaterThan(HIT_REACH + 3);
 	});
 
 	const base: HuntInput = { seen: true, rider: 100, ready: true, hunter: false, home: 190, lo: 20, hi: 199 };

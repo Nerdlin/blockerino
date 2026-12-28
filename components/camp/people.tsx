@@ -27,7 +27,7 @@ import { GridArt } from "./GridArt";
 import { BOW_DOWN, BREATH, GROUND, HAMMERING, SHOOTING, inBox, PIXELATED, REAPING, RESTING, RUNNING, SheetView, Perch, seeded, styles } from "./parts";
 import { Arrow } from "./arrow";
 import { type GreedStage, BurnPatch } from "./raiders";
-import { type Drops, CoinArt, CoinDrop, Litter, useCollector } from "./drops";
+import { type Drops, CoinArt, CoinDrop, Litter, useCollector, useSeeker } from "./drops";
 
 // ---- One way to walk --------------------------------------------------------------------------------------------
 // Everybody who goes somewhere uses this: he sets out from where he stands, so nobody blinks or jumps when the day turns.
@@ -82,7 +82,8 @@ export type Roster = Map<string, { x: () => number; tool: Stand }>;
 export const RosterContext = React.createContext<Roster | null>(null);
 
 /** A person who walks to `to` (the middle of him, in cells) and waits or strolls there. The frame follows the distance. */
-export function Walker({ routine, who, sheet, scale, x: shared, from, feet = GROUND, down, face, work, morph, bend = false, testID, ...walk }: Walk & {
+export function Walker({ hire, hiddenAtHome, routine, who, sheet, scale, x: shared, from, feet = GROUND, down, face, work, morph, bend = false, testID, ...walk }: Walk & {
+	hire?: (x: number) => void; hiddenAtHome?: boolean;
 	routine?: { stage: GreedStage; dusk?: boolean; hero: SharedValue<number>; gallop: SharedValue<number>; task?: "hammer" | "bow"; order: number };
 	sheet: PeopleSheet; scale: number; /** where he is, when somebody else needs to know */ x?: SharedValue<number>; from?: number; feet?: number; /** how far below the road he stands at a place: a worklet */ down?: (x: number) => number;
 	/** which way he looks while standing */ face?: number; /** what he does while standing */ work?: PeopleSheet; /** the man he is turning into */ morph?: PeopleSheet; bend?: boolean; testID?: string;
@@ -98,7 +99,10 @@ export function Walker({ routine, who, sheet, scale, x: shared, from, feet = GRO
 		roster.set(name, place);
 		return () => { if (roster.get(name) === place) roster.delete(name); };
 	}, [roster, name, tool, x]);
-	const { moving, facing, gait, fast } = useWalk(x, walk, RUNNING.has(sheet));
+	const gold = useSeeker(x, hire);
+	const { moving, facing, gait, fast } = useWalk(x, gold === undefined ? walk : {
+		...walk, to: gold, speed: FOLK_RUN, roam: 0, onArrive: undefined,
+	}, RUNNING.has(sheet));
 	const legs = fast && RUNNING.get(sheet) || sheet;
 	const frames = legs.frames;
 	const step = useSharedValue(0);
@@ -170,6 +174,7 @@ export function Walker({ routine, who, sheet, scale, x: shared, from, feet = GRO
 	});
 	const before = useAnimatedStyle(() => ({ opacity: 1 - change.value }));
 	const after = useAnimatedStyle(() => ({ opacity: change.value }));
+	if (hiddenAtHome && gold === undefined) return null;
 	return (
 		<Animated.View testID={testID} style={[styles.actor, { transformOrigin: "50% 100%", top: (feet - h) * scale, width: w * scale, height: h * scale }, body]}>
 			{morph ? <>

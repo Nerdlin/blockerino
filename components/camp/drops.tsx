@@ -2,6 +2,7 @@ import { campNow, setTimeout, clearTimeout, setInterval, clearInterval } from "@
 import React, { useEffect, useRef } from "react";
 import { Image, View } from "react-native";
 import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useFrameCallback, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
+import { offered, onRein } from "@/constants/Reins";
 import { STREWN } from "@/constants/CampLayout";
 import { coinHeight, canCollectDrop, DROP_MS } from "@/constants/CampWorld";
 import { emitFx } from "@/siege-engine/fx";
@@ -104,27 +105,79 @@ const TOSS_MS = 563;
 export const COIN_BOUNCES: readonly (readonly [number, number])[] = [[450, 1], [675, .55], [788, .3]];
 
 type Carrier = { position: () => number; purse: number; squad?: number };
-type Loose = { x: number; take: () => boolean };
+type Loose = { x: number; take: () => boolean; publicOnly?: boolean };
+type Seeker = { position: () => number; aim: (x?: number) => void; hired: (x: number) => void; target?: Loose };
+type Thief = { position: () => number; flee: () => void };
 export class CoinRelay {
 	people = new Set<Carrier>();
+	seekers = new Set<Seeker>();
+	thieves = new Set<Thief>();
+	// A runner has a destination, never ownership. Whoever reaches the coin first takes it.
+	chase() {
+		const busy = new Set<Loose>();
+		for (const s of this.seekers) {
+			if (!s.target) continue;
+			if (this.coins.has(s.target)) busy.add(s.target);
+			else { s.target = undefined; s.aim(); }
+		}
+		const paid = new Set<Seeker>();
+		const laden = new Set<Thief>();
+		for (const coin of this.coins) {
+			let thief: Thief | undefined, reach = 3.5;
+			for (const t of this.thieves) {
+				if (laden.has(t)) continue;
+				const d = Math.abs(t.position() - coin.x);
+				if (d <= reach) { reach = d; thief = t; }
+			}
+			if (thief) {
+				this.coins.delete(coin);
+				if (coin.take()) { laden.add(thief); thief.flee(); }
+				continue;
+			}
+			let runner: Seeker | undefined, distance = 24;
+			for (const s of this.seekers) {
+				if (paid.has(s) || (s.target && s.target !== coin) || (busy.has(coin) && s.target !== coin)) continue;
+				const d = Math.abs(s.position() - coin.x);
+				if (d <= distance) { distance = d; runner = s; }
+			}
+			if (!runner) continue;
+			if (distance <= 1.5) {
+				this.coins.delete(coin);
+				runner.target = undefined;
+				runner.aim();
+				if (coin.take()) { paid.add(runner); runner.hired(coin.x); }
+			} else if (!runner.target) {
+				runner.target = coin;
+				runner.aim(coin.x);
+			}
+		}
+	}
 	coins = new Set<Loose>();
+	hasRunners() {
+		for (const seeker of this.seekers) if (seeker.target) return true;
+		return false;
+	}
 	hasSavings() {
 		for (const person of this.people) if (person.purse) return true;
 		return false;
 	}
 	step(king: number | undefined, shield: (index: number) => boolean, pay: (from: number, n: number) => void) {
+		if (this.seekers.size || (this.thieves.size && this.coins.size)) this.chase();
 		if (!this.people.size) return;
 		const near: { person: Carrier; x: number }[] = [];
+		let resources = false;
+		for (const coin of this.coins) if (!coin.publicOnly) { resources = true; break; }
 		for (const person of this.people) {
-			if (!this.coins.size && (!person.purse || king === undefined)) continue;
+			if (!resources && (!person.purse || king === undefined)) continue;
 			const x = person.position();
-			if (this.coins.size) near.push({ person, x });
+			if (resources) near.push({ person, x });
 			if (person.purse && king !== undefined && Math.abs(king - x) <= 7) {
 				pay(x, person.purse);
 				person.purse = 0;
 			}
 		}
 		for (const coin of this.coins) {
+			if (coin.publicOnly) continue;
 			let best: Carrier | undefined, distance = 4;
 			for (const { person, x } of near) {
 				const d = Math.abs(coin.x - x);
@@ -138,6 +191,48 @@ export class CoinRelay {
 }
 
 const Relay = React.createContext<CoinRelay | null>(null);
+export function useSeeker(x: SharedValue<number>, hired?: (x: number) => void) {
+	const relay = React.useContext(Relay);
+	const [target, aim] = React.useState<number>();
+	const latest = useRef(hired);
+	latest.current = hired;
+	useEffect(() => {
+		if (!relay || !hired) return;
+		const seeker: Seeker = { position: () => x.value, aim, hired: at => latest.current?.(at) };
+		relay.seekers.add(seeker);
+		return () => { relay.seekers.delete(seeker); };
+	}, [relay, x, !!hired]);
+	return hired ? target : undefined;
+}
+
+export function useLoot(active: boolean, position: () => number, flee: () => void) {
+	const relay = React.useContext(Relay);
+	const thief = useRef({ position, flee });
+	thief.current = { position, flee };
+	useEffect(() => {
+		if (!relay || !active) return;
+		const t = { position: () => thief.current.position(), flee: () => thief.current.flee() };
+		relay.thieves.add(t);
+		return () => { relay.thieves.delete(t); };
+	}, [relay, active]);
+}
+
+export function FreeGold({ spend, ...drops }: Drops & { spend: () => Promise<boolean> }) {
+	const [coins, setCoins] = React.useState<{ id: number; x: number }[]>([]);
+	const serial = useRef(0), latest = useRef(spend);
+	latest.current = spend;
+	const { heroX, manual } = drops;
+	useEffect(() => onRein(rein => {
+		if (!(rein.t === "tap" || (rein.t === "pull" && rein.on)) || offered() || !heroX || !manual?.value) return;
+		const x = heroX.value, id = ++serial.current;
+		void latest.current().then(ok => {
+			if (ok) setCoins(prev => [...prev, { id, x }]);
+		});
+	}), [heroX, manual]);
+	return <>{coins.map(({ id, x }) => <CoinDrop key={id} {...drops} thrown x={x} from={x}
+		onLost={() => setCoins(prev => prev.filter(c => c.id !== id))} />)}</>;
+}
+
 export function useCollector(x: SharedValue<number>, active = true, squad?: number, offset = 0) {
 	const relay = React.useContext(Relay), leave = React.useContext(LitterContext);
 	const spill = useRef(leave);
@@ -164,7 +259,7 @@ export function CoinCarriers({ children, gallop, shield, ...drops }: Drops & {
 	useEffect(() => {
 		if (!manual || !heroX || !pickup) return;
 		const look = setInterval(() => {
-			if (!relay.coins.size && !relay.hasSavings()) return;
+			if (!relay.coins.size && !relay.hasSavings() && !relay.hasRunners()) return;
 			const king = manual.value === 1 && !gallop?.value ? heroX.value : undefined;
 			relay.step(king, refill.current, (from, n) => {
 				const add = Array.from({ length: n }, (_, i) => ({ id: ++next.current, from, x: king! + (i % 5 - 2) * .4 }));
@@ -188,13 +283,13 @@ export function Litter(drop: Drops & { x: number }) {
 }
 
 /** Only a player steering in the foreground hub can collect a drop. */
-export function CoinDrop({ gift, loose, life = DROP_MS, quiet, scale, x, from, onLost, heroX, manual, pickup }: { gift?: boolean; loose?: boolean; /** ms until it is gone */ life?: number; quiet: boolean; scale: number; x: number; /** who throws it, when it does not fall straight down */ from?: number; /** nobody took it */ onLost?: () => void; heroX?: SharedValue<number>; manual?: SharedValue<number>; pickup?: () => void }) {
+export function CoinDrop({ gift, loose, thrown, claimed, life = DROP_MS, quiet, scale, x, from, onLost, heroX, manual, pickup }: { gift?: boolean; loose?: boolean; thrown?: boolean; claimed?: () => void; /** ms until it is gone */ life?: number; quiet: boolean; scale: number; x: number; /** who throws it, when it does not fall straight down */ from?: number; /** nobody took it */ onLost?: () => void; heroX?: SharedValue<number>; manual?: SharedValue<number>; pickup?: () => void }) {
 	const elapsed = useSharedValue(0);
 	const taken = useSharedValue(false);
 	const fly = useSharedValue(0);
 	const gone = useRef(false);
 	useEffect(() => {
-		if (quiet) {
+		if (quiet && !thrown) {
 			// Reduced motion can complete withTiming immediately. Keep the pickup window real.
 			elapsed.value = 450;
 			const expire = setTimeout(() => { elapsed.value = life; }, life - 450);
@@ -206,22 +301,27 @@ export function CoinDrop({ gift, loose, life = DROP_MS, quiet, scale, x, from, o
 	}, [elapsed, quiet]);
 	const relay = React.useContext(Relay);
 	useEffect(() => {
-		if (!relay || !loose || !pickup || gone.current) return;
-		const coin = { x, take: () => {
+		if (!relay || gift || !pickup || gone.current) return;
+		const coin = { x, publicOnly: !loose, take: () => {
 			if (gone.current || taken.value) return false;
 			gone.current = taken.value = true;
 			fly.value = 1;
+			cancelAnimation(elapsed);
+			claimedRef.current?.();
+			lost.current?.();
 			emitFx({ t: "coinPick", x });
 			return true;
 		} };
-		const timer = setTimeout(() => { if (!gone.current) relay.coins.add(coin); }, 550);
+		const timer = setTimeout(() => { if (!gone.current) relay.coins.add(coin); }, 450);
 		const end = setTimeout(() => relay.coins.delete(coin), life);
 		return () => { clearTimeout(timer); clearTimeout(end); relay.coins.delete(coin); };
-	}, [relay, loose, !!pickup, x, life, taken, fly]);
+	}, [relay, gift, loose, !!pickup, x, life, taken, fly, elapsed]);
+	const claimedRef = useRef(claimed);
+	claimedRef.current = claimed;
 	const lost = useRef(onLost);
 	lost.current = onLost;
 	useEffect(() => {
-		const late = setTimeout(() => { if (gift || loose || !gone.current) lost.current?.(); }, life);
+		const late = setTimeout(() => { if (gift || !gone.current) lost.current?.(); }, life);
 		return () => clearTimeout(late);
 	}, []);
 	const collect = () => {
@@ -229,10 +329,11 @@ export function CoinDrop({ gift, loose, life = DROP_MS, quiet, scale, x, from, o
 		gone.current = true;
 		emitFx({ t: "coinPick", x });
 		pickup?.();
+		if (!gift && lost.current) setTimeout(() => lost.current?.(), 240);
 	};
 	// the flag given to useFrameCallback counts only on the first render: a drop that lay there before he took the reins must wake
 	const reach = useFrameCallback(() => {
-		if (!taken.value && pickup && manual && heroX && (gift ? elapsed.value >= 450 : canCollectDrop(manual.value, heroX.value, x, elapsed.value, life))) {
+		if (!taken.value && pickup && manual && heroX && (gift ? elapsed.value >= 450 : (!thrown || elapsed.value >= 1900) && canCollectDrop(manual.value, heroX.value, x, elapsed.value, life))) {
 			taken.value = true;
 			// the purse has it at once; the coin only leaps after him
 			if (!quiet) fly.value = withTiming(1, { duration: 220, easing: Easing.in(Easing.quad) });

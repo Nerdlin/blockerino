@@ -1,4 +1,4 @@
-import { advanceExpedition as act, campaignStats, cavesDown, chart, chestCoins, crownSafe, expeditionAction, freshFront, GRACE_NIGHTS, launchShip, LAUNCH_MS, RIFTS_ALL, mineOf, settleLaunch, SHIP_COINS, SHIP_WORK_MS, shipReady, shipStage, techFor, techOf, triumph, type Front } from "./CampFront";
+import { advanceExpedition as act, campaignStats, cavesDown, chart, chestCoins, expeditionAction, freshFront, launchShip, LAUNCH_MS, RIFTS_ALL, mineOf, settleLaunch, SHIP_COINS, SHIP_WORK_MS, shipReady, shipStage, techFor, techOf, triumph, type Front } from "./CampFront";
 import { encodeFront, restoreFront } from "./FrontStorage";
 
 const clear: Front = { ...freshFront, hp: { west: 0, east: 0 }, fallen: { west: 1, east: 1 } };
@@ -74,10 +74,7 @@ it("stone comes from the second island and iron from the fourth", () => {
 	expect(techOf(freshFront, { wall: 6 })).toBe(2);
 });
 
-it("spares the crown in the first nights, and pays more from the chests of later islands", () => {
-	expect(crownSafe(freshFront)).toBe(true);
-	expect(crownSafe({ ...freshFront, days: GRACE_NIGHTS })).toBe(false);
-	expect(crownSafe({ ...freshFront, island: 2 })).toBe(false);
+it("pays more from the chests of later islands", () => {
 	expect([0, 1, 2].map((i) => chestCoins(1, i))).toEqual([4, 6, 7]);
 	expect(chestCoins(4, 0)).toBeGreaterThan(chestCoins(2, 0));
 });

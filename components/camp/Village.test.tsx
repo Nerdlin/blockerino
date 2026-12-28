@@ -243,6 +243,23 @@ it("shows the bomb on the road where it was left", async () => {
 	await close(tree);
 });
 
+it("an archer robbed of his bow comes home a villager, and struck again on the way he is a vagrant", async () => {
+	for (const twice of [false, true]) {
+		const unarm = jest.fn(), rob = jest.fn(), tree = await show(scene({}, { bowsHeld: 2, unarm, rob, party: nobody }));
+		await step(200);
+		const hit = (x: number) => act(async () => { tree.root.findAll(n => typeof n.props?.disarm === "function")[0].props.disarm(x, false); });
+		const at = tree.root.findAll(n => n.props?.who?.key === "west" && n.props.x)[0].props.x.value as number;
+		await hit(at);
+		expect(count(tree, "dropped-bow")).toBe(1);
+		expect(unarm).not.toHaveBeenCalled();
+		if (twice) { await step(1000); await hit(at + FOLK_RUN); }
+		else await step(Math.abs(STANDS.bow.x - at) * 1000 / FOLK_RUN + 1300);
+		expect(unarm).toHaveBeenCalledWith("bow", twice ? "vagrant" : "villager");
+		expect([unarm.mock.calls.length, rob.mock.calls.length]).toEqual([1, 0]);
+		await close(tree);
+	}
+});
+
 describe("a farmer who meets a raider", () => {
 	const land = { cleared: 1, built: 1 }, man = { id: 5, farm: "p0" as const, since: 0 };
 	const robbed = async () => {
@@ -271,4 +288,38 @@ describe("a farmer who meets a raider", () => {
 		expect(rob).not.toHaveBeenCalled();
 		await close(tree);
 	});
+});
+
+it("sends only the closest free vagrant, and hires him only at the coin", () => {
+	const relay = new CoinRelay(), hire = jest.fn(), aim = jest.fn(), far = jest.fn();
+	let x = 25;
+	relay.seekers.add({ position: () => x, aim, hired: hire });
+	relay.seekers.add({ position: () => 23, aim: far, hired: hire });
+	relay.coins.add({ x: 46, take: () => true });
+	const tick = () => relay.step(undefined, () => false, jest.fn());
+	tick();
+	expect(aim).toHaveBeenCalledWith(46);
+	expect(far).not.toHaveBeenCalled();
+	expect(hire).not.toHaveBeenCalled();
+	x = 45;
+	tick(); tick();
+	expect(hire).toHaveBeenCalledTimes(1);
+	expect(hire).toHaveBeenCalledWith(46);
+});
+it("a raider can beat a running vagrant to a coin, but cannot take two", () => {
+	const relay = new CoinRelay(), flee = jest.fn(), aim = jest.fn(), hired = jest.fn();
+	relay.seekers.add({ position: () => 10, aim, hired });
+	const tick = () => relay.step(undefined, () => false, jest.fn());
+	relay.coins.add({ x: 35, take: () => true });
+	tick();
+	expect(aim).not.toHaveBeenCalled();
+	relay.coins.add({ x: 15, take: () => true, publicOnly: true });
+	tick();
+	expect(aim).toHaveBeenCalledWith(15);
+	relay.thieves.add({ position: () => 16, flee });
+	relay.coins.add({ x: 17, take: () => true });
+	tick();
+	expect(flee).toHaveBeenCalledTimes(1);
+	expect(hired).not.toHaveBeenCalled();
+	expect(relay.coins.size).toBe(2);
 });

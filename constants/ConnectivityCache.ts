@@ -28,6 +28,7 @@ export function createConnectivityCache(probe: ConnectivityProbe, options: Conne
 	const now = options.now ?? Date.now;
 	let value: boolean | null = null;
 	let checkedAt = 0;
+	let revision = 0;
 	let inFlight: Promise<boolean> | null = null;
 	const listeners = new Set<(online: boolean) => void>();
 
@@ -42,9 +43,12 @@ export function createConnectivityCache(probe: ConnectivityProbe, options: Conne
 		check(force = false) {
 			if (!force && value !== null && now() - checkedAt < (value ? onlineTtl : offlineTtl)) return Promise.resolve(value);
 			if (inFlight) return inFlight;
+			const started = revision;
 			inFlight = probe()
 				.catch(() => false)
 				.then((online) => {
+					// A real request completed while this older probe was in flight.
+					if (revision !== started && value !== null) return value;
 					set(online);
 					return online;
 				})
@@ -54,7 +58,7 @@ export function createConnectivityCache(probe: ConnectivityProbe, options: Conne
 			return inFlight;
 		},
 		peek: () => value,
-		report: set,
+		report(online) { revision++; set(online); },
 		subscribe(listener) {
 			listeners.add(listener);
 			return () => listeners.delete(listener);

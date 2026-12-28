@@ -2,6 +2,7 @@ import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
 import { freshFront } from "@/constants/CampFront";
 import { heroSafe } from "./HeroLoot";
+import { SAFE_MS } from "@/constants/HeroHit";
 import { Invaders } from "./Invaders";
 import { watchFx } from "@/siege-engine/fx";
 
@@ -19,10 +20,10 @@ const step = async (ms: number) => { await act(async () => { jest.advanceTimersB
 
 // ---- the raider who has seen the rider ---------------------------------------------------------------------
 
-async function raid(rider: number, quiet = false) {
+async function raid(rider: number, quiet = false, nth = 3) {
 	const contact = jest.fn();
 	const manual = { value: 1 } as any, heroX = { value: rider } as any, gallop = { value: 0 } as any;
-	const night = (front = freshFront) => <Invaders season="summer" front={front} tier={0} leftWall={200} rightWall={330} party={{ west: ["raider", "raider"], east: ["raider"], level: 3 }} night={3} burning={false} daylight={false}
+	const night = (front = freshFront) => <Invaders season="summer" front={front} tier={0} leftWall={200} rightWall={330} party={{ west: ["raider", "raider"], east: ["raider"], level: 3 }} night={nth} burning={false} daylight={false}
 		stage="attack" hero={{ legend: "silver" } as any} heroX={heroX} manual={manual} gallop={gallop} scale={6} quiet={quiet} contact={contact} folk={() => ({}) as any} aim={() => {}} disarm={() => {}} bows={[]} alert={false} />;
 	let tree!: TestRenderer.ReactTestRenderer;
 	await act(async () => { tree = TestRenderer.create(night()); });
@@ -30,7 +31,7 @@ async function raid(rider: number, quiet = false) {
 }
 
 it.each([false, true])("goes for the rider outside the wall, rears back with a snarl and nothing over his head, then strikes once (reduced motion %s)", async quiet => {
-	const { tree, contact } = await raid(196, quiet);
+	const { tree, contact } = await raid(189, quiet);
 	let snarled = false;
 	const deaf = watchFx(e => { if (e.t === "snarl") snarled = true; });
 	try {
@@ -45,15 +46,29 @@ it.each([false, true])("goes for the rider outside the wall, rears back with a s
 		else expect(warned).toBeGreaterThanOrEqual(300);
 		const [at, flank, who] = contact.mock.calls[0];
 		expect(flank).toBe("west");
-		expect(at).toBeGreaterThan(193);
-		expect(at).toBeLessThan(199.5);
+		expect(at).toBeGreaterThan(190);
+		expect(at).toBeLessThan(195);
 		expect(who.kind).toBeDefined();
 		expect(who.land).toBeLessThan(200);
-		// blinking: nobody strikes again
-		for (let ms = 0; ms < 2500; ms += 50) await step(50);
+		// blinking: nobody strikes again, and not a moment longer than that
+		for (let ms = 0; ms < SAFE_MS - 100; ms += 50) await step(50);
 		expect(contact).toHaveBeenCalledTimes(1);
+		for (let ms = 0; ms < 2000; ms += 50) await step(50);
+		expect(contact.mock.calls.length).toBeGreaterThan(1);
 	} finally {
 		deaf();
+		await act(async () => tree.unmount());
+	}
+});
+
+it.each([1, 2, 3])("a raider he runs into takes a coin at once, on night %s, without rearing back first", async night => {
+	const { tree, contact } = await raid(197.5, false, night);
+	try {
+		await step(60);
+		expect(contact).toHaveBeenCalledTimes(1);
+		await step(600);
+		expect(contact).toHaveBeenCalledTimes(1);
+	} finally {
 		await act(async () => tree.unmount());
 	}
 });

@@ -1,4 +1,4 @@
-// An enemy's blow on the rider and what it knocks loose: a handful of coins from the purse, or the crown when the purse is empty.
+// An enemy's blow on the rider and what it knocks loose: a coin from the purse, or the crown when the purse is empty.
 // Everything here is pure: positions are cells, times are ms, so the scene, the pictures and the tests see the same fight.
 import type { Attacker } from "./CampFront";
 import { coinHeight } from "./CampWorld";
@@ -14,15 +14,14 @@ export const CROWN_FLIGHT_MS = 2000;
 export const CROWN_ARC = 11;
 /** after it has landed the rider has no less than he had when it bounced away at once */
 export const CROWN_GRAB_MS = CROWN_FLIGHT_MS + 2400 - TAKE_AFTER;
-/** The loss, told after the grab: the thief is watched on his way for no less and no more than this, */
-export const THIEF_SEEN_LEAST = 2500;
-export const THIEF_SEEN_MOST = 8000;
+/** The loss, told once he is through the portal with it: the eye rests on the place for so long, */
+export const THIEF_SEEN_LEAST = 1500;
 /** then the eye goes back to the rider, one line is said over him, and the plate of the reign comes up. */
 export const CAMERA_BACK_MS = 1500;
 export const LOSS_WORDS_MS = 4500;
 export const LOSS_PLATE_MS = 3500;
 /** blinking and safe after a blow */
-export const SAFE_MS = 3000;
+export const SAFE_MS = 1500;
 export const STRIKE_REACH = 7;
 /** loot that lies beside a dead thief and is never fetched: the coin is gone, the crown comes back by itself */
 export const LIE_MS = 10000;
@@ -57,12 +56,9 @@ export type Chase = {
 /** What a raider reports with his blow. */
 export type Attack = { by?: number; kind?: Attacker; land?: number };
 
-/** What a blow knocks out of a purse: the fuller it is, the bigger the handful. */
-export const LOOT_MOST = 5;
-export const handful = (coins: number) => Math.min(LOOT_MOST, Math.ceil(Math.max(0, coins) / 5));
-/** The blow itself: with coins in the purse some of them fly out, with none it is the crown. */
+/** The blow itself: with coins in the purse one of them flies out, with none it is the crown. */
 export function newChase({ now, rider, from, portal, coins, who }: { now: number; rider: number; from: number; portal: number; coins: number; who?: Attack }): Chase {
-	return { start: now, x: rider, from, portal, crown: coins < 1, ...(handful(coins) > 1 ? { coins: handful(coins) } : {}), land: who?.land, by: who?.by, kind: who?.kind };
+	return { start: now, x: rider, from, portal, crown: coins < 1, land: who?.land, by: who?.by, kind: who?.kind };
 }
 
 function side(n: number) {
@@ -124,14 +120,10 @@ export function thiefAt(chase: Chase, ms: number): ThiefPose {
 	return { x: land + side(chase.portal - land) * gone, face: side(chase.portal - land), phase: "run" };
 }
 
-/** A thief who is so far off with the coins will not be caught any more, cells. */
-export const GETAWAY = 34;
-/** While the loot can still be saved the others hold back; once the thief is away with it, the next one strikes. */
-export function occupied(chase: Chase, now: number, rider: number) {
+/** Nobody touches a rider without his crown: there is nothing more to take. A coin that lies there or is carried off protects him from no one. */
+export function occupied(chase: Chase) {
 	"worklet";
-	if (chase.crown || chase.slain || chase.paused !== undefined) return true;
-	const ms = now - chase.start;
-	return !carrying(chase, ms) || Math.abs(thiefAt(chase, ms).x - rider) < GETAWAY;
+	return chase.crown || chase.paused !== undefined;
 }
 
 export type LootPose = { x: number; h: number; held: boolean };
@@ -161,9 +153,9 @@ export function canTake(chase: Chase, ms: number, rider: number) {
 	return Math.abs(rider - lootAt(chase, ms).x) <= TAKE_REACH;
 }
 
-/** An arrow or a blade finds the thief: what he carried falls where he stands. A crown once in his hands is lost. */
+/** An arrow or a blade finds the thief: what he carried falls where he stands, the crown too. Once he is through the portal it is lost. */
 export function killThief(chase: Chase, ms: number): Chase {
-	if (chase.slain || chase.paused !== undefined || (chase.crown && carrying(chase, ms))) return chase;
+	if (chase.slain || chase.paused !== undefined || (chase.crown && ms >= lossOf(chase).gone)) return chase;
 	return { ...chase, slain: { ms, x: thiefAt(chase, ms).x, dropped: carrying(chase, ms) } };
 }
 
@@ -175,21 +167,22 @@ export function strikeThief(chase: Chase, ms: number, rider: number): Chase {
 export function lossOf(chase: Chase) {
 	"worklet";
 	const grab = grabAt(chase);
-	// as long as it takes him to reach the portal, and a moment to step into it
-	const way = Math.abs(chase.portal - (chase.land ?? chase.x)) / FLEE_SPEED * 1000 + 400;
-	const back = grab + Math.max(THIEF_SEEN_LEAST, Math.min(THIEF_SEEN_MOST, way));
+	// until he has reached the portal he can be cut down, and the crown is the king's again
+	const gone = grab + Math.abs(chase.portal - (chase.land ?? chase.x)) / FLEE_SPEED * 1000;
+	const back = gone + THIEF_SEEN_LEAST;
 	const words = back + CAMERA_BACK_MS, plate = words + LOSS_WORDS_MS;
-	return { grab, back, words, plate, end: plate + LOSS_PLATE_MS };
+	return { grab, gone, back, words, plate, end: plate + LOSS_PLATE_MS };
 }
 
 /**
- * The cell the camera looks at instead of the rider, or -1 for the rider: it goes with the crown, and with whoever carries it
- * off, then turns to the man who has none. Once the crown is his again, or the thief lies dead, it is the rider's.
+ * The cell the camera looks at instead of the rider, or -1 for the rider: it goes with the crown as it flies, stays with the rider
+ * while he can still ride after the thief, and sees the crown go when it is lost. Then it turns to the man who has none.
  */
 export function gazeAt(chase: Chase, ms: number, rider: number) {
 	"worklet";
 	if (!chase.crown || chase.slain) return -1;
 	const at = lossOf(chase);
+	if (ms >= at.grab && ms < at.gone) return -1;
 	if (ms < at.back) return lootAt(chase, ms).x;
 	return ms < at.words ? rider : -1;
 }
@@ -248,17 +241,29 @@ const BRUTE_ARM = 3;
 export type Sight = {
 	rider: number; raider: number; portal: number;
 	/** the wall of this flank */
-	gate: number; down: boolean; night: number; hunter: boolean;
+	gate: number; down: boolean; hunter: boolean;
 };
 
-/** Never through a wall that stands (only the hunter of crowns leaps over it), never behind the portal, and the first two nights leave the village alone. */
-export function sees({ rider, raider, portal, gate, down, night, hunter }: Sight) {
+/** From the first night on, never through a wall that stands: only the hunter of crowns leaps over it. Behind the portal only who is close. */
+export function sees({ rider, raider, portal, gate, down, hunter }: Sight) {
 	"worklet";
 	const inward = side(gate - portal);
-	if ((rider - portal) * inward <= 0) return false;
-	if ((rider - gate) * inward >= 0 && ((!down && !hunter) || night <= 2)) return false;
+	if ((rider - gate) * inward >= 0 && !down && !hunter) return false;
+	if ((rider - portal) * inward <= 0) return Math.abs(rider - raider) <= SEE_CELLS;
 	return Math.abs(rider - raider) <= (hunter ? SEE_HUNTER : down ? SEE_BREACH : SEE_CELLS);
 }
+
+/** Their middles are so close that the horse and the raider touch, cells; and how much more of him a brute has. */
+export const TOUCH = 2.6, TOUCH_BIG = 1.4;
+/** He has run into the rider, or the rider into him: no swing is needed for that. A wall that stands between them keeps them apart. */
+export function touches({ rider, raider, portal, gate, down, big = false }: Pick<Sight, "rider" | "raider" | "portal" | "gate" | "down"> & { big?: boolean }) {
+	"worklet";
+	if (Math.abs(rider - raider) > TOUCH + (big ? TOUCH_BIG : 0)) return false;
+	const inward = side(gate - portal);
+	return down || (rider - gate) * inward >= 0 === (raider - gate) * inward >= 0;
+}
+/** From how far a blow of his can land at all: a brute has long arms. */
+export const armOf = (kind?: Attacker) => (kind === "brute" || kind === "colossus" ? HIT_REACH + BRUTE_ARM + 1 : HIT_REACH + 1);
 
 export type Hunt = {
 	mode: "idle" | "run" | "wind" | "lunge" | "back" | "home";

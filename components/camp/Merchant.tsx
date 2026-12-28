@@ -102,7 +102,7 @@ export function Merchant({ front, day, season, pour, collect, present, ...drops 
 			</View>
 		</Animated.View>
 		{Array.from({ length: TRADE_COINS }, (_, i) => (front.cargo ?? 0) & (1 << i) ?
-			<CoinDrop key={today + ":" + i} {...drops} life={110000} from={TRADE_X} x={TRADE_X + 8.3 + i * 1.1}
+			<CoinDrop key={today + ":" + i} {...drops} life={110000} claimed={() => collect?.(i)} from={TRADE_X} x={TRADE_X + 8.3 + i * 1.1}
 				pickup={drops.pickup && (() => { collect?.(i); drops.pickup?.(); })} /> : null)}
 	</>;
 }

@@ -104,7 +104,7 @@ export function HeroLoot({ chase, heroX, manual, pickup, bows = [], scale, quiet
 		if (quiet) return;
 		const away = chase.x >= (chase.from ?? chase.portal) ? 1 : -1;
 		heroKnock.value = withSequence(withTiming(away * .9, { duration: 70 }), withTiming(-away * .25, { duration: 130 }), withTiming(0, { duration: 160 }));
-		heroBlink.value = withSequence(withRepeat(withSequence(withTiming(.5, { duration: 140 }), withTiming(1, { duration: 140 })), 10), withTiming(1, { duration: 1 }));
+		heroBlink.value = withSequence(withRepeat(withSequence(withTiming(.5, { duration: 140 }), withTiming(1, { duration: 140 })), 5), withTiming(1, { duration: 1 }));
 
 		// what was knocked off him rings on the ground
 		emitFx(chase.crown ? { t: "crownFall", x: chase.x } : { t: "coinBounce", x: chase.x, vel: 1 });
@@ -127,7 +127,7 @@ export function HeroLoot({ chase, heroX, manual, pickup, bows = [], scale, quiet
 	// the wall archers look after what falls close to them
 	useEffect(() => {
 		setShot(undefined);
-		if (!chase || !live || chase.crown || chase.slain || chase.paused !== undefined) return;
+		if (!chase || !live || chase.slain || chase.paused !== undefined) return;
 		const flank = chase.portal < chase.x ? "west" : "east";
 		const bow = bows.find(b => b.side === flank && Math.abs(b.x - (chase.land ?? chase.x)) <= ARCHER_SAVES);
 		if (!bow) return;

@@ -6,7 +6,7 @@ import { FoesContext, foeInReach, placesOf, SpellContext, STONE_REACH, SweepCont
 import { campSeason, campWeather, FIRST_WINTER, winterDays } from "@/constants/CampCalendar";
 import { marchOf, nextRound, roundDone } from "@/constants/Endless";
 import { CALM_MS, menace as menaceOf, lairs, leadFlank, RAID_MS, raidParty, STONE_BLOW, WALL_BLOW, WRATH_WAKES_MS, type Moon } from "@/constants/Raids";
-import { count, gateHealth, inBank, reignDue, riftSites, riftsBroken, robBank, STATION_COST, caveX, dockLeft, dockX, gemCost, gemsShort, wantedDeed, type Mission, hireable, pickCoin, tossCoin, vagrantsHere, type Tally } from "@/constants/CampFront";
+import { count, gateHealth, inBank, reignDue, riftSites, riftsBroken, robBank, STATION_COST, caveX, dockLeft, dockX, gemCost, gemsShort, wantedDeed, type Mission, hireable, pickCoin, joinForGold, type Tally } from "@/constants/CampFront";
 import { HudHint, HudLink, HudStamina, HudStats, PixelButton, PixelFrame, SteerButton, PixelIcon, AT_ONCE } from "./camp/PixelHud";
 import { Chimney } from "./camp/Bakery";
 import { MERCHANT_X, lastShelter } from "@/constants/MerchantWood";
@@ -28,7 +28,7 @@ import { buyShard, canSing, canTrade, GUEST_REACH, GUEST_X, guestHere, newMornin
 import { nearTower, resonanceAt, type Resonance } from "@/constants/Resonance";
 import { SHIFT_COINS, SHIFT_X, shiftAt, shiftIndex, shiftSquad } from "@/constants/Shift";
 import { dropWork, HALL, handsOff, handsOn, nextDue, orderWork, progressOf, settleWork, workAt, WORK_MS, type Progress, type Work } from "@/constants/Builder";
-import { buyTool, fetchMs, onRack, settleFolk, settleTools, takeTool, toolNeeds } from "@/constants/Racks";
+import { buyTool, disarmed, fetchMs, onRack, settleFolk, settleTools, takeTool, toolNeeds } from "@/constants/Racks";
 import { atScythes, buyScythe, farmersOf, freeHands, loseScythe, SCYTHE_COST, scytheNeeds, settleFarmers } from "@/constants/Farmers";
 import { chooseDoctrine, doctrineDue, DOCTRINES, FLASH, flashes, holds, rhythmSkill, THORNS, type Doctrine } from "@/constants/Doctrines";
 import { COLOSSUS_HP, CALL, colossusComes, colossusLeft, deepBlow } from "@/constants/Colossus";
@@ -41,7 +41,7 @@ import { CARD_ART } from "@/constants/CardArt";
 import { ChoiceCards, giftChoices } from "./camp/ChoiceCards";
 import { RuneDress, RuneOffer, ShardPurse } from "./camp/RuneArt";
 import {Shore,Disc,Water} from "./Shore";
-import { BUILD_MS, CUT_MS, RING, fallWall, frontier, sheltered as behindWalls, squadPosition, plots, overlapsPlot, plotAt, plotCost, orderPlot, emptyLand, houseHires, houseStands, takeBlow, treeOf, type Clearing } from "@/constants/Frontier";
+import { BUILD_MS, CUT_MS, RING, fallWall, frontier, sheltered as behindWalls, squadPosition, plots, overlapsPlot, plotAt, plotCost, orderPlot, emptyLand, houseStands, takeBlow, treeOf, type Clearing } from "@/constants/Frontier";
 import { campGone, lastGuard } from "@/constants/Edge";
 import { bareGround, clearOfThings, edgeTrees, enclosedTrees, goneGrowth, openPlots, orderAxe, roadOf, TREE_REACH, yardGlades } from "@/constants/Axe";
 import { glowTargets } from "@/constants/Glow";
@@ -62,9 +62,9 @@ import { useAtom, useStore } from "jotai";
 import { onFlush, stayAtom, stayHere } from "@/constants/CampStay";
 import CampExpedition from "./CampExpedition";
 import { bombNeeds, shopNeeds, PIER_X, engineBlow, manned, shopStands, guardBlow, type Stray, SHRINE_X, finishSword, SMITH_MS, gateDamage, settleAtDawn, resolveChase, portalX, advanceExpedition, expeditionAction, gems, landmark, type Landmark, ASSAULT_MS, canPayAt, posts, purchaseAt, stationAt, islandOf, type Station, resolveAssault, frontAtom, damageFront, freshFront } from "@/constants/CampFront";
-import { chaseEnd, chaseLoses, handful, lossOf, newChase, occupied, thiefAt, type Attack } from "@/constants/HeroHit";
+import { armOf, SAFE_MS, chaseEnd, chaseLoses, lossOf, newChase, occupied, thiefAt, type Attack } from "@/constants/HeroHit";
 import { CrownPlate } from "./camp/CrownPlate";
-import { chestCoins, crownSafe, ISLANDS, islandNumber, SHIP_COINS, mineOf, triumph } from "@/constants/CampFront";
+import { chestCoins, ISLANDS, islandNumber, SHIP_COINS, mineOf, triumph } from "@/constants/CampFront";
 import { ASHORE, CREW_MS, DOCK_MS, LANDING_MS, landingX } from "@/constants/CampLayout";
 import { HEARTH_X } from "@/constants/CampWorld";
 import { FOLK_RUN } from "@/constants/Stride";
@@ -237,7 +237,6 @@ function Campfire({ x, scale, animate }: { x: number; scale: number; animate: bo
 }
 /** rows of the pikemen's stall above its counter */
 const COUNTER = 32;
-const nobody: Stray[] = [];
 const NO_HEIGHTS: Record<Site, number> = { west: 0, east: 0, tower: 0, yard: 0, p1: 0, p2: 0, p4: 0, p5: 0, p6: 0, p8: 0, p9: 0, p10: 0, p12: 0, p13: 0 };
 /** A building going up: which one, how the camp stood before, and when the hammers begin and end. Of the walls and the towers only the one at `site` grows, from `from`. */
 export type Rise = { id: BuildingId; site?: Site; from: number; before: Record<BuildingId, number> } & Progress;
@@ -448,14 +447,14 @@ function SurfaceScene({
 	useEffect(() => { if (!raids) copy[1](boardFront(expedition[0])); }, [raids, expedition[0]]);
 	const lost = !!shop && !!front.defeated;
 	const interactive = wide && raids && lively !== false && !lost;
-	// The loss of the crown, told before it is written down: the thief has it and is followed, the eye comes back to the rider,
+	// The loss of the crown, told before it is written down: the thief is through the portal with it, the eye comes back to the rider,
 	// a line is said over him, the plate of the reign comes up (constants/HeroHit.ts, lossOf). The reins are out of his hands.
 	const [ending, setEnding] = React.useState<"taken" | "words" | "plate" | null>(null);
 	useEffect(() => {
 		const chase = front.chase;
 		if (!interactive || !chase?.crown || chase.slain || chase.paused !== undefined) { setEnding(null); return; }
 		const at = lossOf(chase), age = campNow() - chase.start;
-		const steps = ([["taken", at.grab], ["words", at.words], ["plate", at.plate]] as const).map(([part, when]) => setTimeout(() => setEnding(part), Math.max(0, when - age)));
+		const steps = ([["taken", at.gone], ["words", at.words], ["plate", at.plate]] as const).map(([part, when]) => setTimeout(() => setEnding(part), Math.max(0, when - age)));
 		return () => steps.forEach(clearTimeout);
 	}, [interactive, front.chase]);
 	// a few seconds of cinema (constants/Cutscene.ts): each is shown once, on the whole screen only, and while it lasts nothing can hurt him or his walls
@@ -716,12 +715,8 @@ function SurfaceScene({
 	const [trunk, setTrunk] = React.useState(-1);
 	const lastTrunk = useSharedValue(-1);
 	const plotPrice = plot>=0 ? plotCost(land,plot,own ? front.heights?.[("p"+plot) as Site] : 1) : 1;
-	const strays = own ? front.strays ?? nobody : nobody;
-	const [beggar, setBeggar] = React.useState("");
-	/** somebody who was robbed sits right here: people come before any counter, or the banker beside him would take every coin */
-	const poorHere = !!beggar && strays.some(s => s.key === beggar);
 	/** the plot before him wants something, and what is missing for it */
-	const plotOpen = own && !poorHere && plot>=0 && !job && !axe && (!(land.built & (1<<plot)) || farmGrows(land,plot)) && !front.sailing && !front.assault && !front.bomb;
+	const plotOpen = own && plot>=0 && !job && !axe && (!(land.built & (1<<plot)) || farmGrows(land,plot)) && !front.sailing && !front.assault && !front.bomb;
 	const plotNeeds = !plotOpen ? null
 		: land.cleared & (1<<plot) && plots[plot].type==="farm" && tier<(land.built & (1<<plot) ? MANOR_TIER : FARM_TIER) ? (land.built & (1<<plot) ? "manor" as const : "farm" as const)
 		: land.cleared & (1<<plot) && plots[plot].type==="wall" && !inner[plots[plot].x<SITE.keep ? "west" : "east"] ? "inner" as const : null;
@@ -751,7 +746,7 @@ function SurfaceScene({
 		if (step.lead && shop.locked?.[booth]) return shop.locked[booth]!;
 		return { ...step, label: t("camp.lot", { name: t("camp.building." + kind), n: step.to }) };
 	};
-	const lotOffer = lot && !poorHere && !front.sailing && !front.bomb ? offerOf(lot) : null;
+	const lotOffer = lot && !front.sailing && !front.bomb ? offerOf(lot) : null;
 	const raising = lotOffer && typeof lotOffer === "object" ? lotOffer : null;
 	/** The timber for a scaffold is thrown down: the place is marked out for a builder. */
 	const mark = (work: Omit<Work, "left">, w: number) => {
@@ -803,7 +798,7 @@ function SurfaceScene({
 			}
 		} finally {spending.current=false;}
 	};
-	const marked = trunk >= 0 && plot < 0 && !poorHere && !lot && !job && !axe && !front.sailing && !front.assault && !front.bomb ? brink.find(it => it.tree === trunk) : undefined;
+	const marked = trunk >= 0 && plot < 0 && !lot && !job && !axe && !front.sailing && !front.assault && !front.bomb ? brink.find(it => it.tree === trunk) : undefined;
 	const fellable = !!marked && !!shop?.hire;
 	const markTree = async () => {
 		if (!marked || !fellable || spending.current || dir.value || Math.abs(heroX.value - marked.x) > TREE_REACH) return;
@@ -823,7 +818,6 @@ function SurfaceScene({
 	const stations = React.useMemo(() => posts(boundary.west, boundary.east), [boundary.west, boundary.east]);
 
 
-	const lastBeggar = useSharedValue("");
 	/** the rider stands by the hermit he has set down: where that one waits, or -999 */
 	const [restX, setRestX] = React.useState(-999);
 	const lastRest = useSharedValue(-999), restsAt = own ? front.resting?.x : undefined;
@@ -858,6 +852,8 @@ function SurfaceScene({
 		if (cutNow.current) return;
 		setFront(prev => prev.strays?.some(s => s.key === stray.key) ? prev : { ...prev, strays: [...(prev.strays ?? []), stray] });
 	}, [setFront]);
+	/** a bow or a hammer is gone with a raider: one man less of that trade (constants/Racks.ts) */
+	const unarm = React.useCallback((tool: Tool, how: "villager" | "vagrant" | "taken") => { if (!cutNow.current) setFront(prev => disarmed(prev, levels, tool, how)); }, [levels, setFront]);
 	const [slot, setSlot] = React.useState<Station | null>(null);
 	const previousSlot = useSharedValue<Station | null>(null);
 	// the banker throws the coins out before the rider; one that is not taken stays in his book
@@ -875,7 +871,7 @@ function SurfaceScene({
 		setFront(prev => inBank(prev) ? { ...prev, proceeds: prev.proceeds! - 1 } : prev);
 		latest.current.shop?.pickup?.();
 	};
-	const purchasable = !poorHere && !!slot && !!shop?.stationLabels && canPayAt(front, slot, tier);
+	const purchasable = !!slot && !!shop?.stationLabels && canPayAt(front, slot, tier);
 	const stationPrice = !slot ? 1 : slot.endsWith("Shield") ? hirePrice(front, STATION_COST[slot]) : STATION_COST[slot];
 	const buyStation = async (id: Station) => {
 		if (spending.current || !shop?.hire || !purchasable || !manual.value || dir.value || stationAt(heroX.value, stations) !== id) return;
@@ -1252,7 +1248,6 @@ function SurfaceScene({
 	const camped = !own || !campGone(front.land);
 	/** where he has stopped of what this island has of its own; the monolith comes before the vagrants beside it */
 	const [place, setPlace] = React.useState<Place | null>(null);
-	const hiring = atTent && !(place === "monolith" && wantsSign(front)) && !!shop?.hire && (house ? houseHires(front) : hireable(here));
 	const lastTent = useSharedValue(false);
 	// ---- the farmers (constants/Farmers.ts): a scythe is paid for at its stall, and a villager without a trade comes for it by himself
 	const [byScythes, setByScythes] = React.useState(false), lastScythes = useSharedValue(false);
@@ -1320,19 +1315,6 @@ function SurfaceScene({
 		const over = setTimeout(() => setNews(0), 9000);
 		return () => clearTimeout(over);
 	}, [hasNews, byGuest]);
-	const recruit = async () => {
-		if (!shop?.hire || spending.current || !hiring || !manual.value || dir.value || !nearTent(heroX.value, house, camped)) return;
-		spending.current = true;
-		try {
-			if (!await spend(hirePrice(front, 1), { hired: 1 })) return;
-			// the coin goes on the grass between the two of them; whoever sees it first runs there and is hired by picking it up (CampLife.tsx)
-			const x = heroX.value;
-			// on the far side of the horse from the flames, where it can be seen
-			setRifts(prev => tossCoin(prev, x + (x < SITE.hearth ? -3.4 : 3.4)));
-		} finally {
-			spending.current = false;
-		}
-	};
 	const pick = React.useCallback((x: number) => setRifts(prev => pickCoin(prev, x, campNow())), [setRifts]);
 	const lastRift = useSharedValue<Flank | null>(null);
 	// ---- what an island has of its own (constants/Isles.ts)
@@ -1352,18 +1334,19 @@ function SurfaceScene({
 	const contact = React.useCallback(async (x: number, side: Flank, who?: Attack) => {
 		const view = latest.current;
 		const market = view.shop;
-		if (cutNow.current || !market?.defeat || !view.interactive || !manual.value || view.swinging || (view.front.chase && occupied(view.front.chase, campNow(), heroX.value)) || view.front.defeated || view.front.sailing || view.front.bomb || spending.current || campNow() < immuneUntil.current || view.front.landed! + LANDING_MS > campNow()) return;
-		if (Math.abs(heroX.value - x) > 4 || (Platform.OS === "web" && typeof document !== "undefined" && document.hidden)) return;
+		if (cutNow.current || !market?.defeat || !view.interactive || !manual.value || view.swinging || (view.front.chase && occupied(view.front.chase)) || view.front.defeated || view.front.sailing || view.front.bomb || spending.current || campNow() < immuneUntil.current || view.front.landed! + LANDING_MS > campNow()) return;
+		if (Math.abs(heroX.value - x) > armOf(who?.kind) || (Platform.OS === "web" && typeof document !== "undefined" && document.hidden)) return;
 		spending.current = true;
-		immuneUntil.current = campNow() + 3000;
+		immuneUntil.current = campNow() + SAFE_MS - 60;
 		try {
 			const coins = market.coins;
-			// in the first nights an empty purse costs a fright and not the crown
-			if (coins <= 0 && crownSafe(view.front)) { market.sound?.("woodHit"); return; }
-			if (coins > 0 && !await market.hire?.(handful(coins))) return;
+			if (coins > 0 && !await market.hire?.(1)) return false;
 			const chase = { now: campNow(), rider: heroX.value, from: x, coins, who };
-			setFront(prev => (prev.chase && occupied(prev.chase, chase.now, chase.rider)) || prev.defeated ? prev : { ...prev, chase: newChase({ ...chase, portal: portalX(prev, side) }) });
 			market.sound?.("woodHit");
+			// one thief is told of at a time: the next coin just falls on the road (LitterContext)
+			if (coins > 0 && latest.current.front.chase) return true;
+			setFront(prev => (prev.chase && occupied(prev.chase)) || prev.defeated ? prev : { ...prev, chase: newChase({ ...chase, portal: portalX(prev, side) }) });
+			return false;
 		} finally {
 			spending.current = false;
 		}
@@ -1794,16 +1777,10 @@ function SurfaceScene({
 			lastLot.value = ground;
 			runOnJS(setLot)(ground);
 		}
-		let poor = "";
-		if (manual.value && !velocity.value && !dir.value) for (const s of strays) if (Math.abs(heroX.value - s.x) < 3.5) poor = s.key;
 		const beside = restsAt !== undefined && manual.value && !velocity.value && !dir.value && Math.abs(heroX.value - restsAt) < 2.6 ? restsAt : -999;
 		if (beside !== lastRest.value) {
 			lastRest.value = beside;
 			runOnJS(setRestX)(beside);
-		}
-		if (poor !== lastBeggar.value) {
-			lastBeggar.value = poor;
-			runOnJS(setBeggar)(poor);
 		}
 		const service = manual.value && !velocity.value && !dir.value ? stationAt(heroX.value, stations) : null;
 		if (service !== previousSlot.value) {
@@ -1925,19 +1902,9 @@ function SurfaceScene({
 		return () => { off(); steer(0); };
 	}, [clean, steer, doubleTap]);
 	// one thing at a time: a stall or the tent under the horse's feet comes before the sword
-	const needy = purchasable || plotAvailable || hiring || !shop?.hire ? undefined : strays.find(s => s.key === beggar);
 	// but not before an enemy within reach: the shops are open all night, and the raiders are there as well
 	const fighting = interactive && foeNear;
-	const striking = fighting || (interactive && canStrike && !plotAvailable && !purchasable && !hiring && !needy);
-	const help = async () => {
-		if (!needy || spending.current || !shop?.hire) return;
-		spending.current = true;
-		try {
-			if (await spend(1, { hired: 1 })) setFront(prev => ({ ...prev, strays: prev.strays?.filter(s => s.key !== needy.key),
-				// a farmer of an old save has no scythe any more: he gets up as a villager
-				...(needy.tool === "scythe" ? { spare: (prev.spare ?? 0) + 1 } : {}) }));
-		} finally { spending.current = false; }
-	};
+	const striking = fighting || (interactive && canStrike && !plotAvailable && !purchasable);
 	/** opens the choice of the idols, while he stands before them and they are awake */
 	const prayable = React.useRef<(() => void) | null>(null);
 	const keys = React.useRef(new Set<string>());
@@ -1961,7 +1928,7 @@ function SurfaceScene({
 			if (e.altKey || e.ctrlKey || e.metaKey || (e.target as HTMLElement)?.closest?.("input, textarea, [contenteditable=true]")) return;
 			if (e.key === "Shift") { shift.value = true; return; }
 
-			if (e.code === "Space" && canSwing && (foeNear || (!plotAvailable && !purchasable && !hiring))) {
+			if (e.code === "Space" && canSwing && (foeNear || (!plotAvailable && !purchasable))) {
 				// Handle the attack before the focused fullscreen button consumes Space.
 				e.preventDefault();
 				e.stopPropagation();
@@ -1994,7 +1961,7 @@ function SurfaceScene({
 			window.removeEventListener("keydown", down, true);
 			window.removeEventListener("keyup", up);
 		};
-	}, [interactive, steer, swing, canSwing, shift, hiring, purchasable, plotAvailable, foeNear, power, ready, usePower, skilled, castSkill]);
+	}, [interactive, steer, swing, canSwing, shift, purchasable, plotAvailable, foeNear, power, ready, usePower, skilled, castSkill]);
 	// Keep the engine, target and village in view on the non-interactive board strip.
 	const battleView = useSharedValue(CORE_X + 24);
 	const hasTrade = activity?.deposit !== undefined || activity?.route !== undefined || !!activity?.proceeds;
@@ -2043,7 +2010,7 @@ function SurfaceScene({
 	const edge = pad && clean ? 14 : 0;
 	// the find of the place stands in the middle, and makes room for a stall that is there as well
 	const tool = near === "bow" || near === "hammer" ? near : null, toolPrice = tool ? hirePrice(front, TOOL_COST[tool]) : 1;
-	const free = interactive && !fighting && !purchasable && !needy && !front.sailing;
+	const free = interactive && !fighting && !purchasable && !front.sailing;
 	/** the hermit who was set down here waits for his coin: whoever stops beside him means him, not the stall behind */
 	const seating = free && !!front.resting && !!shop?.hire && Math.abs(front.resting.x - restX) < .1;
 	const arming = free && !seating && !!tool && !!shop?.hire && !toolNeeds(front, tool);
@@ -2080,11 +2047,11 @@ function SurfaceScene({
 			if ((front.monolith ?? 0) + 1 >= SIGNS) emitFx({ t: "thunder", x: heroX.value });
 		} finally { spending.current = false; }
 	};
-	const felling = free && !seating && !arming && !selling && !growing && !signing && !hiring && !plotAvailable && !mission && !wanted && fellable;
+	const felling = free && !seating && !arming && !selling && !growing && !signing && !plotAvailable && !mission && !wanted && fellable;
 	const reaping = free && !seating && fieldsOpen && byScythes && !noScythe && !!shop?.hire;
 	const trading = free && dealing && !seating && !arming && !selling && !growing && !mission && !plotAvailable;
 	const moving = free && shifting && !trading && !seating && !arming && !selling && !growing && !mission && !plotAvailable;
-	const crowded = reaping || trading || moving || felling || !!jewels || !!wanted || signing || purchasable || !!needy || plotAvailable || hiring || striking || selling || arming || growing || seating || paid;
+	const crowded = reaping || trading || moving || felling || !!jewels || !!wanted || signing || purchasable || plotAvailable || striking || selling || arming || growing || seating || paid;
 	const roomy = pad || width >= 900;
 	// ---- a choice that waits for a quiet moment: the ways of the realm, then the cards of the last sortie
 	const quietHour = skilled && roomy && stage === "away" && phase === "away" && !front.chase && !front.tunnel && !dawn && !collapse && !front.assault?.squad;
@@ -2284,7 +2251,21 @@ function SurfaceScene({
         const team = prev.squads?.[i];
         if (!team || team === prev.assault?.squad || team.armour >= wears(team)) return prev;
         return { ...prev, squads: prev.squads!.map(t => t === team ? { ...t, armour: t.armour + 1 } : t) };
-      })} convoy={convoy} loose={own ? setSweep : undefined} unscythe={own && interactive ? unscythe : undefined} guest={own && interactive ? setGuest : undefined} dusk={dusk} raising={rises} towerReady={towerReady} heights={stands} bowsHeld={bows} hammersHeld={hammers} mill={mill} party={party} wrath={wrath} batter={batter} slain={slain} plunder={own && interactive ? plunder : undefined} shot={stage === "attack" ? { time: Math.max(burning, stoneShot), fire: burning > stoneShot } : undefined} engineHit={own && interactive ? engineHit : undefined} engineReady={engineReady} towerLook={styles?.tower} clashHit={own ? clashHit : undefined} rob={own && interactive ? rob : undefined} repair={repair} westWear={westWear} eastWear={eastWear} westDown={westWear === 1} eastDown={eastWear === 1} contact={interactive ? contact : undefined} season={season} blood={moon === "blood" && dark} night={night} burning={ignited && !!burning} stations={stations} tier={tier} front={own ? front : visit} passenger={own && !!passenger(front)} blessed={own && front.blessed} trained={own && trained(front,"watch")} assault={assault} recruits={recruits} daylight={!dark} harvest={harvest && grow} rifts={rifts} hasEngine={hasEngine} crew={crew} skyRows={skyRows} quiet={!animate} manual={manual} pickup={interactive ? shop?.pickup : undefined} camp={{ earned, levels }} scale={scale} threat={threat} surge={surge} hero={localMount ? { ...(hero ?? defaultHero()), legend: "none", mount: steed } : hero ?? defaultHero()} heroX={heroX} gallop={gallop} stage={raids ? stage : "away"} side={side} hammer={own && interactive ? hammer : undefined} pick={interactive ? pick : undefined} swinging={swinging} />}
+      })} convoy={convoy} loose={own ? setSweep : undefined} unscythe={own && interactive ? unscythe : undefined} guest={own && interactive ? setGuest : undefined} dusk={dusk} raising={rises} towerReady={towerReady} heights={stands} bowsHeld={bows} hammersHeld={hammers} mill={mill} party={party} wrath={wrath} batter={batter} slain={slain} plunder={own && interactive ? plunder : undefined} shot={stage === "attack" ? { time: Math.max(burning, stoneShot), fire: burning > stoneShot } : undefined} engineHit={own && interactive ? engineHit : undefined} engineReady={engineReady} towerLook={styles?.tower} clashHit={own ? clashHit : undefined} rob={own && interactive ? rob : undefined} unarm={own && interactive ? unarm : undefined} repair={repair} westWear={westWear} eastWear={eastWear} westDown={westWear === 1} eastDown={eastWear === 1} contact={interactive ? contact : undefined} season={season} blood={moon === "blood" && dark} night={night} burning={ignited && !!burning} stations={stations} tier={tier} front={own ? front : visit} passenger={own && !!passenger(front)} blessed={own && front.blessed} trained={own && trained(front,"watch")} assault={assault} recruits={recruits} daylight={!dark} harvest={harvest && grow} rifts={rifts} hasEngine={hasEngine} crew={crew} skyRows={skyRows} quiet={!animate} manual={manual} pickup={interactive ? shop?.pickup : undefined} camp={{ earned, levels }} scale={scale} threat={threat} surge={surge} hero={localMount ? { ...(hero ?? defaultHero()), legend: "none", mount: steed } : hero ?? defaultHero()} heroX={heroX} gallop={gallop} stage={raids ? stage : "away"} side={side} hammer={own && interactive ? hammer : undefined} pick={interactive ? pick : undefined}
+		hireForGold={(x, key) => setRifts(prev => joinForGold(prev, x, campNow(), key))}
+		throwGold={clean && shop?.hire && !front.sailing && !lost ? async () => {
+			if (spending.current || offer) return false;
+			spending.current = true;
+			try {
+				if (shop.coins < 1 || !await spend(1)) {
+					setDenied(n => n + 1);
+					emitFx({ t: "denied", x: heroX.value });
+					return false;
+				}
+				shop.sound?.("coinOut");
+				return true;
+			} finally { spending.current = false; }
+		} : undefined} swinging={swinging} />}
 		</WardsContext.Provider></SpellContext.Provider></SweepContext.Provider></FoesContext.Provider>
 	);
 	return (
@@ -2361,14 +2342,14 @@ function SurfaceScene({
 				<ActionButton testID="collect-trade" icon="coin" tone="pay" big={roomy} place={besides} onPress={withdraw}
 					label={shop.expedition.labels.withdraw} title={"+" + inBank(front)} detail={shop.expedition.labels.withdraw} />}
 			<View pointerEvents="box-none" style={[dock, staged && { display: "none" }]}>
-			{interactive && !front.bomb && paid && mission && shop?.expedition && !purchasable && !needy && !striking &&
+			{interactive && !front.bomb && paid && mission && shop?.expedition && !purchasable && !striking &&
 				<CampPayment {...stall(mission === "ship" ? SITE.stocks : mission === "mine" ? SITE.mine : SITE.bell + inset, 1)} key={mission + (front.ship ?? 0) + ":" + (front.mine ?? 0) + ":" + (front.pier ?? 0)}
 					label={missionName + (mission === "ship" ? ` ${front.ship ?? 0}/${SHIP_COINS}` : mission === "mine" ? ` ${front.mine ?? 0}/${mineOf(front)?.coins}` : mission === "pier" ? ` ${PIER_COINS - (front.pier ?? 0)}/${PIER_COINS}` : "")} price={1} big={roomy} affordable={shop.coins >= 1}
 					sound={shop.sound} width={width} destination={(skyRows + 17) * scale} animate={animate} pay={() => void actHere()} />}
-			{interactive && !front.bomb && !!jewels && mission && shop?.expedition && !purchasable && !needy && !striking && !hiring &&
+			{interactive && !front.bomb && !!jewels && mission && shop?.expedition && !purchasable && !striking &&
 				<CampPayment gem {...stall(heroStop[mission] ?? heroX.value, jewels, true)} key={"gem" + mission} label={mission === "shrine" ? t("camp.shrine.price", { name: missionName }) : t(mission === "sage" ? "camp.gem.open" : "camp.gem.price", { name: missionName, n: jewels })} price={jewels} big={roomy}
 					affordable={gems(front) >= jewels && (mission !== "shrine" || shop.coins >= 1)} sound={shop.sound} width={width} destination={(skyRows + 17) * scale} animate={animate} pay={() => void actHere()} />}
-			{interactive && !front.bomb && !!wanted && shop?.expedition && !purchasable && !needy && !striking && !hiring && !paid &&
+			{interactive && !front.bomb && !!wanted && shop?.expedition && !purchasable && !striking && !paid &&
 				<CampPayment gem {...stall(heroStop[wanted] ?? heroX.value, gemCost(wanted), true)} key={"wanted" + wanted} label={deedName} price={gemCost(wanted)} big={roomy} affordable={false}
 					short={{ title: t(wanted === "sage" ? "camp.gem.open" : "camp.gem.price", { name: deedName, n: gemCost(wanted) }), detail: t("camp.gem.where", { n: gems(front) }) }}
 					sound={shop.sound} width={width} destination={(skyRows + 17) * scale} animate={animate} pay={() => {}} />}
@@ -2399,15 +2380,11 @@ function SurfaceScene({
 			{skilled && roomy && <SkillButton kind={skill.kind} charge={charge} busy={!!spell} label={t("camp.skill." + skill.kind)} onPress={castSkill} style={skillAt} />}
 			{skilled && roomy && <ShardPurse shards={front.shards} style={{ right: skillAt.right + (front.supply ? 128 : 84), bottom: skillAt.bottom + 2 }} />}
 			{skilled && roomy && front.supply && <SupplyMark supply={front.supply} on={!!supply && stage !== "away"} label={t("camp.supply." + front.supply)} onPress={() => tellSupply(campNow())} style={{ right: skillAt.right + 82, bottom: skillAt.bottom + 4 }} />}
-			{interactive && !fighting && needy && shop && <CampPayment {...stall(needy.x, 1)} key={"stray" + needy.key} label={t("camp.stray")} price={1} big={roomy} affordable={shop.coins >= 1}
-				sound={shop.sound} width={width} destination={(skyRows + 17) * scale} animate={animate} pay={() => void help()} />}
-			{striking && (
+			{striking && clean && <PowerButton icon="swords" testID="camp-strike" label={t("camp.strike")} onPress={swing}
+				style={{ right: 102 + edge, bottom: 24 }} />}
+			{striking && !clean && (
 				<ActionButton testID="camp-strike" icon="swords" tone="fight" big={roomy} active={swinging} onPress={swing} label={t("camp.strike")}
 					title={t(foeNear ? "camp.act.strike" : nestNear ? "camp.crypt.strike" : "camp.act.portal")} keys={onGlass() ? undefined : t("camp.act.space")} />
-			)}
-			{interactive && !fighting && hiring && !seating && shop && (
-				<CampPayment {...stall(house ? SITE.tent : TENT_X, hirePrice(front, 1))} key={"hire" + (here.vagrants ?? "") + ":" + (here.tossed?.length ?? 0)} label={house ? t("camp.house") : shop.recruitLabel ?? ""} price={hirePrice(front, 1)} big={roomy} affordable={shop.coins >= hirePrice(front, 1)}
-					sound={shop.sound} width={width} destination={(skyRows + 17) * scale} animate={animate} pay={() => void recruit()} />
 			)}
 			{selling && near && price !== null && shop && (
 				<CampPayment {...stall(cold && near === "hall" ? HEARTH_X : BOOTHS[near].x, price)} key={`${near}:${price}:${shop.coins >= price}:${animate}`}

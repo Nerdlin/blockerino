@@ -4,7 +4,7 @@ import { dropWork, handsOff, handsOn, nextTask, orderWork, settleWork, WORK_MS }
 import { advanceExpedition, freshFront, gems, pickCoin, tossCoin, type Front } from "./CampFront";
 import { comesAt, RACK } from "./Farmers";
 import { encodeFront, restoreFront } from "./FrontStorage";
-import { buyTool, fetchMs, onRack, settleFolk, settleTools, takeTool, toolNeeds } from "./Racks";
+import { buyTool, disarmed, fetchMs, onRack, settleFolk, settleTools, takeTool, toolNeeds } from "./Racks";
 import { frontWalls, raiseSite, standsOf, toolsOf } from "./Works";
 
 const L = { wall: 0, tower: 0, fire: 1, flag: 0 }, T = 1e9;
@@ -38,6 +38,15 @@ describe("the racks of the bows and the hammers", () => {
 		expect(settleTools(front, L, T + fetchMs("bow") - 1)).toBe(front);
 		const done = settleTools(front, L, T + fetchMs("bow"));
 		expect([held(done), done.rack, done.taking]).toEqual([[1, 0], undefined, undefined]);
+	});
+	it("robbed of his tool he is a villager, of his coin a vagrant, and carried off he is gone", () => {
+		const front = on({ tools: { bow: 2, hammer: 1 }, spare: 1, vagrants: 0 });
+		expect(disarmed(front, L, "bow", "villager")).toMatchObject({ tools: { bow: 1, hammer: 1 }, spare: 2, vagrants: 0 });
+		expect(disarmed(front, L, "hammer", "vagrant")).toMatchObject({ tools: { bow: 2, hammer: 0 }, spare: 1, vagrants: 1 });
+		expect(disarmed(front, L, "bow", "taken")).toMatchObject({ tools: { bow: 1, hammer: 1 }, spare: 1, vagrants: 0 });
+		expect(disarmed(on(), L, "bow", "villager")).toEqual(on());
+		// and with a tool on the rack he is back at his post
+		expect(takeTool({ ...disarmed(front, L, "bow", "villager"), rack: { bow: 1 } }, L, 0, T).taking).toHaveLength(1);
 	});
 	it("the first pair of hands takes the hammer, or nothing would ever be built", () => {
 		expect(takeTool(on({ rack: { bow: 1, hammer: 1 }, spare: 1 }), L, 0, T).taking![0].tool).toBe("hammer");

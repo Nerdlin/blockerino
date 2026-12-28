@@ -56,8 +56,8 @@ export function ActionButton(props: Props) {
 		});
 		return () => { off(); press(false); };
 	}, [clean, by]);
-	// what he cannot pay for does not stop a hand that leads the horse
-	const waits = clean && by === "pull" && tone !== "short";
+	// An unaffordable offer still owns the gesture and plays its denial.
+	const waits = clean && by === "pull";
 	useEffect(() => (waits ? onOffer() : undefined), [waits]);
 	const c = HUD_TONES[TONES[tone]];
 	// the action keeps its name for whoever reads the screen aloud, and a few words for the eyes

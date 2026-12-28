@@ -35,6 +35,14 @@ describe("createConnectivityCache", () => {
 		expect(probe).toHaveBeenCalledTimes(2);
 	});
 
+	it("keeps a successful request ahead of a stale startup failure", async () => {
+		const { cache } = setup([false]);
+		const pending = cache.check();
+		cache.report(true);
+		expect(await pending).toBe(true);
+		expect(cache.peek()).toBe(true);
+	});
+
 	it("shares one probe between simultaneous callers", async () => {
 		const { cache, probe } = setup([true]);
 		const [a, b] = await Promise.all([cache.check(), cache.check()]);
