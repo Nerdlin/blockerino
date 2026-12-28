@@ -35,6 +35,19 @@ export const FOLK_RUN = 8;
 export const RUN_STRIDE = 5.6;
 /** The slowest and the fastest the legs of a run turn over in a second. Of eight pictures: ten to twelve a second. */
 export const RUN_TURNS = [1.25, 1.5] as const;
+/** Distance is authoritative. Blend cadence over 120 ms without changing arrival times. */
+export type Leg = { start: number; phase: number; speed: number; previous: number; stride: number };
+export function legPhase(leg: Leg, x: number) {
+	"worklet";
+	if (!leg.speed) return leg.phase;
+	const distance = Math.abs(x - leg.start);
+	const blend = Math.min(0.12, distance / leg.speed);
+	const cadence = leg.speed / leg.stride;
+	// Integral of a linear cadence ramp. The offset stays constant after the blend.
+	const offset = (leg.previous - cadence) * blend * (1 - blend / 0.24);
+	return (leg.phase + distance / leg.stride + offset) % 1;
+}
+
 export function runs(speed: number): boolean {
 	"worklet";
 	return Math.abs(speed) >= RUNS_AT;

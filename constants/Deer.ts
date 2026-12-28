@@ -54,10 +54,15 @@ export function stepDeer(d: Deer, ms: number, { rider, speed = 0, lure = false, 
 }
 /** ms his head takes to the grass */
 const DOWN_MS = 520;
-/** Which picture of which sheet he is; `walk` and `run`: cells to one turn of the legs. */
-export function deerPicture(d: Deer, walk: number, run: number): { sheet: 0 | 1 | 2; frame: number } {
+/** Keep the fraction of the bound when changing strips. The simulation still tracks cells. */
+export function deerPhase(phase: number, distance: number, running: boolean, pace: number, walk: number, run: number) {
+	"worklet";
+	return (phase + distance / (running ? run : Math.max(walk, pace / 2.9))) % 1;
+}
+export function deerPicture(d: Deer, walk: number, run: number, phase?: number): { sheet: 0 | 1 | 2; frame: number } {
 	"worklet";
 	if (d.mode === "graze") return { sheet: 2, frame: d.t < DOWN_MS ? Math.floor(d.t / DOWN_MS * 4) : 4 + [0, 1, 2, 3, 2, 1][Math.floor(d.t / 240) % 6] };
 	if (d.mode === "look") return { sheet: 2, frame: d.t < 260 ? 2 : Math.floor(d.t / 900) % 2 };
-	return d.mode === "run" ? { sheet: 1, frame: Math.floor(d.gone / run * 5) % 5 } : { sheet: 0, frame: Math.floor(d.gone / Math.max(walk, d.pace / 2.9) * 8) % 8 };
+	const turn = phase ?? deerPhase(0, d.gone, d.mode === "run", d.pace, walk, run);
+	return d.mode === "run" ? { sheet: 1, frame: Math.floor(turn * 5) } : { sheet: 0, frame: Math.floor(turn * 8) };
 }

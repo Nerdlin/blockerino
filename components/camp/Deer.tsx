@@ -3,7 +3,7 @@ import React, { useEffect } from "react";
 import { View } from "react-native";
 import Animated, { runOnJS, useAnimatedStyle, useDerivedValue, useFrameCallback, useSharedValue, type SharedValue } from "react-native-reanimated";
 import { PEOPLE } from "@/constants/CampPeople";
-import { deerPicture, freshDeer, stepDeer, type Deer } from "@/constants/Deer";
+import { deerPhase, deerPicture, freshDeer, stepDeer, type Deer as DeerState } from "@/constants/Deer";
 import { GRID_CELL } from "@/constants/GridArt";
 import { DEER_STRIDE, strideOf } from "@/constants/Stride";
 import { emitFx } from "@/siege-engine/fx";
@@ -16,6 +16,7 @@ import { type Prowl, useProwl } from "./people";
 // One deer of the wood as he is seen (constants/Deer.ts has his mind). He is the beast that the rider of the second island can win, in
 // the same drawing: standing and walking, at a run, and with his head in the grass.
 
+type Deer = DeerState & { phase?: number };
 const SHEETS = [PEOPLE.hero_mount_stag, PEOPLE.hero_mount_stag_run, PEOPLE.hero_graze_stag] as const;
 const { walk: WALK, run: RUN } = strideOf("hero_mount_stag");
 
@@ -29,7 +30,7 @@ function Layer({ at, picture, scale }: { at: number; picture: SharedValue<Return
 }
 function Body({ deer, scale, testID }: { deer: SharedValue<Deer>; scale: number; testID: string }) {
 	const { w, h } = SHEETS[0], k = scale / GRID_CELL;
-	const picture = useDerivedValue(() => deerPicture(deer.value, WALK, RUN));
+	const picture = useDerivedValue(() => deerPicture(deer.value, WALK, RUN, deer.value.phase));
 	const place = useAnimatedStyle(() => ({ transform: [{ translateX: deer.value.x * scale - w * k / 2 }, { scaleX: deer.value.way }] }));
 	return <Animated.View testID={testID} {...siegeTag({ siege: "units" })} style={[styles.actor, { top: GROUND * scale - h * k, width: w * k, height: h * k }, place]}>
 		{SHEETS.map((_, i) => <Layer key={i} at={i} picture={picture} scale={scale} />)}
@@ -38,11 +39,11 @@ function Body({ deer, scale, testID }: { deer: SharedValue<Deer>; scale: number;
 
 /** One more of them that runs in the track of the first. */
 function Follower({ lead, gap, start, scale }: { lead: SharedValue<Deer>; gap: number; start: number; scale: number }) {
-	const deer = useSharedValue(freshDeer(start));
+	const deer = useSharedValue<Deer>(freshDeer(start));
 	useFrameCallback((frame) => {
 		const d = deer.value, off = lead.value.x - d.x, ms = Math.min(64, frame.timeSincePreviousFrame ?? 16);
 		const step = Math.max(0, Math.min(ms * .013, Math.abs(off) - gap));
-		deer.value = step ? { ...d, x: d.x + Math.sign(off) * step, way: off > 0 ? 1 : -1, mode: "run", t: 0, pace: 13, gone: d.gone + step } : d.mode === "run" ? { ...d, mode: "look", t: 0, pace: 0 } : { ...d, t: d.t + ms };
+		deer.value = step ? { ...d, x: d.x + Math.sign(off) * step, way: off > 0 ? 1 : -1, mode: "run", t: 0, pace: 13, gone: d.gone + step, phase: deerPhase(d.phase ?? gap % 1, step, true, 13, WALK, RUN) } : d.mode === "run" ? { ...d, mode: "look", t: 0, pace: 0 } : { ...d, t: d.t + ms };
 	});
 	return <Body testID="forest-herd" deer={deer} scale={scale} />;
 }
@@ -57,7 +58,7 @@ export function ForestDeer({ start = 171, west, east, mark, bow, loose, onMarked
 	start?: number; west: number; east: number; mark: number; bow: number; loose: boolean; onMarked: () => void; /** under a wolf: he brings it down himself */ prey?: Prowl; /** the rider sits on a stag: the deer of the wood run after him instead of away */ lure?: boolean;
 }) {
 	const { scale, quiet, heroX, manual } = drops;
-	const deer = useSharedValue(freshDeer(start, start < mark ? 1 : -1));
+	const deer = useSharedValue<Deer>(freshDeer(start, start < mark ? 1 : -1));
 	const [kill, setKill] = React.useState(false), [bitten, bite] = React.useState<number>();
 	const marked = useSharedValue(false), before = useSharedValue<number | undefined>(undefined), bound = useSharedValue(0);
 	// two more come out of the wood once he has called them, and stay with the first
@@ -75,7 +76,7 @@ export function ForestDeer({ start = 171, west, east, mark, bow, loose, onMarked
 		const speed = rider === null || before.value === undefined ? 0 : Math.abs(rider - before.value) / Math.max(1, ms) * 1000;
 		before.value = rider ?? undefined;
 		const was = deer.value, next = stepDeer(was, ms, { rider, speed, lure, west: Math.min(west, mark), east: Math.max(east, mark) });
-		deer.value = next;
+		deer.value = { ...next, phase: deerPhase(was.phase ?? 0, next.gone - was.gone, next.mode === "run", next.pace, WALK, RUN) };
 		// two beats to a bound, for as long as he runs for his life
 		if (next.mode === "run") { bound.value += next.gone - was.gone; if (bound.value > DEER_STRIDE) { bound.value = 0; runOnJS(beat)(next.x); } }
 		if (start < mark ? next.x >= mark - .01 : next.x <= mark + .01) { marked.value = true; deer.value = { ...next, mode: "look", t: 0, pace: 0 }; runOnJS(told)(); }

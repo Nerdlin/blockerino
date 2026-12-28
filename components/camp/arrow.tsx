@@ -19,8 +19,8 @@ const REST_MS = 1500;
  */
 export function Arrow({ targetRow = GROUND - 2, fromX, row, scale, delay, dir = -1, target, once = false, flight = 650, heard = true, over = 0, fire = false, rune }: { /** its head burns */ fire?: boolean; /** it comes from a tower with a rune: the light on its head */ rune?: Rune; /** the top of the wall it is shot across, cells over the bow */ over?: number; targetRow?: number; target?: number; fromX: number; row: number; scale: number; delay: number; dir?: number; once?: boolean; flight?: number; heard?: boolean | "hit" }) {
 	const t = useSharedValue(0);
-	const shot = useRef({ fromX, to: target ?? fromX + dir * 34, heard });
-	shot.current = { fromX, to: target ?? fromX + dir * 34, heard };
+	const shot = useRef({ fromX, to: target ?? fromX + dir * 34, heard, magic: !!rune });
+	shot.current = { fromX, to: target ?? fromX + dir * 34, heard, magic: !!rune };
 	useEffect(() => {
 		t.value = 0;
 		const fly = withTiming(1, { duration: flight, easing: Easing.linear });
@@ -38,14 +38,14 @@ export function Arrow({ targetRow = GROUND - 2, fromX, row, scale, delay, dir = 
 		};
 		const land = () => {
 			due = 0;
-			if (shot.current.heard) emitFx({ t: "arrowHit", x: shot.current.to });
+			if (shot.current.heard) emitFx({ t: "arrowHit", x: shot.current.to, ...(shot.current.magic && { magic: true }) });
 			if (!once) timer = setTimeout(loose, REST_MS);
 		};
 		timer = setTimeout(loose, delay);
 		return () => {
 			clearTimeout(timer);
 			// what it kills takes it off the picture in the very moment it lands: that hit is still heard
-			if (due && campNow() >= due - 30 && shot.current.heard) emitFx({ t: "arrowHit", x: shot.current.to });
+			if (due && campNow() >= due - 30 && shot.current.heard) emitFx({ t: "arrowHit", x: shot.current.to, ...(shot.current.magic && { magic: true }) });
 		};
 	}, [delay, once, flight]);
 	const style = useAnimatedStyle(() => {

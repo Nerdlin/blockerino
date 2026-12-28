@@ -1,4 +1,5 @@
-import { FOLK_RUN, FOOT_STRIDE, RUN_STRIDE, RUN_TURNS, TURNS, footStride, runs, strideAt, strideOf } from "./Stride";
+import { FOLK_RUN, FOOT_STRIDE, RUN_STRIDE, RUN_TURNS, TURNS, legPhase, footStride, runs, strideAt, strideOf } from "./Stride";
+import { deerPhase } from "./Deer";
 import { HERO_RUN } from "./CampWorld";
 
 test("at a walking pace the step is the drawn one, so the feet stand still on the ground", () => {
@@ -24,6 +25,21 @@ test("a man in no hurry walks, and one in a hurry runs: his legs never whirl", (
 	expect(FOLK_RUN).toBeLessThan(HERO_RUN);
 	// whoever has no sheet of a run lengthens his step
 	expect(14 / footStride(14, false)).toBeCloseTo(TURNS.foot);
+});
+
+test("a turn and a new pace carry the planted foot across strips", () => {
+	const walk = { start: 4, speed: 1.5, stride: footStride(1.5), phase: 0.18, previous: 0 };
+	const phase = legPhase(walk, 5);
+	const run = { start: 5, speed: 8, stride: footStride(8), phase, previous: walk.speed / walk.stride };
+	expect(legPhase(run, 5)).toBe(phase);
+	expect(legPhase(run, 5.4)).toBeCloseTo(legPhase(run, 4.6));
+	expect((1 + legPhase(run, 3.2) - legPhase(run, 4)) % 1).toBeCloseTo(0.8 / run.stride);
+});
+
+test("a deer carries the same phase when it breaks into a run", () => {
+	const walk = deerPhase(0, 1.45, false, 1.7, 2.9, 3.2);
+	expect(deerPhase(walk, 0, true, 10, 2.9, 3.2)).toBeCloseTo(0.5);
+	expect(deerPhase(walk, 2.4, true, 10, 2.9, 3.2)).toBeCloseTo(0.25);
 });
 
 test("a legend and a mount have legs of their own", () => {

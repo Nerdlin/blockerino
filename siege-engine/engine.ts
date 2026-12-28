@@ -83,7 +83,7 @@ class Columns {
 			d[x * 4 + 1] = cave ? 0 : 255 * openAt(x, middle, P.farForest, this.glades);
 			d[x * 4 + 2] = cave ? 0 : 255 * openAt(x, middle, P.midForest, this.glades);
 			d[(VW + x) * 4] = cave ? 0 : 255 * thickAt(x, middle, this.stands, this.glades, P.wall);
-			d[(VW + x) * 4 + 1] = cave ? 0 : 255 * thickAt(x, middle, this.stands, this.glades, P.wall * 0.81);
+			d[(VW + x) * 4 + 1] = cave ? 0 : 255 * thickAt(x, middle, this.stands, this.glades, P.wall * 0.78);
 		}
 		this.source.update();
 	}
@@ -465,7 +465,7 @@ export class SiegeEngine {
 		for (const l of this.mirror.lamps) if (l.kind === "rift") rift = Math.max(rift, 1 - Math.abs(l.x - VW / 2) / px(330));
 		for (const l of this.mirror.lamps) fire += (CRACKLE[l.kind] ?? 0) * Math.max(0, 1 - Math.abs(l.x - VW / 2) / px(260));
 		siegeAudio.ambience({ wind: windAt(this.time, this.drawnLeft), rain: s.weather === "rain" ? 1 : 0, night: 1 - this.look.day, season: s.season, cave: !!s.day.cave, fire: Math.min(1, fire), attack: s.day.stage === "attack",
-			stage: s.day.stage, blood: s.day.blood || !!s.day.wrath, lost: s.lost, sea: s.shore === undefined || s.day.cave ? 0 : 1 - Math.max(0, this.camera.x - s.shore) / 55, rift, wood: this.thick(VW / 2), curse: this.curse,
+			stage: s.day.stage, dawn: this.phase === "dawn", blood: s.day.blood || !!s.day.wrath, lost: s.lost, sea: s.shore === undefined || s.day.cave ? 0 : 1 - Math.max(0, this.camera.x - s.shore) / 55, rift, wood: this.thick(VW / 2), curse: this.curse,
 			chase: s.wave ? Math.max(0.05, Math.min(1, 1 - (s.wave.value - this.hero.x) / 45)) : 0 }, this);
 	}
 

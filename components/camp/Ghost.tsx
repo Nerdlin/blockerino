@@ -104,7 +104,8 @@ export function GhostWords({ text, big, step, heroX, width, scale, top, quiet, s
 		return () => clearInterval(look);
 	}, [target]);
 	// over the target when it is in view, leaning toward it when it is not
-	const room = Math.max(0, width * (big ? .24 : .1));
+	const maxWidth = big ? Math.min(560, width * .76) : width * .62;
+	const room = Math.max(0, Math.min(width * (big ? .24 : .1), (width - maxWidth) / 2 - 10));
 	const over = useAnimatedStyle(() => ({ transform: [{ translateX: target === undefined ? 0 : Math.round(Math.max(-room, Math.min(room, (target - heroX.value) * scale))) }, { scaleY: mirrored ? -1 : 1 }] }));
 	const seen = useSharedValue(quiet ? 1 : 0);
 	useEffect(() => {
@@ -114,7 +115,7 @@ export function GhostWords({ text, big, step, heroX, width, scale, top, quiet, s
 	}, [text, quiet, seen]);
 	const fade = useAnimatedStyle(() => ({ opacity: seen.value }));
 	const size = small ? (big ? 15 : 11) : big ? 20 : 12, dot = big ? 3 : 2;
-	return <Animated.View testID={mirrored ? "ghost-words-water" : "ghost-words"} pointerEvents="none" accessible={!mirrored} accessibilityLabel={mirrored ? undefined : text} style={[{ position: "absolute", top, alignSelf: "center", maxWidth: big ? 560 : width * .62, alignItems: "center" }, mirrored && { opacity: .3 }, over]}>
+	return <Animated.View testID={mirrored ? "ghost-words-water" : "ghost-words"} pointerEvents="none" accessible={!mirrored} accessibilityLabel={mirrored ? undefined : text} style={[{ position: "absolute", top, alignSelf: "center", maxWidth, alignItems: "center" }, mirrored && { opacity: .3 }, over]}>
 		<Animated.View style={[{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", columnGap: size * .5 }, fade]}>
 			{text.split(" ").map((word, i) => <Word key={i + word} text={word} order={i} size={size} clock={clock} />)}
 		</Animated.View>

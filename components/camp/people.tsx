@@ -20,10 +20,10 @@ import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useFrameC
 import type { PeopleSheet } from "@/constants/CampPeople";
 import { KEEP_X, FARM_X, TENT_X, hireRoute, HIRE_MS, HIRE_CHANGE_MS, COIN_LAND_MS, STANDS, type Stand } from "@/constants/CampWorld";
 import { emitFx } from "@/siege-engine/fx";
-import { FOLK_RUN, DEER_STRIDE, footStride, runs } from "@/constants/Stride";
+import { FOLK_RUN, DEER_STRIDE, footStride, runs, legPhase, type Leg } from "@/constants/Stride";
 import { GRID, GRID_CELL } from "@/constants/GridArt";
 import { GridArt } from "./GridArt";
-import { BOW_DOWN, BREATH, GROUND, HAMMERING, inBox, PIXELATED, REAPING, RESTING, RUNNING, STRIDE_CELLS, SheetView, Perch, seeded, styles } from "./parts";
+import { BOW_DOWN, BREATH, GROUND, HAMMERING, inBox, PIXELATED, REAPING, RESTING, RUNNING, SheetView, Perch, seeded, styles } from "./parts";
 import { Arrow } from "./arrow";
 import { type GreedStage, BurnPatch } from "./raiders";
 import { type Drops, CoinArt, CoinDrop, Litter } from "./drops";
@@ -104,9 +104,7 @@ type Walk = { to: number; /** how far to each side of `to` he strolls once there
 export function useWalk(x: SharedValue<number>, { to, roam = 0, speed, roamSpeed = 1.5, pause = 1500, quiet = false, onArrive }: Walk, /** there is a sheet of his run */ able = true) {
 	const [moving, setMoving] = React.useState(false);
 	const facing = useSharedValue(1);
-	const origin = useSharedValue(0);
-	/** cells to one turn of his legs at the pace of this leg */
-	const stride = useSharedValue<number>(STRIDE_CELLS);
+	const gait = useSharedValue<Leg>({ start: to, phase: seeded(to, 17), speed: 0, previous: 0, stride: 1 });
 	// the same direction for the pictures that React swaps
 	const [dir, setDir] = React.useState(1);
 	/** he runs, and does not walk */
@@ -119,9 +117,10 @@ export function useWalk(x: SharedValue<number>, { to, roam = 0, speed, roamSpeed
 		const leg = (dest: number, v: number, then: () => void) => {
 			const start = x.value;
 			const distance = Math.abs(dest - start);
+			const last = gait.value, phase = legPhase(last, start);
 			if (quiet || distance < .05) {
 				x.value = dest;
-				origin.value = dest;
+				gait.value = { start: dest, phase, speed: 0, previous: 0, stride: 1 };
 				setMoving(false);
 				then();
 				return;
@@ -130,8 +129,7 @@ export function useWalk(x: SharedValue<number>, { to, roam = 0, speed, roamSpeed
 			facing.value = dest < start ? -1 : 1;
 			setDir(dest < start ? -1 : 1);
 			setFast(runs(v));
-			origin.value = start;
-			stride.value = footStride(v, able);
+			gait.value = { start, phase, speed: v, previous: last.speed / last.stride, stride: footStride(v, able) };
 			setMoving(true);
 			x.value = withTiming(dest, { duration: ms, easing: Easing.linear });
 			timer = setTimeout(() => { setMoving(false); then(); }, ms);
@@ -142,8 +140,8 @@ export function useWalk(x: SharedValue<number>, { to, roam = 0, speed, roamSpeed
 		};
 		leg(to, speed, () => { arrived.current?.(); stroll(); });
 		return () => { clearTimeout(timer); cancelAnimation(x); };
-	}, [to, roam, speed, roamSpeed, pause, quiet, x, facing, origin, able]);
-	return { moving, facing, origin, stride, dir, fast };
+	}, [to, roam, speed, roamSpeed, pause, quiet, x, facing, gait, able]);
+	return { moving, facing, gait, dir, fast };
 }
 
 /** Who of the village is out in the open now, and where: a raider robs only somebody he has really reached. */
@@ -165,8 +163,9 @@ export function Walker({ who, sheet, scale, x: shared, from, feet = GROUND, down
 		roster.set(name, place);
 		return () => { if (roster.get(name) === place) roster.delete(name); };
 	}, [roster, name, tool, x]);
-	const { moving, facing, origin, stride, fast } = useWalk(x, walk, RUNNING.has(sheet));
+	const { moving, facing, gait, fast } = useWalk(x, walk, RUNNING.has(sheet));
 	const legs = fast && RUNNING.get(sheet) || sheet;
+	const frames = legs.frames;
 	const step = useSharedValue(0);
 	const clock = useSharedValue(0);
 	const zero = useSharedValue(0);
@@ -187,7 +186,7 @@ export function Walker({ who, sheet, scale, x: shared, from, feet = GROUND, down
 	const w = sheet.w / ppc;
 	const h = sheet.h / ppc;
 	const body = useAnimatedStyle(() => {
-		step.value = Math.floor(Math.abs(x.value - origin.value) / stride.value * sheet.frames) % sheet.frames;
+		step.value = Math.floor(legPhase(gait.value, x.value) * frames);
 		const wave = Math.sin(clock.value / pose.frames * Math.PI * 2);
 		return { transform: [
 			{ translateX: (x.value - w / 2) * scale },

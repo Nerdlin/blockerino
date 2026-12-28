@@ -149,7 +149,7 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 		contact(at, c.side, { by: id, kind, land: landingFor(heroX.value, at, portalX(c.front, c.side), c.gate, !!c.down) });
 	};
 	const snarl = (at: number) => { if (!quiet) emitFx({ t: "snarl", x: at }); };
-	const after = useSharedValue(startAt);
+	const after = useSharedValue(startAt), previousDrag = useSharedValue(0);
 	const moved = useSharedValue(0);
 	const ticked = useSharedValue(0);
 	const theft = combat?.front.chase;
@@ -206,6 +206,7 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 				const gone = Math.abs(h.x - half - after.value);
 				if (gone < 2) legs.value += gone / strideAt(stride, gone * 1000 / dt, TURNS.greed);
 				x.value = after.value = h.x - half;
+				previousDrag.value = 0;
 				lift.value = h.lift;
 				face.value = h.face;
 				// the sheet follows what he does: a rear back to be read, then the lunge
@@ -243,8 +244,11 @@ export function Greed({ mount,galloping,disarm, spat = false, aim, combat, conta
 		// he looks where he goes; standing, he looks at the wall
 		const dx = x.value - after.value;
 		after.value = x.value;
+		// Use the distance actually covered while slowed and while catching up.
+		const travel = Math.abs(dx + dragged.value - previousDrag.value);
+		previousDrag.value = dragged.value;
 		if (treading.value && !quiet) {
-			if (Math.abs(dx) < 2) legs.value += pace * Math.abs(dx) / strideAt(stride, Math.abs(dx) * 1000 / dt, TURNS.greed);
+			if (travel < 2) legs.value += travel / strideAt(stride, travel * 1000 / dt, TURNS.greed);
 			frame.value = Math.floor(legs.value % 1 * ACT);
 		}
 		if (Math.abs(dx) > .002 && Math.abs(dx) < 2) {

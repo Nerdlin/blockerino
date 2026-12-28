@@ -34,11 +34,11 @@ if __name__ == "__main__":
     def put(key, x, long=0, kbps=48):
         raw = mp3(x, kbps); lines.append(f'\t{key}: {{ long: {long:.4f}, raw: "{base64.b64encode(raw).decode()}" }},'); print(key, f"{len(x) / RATE:.1f} s", len(raw) // 1024, "KB")
     for key, args in {
-        "birds": ("day1", 0, 22, -24, "highpass=f=250"), "shore": ("shore1", 3.4, 22, -24, "highpass=f=90"), "crickets": ("night1", 10, 21.8, -26, "highpass=f=300"),
+        "birds": ("day1", 0, 22, -24, "highpass=f=250"), "shore": ("shore1", 10.8, 22, -24, "highpass=f=90", "adeclick=w=45:o=75", "lowpass=f=5900"), "crickets": ("night1", 10, 21.8, -30, "highpass=f=300"),
         "portal": ("portal1", 4.5, 14, -22, "highpass=f=45"), "rainfall": ("rain1", 0, 16, -24, "highpass=f=150"), "hearth": ("fire1", 0, 14, -26, "highpass=f=80"),
     }.items(): put(key, *loop(*args))
     put("owl", cry("night1", 5.4, 10, -22, "highpass=f=200", "lowpass=f=1500", fade=.5))
-    put("gull", cry("shore1", 1.3, 2.9, -22, "highpass=f=500"))
+    put("gull", cry("shore1", 1.3, 2.78, -25, "highpass=f=500", "lowpass=f=6200"))
     put("flush", cry("flush1", .5, 2.1, -20, "highpass=f=150", fade=.12))
     if os.path.exists(os.path.join(SRC, "beast1.mp3")): put("beast", cry("beast1", 0, 5, -22, "highpass=f=90", "lowpass=f=2200", fade=.3))
     with open(OUT, "w", encoding="utf8", newline="\n") as f:
@@ -46,9 +46,9 @@ if __name__ == "__main__":
                 f"export const EDGE = {EDGE};\nexport const RECORDED = {{\n" + "\n".join(lines) + "\n} as const satisfies Record<string, { long: number; raw: string }>;\nexport type Recorded = keyof typeof RECORDED;\n")
     # three slow strokes on two bells, each left to ring under the next
     hz = 44100; bells = [load(n, "highpass=f=40", rate=hz) for n in ("bell2", "bell1")]; whole = np.zeros(int(hz * 11.5))
-    for at, which, loud in ((0, 0, 1), (2.7, 1, .82), (5.4, 0, .9)):
+    for at, which, loud in ((0, 0, 1), (2.7, 1, .72), (5.4, 0, .62)):
         x = bells[which]; start = np.argmax(np.abs(x) > .1 * np.abs(x).max()) - int(.01 * hz); x = x[max(0, start):] * loud / np.abs(x).max()
         i = int(at * hz); n = min(len(x), len(whole) - i); whole[i:i + n] += x[:n]
     n = int(2.5 * hz); whole[-n:] *= np.linspace(1, 0, n) ** 1.5
-    whole *= 10 ** (-2 / 20) / np.abs(whole).max()
+    whole *= 10 ** (-5.5 / 20) / np.abs(whole).max()
     open(os.path.join(ROOT, "assets/sounds/dawnBell.mp3"), "wb").write(mp3(whole, 112, hz))

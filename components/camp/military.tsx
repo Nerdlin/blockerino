@@ -15,7 +15,7 @@ import type { PeopleSheet } from "@/constants/CampPeople";
 import { RIFT_WEST, RIFT_EAST } from "@/constants/CampWorld";
 import { GRID_FOLK } from "@/constants/GridFolk";
 import { GROUND, inBox, RUNNING, SheetView, Perch, Guard, SQUAD_ARCHER, styles } from "./parts";
-import { FOLK_RUN, footStride } from "@/constants/Stride";
+import { FOLK_RUN, legPhase, type Leg } from "@/constants/Stride";
 import type { Season } from "@/siege-engine/scenery";
 import { siegeTag } from "@/siege-engine/tag";
 import { Stall } from "./GridArt";
@@ -264,7 +264,15 @@ function Volunteer({ from, to, sheet, scale, taken }: { from: number; to: number
 	return <Walker testID="squire-to-be" sheet={sheet} scale={scale} from={from} to={to} speed={FOLK_RUN} onArrive={() => { emitFx({ t: "spark", x: to }); taken(); }} />;
 }
 
-/** The man with the shield and his archers move as one: out from the keep, up and down their stretch by day, across the yard on the horn. */
+function MarchingArcher({ x, gait, index, sheet, scale }: {
+	x: SharedValue<number>; gait: SharedValue<Leg>; index: number; sheet: PeopleSheet; scale: number;
+}) {
+	const frames = sheet.frames;
+	const frame = useDerivedValue(() => Math.floor((legPhase(gait.value, x.value) + index * 0.37) % 1 * frames));
+	return <SheetView sheet={sheet} frame={frame} scale={scale} />;
+}
+
+/** A shared march, with a different lead foot for each archer. */
 function Squad({ hunter, fresh, post, from, west, knight, gone, armour, archers, forge, start, horn, alert, quiet, scale, sheet, lead }: {
 	/** the archers of the village: they join a new squad one after another and change into its colours */ hunter: PeopleSheet; fresh: boolean;
 	post: number; from?: number; west: boolean; knight: boolean; /** the knight is away with the bomb */ gone: boolean; armour: number; archers: number;
@@ -275,7 +283,7 @@ function Squad({ hunter, fresh, post, from, west, knight, gone, armour, archers,
 	const [joined, setJoined] = React.useState(fresh && !quiet ? 0 : 4);
 	const patrol = day && !alert && forge === undefined && joined >= archers;
 	const pace = horn || Math.abs(post - x.value) > 60 ? Math.max(FOLK_RUN, Math.abs(post - x.value) / HORN_S) : !day ? FOLK_RUN : 6;
-	const { moving, dir: heading, fast } = useWalk(x, { to: post, roam: patrol ? 5 : 0, speed: pace, roamSpeed: 1.5, pause: 4000, quiet });
+	const { moving, dir: heading, fast, gait } = useWalk(x, { to: post, roam: patrol ? 5 : 0, speed: pace, roamSpeed: 1.5, pause: 4000, quiet });
 	const legs = fast && RUNNING.get(sheet) || sheet;
 	const errand = useSharedValue(0);
 	const away = forge === undefined ? 0 : forge - post;
@@ -285,13 +293,6 @@ function Squad({ hunter, fresh, post, from, west, knight, gone, armour, archers,
 		live.set(lead, x);
 		return () => { live.delete(lead); };
 	}, [lead, live, x]);
-	const step = useSharedValue(0);
-	useEffect(() => {
-		step.value = -.49;
-		if (moving && !quiet) step.value = withRepeat(withTiming(legs.frames - .51, { duration: fast ? footStride(pace) / pace * 1000 : 760, easing: Easing.linear }), -1, false);
-		return () => cancelAnimation(step);
-		// eslint-disable-next-line react-hooks/exhaustive-deps -- the pace of the leg he has set out on
-	}, [moving, fast, quiet, legs.frames, step]);
 	const group = useAnimatedStyle(() => ({ transform: [{ translateX: x.value * scale }] }));
 	const own = useAnimatedStyle(() => ({ transform: [{ translateX: errand.value * scale }] }));
 	const dir = west ? 1 : -1;
@@ -313,7 +314,7 @@ function Squad({ hunter, fresh, post, from, west, knight, gone, armour, archers,
 			{Array.from({ length: gone ? 0 : armour }, (_, j) => <View key={j} testID="squad-shield" style={[styles.actor, { top: (GROUND - 4.8) * scale, left: (.75 * j - armour * .375) * scale }]}><CoinArt size={.6 * scale} /></View>)}
 			{!quiet && Array.from({ length: Math.min(joined, archers) }, (_, j) => moving
 				? <View key={"walk" + j} style={[styles.actor, { left: (dir * fileX(j) - sheet.w / (sheet.ppc ?? 6) / 2) * scale, top: (GROUND - sheet.h / (sheet.ppc ?? 6)) * scale, transform: [{ scaleX: heading }] }]}>
-					<SheetView sheet={legs} frame={step} scale={scale} />
+					<MarchingArcher x={x} gait={gait} index={j} sheet={legs} scale={scale} />
 				</View>
 				: <Perch key={"guard" + j} sheet={sheet} faceLeft={west} left={dir * fileX(j) - 1.5} row={GROUND} scale={scale} alert={alert} delay={j * 230} />)}
 		</Animated.View>

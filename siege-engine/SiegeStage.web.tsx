@@ -144,7 +144,7 @@ export function SiegeStage({ width, height, zoom, scale, world, children }: Sieg
 			<View ref={host} pointerEvents="none" style={[{ position: "absolute", left: 0, top: 0, width, height, overflow: "hidden" }, { visibility: "hidden", contain: "strict" } as object]}>
 				{children}
 			</View>
-			{/* the picture is always 480x270; the window shows its middle, moved by whole screen pixels */}
+			{/* the picture uses a 360px grid height with adaptive width; the window shows its middle, moved by whole screen pixels */}
 			<View ref={frame} pointerEvents="none" testID="siege-canvas" style={{ position: "absolute", left: Math.round(((width - w) / 2) * dpr) / dpr, top: 0, width: w, height: h }} />
 		</View>
 	);

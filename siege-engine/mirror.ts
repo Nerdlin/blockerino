@@ -446,7 +446,7 @@ export class Mirror {
 		{
 			const lit = this.golden(x, w, ctx, shot);
 			if (lit) tint = warm(tint);
-			const rim = lit ? G.rimAmount * gold : living && h >= N.minHeight ? Math.max(foe ? 0 : N.rimAmount * shot.night, ctx.hero || foe ? 0 : N.sun.amount * (1 - shot.night)) : 0;
+			const rim = lit ? G.rimAmount * gold : living && h >= N.minHeight ? Math.max(N.rimAmount * shot.night * (foe ? 0.48 : 1), ctx.hero || foe ? 0 : N.sun.amount * (1 - shot.night)) : 0;
 			// a building cut off by its scaffold has no roof yet: snow lies only on a top that is there
 			const snow = (ctx.cold ?? kin === BUILD) && w >= px(9) && h >= px(9) && !field ? shot.snow : 0;
 			const texture = this.baker.get(url, crop, w, h, wind, field, lift, rim, rich, lit ? G.rim : shot.night < 0.3 ? N.sun.rim : shot.blood ? N.bloodRim : N.rim, snow);

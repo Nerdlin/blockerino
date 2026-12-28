@@ -16,9 +16,9 @@ export const SIEGE_CONFIG = {
 		bobTrot: 0.7 * PIX, /** the sheet of the gallop flies by itself: lifted once more its hooves would tread on air */ bobGallop: 0, /** a layered mount has no gallop sheet: a longer bounce tells it is running */ bobLayered: 2 * PIX,
 		/** the rider's own colours are a little brighter than the art, so he is found at a glance */ lift: 1.22 },
 	/** By night people, beasts and raiders are lifted out of the dark: brighter colours and a rim of moonlight. */
-	moonlit: { lift: 1.7, rim: 0x9fb6ee, bloodRim: 0xff8a78, rimAmount: 0.62, /** smaller things than this get no rim, grid pixels */ minHeight: px(8),
+	moonlit: { lift: 1.7, rim: 0x9fb6ee, bloodRim: 0xffaa93, rimAmount: 0.62, /** smaller things than this get no rim, grid pixels */ minHeight: px(8),
 		/** the raiders are not lifted at all: away from every flame they are drawn at `dark` of their brightness, a black shape with one bright `eye`. In a light of `seen` and more they have all their colours */
-		foe: { dark: 0.24, seen: 0.42, eye: 0xa02890 },
+		foe: { dark: 0.29, seen: 0.32, eye: 0xa02890 },
 		/** by day the sun lies on the shoulders of the people */ sun: { rim: 0xfff0c8, amount: 0.24 } },
 	/** The black line round every sprite takes the sprite's own colour (siege-engine/selout.ts). */
 	selOut: {
@@ -33,13 +33,13 @@ export const SIEGE_CONFIG = {
 	},
 	/** Air between us and a layer: how far its colours go towards the sky by day (`haze`), and how rich they are (`rich`, 1 as drawn). */
 	air: {
-		haze: { forest: 0.22, back: 0.07 },
+		haze: { forest: 0.32, back: 0.085 },
 		/** the haze is thicker or thinner with the fog of the hour: 0 not at all, 1 fully */ withFog: 0.35,
-		rich: { forest: 0.88, back: 0.95, build: 1.06, fire: 1, units: 1.1, hero: 1.12, front: 1.12, bank: 1.04 },
+		rich: { forest: 0.74, back: 0.94, build: 1.06, fire: 1, units: 1.1, hero: 1.12, front: 1.12, bank: 1.04 },
 		/** layers this rich or richer move towards `warmRich` under dusk light */ warmFrom: 1.1, warmRich: 0.88,
 	},
 	/** The deep wood: how much darker the sky and the far trees, the trees by the road, and the road itself; the light that falls through; the mist. */
-	woods: { sky: 0.34, trees: 0.2, road: 0.3, /** over how many pixels round the rider the wood has to stand before it is dark enough for a torch */ gloom: px(90), shafts: 0.24, moonShafts: 0.08, mist: 0.42, /** seconds for the trees of a new glade to go */ fade: 2.4 },
+	woods: { sky: 0.27, trees: 0.18, road: 0.21, /** over how many pixels round the rider the wood has to stand before it is dark enough for a torch */ gloom: px(90), shafts: 0.24, moonShafts: 0.08, mist: 0.42, /** seconds for the trees of a new glade to go */ fade: 2.4 },
 	/** Things behind the road are a little darker than things on it. */
 	depth: { forest: 1, back: 0.8, build: 1, fire: 1, units: 1, hero: 1, front: 1, bank: 1 },
 	/** Spring camera: cells ahead of the rider at rest and at full gallop. */
@@ -81,7 +81,7 @@ export const SIEGE_CONFIG = {
 			rift: { radius: 13, power: 0.95, flicker: 0.1, halo: 0.2 },
 			gem: { radius: 6, power: 0.8, flicker: 0.06, halo: 0.16 },
 			/** the torch in the rider's hand, so the rider is never lost in the dark */
-			rider: { radius: 12.5, power: 0.92, flicker: 0.17, halo: 0.1 },
+			rider: { radius: 13.5, power: 0.94, flicker: 0.17, halo: 0.1 },
 			/** carved stones: a slow blue-gold breathing */
 			rune: { radius: 6, power: 0.24, flicker: 0.5, halo: 0.2 },
 			cave: { radius: 17, power: 1.35, flicker: 0.12, halo: 0.12 },
@@ -113,14 +113,14 @@ export const SIEGE_CONFIG = {
 		dusk: { top: 0x3b3a72, mid: 0xb3597c, low: 0xffb257, ambient: 0xf0b48c, haze: 0xc98679, tint: 0xfff0dc, stars: 0.1, fog: 0.9, sun: 0xffc06a, water: 0x43385e },
 		/** the evening before the red moon: the sun itself is a dull red disc in a broad red glow, the sky goes grey-mauve */
 		omen: { top: 0x3d3a50, mid: 0x5f5672, low: 0x80708c, ambient: 0xb09aa8, haze: 0x766a84, tint: 0xf8ecf0, stars: 0.35, fog: 1, sun: 0xc85a4a, water: 0x2e2a3e },
-		night: { top: 0x080c22, mid: 0x171d42, low: 0x3a3b68, ambient: 0x64719f, haze: 0x323b66, tint: 0xeef2ff, stars: 1, fog: 1.1, sun: 0xdfe9ff, water: 0x0f1734 },
-		blood: { top: 0x16030d, mid: 0x460d20, low: 0x94293a, ambient: 0x8d4a56, haze: 0x51182a, tint: 0xffe2dc, stars: 0.35, fog: 1.3, sun: 0xff6a5a, water: 0x2a0a1c },
+		night: { top: 0x080c22, mid: 0x171d42, low: 0x3a3b68, ambient: 0x6977a5, haze: 0x323b66, tint: 0xeef2ff, stars: 1, fog: 1.1, sun: 0xdfe9ff, water: 0x0f1734 },
+		blood: { top: 0x16030d, mid: 0x460d20, low: 0x94293a, ambient: 0x745d89, haze: 0x58243e, tint: 0xfff8fb, stars: 0.35, fog: 1.3, sun: 0xff6a5a, water: 0x2a0a1c },
 		/** the revenge for a portal: no moon and no stars, the air itself is dark wine, and red mist creeps over the water */
 		wrath: { top: 0x1c0e18, mid: 0x371c2b, low: 0x6a2f42, ambient: 0x8d5a66, haze: 0x4a2233, tint: 0xffe6e4, stars: 0, fog: 1.35, sun: 0x5a2838, water: 0x24101d },
 		cave: { top: 0x05030c, mid: 0x0b0716, low: 0x130c22, ambient: 0x474062, haze: 0x1a1230, tint: 0xfff4ea, stars: 0, fog: 0.8, sun: 0, water: 0 },
 	},
 	/** How quickly one look turns into another (share a second, twice over): the hours glide, a night falls quicker, the light of a cave is there at once. */
-	phaseSpeed: { hours: 0.09, night: 0.2, sudden: 0.85, /** a few seconds after the portal falls it is dark */ wrath: 0.45 },
+	phaseSpeed: { hours: 0.08, night: 0.17, sudden: 0.85, /** a few seconds after the portal falls it is dark */ wrath: 0.45 },
 	/** red mist on the water: how much of it, at each of the red hours */
 	redMist: { blood: 0.4, wrath: 1 },
 	/** the broad red glow round the sun and the moon of such a day */
@@ -243,7 +243,7 @@ export const SIEGE_CONFIG = {
 	},
 
 	/** Share of the camera's movement each distant row follows. */
-	parallax: { clouds: 0.03, mountains: 0.06, hills: 0.13, farForest: 0.26, midForest: 0.46, /** the trees behind the road and the wall of leaves behind them */ wall: 0.74 },
+	parallax: { clouds: 0.03, mountains: 0.06, hills: 0.13, farForest: 0.21, midForest: 0.43, /** the trees behind the road and the wall of leaves behind them */ wall: 0.74 },
 
 	/** in the air at once over the whole width of the canvas; speeds are sixths of a cell a second */
 	particles: { embersPerSecond: 5, motes: 29, fireflies: 16, rain: 236, snow: 135, leaves: 11, rainSpeed: 300, snowSpeed: 21, max: 420 },

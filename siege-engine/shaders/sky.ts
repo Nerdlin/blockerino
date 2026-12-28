@@ -178,7 +178,10 @@ void main() {
 		sea = 1.0;
 	}
 	m = wood(p.x + uScroll.z, p, uHorizon + 8.0 * PIX + uLift.z, 0.0, uShore.x);
-	c = mix(c, mix(grove(m.rgb) * dim, uHaze, uAir.z), m.a);
+	// Pull only the distant canopy towards grey. Keep clearings transparent.
+	vec3 canopy = grove(m.rgb);
+	canopy = mix(canopy, vec3(dot(canopy, vec3(0.3, 0.55, 0.15))), 0.28);
+	c = mix(c, mix(canopy * dim, uHaze, mix(uAir.z, 1.0, 0.16)), m.a);
 	// mist lies between the rows
 	float mist = smoothstep(uHorizon - 46.0 * PIX, uHorizon + 6.0 * PIX, p.y) * (0.45 + 0.4 * fbm(vec2(((p.x + uScroll.z) / PIX + uTime * 3.0) * 0.02, p.y / PIX * 0.05)));
 	c = mix(c, uHaze * 1.08, mist * 0.55 * (1.0 - 0.65 * sea));
@@ -187,11 +190,11 @@ void main() {
 	if (p.x > uShore.y && p.y < uHorizon + 4.0 * PIX) {
 		// two planes of closed wood, mist at the foot of each
 		float low = smoothstep(uHorizon - 62.0 * PIX, uHorizon, p.y);
-		vec2 t = stand(p, uWall.w * 0.81, 25.0, 5.0, 1.0);
-		c = mix(c, mix(uWall.rgb * (0.7 + 0.5 * t.x) * dim, uHaze, 0.42 + 0.34 * low), t.y);
+		vec2 t = stand(p, uWall.w * 0.78, 30.0, 5.0, 1.0);
+		c = mix(c, mix(uWall.rgb * (0.78 + 0.32 * t.x) * dim, uHaze, 0.51 + 0.30 * low), t.y);
 		c = mix(c, uHaze, 0.22 * low * texture(uColumns, vec2((p.x + 0.5) / SIZE.x, 0.75)).r);
 		t = stand(p, uWall.w, 33.0, 17.0, 0.0);
-		c = mix(c, mix(uWall.rgb * (0.62 + 0.72 * t.x) * dim, uHaze, 0.13 + 0.38 * low), t.y);
+		c = mix(c, mix(uWall.rgb * (0.62 + 0.72 * t.x) * dim, uHaze, 0.17 + 0.35 * low), t.y);
 	}
 	finalColor = vec4(c, 1.0);
 }`;

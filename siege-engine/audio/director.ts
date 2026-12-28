@@ -16,7 +16,7 @@ export type Ambience = {
 	/** 0 by day, 1 deep in the night */ night: number;
 	season: "spring" | "summer" | "autumn" | "winter"; cave: boolean;
 	/** how much fire is near, 0..1 */ fire: number;
-	attack: boolean;
+	attack: boolean; dawn?: boolean;
 	/** what the music goes by: the hour of the raid, a blood moon, the crown lost */
 	stage?: "away" | "walk" | "attack" | "die"; blood?: boolean; lost?: boolean;
 	/** how close the wall of fire is behind him, 0 when there is none */ chase?: number;
@@ -59,7 +59,7 @@ const SFX_BUS = 2.5;
  * What is left between them, decibels: a thing the player does or needs to hear stands level with a coin, what goes on all the
  * time (hooves, wheels) lies under it, and only a cave or a wall coming down is louder. Measured on the rendered sound.
  */
-const TRIM: Partial<Record<SiegeFx["t"], number>> = { shout: 3, purse: 4, coinSlot: 2, arrowLoose: 2, catapult: -4, fireBurst: -2, treeFall: -3, built: 2, growl: -4, graze: 7, fuse: 4, wheels: -2, foeDown: 5, bless: -3, aegis: -3, hoofFire: 3, castOff: 4, spearBreak: 3, caveOpen: -3, caveBreak: -6, caveBlast: -5, collapse: -3, hoof: -3 };
+const TRIM: Partial<Record<SiegeFx["t"], number>> = { nightFalls: 2, shout: 3, purse: 4, coinSlot: 2, arrowLoose: 2, catapult: -4, fireBurst: -2, treeFall: -3, built: 2, growl: -4, graze: 7, fuse: 4, wheels: -2, foeDown: 5, bless: -3, aegis: -3, hoofFire: 3, castOff: 4, spearBreak: 3, caveOpen: -3, caveBreak: -6, caveBlast: -5, collapse: -3, hoof: -3 };
 const trim = (id: SiegeFx["t"]) => 10 ** ((TRIM[id] ?? 0) / 20);
 /** the band is mixed low, with room for its drums: this brings it to the loudness of the songs of the app */
 const MUSIC_BUS = 1.5;
@@ -71,6 +71,15 @@ const AHEAD = 0.15;
 export const distanceGain = (d: number) => Math.pow(Math.max(0, 1 - Math.abs(d) / 50), 1.5);
 export const panOf = (d: number) => Math.max(-0.8, Math.min(0.8, d / 30));
 const clamp01 = (n: number) => (n > 0 ? Math.min(1, n) : 0);
+
+// Reserve headroom for warnings. At the voice limit retire decoration before combat cues.
+export function priority(id: SiegeFx["t"]) {
+	switch (id) {
+		case "wrath": case "nightFalls": case "horn": case "duskBell": case "crownFall": return 2;
+		case "hoof": case "spark": case "hammer": case "coinBounce": case "flush": case "graze": return 0;
+		default: return 1;
+	}
+}
 
 type Voice = { id: SiegeFx["t"]; end: number; out: GainNode; at: Place; since: number; sources: AudioScheduledSourceNode[] };
 /** how loud and from which side; `over` seconds later it has moved to `toLevel` and `toPan` */
@@ -99,6 +108,7 @@ export function createDirector(host?: AudioHost) {
 	let sleep: ReturnType<typeof setTimeout> | undefined;
 
 	let voices: Voice[] = [];
+	let warningUntil = 0;
 	const lastAt = new Map<string, number>();
 	const beds = new Map<synth.BedId, synth.Bed>();
 	/** the recorded land (ambient/bank.ts), one loop of each kind; and what is unpacked of it */
@@ -285,7 +295,7 @@ export function createDirector(host?: AudioHost) {
 				source.start(0, EDGE);
 			});
 		}
-		ramp(made.gain.gain, level, t, 0.9);
+		ramp(made.gain.gain, level, t, id === "birds" ? 1.4 : id === "crickets" && !level ? 0.32 : 0.9);
 		made.gain.gain.setTargetAtTime(0, t + 1, 0.3);
 	}
 	/** One cry out of the bank; the first time it is only unpacked. */
@@ -294,12 +304,15 @@ export function createDirector(host?: AudioHost) {
 		if (!buffer) return void tape(RECORDED[id].raw);
 		const source = k.ctx.createBufferSource(), gain = k.ctx.createGain();
 		source.buffer = buffer;
+		// Vary only wildlife calls, never the timing of a rider action.
+		const rate = id === "flush" || !source.playbackRate ? 1 : 0.91 + random() * 0.16;
+		if (rate !== 1) source.playbackRate.value = rate;
 		gain.gain.value = loud;
 		source.connect(gain);
 		gain.connect(k.out);
 		source.start(t);
 		k.sources.push(source);
-		k.end = Math.max(k.end, t + buffer.duration);
+		k.end = Math.max(k.end, t + buffer.duration / rate);
 	}
 	/** He is cut short: a weightier line, the switch, or the end of the scene. */
 	function mute(t: number) {
@@ -344,6 +357,7 @@ export function createDirector(host?: AudioHost) {
 		layers.clear();
 		for (const voice of voices) for (const source of voice.sources) source.stop(t);
 		voices = [];
+		warningUntil = 0;
 	}
 
 	function listenToPage() {
@@ -396,17 +410,25 @@ export function createDirector(host?: AudioHost) {
 
 	/** One voice of a kind, if it may sound now. */
 	function play(id: SiegeFx["t"], spot: Place, recipe: (k: synth.Kit, t: number) => void): boolean {
-		const g = graph!, share = trim(id), at: Place = { ...spot, level: spot.level * share, ...(spot.toLevel === undefined ? {} : { toLevel: spot.toLevel * share }) };
+		const g = graph!, rank = priority(id);
+		const busy = g.ctx.currentTime < Math.max(warningUntil, speaking?.until ?? 0);
+		const share = trim(id) * (!busy || rank === 2 ? 1 : rank === 1 ? 0.74 : 0.42);
+		const at: Place = { ...spot, level: spot.level * share, ...(spot.toLevel === undefined ? {} : { toLevel: spot.toLevel * share }) };
 		if (Math.max(at.level, at.toLevel ?? 0) < 0.002) return false;
 		const now = g.ctx.currentTime, t = now + 0.005;
 		const before = lastAt.get(id);
 		if (before !== undefined && now - before < (GAPS[id] ?? 0)) return false;
-		lastAt.set(id, now);
-		heard[id] = (heard[id] ?? 0) + 1;
 		voices = voices.filter((v) => v.end > now);
 		const same = voices.filter((v) => v.id === id);
 		if (same.length >= (CAPS[id] ?? PER_ID)) cut(same[0], now);
-		if (voices.length >= MAX_VOICES) cut(voices[0], now);
+		if (voices.length >= MAX_VOICES) {
+			const oldest = voices.reduce((a, b) => priority(a.id) <= priority(b.id) ? a : b);
+			if (priority(oldest.id) > rank) return false;
+			cut(oldest, now);
+		}
+		if (rank === 2) warningUntil = now + (id === "wrath" ? 3.5 : 2.5);
+		lastAt.set(id, now);
+		heard[id] = (heard[id] ?? 0) + 1;
 
 		const out = g.ctx.createGain();
 		out.gain.value = 0;
@@ -512,7 +534,7 @@ export function createDirector(host?: AudioHost) {
 				});
 				break;
 			}
-			case "arrowHit": play(e.t, place(e.x), synth.thud); break;
+			case "arrowHit": play(e.t, place(e.x), e.magic ? synth.runeHit : synth.thud); break;
 			case "coinBounce": {
 				const vel = clamp01(e.vel);
 				if (vel) play(e.t, place(e.x), (k, t) => synth.coinBounce(k, t, vel));
@@ -521,7 +543,7 @@ export function createDirector(host?: AudioHost) {
 			case "coinPick": play(e.t, place(e.x), synth.coinPick); break;
 			case "purse": play(e.t, { level: 1, pan: 0.5 }, (k, t) => synth.purse(k, t, e.n)); break;
 			case "coinSlot": play(e.t, place(e.x), (k, t) => synth.coinSlot(k, t, e.n)); break;
-			case "wallBlow": play(e.t, place(e.x), (k, t) => synth.wallBlow(k, t, e.breach, e.wood)); break;
+			case "wallBlow": play(e.t, place(e.x), e.tentacle ? synth.tentacleHit : (k, t) => synth.wallBlow(k, t, e.breach, e.wood)); break;
 			case "clash": play(e.t, place(e.x), (k, t) => synth.clash(k, t, e.by)); break;
 			case "snarl": play(e.t, place(e.x), synth.snarl); break;
 			case "bolting": play(e.t, place(e.x), synth.bolting); break;
@@ -655,7 +677,7 @@ export function createDirector(host?: AudioHost) {
 	}
 
 	/** Lays out the grains of one kind up to a little past now; `gap` draws the pause before the next. */
-	function scatter(key: string, on: boolean, gap: () => number, fire: (k: synth.Kit, t: number) => void, pan = 0) {
+	function scatter(key: string, on: boolean, gap: () => number, fire: (k: synth.Kit, t: number) => void, pan: number | (() => number) = 0) {
 		if (!on) {
 			delete due[key];
 			return;
@@ -665,7 +687,8 @@ export function createDirector(host?: AudioHost) {
 		if (due[key] === undefined || due[key] < now - 0.2) due[key] = now + gap();
 		while (due[key] < now + AHEAD) {
 			const t = Math.max(now, due[key]);
-			const to = pan ? panner(g.ambience, pan, t) : null;
+			const stereo = typeof pan === "number" ? pan : pan();
+			const to = stereo ? panner(g.ambience, stereo, t) : null;
 			const k = kit(to ?? g.ambience);
 			fire(k, t);
 			if (to && k.sources.length) k.sources[k.sources.length - 1].onended = () => to.disconnect();
@@ -785,7 +808,7 @@ export function createDirector(host?: AudioHost) {
 			try {
 				hold("wind", s.cave ? 0 : (0.025 + 0.03 * k) * gusts, 300 + 350 * k);
 				hold("rain", 0.02 * rain);
-				layer("rainfall", 0.9 * rain);
+				layer("rainfall", (s.attack ? 0.51 : 0.73) * rain);
 				// the flames breathe a little; rain keeps them down
 				const glow = fire * (1 - 0.6 * rain);
 				hold("fire", glow * (0.05 + 0.01 * Math.sin(now * 4.4)));
@@ -803,15 +826,23 @@ export function createDirector(host?: AudioHost) {
 				scatter("spark", glow > 0.02, poisson(9 * glow), (k_, t) => synth.crackle(k_, t, random() < 1 / 12));
 				scatter("drop", rain > 0.02, poisson(25 * Math.max(0.02, rain)), synth.raindrop);
 				scatter("drip", s.cave, between(1.5, 4), synth.drip);
-				const dark = !s.cave && !s.attack && s.night > 0.7;
+				const dark = !s.cave && !s.attack && !s.dawn && s.stage !== "die" && s.night > 0.7;
+				// Decode before the first scheduled call, otherwise the first encounter is silent.
+				if (dark) void tape(RECORDED.owl.raw);
+				if (dark && Math.max(rift, clamp01(s.curse ?? 0)) > 0.15) void tape(RECORDED.beast.raw);
 				const chirp = dark && s.season !== "winter" && rain < 0.05;
-				layer("crickets", chirp ? 0.45 * (1 - 0.6 * sea) * (1 - 0.5 * rift) : 0);
-				scatter("owl", dark, between(28, 60), (k_, t) => cry(k_, t, "owl", 0.3 + 0.35 * wood), -0.45);
+				// Two slow, unrelated pulses let the bed fall quiet between isolated chirps.
+				const chorus = clamp01(0.8 + 0.33 * Math.sin(now * 0.47) + 0.44 * Math.sin(now * 0.21));
+				scatter("insects", chirp, between(1.6, 5.7), synth.cricket, 0.38);
+				layer("crickets", chirp ? 0.45 * chorus * (1 - 0.6 * sea) * (1 - 0.5 * rift) : 0);
+				scatter("owl", dark, between(28, 60), (k_, t) => cry(k_, t, "owl", 0.28 + 0.28 * wood), between(-0.65, -0.17));
 				// something howls far off in the wood, only by night and near a portal or a cursed place
-				scatter("beast", dark && Math.max(rift, clamp01(s.curse ?? 0)) > 0.15, between(22, 55), (k_, t) => cry(k_, t, "beast", 0.5), 0.5);
-				const morning = !s.cave && !s.attack && !s.lost && s.night < 0.3 && rain < 0.05;
-				layer("birds", morning && s.season !== "winter" ? (s.season === "autumn" ? 0.3 : 0.45) * (1 + 0.6 * wood) * (1 - 0.7 * sea) * (1 - 0.8 * rift) * (1 - s.night) : 0);
-				scatter("gull", morning && sea > 0.35, between(14, 34), (k_, t) => cry(k_, t, "gull", 0.45), -0.4);
+				scatter("beast", dark && Math.max(rift, clamp01(s.curse ?? 0)) > 0.15, between(22, 55), (k_, t) => cry(k_, t, "beast", 0.36), between(0.25, 0.68));
+				const morning = !s.cave && !s.attack && !s.lost && (s.dawn || s.night < 0.3) && rain < 0.05;
+				if (morning && sea > 0.35) void tape(RECORDED.gull.raw);
+				scatter("canopy", morning && wood > 0.45 && s.season !== "winter", between(6, 19), synth.bird, -0.32);
+				layer("birds", morning && s.season !== "winter" ? (s.season === "autumn" ? 0.24 : 0.36) * (1 + 0.6 * wood) * (1 - 0.7 * sea) * (1 - 0.8 * rift) * (1 - s.night) : 0);
+				scatter("gull", morning && sea > 0.35, between(14, 34), (k_, t) => cry(k_, t, "gull", 0.38), between(-0.64, -0.19));
 			} catch (error) {
 				console.warn("Siege sound failed:", error);
 			}

@@ -64,7 +64,7 @@ export function DockPortal({ x, left, assault, heroX, rider, throwBack, lit = tr
 			if (next !== "down") return;
 			setWhips(true);
 			setTimeout(() => setWhips(false), WHIP_MS);
-			emitFx({ t: "wallBlow", x: x + LASH.reach - 2, breach: false, out: 1 });
+			emitFx({ t: "wallBlow", x: x + LASH.reach - 2, breach: false, tentacle: true, out: 1 });
 			emitFx({ t: "shake", px: 3 });
 			if (there && within(heroX.value, x)) toss(thrownTo(heroX.value, x), LASH.throwMs);
 		}, LOOK_MS);

@@ -1599,7 +1599,7 @@ function SurfaceScene({
 		const bell = morning ? setTimeout(() => latest.current.shop?.sound?.("dawnBell"), animate ? DAWN.bell : 0) : undefined;
 		// the herald: a red night is over, or the first snow has come
 		const news = !morning || !own ? null : moonForNight(cycle) === "blood" ? "dawn" as const : campSeason(cycle, snowDays) === "winter" && campSeason(cycle - 1, snowDays) !== "winter" ? "winter" as const : null;
-		const told = news ? setTimeout(() => emitFx({ t: "say", line: news }), animate ? DAWN.bell + 1500 : 0) : undefined;
+		const told = news ? setTimeout(() => emitFx({ t: "say", line: news }), (animate ? DAWN.bell : 0) + 1450) : undefined;
 		const over = setTimeout(() => setDawn(null), dawnLength(moment, !animate));
 		return () => { clearTimeout(bell); clearTimeout(told); clearTimeout(over); setDawn(null); };
 	}, [cycle, interactive, animate]);

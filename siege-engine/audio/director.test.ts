@@ -1,5 +1,5 @@
 import { emitFx, type SiegeFx } from "../fx";
-import { createDirector, distanceGain, panOf, type Ambience } from "./director";
+import { createDirector, priority, distanceGain, panOf, type Ambience } from "./director";
 import * as synth from "./synth";
 import { Context, Gain, Node, Param, Source } from "./fakeContext";
 
@@ -196,6 +196,11 @@ test("coins, arrows and hammers cannot come faster than their gap", () => {
 	expect(audio.stats.voices).toBeGreaterThan(0);
 });
 
+test("warning, combat and background voices have distinct priorities", () => {
+	expect(priority("nightFalls")).toBeGreaterThan(priority("arrowHit"));
+	expect(priority("wallBlow")).toBeGreaterThan(priority("hoof"));
+});
+
 test("the horn or the blood alarm sounds once for a night", () => {
 	const { audio, owner, ctx } = setup();
 	const night = (n: number, blood: boolean) => {
@@ -204,11 +209,11 @@ test("the horn or the blood alarm sounds once for a night", () => {
 		ctx().currentTime += 3;
 		return sources(ctx().nodes).slice(before);
 	};
-	expect(night(6, false).map((s) => s.frequency.events[0][1])).toEqual([147, 147.8]);
+	expect(night(6, false).filter(s => s.frequency.events.length).map(s => s.frequency.events[0][1])).toEqual([147, 294, 441, 735].map(f => f * 0.978));
 	expect(night(6, false)).toHaveLength(0);
 	const bus = ctx().nodes.filter((n): n is Gain => n instanceof Gain)[2];
-	// four strikes of three partials and two turns of the siren
-	expect(night(7, true)).toHaveLength(14);
+	// four strikes of three partials and two calls with four partials and breath each
+	expect(night(7, true)).toHaveLength(22);
 	expect(bus.gain.events.map((e) => e[1])).toEqual([0.38, 0.95]);
 	expect(night(7, true)).toHaveLength(0);
 	audio.release(owner);
@@ -286,7 +291,7 @@ const RECIPES: Record<string, (k: synth.Kit, t: number) => void> = {
 	sparkle: synth.sparkle, raise: synth.raise, treeFall: synth.treeFall,
 	wallBlow: (k, t) => synth.wallBlow(k, t, false), breach: (k, t) => synth.wallBlow(k, t, true), thump: (k, t) => synth.thump(k, t, 9),
 	hammer: (k, t) => synth.hammer(k, t, "build"), chop: (k, t) => synth.hammer(k, t, "chop"), chest: synth.chest,
-	horn: synth.horn, bloodAlarm: synth.bloodAlarm, cricket: synth.cricket, owl: synth.owl, drip: synth.drip,
+	tentacleHit: synth.tentacleHit, runeHit: synth.runeHit, horn: synth.horn, bloodAlarm: synth.bloodAlarm, cricket: synth.cricket, owl: synth.owl, drip: synth.drip,
 	crackle: (k, t) => synth.crackle(k, t, false), pop: (k, t) => synth.crackle(k, t, true), raindrop: synth.raindrop,
 	shipBell: synth.shipBell, castOff: synth.castOff, sailFalls: synth.sailFalls, catapult: (k, t) => synth.catapult(k, t, 0.9), fireBurst: synth.fireBurst, hoofFire: synth.hoofFire,
 	snort: synth.snort, neigh: synth.neigh, bird: synth.bird, gull: synth.gull, crownSpark: synth.crownSpark,

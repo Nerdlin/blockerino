@@ -212,8 +212,24 @@ export function coinPick(k: Kit, t: number) {
 	tone(k, { t, peak: 0.03, dur: 0.05, freq: 3136, to: 4186 });
 }
 
+/** Wet slap on the pier, followed by the flex of the planks and falling spray. */
+export function tentacleHit(k: Kit, t: number) {
+	const r = vary(k, 0.08);
+	hiss(k, { t, peak: 0.22, dur: 0.09, filters: [["bandpass", 860 * r, 0.8]] });
+	tone(k, { t, peak: 0.18, dur: 0.21, freq: 145 * r, to: 52 });
+	tone(k, { t: t + 0.018, peak: 0.07, dur: 0.14, freq: 225 * r, type: "triangle" });
+	hiss(k, { t: t + 0.04, peak: 0.08, attack: 0.07, dur: 0.43, filters: [["highpass", 1650], ["lowpass", 4700]] });
+}
+
+export function runeHit(k: Kit, t: number) {
+	thud(k, t);
+	tone(k, { t, peak: 0.035, attack: 0.012, dur: 0.23, freq: 820, to: 1740 });
+	hiss(k, { t, peak: 0.06, dur: 0.18, filters: [["bandpass", 3100, 3]] });
+}
+
 export function wallBlow(k: Kit, t: number, breach: boolean, wood = false) {
 	// boards crack where stone only thuds
+	if (wood) tone(k, { t, peak: 0.085, dur: 0.12, freq: 270 * vary(k, 0.09), to: 160, type: "triangle" });
 	if (wood) for (let i = 0; i < (breach ? 5 : 1); i++) hiss(k, { t: t + i * 0.055 + k.random() * 0.02, peak: 0.13 * (1 - i / 8), attack: 0.001, dur: 0.03, filters: [["bandpass", 1100 + k.random() * 900, 2]] });
 	hiss(k, { t, peak: breach ? 0.26 : 0.2, dur: breach ? 0.35 : 0.12, filters: [["lowpass", 500]] });
 	tone(k, { t, peak: breach ? 0.2 : 0.12, dur: breach ? 0.25 : 0.1, freq: 90, to: 50 });
@@ -225,7 +241,7 @@ export function wallBlow(k: Kit, t: number, breach: boolean, wood = false) {
 /** A blow that finds a body: steel rings short and dull, a spear goes in with a knock, teeth only snap. */
 export function clash(k: Kit, t: number, by: "blade" | "spear" | "bite") {
 	const r = vary(k, 0.08);
-	if (by === "blade") for (const [freq, share] of [[1870, 1], [2930, 0.6], [4410, 0.3]]) tone(k, { t, peak: 0.05 * share, attack: 0.001, dur: 0.11 * share + 0.03, freq: freq * r, to: freq * r * 0.98 });
+	if (by === "blade") for (const [freq, share] of [[1870, 1], [2930, 0.6], [4410, 0.3]]) tone(k, { t, peak: 0.037 * share, attack: 0.002, dur: 0.11 * share + 0.03, freq: freq * r, to: freq * r * 0.98 });
 	if (by === "bite") hiss(k, { t, peak: 0.1, attack: 0.001, dur: 0.02, filters: [["bandpass", 1900 * r, 2]] });
 	hiss(k, { t, peak: by === "blade" ? 0.1 : 0.14, dur: 0.05, filters: [["lowpass", by === "spear" ? 1500 : 1000]] });
 	tone(k, { t: t + 0.006, peak: 0.1, dur: 0.07, freq: 165 * r, to: 90 * r });
@@ -325,35 +341,25 @@ export function chest(k: Kit, t: number) {
 	}
 }
 
-/** Night falls: a low horn from the wall. */
+/** A breath into a narrow bore. Only the attack bends, then the note settles. */
+function call(k: Kit, t: number, base: number, length: number) {
+	const pitch = base * vary(k, 0.012);
+	hiss(k, { t, peak: 0.045, attack: 0.055, dur: 0.32, filters: [["bandpass", 720, 1.3]] });
+	for (const [partial, level] of [[1, 0.097], [2, 0.065], [3, 0.049], [5, 0.022]]) {
+		const freq = pitch * partial;
+		tone(k, { t: t + partial * 0.012, freq: freq * 0.978, to: freq, glide: 0.12,
+			peak: level, attack: 0.13, hold: length, release: 0.37 });
+	}
+}
 export function horn(k: Kit, t: number) {
-	const mouth = k.ctx.createBiquadFilter();
-	mouth.type = "lowpass";
-	mouth.frequency.setValueAtTime(500, t);
-	mouth.frequency.linearRampToValueAtTime(1100, t + 0.25);
-	mouth.connect(k.out);
-	for (const freq of [147, 147.8]) tone(k, { t, peak: 0.07, attack: 0.15, hold: 0.5, release: 0.4, freq, type: "sawtooth", into: mouth });
+	call(k, t, 147, 0.52);
 }
 
-/** The blood moon: a low bell struck four times over a siren. Lasts about 2.5 s. */
 export function bloodAlarm(k: Kit, t: number) {
+	call(k, t, 123, 0.42);
+	call(k, t + 1.04, 123, 0.7);
 	for (let i = 0; i < 4; i++)
-		for (const [times, share] of [[1, 1], [2.76, 0.4], [5.4, 0.2]]) tone(k, { t: t + i * 0.55, peak: 0.11 * share, attack: 0.003, dur: 0.6, freq: 196 * times });
-	const air = k.ctx.createBiquadFilter();
-	air.type = "lowpass";
-	air.frequency.value = 900;
-	air.connect(k.out);
-	for (let i = 0; i < 2; i++) {
-		const at = t + i * 1.1, osc = k.ctx.createOscillator();
-		osc.type = "sawtooth";
-		osc.frequency.setValueAtTime(220, at);
-		osc.frequency.linearRampToValueAtTime(311, at + 0.55);
-		osc.frequency.linearRampToValueAtTime(220, at + 1.1);
-		const { gain, end } = envelope(k, { t: at, peak: 0.07, attack: 0.1, hold: 0.85, release: 0.15 });
-		osc.connect(gain);
-		gain.connect(air);
-		run(k, osc, at, end);
-	}
+		for (const [times, share] of [[1, 1], [2.76, 0.4], [5.4, 0.2]]) tone(k, { t: t + i * 0.55, peak: 0.075 * share, attack: 0.006, dur: 0.63, freq: 196 * times });
 }
 
 /** Dusk: a big cracked bell in the yard, three slow strokes. Lower and duller than the ship's, so nobody takes one for the other. */
@@ -378,7 +384,7 @@ export function wrathRoar(k: Kit, t: number) {
 }
 
 export function cricket(k: Kit, t: number) {
-	for (let i = 0; i < 3; i++) tone(k, { t: t + i * 0.032, peak: 0.018, attack: 0.003, hold: 0.012, release: 0.003, freq: 4400 });
+	for (let i = 0; i < 3; i++) tone(k, { t: t + i * 0.032, peak: 0.018, attack: 0.003, hold: 0.012, release: 0.003, freq: 4040 * vary(k, 0.025) });
 }
 
 export function owl(k: Kit, t: number) {
@@ -479,7 +485,7 @@ export function warHorn(k: Kit, t: number) {
 	mouth.frequency.linearRampToValueAtTime(400, t + 2.6);
 	mouth.connect(k.out);
 	for (const [freq, share] of [[98, 1], [98.7, 0.8], [147.3, 0.45]]) {
-		tone(k, { t, peak: 0.08 * share, attack: 0.45, hold: 1.4, release: 0.8, freq: freq * 0.94, to: freq, glide: 0.5, type: "sawtooth", into: mouth });
+		tone(k, { t, peak: 0.08 * share, attack: 0.45, hold: 1.4, release: 0.8, freq: freq * 0.98, to: freq, glide: 0.22, type: "sawtooth", into: mouth });
 	}
 }
 
