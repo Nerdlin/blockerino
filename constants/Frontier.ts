@@ -2,9 +2,8 @@ import { SITE } from "./CampLayout";
 import { BUILDING_COSTS } from "./Camp";
 import { campGone, GUARDS } from "./Edge";
 import { dropRune } from "./Runes";
-import { FOLK_RUN } from "./Stride";
-import { hurtSquad, spentSquad, type Front, type Assault, type Attacker } from "./CampFront";
-import { BANNER_X, borders, YARD, type Flank, type WorldProp } from "./CampWorld";
+import { hireable, hurtSquad, spentSquad, type Front, type Assault, type Attacker } from "./CampFront";
+import { BANNER_X, borders, type Flank, type WorldProp } from "./CampWorld";
 
 export const plots = [
 	{x:175, type:"farm"}, {x:148, type:"tower"}, {x:119, type:"wall"},
@@ -21,36 +20,19 @@ export const treeOf = (index: number) => plots[index].x + (plots[index].x < SITE
 /** the axe and the hammer: how long a plot takes once the builder is there */
 export const CUT_MS = 3500, BUILD_MS = 5200;
 /** `fallen` are the outer walls that stood and were lost: their rubble lies on the mound until somebody pays for a new one */
-export type Clearing = {cleared: number; built: number; fallen?: number; /** farms with a stone house: their farmers sleep there */ manor?: number; job?: {index:number; due:number}; /** trees of the edge that are gone (Wildwood.WOOD), and the one the builder is on his way to (Axe.ts) */ felled?: number[]; axe?: {tree:number; x:number; due:number}};
+export type Clearing = {cleared: number; built: number; fallen?: number; /** farms with a stone house: their farmers sleep there */ manor?: number; /** what the builder is paid for (Builder.ts): ms of work that are left, and while somebody is at it the hour it will be done */ job?: {index:number; left?:number; due?:number; pace?:number}; /** trees of the edge that are gone (Wildwood.WOOD), and the one the builder is on his way to (Axe.ts) */ felled?: number[]; axe?: {tree:number; x:number; left?:number; due?:number; pace?:number}};
+/** What the work on the plot still wants, ms. */
+export const leftOf = (land:Clearing) => land.job?.left ?? (land.cleared & (1<<(land.job?.index??0)) ? BUILD_MS : CUT_MS);
 /** All plot walls of each side */
 export const RING = {west:4 | (1<<8),east:32 | (1<<12)} as const;
 /** An outer wall is lost: its place is free again, and everything falls back to the next wall. */
 export function fallWall(front:Front, side:Flank):Front {
 	const land=front.land, index=outerPlot(land?.built ?? 0,side), bit=1<<index;
 	if(!land || !(land.built & bit)) return front;
-	return dropRune({...front,land:{...land,built:land.built & ~bit,fallen:(land.fallen??0)|bit}},("p"+index) as "p2"|"p5"|"p8"|"p12");
+	return dropRune({...front,...(front.works?{works:front.works.filter(it=>it.id!=="p"+index)}:{}),land:{...land,built:land.built & ~bit,fallen:(land.fallen??0)|bit}},("p"+index) as "p2"|"p5"|"p8"|"p12");
 }
 /** Is `x` behind the outermost whole wall of its side? */
 export const sheltered=(x:number,{west,east}:{west:number;east:number})=>x>west&&x<east;
-/** At dusk nobody walks out to a plot beyond the walls any more: work that has not begun waits for the morning. */
-export function postponePlot(front:Front, now:number, line:{west:number;east:number}, nightMs:number):Front {
-	const job=front.land?.job, axe=front.land?.axe;
-	if(axe && !sheltered(axe.x,line) && axe.due-CUT_MS>now) return {...front,land:{...front.land!,axe:{...axe,due:now+nightMs+walkMs(axe.x)+CUT_MS}}};
-	if(!job || sheltered(plots[job.index].x,line)) return front;
-	const work=front.land!.cleared & (1<<job.index) ? BUILD_MS : CUT_MS;
-	return job.due-work<=now ? front : {...front,land:{...front.land!,job:{...job,due:now+nightMs+travelMs(job.index)+work}}};
-}
-/** The sky has paled sooner than anybody thought: work that was put off for the night begins now. */
-export function resumePlot(front:Front, now:number):Front {
-	const job=front.land?.job, axe=front.land?.axe;
-	if(axe){
-		const due=now+walkMs(axe.x)+CUT_MS;
-		return axe.due<=due ? front : {...front,land:{...front.land!,axe:{...axe,due}}};
-	}
-	if(!job) return front;
-	const due=now+travelMs(job.index)+(front.land!.cleared & (1<<job.index) ? BUILD_MS : CUT_MS);
-	return job.due<=due ? front : {...front,land:{...front.land!,job:{...job,due}}};
-}
 /** An outer farm: the wheel in the brook, then the stone house beside it. */
 export const FARM_COST = { wheel: 3, manor: 6 } as const;
 /**
@@ -79,24 +61,21 @@ export function plotAt(x:number) {
 	"worklet";
 	return plots.findIndex(p=>Math.abs(x-p.x)<3.5);
 }
-/** The one builder waits by the east gate. His way to the plot, at a run, comes before the work. */
-export const BUILDER_POST = 364 + YARD;
-export const walkMs = (x:number, from=BUILDER_POST) => Math.round(Math.abs(x-2-from)*1000/FOLK_RUN);
-export const travelMs = (i:number, from=BUILDER_POST) => walkMs(plots[i].x,from);
 /** A farm with its water wheel can be given a stone house, once. */
 export const farmGrows = (land:Clearing, i:number) => plots[i]?.type==="farm" && !!(land.built & (1<<i)) && !((land.manor??0) & (1<<i));
-export function orderPlot(front:Front, i:number, now:number, from?:number) {
+/** Paid for: it is marked out, and waits for a builder. */
+export function orderPlot(front:Front, i:number):Front {
 	const land=front.land ?? emptyLand;
 	if (!plots[i] || land.job || land.axe || ((land.built & (1<<i)) && !farmGrows(land,i)) || front.bomb || front.sailing || front.assault) return front;
-	return {...front,land:{...land,job:{index:i,due:now+travelMs(i,from)+((land.cleared & (1<<i))?BUILD_MS:CUT_MS)}}};
+	return {...front,land:{...land,job:{index:i,left:land.cleared & (1<<i)?BUILD_MS:CUT_MS}}};
 }
 export function settlePlot(front:Front, now:number): Front {
 	const land=front.land;
-	if(land?.axe && land.axe.due<=now) {
+	if(land?.axe?.due !== undefined && land.axe.due<=now) {
 		const {axe,...rest}=land;
 		return {...front,land:{...rest,felled:[...(land.felled??[]),axe.tree]}};
 	}
-	if(!land?.job || land.job.due>now) return front;
+	if(land?.job?.due === undefined || land.job.due>now) return front;
 	const bit=1<<land.job.index;
 	const regrowth=[...(front.regrowth??[0,0,0,0,0,0])];
  regrowth[land.job.index]=land.job.due;
@@ -132,15 +111,8 @@ export function clash(front: Front, side:Flank, x:number, kind:Attacker, now:num
 }
 /** Beyond the outer wall, where the vagrants had their fire, stands a house: whoever looks for work comes there. */
 export const houseStands = (land?: Clearing) => campGone(land) && !!((land!.built | (land!.fallen ?? 0)) & RING.east);
-const short = (front: Front) => front.squads?.findIndex(s => s !== front.assault?.squad && s.archers < 4) ?? -1;
-/** Is there a place for one more man from the house: a trade left without hands, or a squad short of archers. */
-export const houseHires = (front: Front) => houseStands(front.land) && (!!front.strays?.length || short(front) >= 0);
-export function houseHire(front: Front): Front {
-	if (!houseHires(front)) return front;
-	if (front.strays?.length) return { ...front, strays: front.strays.slice(1) };
-	const index = short(front);
-	return { ...front, squads: front.squads!.map((s, i) => i === index ? { ...s, archers: s.archers + 1 } : s) };
-}
+/** Is there somebody in the house today who would come out for a coin? */
+export const houseHires = (front: Front) => houseStands(front.land) && hireable(front);
 export function takeBlow(front:Front, side:Flank, now:number):Front {
 	const order=front.assault;
 	const team=order?.squad;

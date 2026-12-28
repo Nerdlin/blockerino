@@ -1,5 +1,5 @@
 import type { Front, Landmark, Station } from "./CampFront";
-import { canPayAt, canHire, expeditionAction, islandOf, dockLeft, ruinX, vagrantsHere } from "./CampFront";
+import { canPayAt, expeditionAction, hireable, islandOf, dockLeft, ruinX } from "./CampFront";
 import { DOG_X, SITE } from "./CampLayout";
 import { BOOTHS, HEARTH_X, STANDS, type Booth } from "./CampWorld";
 import { FARM_TIER } from "./Works";
@@ -15,11 +15,11 @@ const MARKED: readonly Station[] = ["westShield", "eastShield", "westCoin", "eas
 const SPOTS: Partial<Record<Landmark, number>> = { mount: SITE.wildMount, treasure: SITE.forestChest, crystal: SITE.gemChest, purse: SITE.firstChest, sage: SITE.hermit, shrine: SITE.shrine, tower: SITE.tower, stocks: SITE.stocks, mine: SITE.mine };
 
 /** Everything that can be bought, built, felled or taken now. */
-export function glowTargets({ front, stands, lots = [], stations, tier, tower, hammer, cold, ready, trees = [], scythe = false }: {
+export function glowTargets({ front, stands, lots = [], stations, tier, tower, cold, ready, trees = [], scythe = false }: {
 	/** a scythe can be bought (Farmers.ts) */ scythe?: boolean;
 	/** the trees of the edge that can be marked (Axe.ts) */ trees?: readonly { x: number }[];
 	front: Front; /** the stands that have something for sale */ stands: readonly Booth[]; /** the walls, the towers and the yards that can be raised now */ lots?: readonly { x: number }[]; stations: Record<Station, number>;
-	tier: number; tower: number; /** builders with a hammer */ hammer: number; /** nobody has lit the fire yet */ cold: boolean; /** the reward of the account can be fetched */ ready: boolean;
+	tier: number; tower: number; /** nobody has lit the fire yet */ cold: boolean; /** the reward of the account can be fetched */ ready: boolean;
 }): Glow[] {
 	if (front.sailing || front.tunnel || front.defeated) return [];
 	const list: Glow[] = [], inset = islandOf(front).inset;
@@ -27,17 +27,17 @@ export function glowTargets({ front, stands, lots = [], stations, tier, tower, h
 	if (scythe) list.push({ x: STANDS.scythe.x, reach: 5 });
 	for (const { x } of lots) list.push({ x, reach: 6 });
 	const land = front.land ?? emptyLand;
-	if (hammer && !land.job && !land.axe && !front.assault && !front.bomb) plots.forEach(({ x }, i) => {
+	if (!land.job && !land.axe && !front.assault && !front.bomb) plots.forEach(({ x }, i) => {
 		if (land.built & (1 << i)) return;
 		if (land.cleared & (1 << i) && plots[i].type === "farm" && tier < FARM_TIER) return;
 		list.push(land.cleared & (1 << i) ? { x, reach: 6 } : { x, reach: 6, lit: [treeOf(i)] });
 	});
-	if (hammer && !land.job && !land.axe && !front.assault && !front.bomb) for (const { x } of trees) list.push({ x, reach: 5 });
+	if (!land.job && !land.axe && !front.assault && !front.bomb) for (const { x } of trees) list.push({ x, reach: 5 });
 	for (const slot of MARKED) if (canPayAt(front, slot, tier)) list.push({ x: stations[slot], reach: 5, mark: true });
 	for (const [spot, x] of Object.entries(SPOTS) as [Landmark, number][]) if (expeditionAction(front, spot, tower, ready)) list.push({ x, reach: 7, mark: spot !== "tower" });
 	if (expeditionAction(front, "bell", tower, ready)) list.push({ x: SITE.bell + inset, reach: 6, mark: true });
 	if (houseStands(land)) { if (houseHires(front)) list.push({ x: SITE.tent, reach: 12 }); }
-	else if (vagrantsHere(front) && canHire(front)) list.push({ x: SITE.hearth, reach: 10, lit: [SITE.hearth, SITE.tent] });
+	else if (hireable(front)) list.push({ x: SITE.hearth, reach: 10, lit: [SITE.hearth, SITE.tent] });
 	if (!front.dog) list.push({ x: DOG_X, reach: 6, mark: true });
 	if (!dockLeft(front) && (front.beacon ?? 0) < 3) list.push({ x: SITE.beacon + inset, reach: 6 });
 	(["west", "east"] as const).forEach((side, i) => { if (!front.hp[side] && !((front.gates ?? 0) & (1 << i))) list.push({ x: ruinX(front, side), reach: 8 }); });

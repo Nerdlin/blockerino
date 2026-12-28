@@ -3,11 +3,14 @@ import { BUILDING_COSTS } from "./Camp";
 import { advanceExpedition, expeditionAction, freshFront, gems, passenger, seat, setDown, trained, type Front } from "./CampFront";
 import { SITE } from "./CampLayout";
 import { encodeFront, restoreFront } from "./FrontStorage";
-import { fallWall, orderPlot, plotCost, plots, settlePlot } from "./Frontier";
-import { activeFarm, activeLevels, buyTool, farmed, farmState, frontWalls, heightOf, heightsOf, innerWalls, kindState, nextStep, pinHeights, raiseSite, siteX, SITES, toolsOf } from "./Works";
+import { handsOn, settleWork } from "./Builder";
+import { fallWall, orderPlot, plotCost, plots } from "./Frontier";
+import { activeFarm, activeLevels, farmed, farmState, frontWalls, heightOf, heightsOf, innerWalls, kindState, nextStep, pinHeights, raiseSite, siteX, SITES, toolsOf } from "./Works";
 
 const L = (wall: number, tower = 0) => ({ wall, tower, fire: 1, flag: 0 });
 const on = (over: Partial<Front> = {}): Front => ({ ...freshFront, ...over });
+/** A builder comes and does all of it. */
+const raised = (front: Front) => settleWork(handsOn(front, 0), 1e9);
 /** The rider pays at `site`: the best goes up only when it is the first of its kind this high. */
 function pay(front: Front, levels: ReturnType<typeof L>, site: Parameters<typeof raiseSite>[2]) {
 	const step = nextStep(front, levels, site);
@@ -39,7 +42,7 @@ describe("every wall by itself", () => {
 		expect(new Set(Object.values(heightsOf(pinned, L(3, 2))))).toEqual(new Set([2, 0]));
 	});
 	it("starts a new wall low, and brings a ruin back as high as it was", () => {
-		let front = settlePlot(orderPlot(on({ land: { cleared: 4, built: 0 } }), 2, 0), 1e9);
+		let front = raised(orderPlot(on({ land: { cleared: 4, built: 0 } }), 2));
 		expect(heightOf(front, L(4), "p2")).toBe(1);
 		expect(frontWalls(heightsOf(front, L(4)))).toEqual({ west: 1, east: 4 });
 		front = raiseSite(front, L(4), "p2", 3);
@@ -48,14 +51,14 @@ describe("every wall by itself", () => {
 		expect(plotCost(ruin.land!, 2, ruin.heights!.p2)).toBe(BUILDING_COSTS.wall[0] + 2);
 		expect(plotCost({ cleared: 63, built: 0 }, 2)).toBe(BUILDING_COSTS.wall[0]);
 		expect(plotCost({ cleared: 63, built: 0 }, 1)).toBe(BUILDING_COSTS.tower[0]);
-		expect(heightOf(settlePlot(orderPlot(ruin, 2, 0), 1e9), L(4), "p2")).toBe(3);
+		expect(heightOf(raised(orderPlot(ruin, 2)), L(4), "p2")).toBe(3);
 	});
 	it("gives every place a foot of its own", () => {
 		const xs = SITES.map((site) => siteX(site, { west: 3, east: 3 })).sort((a, b) => a - b);
 		for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1]).toBeGreaterThan(6);
 	});
 	it("lets a lookout in the wood wait for the tower of the castle", () => {
-		const front = settlePlot(orderPlot(on({ land: { cleared: 2, built: 0 } }), 1, 0), 1e9);
+		const front = raised(orderPlot(on({ land: { cleared: 2, built: 0 } }), 1));
 		expect(heightOf(front, L(1, 0), "p1")).toBe(1);
 		expect(nextStep(front, L(1, 0), "p1")).toBe("first");
 	});
@@ -65,7 +68,7 @@ describe("the bonus of a kind", () => {
 	it("holds only while all of them are as high", () => {
 		const even = on({ land: { cleared: 4, built: 4 } });
 		expect(kindState(even, L(3), "wall")).toEqual({ best: 3, active: 3, count: 3, behind: 0 });
-		const fresh = settlePlot(orderPlot(pinHeights(on({ land: { cleared: 4, built: 0 } }), L(3, 2)), 2, 0), 1e9);
+		const fresh = raised(orderPlot(pinHeights(on({ land: { cleared: 4, built: 0 } }), L(3, 2)), 2));
 		expect(kindState(fresh, L(3), "wall")).toEqual({ best: 3, active: 1, count: 3, behind: 1 });
 		expect(activeLevels(fresh, L(3, 2))).toEqual({ wall: 1, tower: 2, fire: 1, flag: 0 });
 		expect(activeLevels(raiseSite(fresh, L(3), "p2", 3), L(3)).wall).toBe(3);
@@ -90,14 +93,6 @@ describe("nature's own places", () => {
 });
 
 describe("the stalls by the fire", () => {
-	it("sell one tool at a time, as many as the village has room for", () => {
-		let front = on();
-		expect([toolsOf(front, L(0), "bow"), toolsOf(front, L(0), "hammer")]).toEqual([0, 0]);
-		front = buyTool(front, L(0), "bow", 1);
-		expect(front.tools).toEqual({ bow: 1, hammer: 0 });
-		expect(buyTool(front, L(0), "bow", 1)).toBe(front);
-		expect(buyTool(front, L(0), "bow", 4).tools!.bow).toBe(2);
-	});
 	it("leave a camp of before its people", () => {
 		expect([toolsOf(on(), L(2, 5), "bow"), toolsOf(on(), L(2, 5), "hammer")]).toEqual([3, 1]);
 	});

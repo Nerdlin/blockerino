@@ -29,8 +29,8 @@ export function GridThing({ x, floor = GROUND, scale, testID, tag, ...art }: Omi
 	</View>;
 }
 
-/** A stall with its goods on the pegs. `left`: how many can still be bought there; the rack holds two. */
-export function Stall({ tool, left = 2, ...place }: Omit<React.ComponentProps<typeof GridThing>, "name" | "frame" | "ms"> & { tool: "bow" | "hammer" | "scythe" | "shield"; left?: number }) {
+/** A stall with its goods on the pegs. `left`: how many hang there: up to four tools that are paid for, or the shields that can be bought. */
+export function Stall({ tool, left = 0, ...place }: Omit<React.ComponentProps<typeof GridThing>, "name" | "frame" | "ms"> & { tool: "bow" | "hammer" | "scythe" | "shield"; left?: number }) {
 	const { frames } = GRID["stall-" + tool]!;
 	return <GridThing name={"stall-" + tool} frame={Math.max(0, frames - 1 - Math.max(0, left))} {...place} />;
 }

@@ -81,6 +81,25 @@ export function StrewnCoins({ gathered, take, ...rest }: { gathered: number; tak
 /** the width of a dropped coin, cells */
 const DROP = 7 / 8;
 
+/** A coin the rider has thrown before somebody: out of his hand, a few hops on the grass, and there it lies until he picks it up. */
+export function TossedCoin({ x, from, scale, quiet }: { x: number; from: SharedValue<number>; scale: number; quiet: boolean }) {
+	const ms = useSharedValue(quiet ? TOSS_MS : 0), hand = useSharedValue(from.value);
+	useEffect(() => {
+		if (quiet) return;
+		hand.value = from.value;
+		ms.value = withTiming(TOSS_MS, { duration: TOSS_MS, easing: Easing.linear });
+		const knocks = COIN_BOUNCES.map(([at, vel]) => setTimeout(() => emitFx({ t: "coinBounce", x, vel }), Math.max(0, at - 225)));
+		return () => { knocks.forEach(clearTimeout); cancelAnimation(ms); };
+	}, [x, quiet, ms, hand, from]);
+	const style = useAnimatedStyle(() => {
+		// the arc of coinHeight from its top on: he lets it fall from the saddle
+		const u = Math.min(1, ms.value / 225);
+		return { transform: [{ translateX: (hand.value + (x - hand.value) * u - DROP / 2) * scale }, { translateY: (GROUND - DROP - coinHeight(ms.value + 225) - 2 * (1 - u)) * scale }] };
+	});
+	return <Animated.View testID="camp-tossed" style={[styles.actor, { top: 0 }, style]}><CoinArt size={DROP * scale} /></Animated.View>;
+}
+const TOSS_MS = 563;
+
 /** When the coin of coinHeight meets the ground, and how hard each time. */
 export const COIN_BOUNCES: readonly (readonly [number, number])[] = [[450, 1], [675, .55], [788, .3]];
 

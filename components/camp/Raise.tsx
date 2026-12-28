@@ -48,8 +48,8 @@ export function boarded(age: number, ms: number): number {
 export const boards = (share: number, c: number, rows: number, most: number) => Math.floor(Math.max(0, Math.min(rows, share * (most + 1) - (c * 5 % 7) / 7)) * SIDE / BOARD) * BOARD;
 /** How many times the boards are looked at while the work goes on. */
 const LOOKS = 14;
-function useBoards(start: number | undefined, ms: number) {
-	const now = () => start === undefined ? 0 : boarded(campNow() - start, ms);
+function useBoards(start: number | undefined, ms: number, done: number) {
+	const now = () => start === undefined ? boarded(done, Math.max(1, ms)) : boarded(campNow() - start, ms);
 	const [share, setShare] = useState(now);
 	useEffect(() => {
 		setShare(now());
@@ -57,7 +57,7 @@ function useBoards(start: number | undefined, ms: number) {
 		const timers = Array.from({ length: LOOKS }, (_, i) => start + ms * .9 * (i + 1) / LOOKS - campNow()).filter(left => left > 0).map(left => setTimeout(() => setShare(now()), left));
 		return () => timers.forEach(clearTimeout);
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [start, ms]);
+	}, [start, ms, done]);
 	return share;
 }
 
@@ -69,10 +69,10 @@ function Piece({ u, v, w, h, x, up, k }: { u: number; v: number; w: number; h: n
 }
 /**
  * The builders' scaffold: a lattice of light timber over the whole outline of what is being built. While the hammers ring boards
- * close it from the ground up; without a `start` it stays open.
+ * close it from the ground up; without a `start` nobody is at work, and it stays as far closed as `done` has brought it.
  */
-export const Scaffold = React.memo(function Scaffold({ x, w, h, scale, shape, start, ms = 0, testID }: { x: number; w: number; h: number; scale: number; /** the building whose outline it follows; a plain block without it */ shape?: Outline; /** the first blow of the hammer */ start?: number; ms?: number; testID?: string }) {
-	const share = useBoards(start, ms), k = BAY * scale / SIDE;
+export const Scaffold = React.memo(function Scaffold({ x, w, h, scale, shape, start, done = 0, ms = 0, testID }: { x: number; w: number; h: number; scale: number; /** the building whose outline it follows; a plain block without it */ shape?: Outline; /** the first blow of the hammer; none while nobody is there */ start?: number; /** ms of the work that are done already */ done?: number; ms?: number; testID?: string }) {
+	const share = useBoards(start, ms, done), k = BAY * scale / SIDE;
 	const rows = React.useMemo(() => storeys(w, h, shape), [w, h, shape]), most = Math.max(...rows), foot = STOREYS * SIDE;
 	const wide = rows.length * BAY * scale, high = most * BAY * scale + CAP * k;
 	return <View testID={testID} pointerEvents="none" {...siegeTag({ siege: "build", siegeCold: "no" })} style={{ position: "absolute", left: x * scale - wide / 2, top: GROUND * scale - high, width: wide + 2 * k, height: high }}>
@@ -93,16 +93,20 @@ export const Scaffold = React.memo(function Scaffold({ x, w, h, scale, shape, st
  * What is being built rises from the ground in steps, `h` cells high in the end; every step throws up dust. `start` is the first
  * blow of the hammer, `ms` the length of the work. The children keep their places in the world.
  */
-export function Raise({ x, w, h, start, ms, scale, quiet, least = 0, children }: { x: number; w: number; h: number; start: number; ms: number; /** what stands from the first: something was here before */ least?: number; scale: number; quiet: boolean; children: React.ReactNode }) {
-	const [step, setStep] = useState(() => raisedStep(campNow() - start, ms));
+export function Raise({ x, w, h, start, done = 0, ms, scale, quiet, least = 0, children }: { x: number; w: number; h: number; /** none while no builder is there */ start?: number; done?: number; ms: number; /** what stands from the first: something was here before */ least?: number; scale: number; quiet: boolean; children: React.ReactNode }) {
+	const at = () => raisedStep(start === undefined ? done : campNow() - start, ms);
+	const [step, setStep] = useState(at);
 	useEffect(() => {
+		setStep(at());
+		if (start === undefined) return;
 		const timers = [.25, .62].map((part, i) => [start + ms * part - campNow(), i + 1] as const).filter(([left]) => left > 0)
 			.map(([left, next]) => setTimeout(() => { setStep(next); if (!quiet) emitFx({ t: "raise", x, w: w * .7 }); }, left));
 		// a hair before the scaffold is taken away together with this
 		const over = start + ms - campNow() - 40;
 		if (over > 0 && !quiet) timers.push(setTimeout(() => emitFx({ t: "built", x }), over));
 		return () => timers.forEach(clearTimeout);
-	}, [start, ms, x, w, quiet]);
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [start, done, ms, x, w, quiet]);
 	const part = Math.max(least, RAISED[step]);
 	if (!part) return null;
 	const left = (x - w) * scale, top = (GROUND - h * part) * scale;

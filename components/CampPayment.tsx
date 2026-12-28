@@ -3,8 +3,6 @@ import { AppState, Platform, View } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
 import { useLanguage } from "@/constants/Localization";
 import { onGlass } from "@/siege-engine/phone/shell";
-import { onRein } from "@/constants/Reins";
-import { useClean } from "./camp/Reins";
 import { ActionButton } from "./camp/ActionButton";
 import { HudStrip } from "./camp/PixelHud";
 
@@ -12,6 +10,8 @@ import { HudStrip } from "./camp/PixelHud";
 const POOL = 6;
 const FLIGHT = 190;
 export const paymentMs = (price: number) => Math.max(700, price * 38 + FLIGHT);
+/** Coins thrown one by one hang in their rings so long before they fall back to him, ms. */
+export const LINGER_MS = 2600;
 
 export function paymentFlight(index: number, elapsed: number, price: number, duration: number) {
 	"worklet";
@@ -58,17 +58,10 @@ type Props = {
 	/** the wide camp flies the coins in the world (camp/StallCoins), not over the screen */ wide?: boolean;
 };
 
-/** The preview is reversible. Only a completed hold calls the existing atomic purchase. */
+/** A touch throws one coin, a hold sends them one after another. Only the last coin calls the existing atomic purchase. */
 export default function CampPayment({ flag, gem = false, big, label, price, animate, width, destination, pay, affordable, sound, onCount, onDenied, onOffer, wide, short }: Props) {
 	const { t } = useLanguage();
 	const elapsed = useSharedValue(0);
-	// let go too early: the button says for a moment that it wants to be held
-	const [hasty, setHasty] = useState(false);
-	useEffect(() => {
-		if (!hasty) return;
-		const calm = setTimeout(() => setHasty(false), 1400);
-		return () => clearTimeout(calm);
-	}, [hasty]);
 	const duration = paymentMs(price);
 	const [count, setCount] = useState<number | null>(null);
 	const current = useRef({ pay, sound, onCount, onDenied, onOffer });
@@ -87,42 +80,64 @@ export default function CampPayment({ flag, gem = false, big, label, price, anim
 	const active = useRef("");
 	const sold = useRef(false);
 	const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+	/** coins that hung in the rings when the finger came down */
+	const base = useRef(0);
 	const clear = useCallback(() => {
 		clearTimeout(timer.current);
 		active.current = "";
 	}, []);
-	const cancel = useCallback((source?: string) => {
-		if (!active.current || (source && source !== active.current)) return;
+	/** the hour of the hold at which coin `n` is in its ring */
+	const hourOf = useCallback((n: number) => n <= 0 ? 0 : FLIGHT + (n - 1) * (duration - FLIGHT) / Math.max(1, price - 1), [duration, price]);
+	const spill = useCallback(() => {
 		clear();
-		// after a sale the release means nothing
-		if (source && !sold.current) setHasty(true);
 		setCount(null);
 		takeBack();
 		elapsed.value = animate ? withTiming(0, { duration: 240, easing: Easing.linear }) : 0;
 	}, [animate, clear, elapsed, takeBack]);
+	const sell = useCallback(() => {
+		setCount(null);
+		elapsed.value = 0;
+		report(price);
+		sold.current = true;
+		current.current.pay();
+		told.current = 0;
+		current.current.onCount?.(0, true);
+	}, [elapsed, price, report]);
+	/** Without a source everything is let go at once: the window has lost the finger. */
+	const cancel = useCallback((source?: string) => {
+		if (!source) { if (active.current || told.current > 0) spill(); return; }
+		if (source !== active.current) return;
+		clear();
+		// after a sale the release means nothing
+		if (sold.current) return;
+		// even the shortest touch has thrown one coin
+		const thrown = Math.max(told.current, base.current + 1);
+		setCount(thrown);
+		report(thrown);
+		elapsed.value = hourOf(thrown);
+		// the last one has to fly there first
+		if (thrown >= price) { active.current = "thrown"; timer.current = setTimeout(() => { active.current = ""; sell(); }, FLIGHT); }
+		else timer.current = setTimeout(spill, LINGER_MS);
+	}, [clear, elapsed, hourOf, price, report, sell, spill]);
 	const start = useCallback((source: string) => {
 		if (!affordable) { current.current.onDenied?.(); return; }
 		if (active.current) return;
+		clearTimeout(timer.current);
 		active.current = source;
-		setHasty(false);
 		sold.current = false;
-		told.current = -1;
-		const started = Date.now();
+		// the coins that still hang there count
+		base.current = Math.max(0, told.current);
+		const ahead = hourOf(base.current), started = Date.now() - ahead;
+		if (!base.current) told.current = -1;
 		if (animate && affordable) {
-			elapsed.value = 0;
-			elapsed.value = withTiming(duration, { duration, easing: Easing.linear });
+			elapsed.value = ahead;
+			elapsed.value = withTiming(duration, { duration: duration - ahead, easing: Easing.linear });
 			current.current.sound?.("coinOut");
 		}
 		const tick = () => {
 			const ms = Date.now() - started;
 			if (ms >= duration) {
-				setCount(null);
-				elapsed.value = 0;
-				report(price);
-				sold.current = true;
-				current.current.pay();
-				told.current = 0;
-				current.current.onCount?.(0, true);
+				sell();
 				return;
 			}
 			const delivered = ms < FLIGHT ? 0 : 1 + Math.floor((ms - FLIGHT) * (price - 1) / (duration - FLIGHT));
@@ -130,7 +145,7 @@ export default function CampPayment({ flag, gem = false, big, label, price, anim
 			timer.current = setTimeout(tick, Math.min(80, duration - ms));
 		};
 		tick();
-	}, [animate, affordable, duration, elapsed, price, report]);
+	}, [animate, affordable, duration, elapsed, hourOf, price, report, sell]);
 	useEffect(() => {
 		const reset = () => cancel();
 		const subscription = AppState.addEventListener("change", state => { if (state !== "active") reset(); });
@@ -158,23 +173,6 @@ export default function CampPayment({ flag, gem = false, big, label, price, anim
 			}
 		};
 	}, [cancel, clear, start, flag, takeBack]);
-	// a single coin is thrown with a touch, nobody holds a finger for that
-	const clean = useClean(), thrown = useRef(false);
-	useEffect(() => {
-		if (!clean || price !== 1) return;
-		return onRein((rein) => {
-			if (rein.t !== "tap" || thrown.current || active.current) return;
-			if (!affordable) { current.current.onDenied?.(); return; }
-			thrown.current = true;
-			current.current.sound?.("coinOut");
-			current.current.onCount?.(1);
-			setTimeout(() => {
-				thrown.current = false;
-				current.current.pay();
-				current.current.onCount?.(0, true);
-			}, FLIGHT);
-		});
-	}, [clean, price, affordable]);
 	const fill = useAnimatedStyle(() => ({ width: `${Math.min(1, elapsed.value / duration) * 100}%` }));
 	return (
 		<>
@@ -183,7 +181,7 @@ export default function CampPayment({ flag, gem = false, big, label, price, anim
 			</View>}
 			<ActionButton testID="camp-hire" stay={gem} icon={flag ? "swords" : gem ? "gem" : "coin"} tone={affordable ? flag ? "fight" : gem ? "find" : "pay" : "short"} big={big} active={count !== null}
 				label={label + ", " + price} onPressIn={() => start("touch")} onPressOut={() => cancel("touch")}
-				title={count !== null ? `${count} / ${price}` : !affordable ? short?.title ?? t(gem ? "camp.act.needGem" : "camp.act.need", { n: price }) : hasty ? t("camp.act.hold") : flag ? t("camp.act.assault", { n: price }) : t(gem ? "camp.act.payGem" : "camp.act.pay", { n: price })}
+				title={count !== null ? `${count} / ${price}` : !affordable ? short?.title ?? t(gem ? "camp.act.needGem" : "camp.act.need", { n: price }) : flag ? t("camp.act.assault", { n: price }) : t(gem ? "camp.act.payGem" : "camp.act.pay", { n: price })}
 				detail={!affordable && short ? short.detail : label} keys={onGlass() ? undefined : flag ? "F" : "S"}>
 				{animate && <HudStrip testID="camp-hold-progress" fill={fill} />}
 			</ActionButton>

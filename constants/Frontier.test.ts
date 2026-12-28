@@ -1,7 +1,7 @@
-import { FOLK_RUN } from "./Stride";
+import { handsOff, handsOn, nextTask, tasksOf } from "./Builder";
 import { WORLD_PROPS } from "./CampWorld";
 import { freshFront, orderAssault, advanceExpedition, type Front } from "./CampFront";
-import { fallWall, houseStands, postponePlot, sheltered, CUT_MS, overlapsPlot, orderPlot, settlePlot, plotAt, frontier, clash, takeBlow, squadPosition, plots, travelMs, BUILDER_POST } from "./Frontier";
+import { fallWall, houseStands, sheltered, BUILD_MS, CUT_MS, overlapsPlot, orderPlot, settlePlot, plotAt, frontier, clash, takeBlow, squadPosition, plots } from "./Frontier";
 import { GUARDS } from "./Edge";
 import { encodeFront, restoreFront } from "./FrontStorage";
 
@@ -9,23 +9,23 @@ it("clears and builds each parcel once, persisting work and extending both flank
 	let front:Front=freshFront;
 	for(const [i,plot] of plots.entries()){
 		expect(plotAt(plot.x)).toBe(i);
-		const cutting=orderPlot(front,i,100);
-		expect(orderPlot(cutting,i,200)).toBe(cutting);
-		expect(settlePlot(cutting,230)).toBe(cutting);
-		// the builder walks to the plot first, so the work ends later than it did when a second man appeared on the spot
-		expect(cutting.land!.job!.due).toBe(100+travelMs(i)+((front.land?.cleared??0)&(1<<i)?5200:3500));
-		expect(settlePlot(cutting,cutting.land!.job!.due-1)).toBe(cutting);
-		const cleared=restoreFront(encodeFront(cutting),cutting.land!.job!.due);
+		const paid=orderPlot(front,i);
+		expect(orderPlot(paid,i)).toBe(paid);
+		// nobody has come yet: it waits for ever
+		expect(settlePlot(paid,1e12)).toBe(paid);
+		const cutting=handsOn(paid,100);
+		expect(cutting.land!.job!.due).toBe(100+CUT_MS);
+		expect(settlePlot(cutting,99+CUT_MS)).toBe(cutting);
+		const cleared=restoreFront(encodeFront(cutting),100+CUT_MS);
 		expect(cleared.land?.built).toBe(front.land?.built??0);
-		const build=orderPlot(cleared,i,cutting.land!.job!.due+1);
-		front=restoreFront(encodeFront(build),build.land!.job!.due);
+		const build=handsOn(orderPlot(cleared,i),200);
+		front=restoreFront(encodeFront(build),200+BUILD_MS);
 		// only a farm can be built upon once more
-		if(plot.type!=="farm")expect(orderPlot(front,i,12345)).toBe(front);
+		if(plot.type!=="farm")expect(orderPlot(front,i)).toBe(front);
 		else {
-			const manor=orderPlot(front,i,build.land!.job!.due+1);
-			front=restoreFront(encodeFront(manor),manor.land!.job!.due);
+			front=restoreFront(encodeFront(handsOn(orderPlot(front,i),300)),300+BUILD_MS);
 			expect(front.land?.manor!&(1<<i)).toBeTruthy();
-			expect(orderPlot(front,i,140100)).toBe(front);
+			expect(orderPlot(front,i)).toBe(front);
 		}
 	}
 	expect(front.land?.built).toBe(16383);
@@ -47,8 +47,7 @@ it("falls back to the inner wall when an outer one is lost, and lets it be built
 	expect(fallWall(freshFront,"west")).toBe(freshFront);
 	// the tower on its boulder and the farm behind it stay, the one without a wall in front of it
 	expect(lost.land!.built&3).toBe(3);
-	const again=orderPlot(lost,2,1000);
-	expect(settlePlot(again,again.land!.job!.due).land).toEqual({cleared:63,built:63});
+	expect(settlePlot(handsOn(orderPlot(lost,2),1000),1000+BUILD_MS).land).toEqual({cleared:63,built:63});
 	// the house for hire outlives the wall before it
 	expect(houseStands(whole.land)).toBe(false);
 	const settled:Front={...whole,land:{...whole.land!,felled:[...GUARDS]}}, east=fallWall(settled,"east");
@@ -57,13 +56,12 @@ it("falls back to the inner wall when an outer one is lost, and lets it be built
 	expect(advanceExpedition({...lost,boat:true},"sail").land).toBeUndefined();
 });
 it("leaves work beyond the walls for the morning, unless it has begun",()=>{
-	const line=frontier(3),order=orderPlot(freshFront,1,1000),due=order.land!.job!.due;
+	const line=frontier(3),order=orderPlot(freshFront,1),inside=(x:number)=>sheltered(x,line);
 	expect(sheltered(plots[1].x,line)).toBe(false);
-	expect(postponePlot(order,due-CUT_MS+1,line,40000)).toBe(order);
-	const late=postponePlot(order,2000,line,40000);
-	expect(late.land!.job!.due).toBe(2000+40000+travelMs(1)+CUT_MS);
+	expect(nextTask(order,inside)).toBeUndefined();
+	expect(nextTask(handsOn(order,1000),inside)?.key).toBe("plot1t");
 	// behind a whole wall the work goes on
-	expect(postponePlot(order,2000,frontier(3,4),40000)).toBe(order);
+	expect(nextTask(order,x=>sheltered(x,frontier(3,4)))?.key).toBe("plot1t");
 });
 
 it("distinguishes arrow and sword range, spends armour at contact and keeps one squad",()=>{
@@ -90,8 +88,10 @@ it("clears the full canopy from the eastern building sites without hiding equipm
  }
 });
 
-it("counts the builder's walk into the time of a job",()=>{
-	expect(travelMs(0,plots[0].x-2)).toBe(0);
-	expect(travelMs(0)).toBe(Math.round((BUILDER_POST-plots[0].x+2)*1000/FOLK_RUN));
-	expect(orderPlot(freshFront,3,1000,plots[3].x+8).land!.job!.due).toBe(1000+10*1000/FOLK_RUN+3500);
+it("keeps what is done of a job when the builder is called away",()=>{
+	const at=handsOn(orderPlot(freshFront,3),1000), left=handsOff(at,2000);
+	expect(tasksOf(left)[0].due).toBeUndefined();
+	expect(left.land!.job!.left).toBe(CUT_MS-1000);
+	expect(settlePlot(left,1e12)).toBe(left);
+	expect(handsOn(left,5000).land!.job!.due).toBe(5000+CUT_MS-1000);
 });

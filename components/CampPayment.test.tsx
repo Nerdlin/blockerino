@@ -1,7 +1,7 @@
 import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
-import CampPayment, { paymentFlight, paymentMs } from "./CampPayment";
+import CampPayment, { LINGER_MS, paymentFlight, paymentMs } from "./CampPayment";
 
 describe("stall payment", () => {
 	beforeEach(() => { jest.useFakeTimers(); });
@@ -55,6 +55,9 @@ describe("stall payment", () => {
 		expect(onCount.mock.calls[0]).toEqual([0]);
 		expect(onCount.mock.calls.at(-1)![0]).toBeGreaterThan(0);
 		act(() => press().props.onPressOut());
+		// they hang there for a moment, and then fall back to him
+		expect(onCount.mock.calls.at(-1)![0]).toBeGreaterThan(0);
+		act(() => { jest.advanceTimersByTime(LINGER_MS + 10); });
 		expect(onCount.mock.calls.at(-1)).toEqual([0]);
 		expect(pay).not.toHaveBeenCalled();
 		onCount.mockClear();
@@ -76,7 +79,19 @@ describe("stall payment", () => {
 		expect(pay).toHaveBeenCalledTimes(1);
 	});
 
-	it("says in a word what the hold does: pay, assault, or how much is missing, and asks to hold after a tap", () => {
+	it("a touch throws one coin, and as many touches as it costs buy it", () => {
+		const pay = jest.fn(), onCount = jest.fn();
+		let tree!: TestRenderer.ReactTestRenderer;
+		act(() => { tree = TestRenderer.create(<CampPayment label="test" price={3} affordable animate wide width={350} destination={90} pay={pay} onCount={onCount} />); });
+		const tap = () => { const it = tree.root.findByProps({ testID: "camp-hire" }); act(() => it.props.onPressIn()); act(() => { jest.advanceTimersByTime(60); }); act(() => it.props.onPressOut()); act(() => { jest.advanceTimersByTime(400); }); };
+		tap(); tap();
+		expect([onCount.mock.calls.at(-1), pay.mock.calls.length]).toEqual([[2], 0]);
+		tap();
+		expect([onCount.mock.calls.at(-1), pay.mock.calls.length]).toEqual([[0, true], 1]);
+		act(() => tree.unmount());
+	});
+
+	it("says in a word what the hold does: pay, assault, or how much is missing, and counts the coins", () => {
 		let tree!: TestRenderer.ReactTestRenderer;
 		const payment = (props: object) => <CampPayment label="Builder" price={4} affordable animate={false} width={350} destination={90} pay={jest.fn()} {...props} />;
 		const words = () => JSON.stringify(tree.toJSON());
@@ -86,13 +101,12 @@ describe("stall payment", () => {
 		const button = () => tree.root.findByProps({ testID: "camp-hire" });
 		act(() => button().props.onPressIn());
 		act(() => button().props.onPressOut());
-		expect(words()).toContain("Hold it");
-		act(() => { jest.advanceTimersByTime(1500); });
+		expect(words()).toContain("1 / 4");
+		act(() => { jest.advanceTimersByTime(LINGER_MS + 10); });
 		expect(words()).toContain("Pay 4");
 		act(() => button().props.onPressIn());
 		act(() => { jest.advanceTimersByTime(paymentMs(4)); });
 		act(() => button().props.onPressOut());
-		expect(words()).not.toContain("Hold it");
 		act(() => tree.update(payment({ affordable: false })));
 		expect(words()).toContain("Needs 4");
 		act(() => tree.update(payment({ flag: true, price: 1 })));

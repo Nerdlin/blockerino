@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from "react";
-import { onRein } from "@/constants/Reins";
+import { onOffer, onRein } from "@/constants/Reins";
 import { Caption, useClean } from "./Reins";
 import { Pressable, Text, View } from "react-native";
 import { AT_ONCE, HUD_GLYPHS, HUD_TONES, PixelFrame, PixelIcon, type HudTone } from "./PixelHud";
@@ -19,7 +19,7 @@ type Props = {
 	icon: ActionIcon; title: string; /** on what, in small letters */ detail?: string; tone: ActionTone; label: string;
 	/** the key that does the same, drawn as a key; `held` when it is to be held */ keys?: string;
 	/** pressed in: held, or the blow is on its way */ active?: boolean; big?: boolean; /** beside another button instead of the middle */ place?: object;
-	/** on a clean screen: what the finger does for it. A blow is a touch, the rest is paid or taken by a pull down */ by?: "tap" | "pull" | -1 | 1;
+	/** on a clean screen: what the finger does for it. A blow is a touch, the rest is paid or taken by a finger that lies still */ by?: "tap" | "pull" | -1 | 1;
 	/** on a clean screen: something else says what to do */ mute?: boolean; /** on a clean screen: the words do not fade while he stands here */ stay?: boolean;
 	testID?: string; onPress?: () => void; onPressIn?: () => void; onPressOut?: () => void; children?: React.ReactNode;
 };
@@ -47,11 +47,18 @@ export function ActionButton(props: Props) {
 		};
 		const off = onRein((rein) => {
 			if (by === "tap") { if (rein.t === "tap") { press(true); press(false); } }
-			else if (by === "pull") { if (rein.t === "pull") press(rein.on); }
+			else if (by === "pull") {
+				if (rein.t === "pull") press(rein.on);
+				// a touch throws one coin, or takes what costs none
+				else if (rein.t === "tap") { press(true); press(false); }
+			}
 			else if (rein.t === "ride") press(rein.dir === by);
 		});
 		return () => { off(); press(false); };
 	}, [clean, by]);
+	// what he cannot pay for does not stop a hand that leads the horse
+	const waits = clean && by === "pull" && tone !== "short";
+	useEffect(() => (waits ? onOffer() : undefined), [waits]);
 	const c = HUD_TONES[TONES[tone]];
 	// the action keeps its name for whoever reads the screen aloud, and a few words for the eyes
 	if (clean) return <>

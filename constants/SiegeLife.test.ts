@@ -1,8 +1,8 @@
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
-import { type Front, freshFront, guardBlow, posts, settleAtDawn, SHIELDS, wears, canPayAt, purchaseAt } from "./CampFront";
+import { type Front, freshFront, guardBlow, pickCoin, posts, tossCoin, settleAtDawn, SHIELDS, wears, canPayAt, purchaseAt } from "./CampFront";
 import { encodeFront, restoreFront } from "./FrontStorage";
 import { campGone, GUARDS, lastGuard } from "./Edge";
-import { houseHire, houseHires, houseStands, plots, treeOf, type Clearing } from "./Frontier";
+import { houseHires, houseStands, plots, treeOf, type Clearing } from "./Frontier";
 import { glowAt, glowTargets } from "./Glow";
 import { gladesOf, standsOf, trunkShift, PLOT_TREES } from "./Wildwood";
 import { SITE } from "./CampLayout";
@@ -23,17 +23,15 @@ describe("the vagrants and the house for hire", () => {
 		expect(campGone({ felled: [one, two] })).toBe(true);
 		expect(lastGuard({ felled: [one, two] }, two)).toBe(false);
 	});
-	it("opens the house behind the new wall, and never leaves the village without hands", () => {
+	it("opens the house behind the new wall: those who look for work come out of it, as many as there are that day", () => {
 		expect(houseStands(bare())).toBe(false);
 		expect(houseStands(bare(32))).toBe(true);
-		const front: Front = { ...freshFront, land: bare(32), strays: [{ key: "crew", tool: "hammer", x: 200 }], squads: [{ side: "west", archers: 3, knight: true, armour: 0 }] };
-		expect(houseHires(front)).toBe(true);
-		const first = houseHire(front);
-		expect(first.strays).toEqual([]);
-		const second = houseHire(first);
-		expect(second.squads![0].archers).toBe(4);
-		expect(houseHires(second)).toBe(false);
-		expect(houseHire(second)).toBe(second);
+		let front: Front = { ...freshFront, land: bare(32) };
+		for (const at of [480, 482]) {
+			expect(houseHires(front)).toBe(true);
+			front = pickCoin(tossCoin(front, at), at, 9);
+		}
+		expect([front.spare, houseHires(front), houseHires(settleAtDawn(front))]).toEqual([2, false, true]);
 	});
 });
 
@@ -76,7 +74,7 @@ describe("the save", () => {
 });
 
 describe("the golden light", () => {
-	const scene = { stands: ["bow" as const], stations: posts(260, 378), tier: 1,  tower: 0, hammer: 1, cold: false, ready: false };
+	const scene = { stands: ["bow" as const], stations: posts(260, 378), tier: 1, tower: 0, cold: false, ready: false };
 	it("falls on the nearest thing for sale, and on the tree of a plot rather than on the plot", () => {
 		const list = glowTargets({ front: freshFront, ...scene });
 		const wall = glowAt(list, plots[5].x)!;
@@ -87,7 +85,7 @@ describe("the golden light", () => {
 	it("moves from the camp to the house, and goes out when there is nobody to hire", () => {
 		const front: Front = { ...freshFront, land: bare(32), strays: [{ key: "crew", tool: "hammer", x: 200 }] };
 		expect(glowAt(glowTargets({ front, ...scene }), SITE.tent)!.lit).toBeUndefined();
-		expect(glowAt(glowTargets({ front: { ...front, strays: [] }, ...scene }), SITE.tent)).toBeUndefined();
+		expect(glowAt(glowTargets({ front: { ...front, vagrants: 0 }, ...scene }), SITE.tent)).toBeUndefined();
 	});
 });
 

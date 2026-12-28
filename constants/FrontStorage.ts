@@ -1,5 +1,7 @@
 import { enterTunnel, raidValid } from "./CaveRaid";
-import { FARM_MASK, PLOT_MASK, plots, RING, settlePlot } from "./Frontier";
+import { FARM_MASK, PLOT_MASK, plots, RING } from "./Frontier";
+import { settleWork, worksValid } from "./Builder";
+import { racksValid, TOOL_MOST } from "./Racks";
 import { knownValid } from "./Chronicle";
 import { guestsValid } from "./Guests";
 import { farmersValid } from "./Farmers";
@@ -76,14 +78,16 @@ function sound(front: Front, marching: number | undefined): boolean {
 	if (!validCoast(front) || !integer(front.credited ?? 0,6) || !validList(front.guides,KEEPERS) ||
 		(front.passenger !== undefined && !KEEPERS.includes(front.passenger)) ||
 		(front.resting !== undefined && (!KEEPERS.includes(front.resting?.guide) || !location(front.resting.x))) ||
-		(front.tools !== undefined && (!integer(front.tools?.bow, 4) || !integer(front.tools.hammer, 2))) ||
+		(front.tools !== undefined && (!integer(front.tools?.bow, TOOL_MOST.bow) || !integer(front.tools.hammer, TOOL_MOST.hammer))) ||
 		!validList(front.blessings,["speed","harvest","shield","charge"]) ||
 		!validList(front.scenes,[...CUTS]) || !validList(front.mounts,MOUNTS) || (front.steed !== undefined && !MOUNTS.includes(front.steed)) ||
 		!Object.entries(front.coasts ?? {}).every(coastValid)) return false;
 	const land = front.land;
 	if (land && (!integer(land.cleared,PLOT_MASK) || !integer(land.built,PLOT_MASK) || (land.built & ~land.cleared) ||
-		(land.job && (!integer(land.job.index,plots.length-1) || !integer(land.job.due))) || (land.axe && (land.job || !integer(land.axe.tree,WOOD.length-1) || !location(land.axe.x) || !integer(land.axe.due))))) return false;
+		(land.job && (!integer(land.job.index,plots.length-1) || !integer(land.job.left ?? 0) || !integer(land.job.due ?? 0))) || (land.axe && (land.job || !integer(land.axe.tree,WOOD.length-1) || !location(land.axe.x) || !integer(land.axe.left ?? 0) || !integer(land.axe.due ?? 0))))) return false;
 	const teams = front.squads ?? [];
+	if (!worksValid(front.works) || !racksValid(front) || (front.tossed !== undefined && (!Array.isArray(front.tossed) || front.tossed.length > VAGRANTS_MOST || !front.tossed.every(location))) ||
+		(front.coming !== undefined && (!Array.isArray(front.coming) || front.coming.length > SPARE_MOST || !front.coming.every(it => !!it && integer(it.since) && location(it.x))))) return false;
 	const hires = front.recruits ?? [];
 	if (!Array.isArray(hires) || hires.length > 3 || hires.some(t => !integer(t))) return false;
 	if (!Array.isArray(teams) || teams.length > 4 || teams.some(s =>
@@ -138,7 +142,7 @@ export function restoreFront(written: string | null, now: number): Front {
 		if (front.assault?.squad) front = { ...front, assault: { ...front.assault, squad: front.squads![marching!] } };
 		// Preserve a chase even if the thief already escaped. The foreground scene
 		// runs the normal loss transaction with both wallets when it mounts.
-		let result = settleLaunch(settlePlot(resolveAssault(finishSword(front, now), now), now), now);
+		let result = settleLaunch(settleWork(resolveAssault(finishSword(front, now), now), now), now);
 		if (result.tunnel && !raidValid(result.tunnel)) result = { ...result, tunnel: enterTunnel() };
 		// the bomb waits on the road where the rider left it
 		if (result.bomb) result = { ...result, convoy: Math.max(BOMB_FROM, result.convoy ?? 0) };

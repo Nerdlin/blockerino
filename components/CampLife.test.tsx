@@ -3,7 +3,9 @@ import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
 import { getAnimatedStyle } from "react-native-reanimated";
 import CampLife, { CampWorldLife } from "./CampLife";
-import { trainingMs, Walker } from "./camp/people";
+import { orderPlot } from "@/constants/Frontier";
+import { TENT_X } from "@/constants/CampWorld";
+import { Walker } from "./camp/people";
 import { squadPostX } from "./camp/military";
 import { RESTING } from "./camp/parts";
 import { FOLK } from "@/constants/CampFolk";
@@ -294,34 +296,61 @@ describe("the people of the wide camp", () => {
 		await act(async () => tree.unmount());
 	});
 
-	it("keeps the man of a stand on screen from day to night and back", async () => {
+	it("keeps the second builder on screen from day to night and back", async () => {
 		let tree!: TestRenderer.ReactTestRenderer;
-		await act(async () => { tree = TestRenderer.create(world({})); });
+		await act(async () => { tree = TestRenderer.create(world({ hammersHeld: 2 })); });
 		await act(async () => { jest.advanceTimersByTime(100); });
-		const first = host(tree, "camp-worker-hammer")[0];
+		const first = host(tree, "camp-mate")[0];
+		expect(first).toBeTruthy();
 		for (const stage of ["walk", "away"] as const) {
-			await act(async () => tree.update(world({ stage, daylight: stage === "away" })));
+			await act(async () => tree.update(world({ hammersHeld: 2, stage, daylight: stage === "away" })));
 			await act(async () => { jest.advanceTimersByTime(3000); });
-			expect(host(tree, "camp-worker-hammer")[0]).toBe(first);
+			expect(host(tree, "camp-mate")[0]).toBe(first);
 		}
 		await act(async () => tree.unmount());
 	}, 60000);
 
-	it("follows each recruit to his post, where he wears the clothes of his trade", async () => {
+	it("draws one archer for every bow, and nobody for a bow on the rack", async () => {
 		let tree!: TestRenderer.ReactTestRenderer;
-		// hired long enough ago for every one of them to have arrived
-		const time = Date.now() - 10 * Math.max(...[0, 1, 2].map(i => trainingMs(i)));
-		await act(async () => { tree = TestRenderer.create(world({ recruits: [time, time + 1, time + 2] })); });
+		await act(async () => { tree = TestRenderer.create(world({ bowsHeld: 5, front: { ...freshFront, rack: { bow: 3 } } })); });
 		await act(async () => { jest.advanceTimersByTime(100); });
-		// the archer is one of the wall's own now; the builder is himself, and the third has no trade until there is a scythe for him
-		expect(host(tree, "camp-recruit-0")).toHaveLength(0);
-		for (const [id, role] of [[1, "builder"], [2, "villager"]] as const) {
-			const sheets = tree.root.findAll(n => n.props?.testID === "camp-recruit-" + id)[0].findAll(n => !!n.props?.sheet && !!n.props?.frame);
-			const worn = sheets.map(n => n.props.sheet);
-			expect(worn.some(sheet => sheet === FOLK.classic[role] || sheet === RESTING.get(FOLK.classic[role]))).toBe(true);
-		}
+		expect(host(tree, "camp-wall-walker")).toHaveLength(5);
 		await act(async () => tree.unmount());
 	});
+
+	it("a vagrant runs for the coin on the grass, and is hired only when he has picked it up", async () => {
+		let tree!: TestRenderer.ReactTestRenderer;
+		const picked: number[] = [], coin = TENT_X - 20;
+		const at = (front: Partial<Front>) => world({ pick: (x: number) => picked.push(x), front: { ...freshFront, ...front } });
+		await act(async () => { tree = TestRenderer.create(at({})); });
+		await act(async () => { jest.advanceTimersByTime(200); });
+		await act(async () => tree.update(at({ tossed: [coin] })));
+		expect([host(tree, "camp-tossed").length, picked]).toEqual([1, []]);
+		await act(async () => { jest.advanceTimersByTime(4000); });
+		expect(picked).toEqual([coin]);
+		await act(async () => tree.update(at({ vagrants: 1, spare: 1, coming: [{ since: Date.now(), x: coin }] })));
+		expect([host(tree, "camp-tossed").length, host(tree, "camp-vagrant").length, host(tree, "camp-spare").length]).toEqual([0, 1, 1]);
+		await act(async () => tree.unmount());
+	});
+
+	it("the hammers ring only while a builder stands before the work, and stop when the night drives him in", async () => {
+		let tree!: TestRenderer.ReactTestRenderer;
+		const told: (string | undefined)[] = [];
+		// a plot beyond the walls
+		const front = orderPlot(freshFront, 3), at = (over: object) => world({ hammersHeld: 1, front, hammer: (key?: string) => told.push(key), ...over });
+		await act(async () => { tree = TestRenderer.create(at({ hammersHeld: 0 })); });
+		await act(async () => { jest.advanceTimersByTime(20000); });
+		expect(told).toEqual([]);
+		await act(async () => tree.update(at({})));
+		await act(async () => { jest.advanceTimersByTime(500); });
+		expect(told).toEqual([]);
+		await act(async () => { jest.advanceTimersByTime(20000); });
+		expect(told).toEqual(["plot3t"]);
+		expect(host(tree, "camp-work-plot")).toHaveLength(1);
+		await act(async () => tree.update(at({ stage: "walk", daylight: false })));
+		expect(told).toEqual(["plot3t", undefined]);
+		await act(async () => tree.unmount());
+	}, 60000);
 
 	it("brings the wall archers down by day and puts them up for the night", async () => {
 		let tree!: TestRenderer.ReactTestRenderer;
@@ -347,25 +376,6 @@ describe("the people of the wide camp", () => {
 
 // reanimated sets up its frame callbacks at import, on the real clock: let that finish before the clock is faked
 beforeAll(() => new Promise(done => setTimeout(done, 100)));
-
-it("sends a new recruit off from the tent in his rags and keeps him on screen until he has changed", async () => {
-	jest.useFakeTimers();
-	let tree!: TestRenderer.ReactTestRenderer;
-	const has = () => tree.root.findAll(n => n.props?.testID === "camp-recruit-2" && typeof n.type === "string").length;
-	// most of his way is behind him: every millisecond of it costs the mocked clock a frame
-	const way = trainingMs(2), left = 4000;
-	try {
-		await act(async () => { tree = TestRenderer.create(<CampWorldLife mill={1} camp={{ earned: 30, levels: { wall: 0, tower: 0, fire: 0, flag: 0 } }} scale={4} heroX={{ value: 300 } as never} gallop={{ value: 0 } as never} recruits={[0, 0, Date.now() - (way - left)]} />); });
-		expect(has()).toBe(1);
-		await act(async () => { jest.advanceTimersByTime(left + 500); });
-		expect(has()).toBe(1);
-		const worn = tree.root.findAll(n => n.props?.testID === "camp-recruit-2")[0].findAll(n => !!n.props?.sheet).map(n => n.props.sheet);
-		expect(worn.some(sheet => sheet === FOLK.classic.villager || sheet === RESTING.get(FOLK.classic.villager))).toBe(true);
-		await act(async () => tree.unmount());
-	} finally {
-		jest.useRealTimers();
-	}
-}, 60000);
 
 it("turns a walker round at once: mirrored or not, never squashed in between", async () => {
 	jest.useFakeTimers();

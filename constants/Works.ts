@@ -18,7 +18,7 @@ export const kindOf = (site: Site): Kind => (WALL_SITES.includes(site) ? "wall" 
 /** The plot a site stands on, or -1 for what belongs to the castle. */
 export const plotOf = (site: Site) => (site[0] === "p" ? Number(site.slice(1)) : -1);
 type Levels = Record<BuildingId, number>;
-type Land = Pick<Front, "land" | "heights">;
+type Land = Pick<Front, "land" | "heights" | "works">;
 
 /**
  * How high it stands. Nothing written down means "as high as the best": that is a camp from before the buildings were
@@ -34,6 +34,9 @@ export function heightOf(front: Land, levels: Levels, site: Site): number {
 	return Math.max(0, Math.min(front.heights?.[site] ?? best, best));
 }
 export const heightsOf = (front: Land, levels: Levels) => Object.fromEntries(SITES.map((site) => [site, heightOf(front, levels, site)])) as Record<Site, number>;
+
+/** The same as it stands today: what is still in its scaffold is as high as it was before. */
+export const standsOf = (front: Land, levels: Levels) => ({ ...heightsOf(front, levels), ...Object.fromEntries((front.works ?? []).flatMap(({ id, from }) => (SITES.includes(id as Site) ? [[id, from]] : []))) }) as Record<Site, number>;
 
 export type Sides = { west: number; east: number };
 /** The inner walls, and the outermost whole ones: those that the raiders meet. */
@@ -82,7 +85,7 @@ export interface KindState {
 	/** how many stand, and how many of them are lower than the best */ count: number; behind: number;
 }
 export function kindState(front: Land, levels: Levels, kind: Kind): KindState {
-	const all = (kind === "wall" ? WALL_SITES : TOWER_SITES).map((site) => heightOf(front, levels, site)).filter((n) => n > 0);
+	const now = standsOf(front, levels), all = (kind === "wall" ? WALL_SITES : TOWER_SITES).map((site) => now[site]).filter((n) => n > 0);
 	const best = levels[kind];
 	return { best, active: all.length ? Math.min(best, ...all) : 0, count: all.length, behind: all.filter((n) => n < best).length };
 }
@@ -109,16 +112,9 @@ export const bonusCamp = <C extends { levels: Levels }>(camp: C, front: Land): C
 
 export type Tool = "bow" | "hammer";
 export const TOOL_COST: Record<Tool, number> = { bow: 2, hammer: 3 };
-/** Men the village has room for with each tool: more archers as the castle grows, and a second builder. */
-export const toolRoom = (tool: Tool, tier: number) => (tool === "hammer" ? 2 : Math.min(4, 1 + Math.floor(tier / 2)));
 /** How many hold one. A camp from before the tools were sold has them by what is built there. */
 export function toolsOf(front: Pick<Front, "tools">, levels: Levels, tool: Tool): number {
 	return front.tools?.[tool] ?? (tool === "hammer" ? Number(levels.wall > 0) : wallArchers(levels));
-}
-export function buyTool(front: Front, levels: Levels, tool: Tool, tier: number): Front {
-	const now = toolsOf(front, levels, tool);
-	if (now >= toolRoom(tool, tier)) return front;
-	return { ...front, tools: { bow: toolsOf(front, levels, "bow"), hammer: toolsOf(front, levels, "hammer"), [tool]: now + 1 } };
 }
 
 // ---- farms --------------------------------------------------------------------------------------------------------------

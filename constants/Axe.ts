@@ -2,7 +2,7 @@ import { caveX, ISLANDS, islandNumber, mineOf, riftSites, SHRINE_X, type Front }
 import { SITE } from "./CampLayout";
 import { FARM_X, KEEP_X, VILLAGE, WORLD_PROPS, type WorldProp } from "./CampWorld";
 import { lastGuard } from "./Edge";
-import { CUT_MS, emptyLand, frontier, overlapsPlot, plots, treeOf, walkMs, type Clearing } from "./Frontier";
+import { CUT_MS, emptyLand, frontier, overlapsPlot, plots, treeOf, type Clearing } from "./Frontier";
 import { hidesPlace } from "./Isles";
 import { UNDERGROWTH } from "./Undergrowth";
 
@@ -102,10 +102,10 @@ export function edgeTrees(front: Isle & Pick<Front, "land">, line: Road): EdgeTr
 /** The nearest of them the rider means. */
 export const TREE_REACH = 2.8;
 
-/** A coin has been paid: the builder goes there and cuts it. */
-export function orderAxe(front: Front, tree: number, x: number, now: number): Front {
+/** A coin has been paid: the tree is marked for the first builder who is free (Builder.ts). */
+export function orderAxe(front: Front, tree: number, x: number): Front {
 	const land = front.land ?? emptyLand;
 	if (land.job || land.axe || land.felled?.includes(tree) || front.bomb || front.sailing || front.assault) return front;
-	return { ...front, land: { ...land, axe: { tree, x, due: now + walkMs(x) + CUT_MS } } };
+	return { ...front, land: { ...land, axe: { tree, x, left: CUT_MS } } };
 }
 export { lastGuard };

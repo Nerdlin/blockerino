@@ -2,6 +2,7 @@ import type { BuildingId } from "./Camp";
 import type { Front } from "./CampFront";
 import { SITE } from "./CampLayout";
 import { borders, HEARTH_X, STANDS } from "./CampWorld";
+import { onRack } from "./Racks";
 import { toolsOf } from "./Works";
 
 // The spirit of the old king meets the rider on the first island and leads him through the first purchases of a campaign:
@@ -19,8 +20,11 @@ const DAYS = 8, EARNED = 80;
 /** What he teaches now; "bye" is his farewell, null is nobody there. */
 export function lesson(front: Front, levels: Record<BuildingId, number>, earned: number): Lesson | "bye" | null {
 	if (front.taught || (front.island ?? 1) > 1 || front.defeated || (front.days ?? 0) >= DAYS || earned >= EARNED) return null;
+	const has = (tool: "bow" | "hammer") => toolsOf(front, levels, tool) + onRack(front, tool) > 0;
+	// a tool hangs on the rack and nobody is there to take it: one more vagrant is wanted
+	const idle = !!front.rack && !front.spare && !front.taking?.length;
 	const left: Record<Lesson, boolean> = {
-		fire: !levels.fire, purse: !((front.chests ?? 0) & 4), recruit: !front.recruits?.length, bow: !toolsOf(front, levels, "bow"), hammer: !toolsOf(front, levels, "hammer"), wall: !levels.wall,
+		fire: !levels.fire, purse: !((front.chests ?? 0) & 4), recruit: !front.recruits?.length || idle, bow: !has("bow"), hammer: !has("hammer"), wall: !levels.wall,
 	};
 	return LESSONS.find((id) => left[id]) ?? "bye";
 }

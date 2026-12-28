@@ -1,6 +1,6 @@
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
 import { clearOfThings, edgeTrees, EDGE, orderAxe, roadOf, standing, TALL } from "./Axe";
-import { besieged, CAVE_GAP, caveX, chart, canHire, canPayAt, damageFront, CHEST_GEMS, wantedDeed, DOCK_HP, dockLeft, dockX, expeditionAction, advanceExpedition, freshFront, gemCost, gems, gemsShort, hireVagrant, ISLANDS, orderAssault, portalX, posts, resolveAssault, ASSAULT_MS, riftSites, ruinX, SAGE_GEMS, seat, setDown, settleAtDawn, SPARE_MOST, VAGRANTS_MOST, vagrantsHere, type Front } from "./CampFront";
+import { besieged, CAVE_GAP, caveX, chart, canHire, canPayAt, damageFront, CHEST_GEMS, wantedDeed, DOCK_HP, dockLeft, dockX, expeditionAction, advanceExpedition, freshFront, gemCost, gems, gemsShort, pickCoin, tossCoin, ISLANDS, orderAssault, portalX, posts, resolveAssault, ASSAULT_MS, riftSites, ruinX, SAGE_GEMS, seat, setDown, settleAtDawn, SPARE_MOST, VAGRANTS_MOST, vagrantsHere, type Front } from "./CampFront";
 import { borders, KEEP_X, WORLD_PROPS } from "./CampWorld";
 import { SHORE_X, SITE } from "./CampLayout";
 import { BOLT, deerPicture, freshDeer, SCARE, stepDeer, type Deer } from "./Deer";
@@ -8,7 +8,8 @@ import { campGone, GUARDS, lastGuard } from "./Edge";
 import { encodeFront, restoreFront } from "./FrontStorage";
 import { GRID } from "./GridArt";
 import { DOCK_FRAMES, isTorn, CONTACT, SWEEP, LASH, lashPose, squadPose, SQUAD_BEAT, thrownTo, within } from "./Lash";
-import { CUT_MS, frontier, orderPlot, plots, postponePlot, resumePlot, settlePlot, walkMs } from "./Frontier";
+import { handsOn, nextTask } from "./Builder";
+import { CUT_MS, sheltered, frontier, orderPlot, plots, settlePlot } from "./Frontier";
 import { lairs, leadFlank, raidParty } from "./Raids";
 import { WOOD } from "./Wildwood";
 
@@ -169,19 +170,22 @@ describe("the fire of the vagrants", () => {
 	it("has two of them, loses one with every coin and gets one back every morning", () => {
 		let front = on();
 		expect(vagrantsHere(front)).toBe(VAGRANTS_MOST);
-		front = hireVagrant(hireVagrant(front, 1), 2);
-		expect([vagrantsHere(front), front.recruits]).toEqual([0, [1, 2]]);
-		expect(hireVagrant(front, 3)).toBe(front);
+		// a coin on the grass hires nobody until it is picked up
+		front = tossCoin(tossCoin(front, 500), 502);
+		expect([vagrantsHere(front), front.spare, front.tossed]).toEqual([2, undefined, [500, 502]]);
+		expect(tossCoin(front, 504)).toBe(front);
+		front = pickCoin(pickCoin(front, 502, 1), 500, 2);
+		expect([vagrantsHere(front), front.spare, front.tossed, front.recruits]).toEqual([0, 2, undefined, [1]]);
+		expect(pickCoin(front, 500, 3)).toBe(front);
+		expect(tossCoin(front, 500)).toBe(front);
 		front = settleAtDawn(front);
 		expect(vagrantsHere(front)).toBe(1);
 		front = settleAtDawn(settleAtDawn(front));
 		expect(vagrantsHere(front)).toBe(VAGRANTS_MOST);
 	});
-	it("fills the empty places first, and keeps a few men in reserve who take the next ones by themselves", () => {
-		let front = on(1, { recruits: [1, 2, 3], strays: [{ key: "crew", tool: "hammer", x: 200 }] });
-		front = hireVagrant(front, 9);
-		expect([front.strays, front.spare]).toEqual([[], undefined]);
-		for (let i = 0; i < SPARE_MOST; i++) front = hireVagrant({ ...front, vagrants: 2 }, 10);
+	it("keeps a few men in reserve, who take the empty places in the morning", () => {
+		let front = on(1);
+		for (let i = 0; i < SPARE_MOST; i++) front = pickCoin(tossCoin({ ...front, vagrants: 2 }, 500), 500, 10);
 		expect(front.spare).toBe(SPARE_MOST);
 		expect(canHire(front)).toBe(false);
 		front = settleAtDawn({ ...front, squads: [{ side: "east", archers: 3, knight: true, armour: 0 }] });
@@ -213,28 +217,26 @@ describe("the axe at the edge of the wood", () => {
 		let front = on(1);
 		const seen = new Set<number>();
 		for (let i = 0; i < 6; i++) {
-			const next = edgeTrees(front, wall).filter((it) => it.x < wall.west)[0], ordered = orderAxe(front, next.tree, next.x, 0);
+			const next = edgeTrees(front, wall).filter((it) => it.x < wall.west)[0], ordered = orderAxe(front, next.tree, next.x);
 			expect(seen.has(next.tree)).toBe(false);
 			seen.add(next.tree);
-			expect(ordered.land!.axe).toMatchObject({ tree: next.tree, due: walkMs(next.x) + CUT_MS });
+			expect(ordered.land!.axe).toMatchObject({ tree: next.tree, left: CUT_MS });
 			// one job at a time
-			expect(orderAxe(ordered, next.tree + 1, 0, 0)).toBe(ordered);
-			expect(orderPlot(ordered, 0, 0)).toBe(ordered);
-			front = settlePlot(ordered, ordered.land!.axe!.due);
+			expect(orderAxe(ordered, next.tree + 1, 0)).toBe(ordered);
+			expect(orderPlot(ordered, 0)).toBe(ordered);
+			front = settlePlot(handsOn(ordered, 0), CUT_MS);
 			expect(front.land!.axe).toBeUndefined();
 			expect(front.land!.felled).toHaveLength(i + 1);
 		}
 		// a plot that is cleared later forgets none of them
-		const plot = orderPlot(front, 1, 0);
-		expect(settlePlot(plot, plot.land!.job!.due).land!.felled).toHaveLength(6);
+		expect(settlePlot(handsOn(orderPlot(front, 1), 0), CUT_MS).land!.felled).toHaveLength(6);
 		expect(restoreFront(encodeFront({ ...front, days: 2 }), 5).land!.felled).toEqual([...seen]);
 		expect(restoreFront(encodeFront({ ...front, days: 2, land: { ...front.land!, felled: [1, 1] } }), 5).land).toBeUndefined();
 	});
 	it("waits for the morning beyond the walls", () => {
-		const it = edgeTrees(on(), wall).find((t) => t.x < wall.west)!, front = orderAxe(on(), it.tree, it.x, 0);
-		const night = postponePlot(front, 100, wall, 60000);
-		expect(night.land!.axe!.due).toBeGreaterThan(60000);
-		expect(resumePlot(night, 500).land!.axe!.due).toBe(500 + walkMs(it.x) + CUT_MS);
+		const it = edgeTrees(on(), wall).find((t) => t.x < wall.west)!, front = orderAxe(on(), it.tree, it.x);
+		expect(nextTask(front, (x) => sheltered(x, wall))).toBeUndefined();
+		expect(nextTask(front)).toMatchObject({ x: it.x, tree: true });
 	});
 	it("never offers what cannot be seen: trees behind a building, a portal or the rock", () => {
 		for (const island of [1, 2, 3, 4, 5]) for (const { x } of standing(on(island), wall)) expect(clearOfThings(x, true, on(island), roadOf(wall))).toBe(true);

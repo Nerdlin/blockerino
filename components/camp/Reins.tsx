@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Platform, StyleSheet, Text, View, type GestureResponderEvent } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
-import { createReins, onRein, tellRein } from "@/constants/Reins";
+import { createReins, offered, onRein, tellRein } from "@/constants/Reins";
 
 /** Is the picture free of plates and buttons? Then it is steered by one finger anywhere on it. */
 export const CleanContext = React.createContext(false);
@@ -9,7 +9,7 @@ export const useClean = () => React.useContext(CleanContext);
 
 /** The sheet of glass over the scene that feels the finger. It lies under everything that can be pressed. */
 export function Reins({ width }: { width: number }) {
-	const [reins] = useState(() => createReins(tellRein));
+	const [reins] = useState(() => createReins(tellRein, offered));
 	const timer = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
 	const stop = () => clearInterval(timer.current);
 	useEffect(() => {

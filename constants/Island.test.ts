@@ -1,8 +1,10 @@
 import {
 	advanceExpedition, bake, BOMB_FROM, BOMB_SPEED, bombTarget, canBake, CONVOY_REACH, convoyStep, convoyWaits, eatLoaves, expeditionAction, freshFront, gems,
-	goodsOf, LOAF_MS, LOAVES_MOST, merchantHere, payTrade, PIER_COINS, pourGoods, TRADE_COINS, TRADE_GIFT, wantsTrade, type Front,
+	goodsOf, LOAF_MS, LOAVES_MOST, merchantHere, payTrade, PIER_COINS, pourGoods, SPARE_MOST, TRADE_COINS, TRADE_GIFT, wantsTrade, type Front,
 } from "./CampFront";
-import { BUILD_MS, emptyLand, farmGrows, orderPlot, plots, settlePlot, travelMs } from "./Frontier";
+import { handsOn } from "./Builder";
+import { SITE } from "./CampLayout";
+import { BUILD_MS, emptyLand, farmGrows, orderPlot, plots, settlePlot } from "./Frontier";
 import { boltAt, boltReaches, BOLT_THROUGH } from "./CampFoes";
 import { canGraze, gustLanding, GUST_REACH, onGrass } from "./CampWorld";
 import { encodeFront, restoreFront } from "./FrontStorage";
@@ -46,14 +48,14 @@ describe("the bakery", () => {
 		let f = baker;
 		for (let i = 0; i < 6; i++) f = bake(f, 1000 + i);
 		expect(f.loaves).toHaveLength(LOAVES_MOST);
-		expect(canBake({ ...baker, recruits: [1, 2, 3] })).toBe(false);
+		expect(canBake({ ...baker, spare: SPARE_MOST })).toBe(false);
 	});
 	it("keeps the loaf on the shelf until its vagrant has come for it", () => {
 		const f = bake(bake(baker, 1000), 3000);
 		expect(eatLoaves(f, 1000 + LOAF_MS - 1)).toBe(f);
 		const one = eatLoaves(f, 1000 + LOAF_MS);
 		expect(one.loaves).toEqual([3000]);
-		expect(one.recruits).toEqual([1000 + LOAF_MS]);
+		expect([one.spare, one.coming]).toEqual([1, [{ since: 1000 + LOAF_MS, x: SITE.bakery }]]);
 		expect(eatLoaves(one, 3000 + LOAF_MS).loaves).toBeUndefined();
 	});
 	it("survives a restart, and the bread is eaten meanwhile", () => {
@@ -61,7 +63,7 @@ describe("the bakery", () => {
 		expect(restoreFront(saved, 2000).loaves).toEqual([1000]);
 		const later = restoreFront(saved, 1000 + LOAF_MS * 2);
 		expect(later.loaves).toBeUndefined();
-		expect(later.recruits).toHaveLength(1);
+		expect(later.spare).toBe(1);
 	});
 });
 
@@ -82,9 +84,9 @@ describe("the farms", () => {
 	it("grow once, from a wheel in the brook to a house of stone", () => {
 		const wheel = front({ land: { ...emptyLand, cleared: bit, built: bit } });
 		expect(farmGrows(wheel.land!, farm)).toBe(true);
-		const built = settlePlot(orderPlot(wheel, farm, 0), travelMs(farm) + BUILD_MS);
+		const built = settlePlot(handsOn(orderPlot(wheel, farm), 0), BUILD_MS);
 		expect(built.land).toMatchObject({ built: bit, manor: bit });
-		expect(orderPlot(built, farm, 0)).toBe(built);
+		expect(orderPlot(built, farm)).toBe(built);
 		expect(restoreFront(encodeFront(built), 1e6).land?.manor).toBe(bit);
 	});
 	it("never grow out of a tower or a wall", () => {

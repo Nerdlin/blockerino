@@ -1,11 +1,11 @@
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
 
-import { advanceExpedition, freshFront, hireVagrant, lostFront, posts, stationAt, STATION_COST, type Front } from "./CampFront";
+import { advanceExpedition, freshFront, lostFront, posts, stationAt, STATION_COST, type Front } from "./CampFront";
 import { SITE, TRADE_X, WAITS } from "./CampLayout";
 import { borders, ENGINE_WIDE, engineAt, KEEP_X, standAt, STANDS, WORLD_PROPS } from "./CampWorld";
 import { hirePrice } from "./Edict";
 import {
-	ARRIVES_MS, atScythes, atWork, buyScythe, cropOf, farmersOf, farmFor, farmLevel, FARMS, freeHands, loseScythe, onFarm, PLACES, placesOn, RACK, roomLeft, SCYTHE_COST, scytheNeeds, settleFarmers, takeScythe, toField, toStall, type Farmer,
+	atScythes, atWork, buyScythe, comesAt, cropOf, farmersOf, farmFor, farmLevel, FARMS, freeHands, loseScythe, onFarm, PLACES, placesOn, RACK, roomLeft, SCYTHE_COST, scytheNeeds, settleFarmers, takeScythe, toField, toStall, type Farmer,
 } from "./Farmers";
 import { encodeFront, restoreFront } from "./FrontStorage";
 import { GRID, GRID_CELL } from "./GridArt";
@@ -45,7 +45,7 @@ describe("the stall of the scythes", () => {
 		expect(SCYTHE_COST).toBeLessThan(STATION_COST.westShield);
 		expect([hirePrice({ edict: "thrift" }, SCYTHE_COST), hirePrice({ endless: { round: 0, vows: ["purse"] } }, SCYTHE_COST)]).toEqual([2, 6]);
 	});
-	it("holds two on its rack, and says why it sells no more", () => {
+	it("holds four on its rack, and says why it sells no more", () => {
 		let front = on({ land: BOTH });
 		expect(scytheNeeds(on(), 0)).toBe("farm");
 		expect(buyScythe(on(), 0).scythes).toBeUndefined();
@@ -62,7 +62,7 @@ describe("the stall of the scythes", () => {
 		expect(prop).toHaveLength(1);
 		expect(prop[0].tier).toBe(FARM_TIER);
 		expect(prop[0].x + prop[0].w / 2).toBeCloseTo(x);
-		// one drawing with the other stalls: two scythes, one, none
+		// one drawing with the other stalls: from four scythes to none
 		expect([GRID["stall-scythe"]!.frames, GRID["stall-scythe"]!.h, GRID["stall-scythe"]!.w]).toEqual([RACK + 1, GRID["stall-bow"]!.h, GRID["stall-bow"]!.w]);
 		expect(STANDS.hammer.x - x).toBeGreaterThanOrEqual(wide - .01);
 		expect(STANDS.hammer.x - x).toBeLessThan(wide + 1);
@@ -83,15 +83,14 @@ describe("the stall of the scythes", () => {
 
 describe("the villager who takes one", () => {
 	it("only who has no trade, and only when he is in the village", () => {
-		const third = on({ recruits: [1, 2, T] });
-		expect([freeHands(on(), T), freeHands(on({ spare: 2 }), T), freeHands(third, T + ARRIVES_MS - 1), freeHands(third, T + ARRIVES_MS)]).toEqual([0, 2, 0, 1]);
-		const front = { ...third, land: BOTH, scythes: 1 };
+		const way = { since: T, x: 500 }, there = comesAt(way), hired = on({ spare: 1, coming: [way] });
+		expect(there).toBeGreaterThan(T + 5000);
+		expect([freeHands(on(), T), freeHands(on({ spare: 2 }), T), freeHands(hired, there - 1), freeHands(hired, there)]).toEqual([0, 2, 0, 1]);
+		const front = { ...hired, land: BOTH, scythes: 1 };
 		expect(takeScythe(front, 1, T)).toBe(front);
-		const took = takeScythe(front, 1, T + ARRIVES_MS);
-		expect(took).toMatchObject({ recruits: [1, 2], farmers: [{ id: 0, farm: "mill", since: T + ARRIVES_MS }] });
-		expect(took.scythes).toBeUndefined();
-		// the next vagrant who is hired is the one without a trade again
-		expect(hireVagrant(took, T + 1e6).recruits).toEqual([1, 2, T + 1e6]);
+		const took = takeScythe(front, 1, there);
+		expect(took).toMatchObject({ farmers: [{ id: 0, farm: "mill", since: there }] });
+		expect([took.scythes, took.spare, took.coming]).toEqual([undefined, undefined, undefined]);
 	});
 	it("goes to the nearest farm with a place: the mill, then the field in the west, then the one in the east", () => {
 		let front = on({ land: BOTH }), order: string[] = [];
@@ -125,7 +124,7 @@ describe("a scythe that is lost", () => {
 	});
 	it("a second blow sends him back to the fire of the vagrants, and a flyer takes him for good", () => {
 		expect(loseScythe(front, 0, 1, "vagrant")).toMatchObject({ vagrants: 1 });
-		expect(loseScythe({ ...front, spare: 3 }, 0, 1, "villager")).toMatchObject({ spare: 3, vagrants: 1 });
+		expect(loseScythe({ ...front, spare: 6 }, 0, 1, "villager")).toMatchObject({ spare: 6, vagrants: 1 });
 		const taken = loseScythe(front, 0, 1, "taken");
 		expect([taken.farmers!.length, taken.spare, taken.vagrants]).toEqual([2, undefined, 0]);
 	});

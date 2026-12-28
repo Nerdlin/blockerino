@@ -5,7 +5,7 @@ import { campSeason, campWeather, FIRST_WINTER, isWinter, SEASON_DAYS } from "./
 import { hpOf, lairs, leadFlank, menace, MOST, raidParty, type Party } from "./Raids";
 import { moonForNight } from "./Siege";
 import { encodeFront, restoreFront } from "./FrontStorage";
-import { plotCost, resumePlot } from "./Frontier";
+import { plotCost } from "./Frontier";
 
 const on = (island: number, here: number, over: Partial<Front> = {}): Front => ({ ...freshFront, island, here, days: here, ...over });
 const night = (island: number, here: number, moon = "ordinary" as Parameters<typeof raidParty>[1]) => raidParty(on(island, here), moon);
@@ -209,13 +209,6 @@ it("takes the walls of an island left alone, never its fields and towers", () =>
 	expect(gateDamage(long, "west", 3, long.wounds!.west!)).toBeGreaterThan(.5);
 	expect(gateDamage(long, "west", 3, long.wounds!.west!)).toBeLessThan(1);
 	expect(restoreFront(encodeFront(long), 0)).toMatchObject({ decay: 5, land: { fallen: 36 } });
-});
-
-it("takes the work up again when the night ends sooner", () => {
-	const front: Front = { ...freshFront, land: { cleared: 0, built: 0, job: { index: 4, due: 90000 } } };
-	expect(resumePlot(front, 1000).land!.job!.due).toBeLessThan(20000);
-	const soon: Front = { ...front, land: { ...front.land!, job: { index: 4, due: 1500 } } };
-	expect(resumePlot(soon, 1000)).toBe(soon);
 });
 
 it("is stronger the longer he stays, on the island and in the world", () => {

@@ -1,5 +1,5 @@
 import type { Front } from "./CampFront";
-import { FARM_X, KEEP_X, STANDS, TENT_X } from "./CampWorld";
+import { FARM_X, KEEP_X, STANDS } from "./CampWorld";
 import { plots } from "./Frontier";
 import { FOLK_RUN } from "./Stride";
 
@@ -12,11 +12,11 @@ export type Farm = "mill" | "p0" | "p3" | "p7" | "p11";
 export const FARMS: readonly Farm[] = ["mill", "p0", "p3", "p7", "p11"];
 /** `id`: his own number as long as he holds the scythe; `since`: when he set out for it. */
 export type Farmer = { id: number; farm: Farm; since: number };
-type Told = Pick<Front, "farmers" | "land" | "recruits" | "spare" | "scythes" | "days">;
+type Told = Pick<Front, "farmers" | "land" | "recruits" | "spare" | "coming" | "scythes" | "days">;
 
 export const SCYTHE_COST = 4;
-/** So many scythes wait on the rack at once. */
-export const RACK = 2;
+/** So many tools hang on a rack at once: scythes, and bows and hammers on theirs (Racks.ts). */
+export const RACK = 4;
 /** Places on a farm of the first level, and on one with a mill or a stone house. */
 export const PLACES = { field: 4, mill: 6 } as const;
 /** `mill`: the level of the farm by the castle. */
@@ -58,32 +58,33 @@ export const buyScythe = (front: Front, mill: number): Front => (scytheNeeds(fro
 
 /** Where a man without a trade waits, by the door of the hall; his pace, and how long he takes up a tool. */
 export const IDLE_X = KEEP_X + 7, FOOT = FOLK_RUN, TAKES_MS = 600;
-const walkMs = (a: number, b: number) => Math.round(Math.abs(a - b) / FOOT * 1000);
-/** The third man who was hired has no trade: when he has come in from the fire of the vagrants. */
-export const ARRIVES_MS = walkMs(TENT_X - 8, IDLE_X) + TAKES_MS;
+export const walkMs = (a: number, b: number) => Math.round(Math.abs(a - b) / FOOT * 1000);
+/** When a man who was hired at `x` has come in to the hall. */
+export const comesAt = (it: { since: number; x: number }) => it.since + walkMs(it.x, IDLE_X);
 /** ms from his first step to the stall, and until he is at work on his field. */
 export const toStall = walkMs(IDLE_X, STANDS.scythe.x);
 export const toField = (farm: Farm) => toStall + TAKES_MS + walkMs(STANDS.scythe.x, farmX(farm));
 export const atWork = (it: Farmer, now: number) => now >= it.since + toField(it.farm);
 
 /** Villagers without a trade who are in the village by now. */
-export const freeHands = (front: Told, now: number) => (front.spare ?? 0) + Number((front.recruits?.length ?? 0) > 2 && now >= front.recruits![2] + ARRIVES_MS);
+export const freeHands = (front: Told, now: number) => Math.max(0, (front.spare ?? 0) - (front.coming?.filter((it) => now < comesAt(it)).length ?? 0));
+/** One of them has something to do now. */
+export function spendHand(front: Front, now: number): Front {
+	const coming = front.coming?.filter((it) => now < comesAt(it));
+	return { ...front, spare: (front.spare ?? 0) - 1 || undefined, coming: coming?.length ? coming : undefined };
+}
 /** One of them sets out for a scythe on the rack, if there is work for him. The same front when there is not. */
 export function takeScythe(front: Front, mill: number, now: number): Front {
 	const farm = farmFor(front, mill);
 	if (!front.scythes || !farm || !freeHands(front, now)) return front;
 	const farmers = farmersOf(front, mill), id = farmers.reduce((most, it) => Math.max(most, it.id), -1) + 1;
-	const { spare = 0 } = front;
-	return {
-		...front, scythes: front.scythes - 1 || undefined, farmers: [...farmers, { id, farm, since: now }],
-		...(spare ? { spare: spare - 1 || undefined } : { recruits: front.recruits!.slice(0, 2) }),
-	};
+	return { ...spendHand(front, now), scythes: front.scythes - 1 || undefined, farmers: [...farmers, { id, farm, since: now }] };
 }
 
 // ---- what becomes of him --------------------------------------------------------------------------------------------------------
 
 /** As many villagers without a trade as the village feeds (CampFront.SPARE_MOST). */
-const IDLE_MOST = 3;
+const IDLE_MOST = 6;
 /**
  * His scythe is gone. "villager": he is one of those who wait for work again. "vagrant": his last coin went as well, and he is back at the
  * fire in the wood while there is room. "taken": a flyer has carried him off.

@@ -27,3 +27,18 @@ it("a short touch is one coin or one blow; a finger taken away by the system is 
 	expect(play((r) => { r.down(300, 100, 0); r.drop(); r.up(50); })).toEqual([]);
 	expect(play((r) => { r.down(300, 100, 0); r.move(340, 100); r.drop(); })).toEqual([{ t: "ride", dir: 1, fast: false }, { t: "ride", dir: 0, fast: false }]);
 });
+describe("where something can be paid for", () => {
+	const at = (act: (reins: ReturnType<typeof createReins>) => void) => { const said: Rein[] = []; act(createReins((rein) => said.push(rein), () => true)); return said; };
+	it("a finger that lies still pays for as long as it lies there", () => {
+		expect(at((r) => { r.down(300, 100, 0); r.rest(HOLD, 700); r.rest(900, 700); r.up(1200); })).toEqual([{ t: "pull", on: true }, { t: "pull", on: false }]);
+	});
+	it("a slide leads the horse away at once, out of the middle of paying too", () => {
+		expect(at((r) => { r.down(300, 100, 0); r.move(300 - SLIDE, 100); r.up(90); })[0]).toEqual({ t: "ride", dir: -1, fast: false });
+		expect(at((r) => { r.down(300, 100, 0); r.rest(HOLD, 700); r.move(300 + FAR, 104); r.up(900); })).toEqual([
+			{ t: "pull", on: true }, { t: "pull", on: false }, { t: "ride", dir: 1, fast: true }, { t: "ride", dir: 0, fast: false },
+		]);
+	});
+	it("the edges of the picture still mean their side", () => {
+		expect(at((r) => { r.down(20, 100, 0); r.rest(HOLD, 700); })).toEqual([{ t: "ride", dir: -1, fast: false }]);
+	});
+});

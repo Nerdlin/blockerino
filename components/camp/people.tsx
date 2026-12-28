@@ -5,6 +5,7 @@ import { useSetAtom } from "jotai";
 import { frontAtom, type Front } from "@/constants/CampFront";
 import { kinOf, plantSize, trunkShift } from "@/constants/Wildwood";
 import { SITE } from "@/constants/CampLayout";
+import type { Task } from "@/constants/Builder";
 import { FOOT, IDLE_X, TAKES_MS, toField, toStall, farmX, type Farm, type Farmer } from "@/constants/Farmers";
 import type { Plant } from "@/constants/ForestArt";
 import type { Season } from "@/siege-engine/scenery";
@@ -18,7 +19,7 @@ import { FrontArt, MarchArt } from "../FrontArt";
 import Svg, { Path } from "react-native-svg";
 import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useFrameCallback, useSharedValue, withDelay, withRepeat, withSequence, withTiming, type SharedValue } from "react-native-reanimated";
 import type { PeopleSheet } from "@/constants/CampPeople";
-import { KEEP_X, FARM_X, TENT_X, hireRoute, HIRE_MS, HIRE_CHANGE_MS, COIN_LAND_MS, STANDS, type Stand } from "@/constants/CampWorld";
+import { KEEP_X, FARM_X, STANDS, type Stand } from "@/constants/CampWorld";
 import { emitFx, watchFx } from "@/siege-engine/fx";
 import { FOLK_RUN, DEER_STRIDE, footStride, runs, legPhase, type Leg } from "@/constants/Stride";
 import { GRID, GRID_CELL } from "@/constants/GridArt";
@@ -27,74 +28,6 @@ import { BOW_DOWN, BREATH, GROUND, HAMMERING, SHOOTING, inBox, PIXELATED, REAPIN
 import { Arrow } from "./arrow";
 import { type GreedStage, BurnPatch } from "./raiders";
 import { type Drops, CoinArt, CoinDrop, Litter } from "./drops";
-
-/** The sheet of whoever covers so many cells in so many ms: he walks or he runs. */
-const paced = (sheet: PeopleSheet, cells: number, ms: number) => runs(cells * 1000 / ms) && RUNNING.get(sheet) || sheet;
-
-/** One successful purchase, one handover. Both sprites share a ground anchor. */
-export function Recruit({ poor, worker, scale, id, rider, start: vagrant }: { poor: PeopleSheet; worker: PeopleSheet; scale: number; id: Stand; rider: number; /** where the vagrant of this stand is standing now */ start?: () => number }) {
-	const route = hireRoute(id, rider);
-	const [from] = React.useState(() => vagrant?.() ?? route.from);
-	const { exchange, job } = route;
-	const elapsed = useSharedValue(0);
-	const frame = useSharedValue(0);
-	useEffect(() => {
-		elapsed.value = withTiming(HIRE_MS, { duration: HIRE_MS, easing: Easing.linear });
-		// the tool is in his hands: a puff of golden sparks, and he is somebody else
-		const change = setTimeout(() => emitFx({ t: "spark", x: exchange }), HIRE_CHANGE_MS);
-		const coin = setTimeout(() => emitFx({ t: "coinBounce", x: exchange, vel: .7 }), COIN_LAND_MS);
-		return () => { clearTimeout(change); clearTimeout(coin); cancelAnimation(elapsed); };
-	}, [elapsed, exchange]);
-	const body = useAnimatedStyle(() => {
-		const time = elapsed.value;
-		const hired = time >= HIRE_CHANGE_MS;
-		const start = hired ? exchange : from;
-		const end = hired ? job : exchange;
-		const progress = hired ? (time - HIRE_CHANGE_MS) / (HIRE_MS - HIRE_CHANGE_MS) : Math.min(1, time / 1050);
-		const x = start + (end - start) * progress;
-		const speed = Math.abs(end - start) / (hired ? HIRE_MS - HIRE_CHANGE_MS : 1050) * 1000;
-		frame.value = progress === 1 ? 0 : Math.floor(Math.abs(x - start) / footStride(speed) * 8) % 8;
-		return { transform: [{ translateX: x * scale }, { scaleX: end < start ? -1 : 1 }] };
-	});
-	const waiting = useAnimatedStyle(() => ({ opacity: elapsed.value < HIRE_CHANGE_MS ? 1 : 0 }));
-	const working = useAnimatedStyle(() => ({ opacity: elapsed.value >= HIRE_CHANGE_MS ? 1 : 0 }));
-	const pose = (sheet: PeopleSheet) => ({
-		left: -sheet.w / (sheet.ppc ?? 6) * scale / 2,
-		top: (GROUND - sheet.h / (sheet.ppc ?? 6)) * scale,
-	});
-	return (
-		<>
-			<StandPay stand={exchange} scale={scale} from={rider} />
-			<Animated.View testID={`camp-handover-${id}`} style={[styles.actor, { width: 0 }, body]}>
-				<Animated.View style={[styles.actor, pose(poor), waiting]}>
-					<SheetView sheet={paced(poor, exchange - from, 1050)} scale={scale} frame={frame} />
-				</Animated.View>
-				<Animated.View style={[styles.actor, pose(worker), working]}>
-					<SheetView sheet={paced(worker, job - exchange, HIRE_MS - HIRE_CHANGE_MS)} scale={scale} frame={frame} />
-				</Animated.View>
-			</Animated.View>
-		</>
-	);
-}
-
-/** Only a confirmed purchase sends a coin to the tool stand. */
-function StandPay({ stand, scale, from }: { stand: number; scale: number; from: number }) {
-	const t = useSharedValue(0);
-	useEffect(() => {
-		t.value = withTiming(HIRE_CHANGE_MS, { duration: HIRE_CHANGE_MS, easing: Easing.linear });
-		return () => cancelAnimation(t);
-	}, [t]);
-	const style = useAnimatedStyle(() => {
-		const flight = Math.min(1, t.value / COIN_LAND_MS);
-		const lift = Math.max(0, (t.value - 1050) / (HIRE_CHANGE_MS - 1050));
-		const height = 0.85 + (1 - flight) * 3.8 + 3 * Math.sin(flight * Math.PI) + lift * 2;
-		return { opacity: t.value < HIRE_CHANGE_MS ? 1 : 0,
-			transform: [{ translateX: (from + (stand - from) * flight - .58) * scale }, { translateY: -height * scale }] };
-	});
-	return (
-		<Animated.View style={[styles.actor, { top: GROUND * scale }, style]}><CoinArt size={7 / 6 * scale} /></Animated.View>
-	);
-}
 
 // ---- One way to walk --------------------------------------------------------------------------------------------
 // Everybody who goes somewhere uses this: he sets out from where he stands, so nobody blinks or jumps when the day turns.
@@ -360,47 +293,6 @@ export function Knocker({ sheet, scale, x, phase, kind = "build", silent = false
 	);
 }
 
-/** Where the first two of the village take up their tools; the third has no trade, and only comes in to the hall (constants/Farmers.ts). */
-const TRAINING = [STANDS.bow.x, STANDS.hammer.x, IDLE_X];
-/** Where the vagrants by the tent wait; the pace of a man who has just been hired. */
-const RECRUIT_FROM = TENT_X - 8;
-const RECRUIT_SPEED = FOOT;
-const CHANGE_MS = TAKES_MS;
-
-const walkMs = (a: number, b: number) => Math.round(Math.abs(a - b) / RECRUIT_SPEED * 1000);
-/** From the coin to his post: to the stand, a change of clothes, and on to where he serves. */
-export const trainingMs = (i: number, post: number = TRAINING[i]) => walkMs(RECRUIT_FROM, TRAINING[i]) + CHANGE_MS + walkMs(TRAINING[i], post);
-
-/** A hired vagrant, followed all the way. The place in his journey comes from the clock, so it survives a remount. */
-export function Recruitee({ time, index, post, home, start, night, poor, role, scale, quiet }: {
-	time: number; index: number; post: number; home: number; start: () => number; night: boolean; poor: PeopleSheet; role: PeopleSheet; scale: number; quiet: boolean;
-}) {
-	const stand = TRAINING[index];
-	const go = walkMs(RECRUIT_FROM, stand);
-	const total = trainingMs(index, post);
-	const phaseAt = (age: number) => age < go ? "go" : age < go + CHANGE_MS ? "change" : age < total ? "post" : "done";
-	const [plan] = React.useState(() => {
-		const age = campNow() - time;
-		const tent = start();
-		const along = (a: number, b: number, k: number) => a + (b - a) * Math.max(0, Math.min(1, k));
-		const at = age < go ? along(tent, stand, age / go) : age < total ? along(stand, post, (age - go - CHANGE_MS) / Math.max(1, total - go - CHANGE_MS)) : post;
-		// the first leg is timed for the usual place by the tent: a man who stood farther off walks a little faster
-		return { at, pace: Math.max(1, Math.abs(tent - stand) / go * 1000) };
-	});
-	const [phase, setPhase] = React.useState(() => phaseAt(campNow() - time));
-	useEffect(() => {
-		const timers = [go, go + CHANGE_MS, total].map(ms => ms - (campNow() - time)).filter(ms => ms > 0)
-			.map(ms => setTimeout(() => setPhase(phaseAt(campNow() - time)), ms + 5));
-		return () => timers.forEach(clearTimeout);
-	}, [time, go, total]);
-	useEffect(() => { if (phase === "change" && index < 2 && !quiet) emitFx({ t: "spark", x: stand }); }, [phase, quiet, stand, index]);
-	const settled = phase === "done";
-	const to = phase === "go" || phase === "change" ? stand : settled && night ? home : post;
-	return <Walker testID={"camp-recruit-" + index} sheet={phase === "go" || phase === "change" ? poor : role} morph={phase === "change" ? role : undefined}
-		scale={scale} quiet={quiet} from={plan.at} to={to} speed={phase === "go" ? plan.pace : settled && night ? FOLK_RUN : RECRUIT_SPEED}
-		roam={settled && !night && index === 2 ? 1.5 : 0} roamSpeed={1.5} />;
-}
-
 export function WinterBush({ x, picked, scale }: { x: number; picked: boolean; scale: number }) {
 	return <View testID="winter-berries" style={[styles.actor, { left: (x - 1) * scale, top: (GROUND - 3.75) * scale }]}>
 		<View style={{opacity: picked ? .42 : 1}}><FrontArt name="berries" height={3.75 * scale}/></View>
@@ -516,17 +408,17 @@ export function Refugee({x,tool,sheet,quiet,scale,returned}:{x:number;tool:Stand
  </>;
 }
 
-/** The pace `orderPlot` counts on (constants/Frontier.ts). */
+/** He runs to his work. */
 const CREW_SPEED = FOLK_RUN;
 
 type WorkProps = Omit<React.ComponentProps<typeof CoinDrop>, "x"> & {
-	sheet: PeopleSheet; island: number; season: Season; sites: number[]; stage: GreedStage; side: "left" | "right"; westOnly: boolean;
+	sheet: PeopleSheet; island: number; season: Season; stage: GreedStage; side: "left" | "right"; westOnly: boolean;
 	/** it is getting dark: nobody goes to the grove any more */ dusk: boolean; /** where he stands behind the wall of each side; by the keep when that is lost */ cover: { west: number; east: number };
-	/** the foot of each wall, where he mends it */ mendAt: { west: number; east: number }; westWear: number; eastWear: number; repairWall?: (side: "west" | "east") => void; /** the plot or the tree that is paid for */ marked?: { x: number; tree: boolean };
+	/** the foot of each wall, where he mends it */ mendAt: { west: number; east: number }; westWear: number; eastWear: number; repairWall?: (side: "west" | "east") => void; /** what is paid for and comes next (constants/Builder.ts) */ marked?: Task; /** he stands before it and begins with `key`; without one he has let go of his work */ hammer?: (key?: string) => void;
 };
 
 /** A single foreman: paid work first, then the wall the night is coming for, then the grove, then a stroll by the gate. */
-export function WorkCrew({ x, island, season, logging, sites, stage, side, dusk, cover, mendAt, westOnly, westWear, eastWear, repairWall, marked, sheet, ...drops }: WorkProps & {x:SharedValue<number>;logging:boolean}) {
+export function WorkCrew({ x, island, season, logging, stage, side, dusk, cover, mendAt, westOnly, westWear, eastWear, repairWall, marked, hammer, sheet, ...drops }: WorkProps & {x:SharedValue<number>;logging:boolean}) {
 	const { scale, quiet } = drops;
 	const [cut, setCut] = React.useState(false);
 	const [at, setAt] = React.useState<number>();
@@ -539,12 +431,13 @@ export function WorkCrew({ x, island, season, logging, sites, stage, side, dusk,
 	const siege = stage === "attack" && damaged > 0 && damaged < 1;
 	/** in the morning he goes round the walls the night has hurt */
 	const hurt = stage === "away" && !dusk ? westWear > 0 ? "west" : eastWear > 0 ? "east" : undefined : undefined;
-	const broken = siege ? wall : marked || sites.length ? undefined : hurt;
+	const broken = siege ? wall : marked ? undefined : hurt;
 	const repair = !!broken;
-	const job = repair ? "repair" : marked ? "plot" : wall ? "march" : sites.length ? "build" : logging && !cut && !dusk ? "fell" : "shelter";
-	const gatePost = westOnly ? cover.west : cover.east;
+	const job = repair ? "repair" : marked ? "plot" : wall ? "march" : logging && !cut && !dusk ? "fell" : "shelter";
+	// by day he waits in the middle of the village, by the stall of the hammers: it is as far to either side
+	const gatePost = !dusk && stage === "away" ? STANDS.hammer.x - 8 : westOnly ? cover.west : cover.east;
 	const target = job === "repair" ? mendAt[broken!] : job === "march" ? cover[wall!]
-		: job === "plot" ? marked!.x - 2 : job === "build" ? sites[0] + 3 : job === "fell" ? GROVE - 3 : gatePost;
+		: job === "plot" ? marked!.x - 2 : job === "fell" ? GROVE - 3 : gatePost;
 	// where he has got to; forgotten as soon as he is wanted elsewhere, so he can never start work from afar
 	const there = at === target;
 	if (at !== undefined && !there) setAt(undefined);
@@ -553,6 +446,12 @@ export function WorkCrew({ x, island, season, logging, sites, stage, side, dusk,
 		const hammer = setInterval(() => repairWall(broken), 1100);
 		return () => clearInterval(hammer);
 	}, [there, broken, repairWall]);
+	// the clock of the work goes only while he stands there: nothing here is built without him
+	const key = job === "plot" && there ? marked!.key : undefined, runs = marked?.due !== undefined;
+	const strike = React.useRef(hammer);
+	strike.current = hammer;
+	useEffect(() => { if (key && !runs) strike.current?.(key); }, [key, runs]);
+	useEffect(() => { if (key) return () => strike.current?.(); }, [key]);
 	useEffect(() => {
 		if (stage === "die") setCut(false);
 	}, [stage]);
@@ -562,7 +461,7 @@ export function WorkCrew({ x, island, season, logging, sites, stage, side, dusk,
 		return () => clearTimeout(chop);
 	}, [job, there]);
 	const grove = kinOf("fir-lean", island);
-	const working = there && !quiet && (job === "repair" || job === "plot" || job === "build" || job === "fell");
+	const working = there && !quiet && (job === "repair" || job === "plot" || job === "fell");
 	return <>
 		{logging && cut && <Spot name="stump" season={season} x={GROVE} scale={scale} tag={siegeTag({ siege: "back" })} />}
 		{logging && (cut ? <Toppling testID="camp-timber" plant={grove} x={GROVE} way={1} {...{ season, scale, quiet }} />
@@ -577,14 +476,13 @@ export function WorkCrew({ x, island, season, logging, sites, stage, side, dusk,
 	</>;
 }
 
-/** Whoever comes to help the foreman: from the keep to the far side of the work. At dusk he runs behind the wall, to `cover`. */
-export function Mate({ sheet, scale, at, quiet, cover }: { sheet: PeopleSheet; scale: number; at: number; quiet: boolean; cover?: number }) {
-	const from = Math.abs(at - SITE.keep) < 60 ? SITE.keep : at < SITE.keep ? at + 44 : at - 44;
-	const x = useSharedValue(quiet ? at : from);
-	const [there, setThere] = React.useState(quiet);
-	if (cover !== undefined) return <Walker testID="camp-mate" x={x} sheet={sheet} scale={scale} quiet={quiet} to={cover} speed={FOLK_RUN} />;
-	return there && !quiet ? <View testID="camp-mate" style={StyleSheet.absoluteFill}><Knocker sheet={sheet} scale={scale} x={at - 2} phase={.45} /></View>
-		: <Walker testID="camp-mate" x={x} sheet={sheet} scale={scale} quiet={quiet} to={at} speed={CREW_SPEED} onArrive={() => setThere(true)} />;
+/** Another builder of the village: he helps the foreman at `at`, and waits at `rest` while there is nothing to raise. */
+export function Mate({ who, sheet, scale, at, rest, from, quiet }: { who?: React.ComponentProps<typeof Walker>["who"]; sheet: PeopleSheet; scale: number; at?: number; rest: number; from?: number; quiet: boolean }) {
+	const to = at ?? rest, x = useSharedValue(from ?? to);
+	const [there, setThere] = React.useState<number>();
+	if (there !== undefined && there !== at) setThere(undefined);
+	return at !== undefined && there === at ? <View testID="camp-mate" style={StyleSheet.absoluteFill}><Knocker sheet={sheet} scale={scale} x={at - 2} phase={.45} /></View>
+		: <Walker testID="camp-mate" who={who} x={x} sheet={sheet} scale={scale} quiet={quiet} to={to} speed={CREW_SPEED} roam={at === undefined ? 1.2 : 0} roamSpeed={1.4} pause={2600} onArrive={() => { if (at !== undefined) setThere(at); }} />;
 }
 
 /** The wolf is out hunting: `caught` is told where he brought it down. */

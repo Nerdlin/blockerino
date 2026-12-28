@@ -106,7 +106,11 @@ export type Front = {
 	/** he has won the war once: the Endless Siege is open to him (Endless.ts); the one he is in */ crowned?: true; endless?: import("./Endless").Endless;
 	/** who works on which farm, and the scythes that wait on the rack for somebody (Farmers.ts) */ farmers?: import("./Farmers").Farmer[]; scythes?: number;
 	/** the edict of this winter (Edict.ts) */ edict?: import("./Edict").Edict;
-	/** hired men the village has no work for yet: they wait by the castle for the first place that falls free */ spare?: number;
+	/** hired men the village has no work for yet: they wait by the castle for a tool on a rack (Racks.ts) or the first place that falls free */ spare?: number;
+	/** the last of them, still on their way from the coin they were given: since when, and from where */ coming?: { since: number; x: number }[];
+	/** coins thrown down before the vagrants, where each lies until one of them has picked it up */ tossed?: number[];
+	/** bows and hammers that hang on the racks, and who is on his way to one (Racks.ts); the people of an old camp have been counted */ rack?: { bow?: number; hammer?: number }; taking?: import("./Racks").Taking[]; folk?: 1;
+	/** what is paid for and waits for a builder, or is being raised by him (Builder.ts) */ works?: import("./Builder").Work[];
 	hermit?: "riding" | "tower";
 	/** a hermit who was set down on the way: he waits right there for a coin */ resting?: { guide: Guide; x: number };
 	blessed?: boolean;
@@ -244,7 +248,7 @@ export function expeditionAction(front: Front, spot: Landmark | null, tower: num
 		case "heart": return !front.hp.east && ready && islandNumber(front.island) === ISLANDS.length ? "heart" : null;
 		case "stocks": return front.boat || front.launch || (front.ship ?? 0) >= SHIP_COINS ? null : "ship";
 		case "mine": return mineOf(front) && (front.mine ?? 0) < mineOf(front)!.coins ? "mine" : null;
-		case "bell": case "boat": return front.pier ? "pier" : !front.boat || front.assault || front.land?.job || front.land?.axe ? null : front.bell ? "sail" : spot === "bell" ? "bell" : null;
+		case "bell": case "boat": return front.pier ? "pier" : !front.boat || front.assault || front.land?.job || front.land?.axe || front.works?.length ? null : front.bell ? "sail" : spot === "bell" ? "bell" : null;
 		default: return null;
 	}
 }
@@ -379,7 +383,7 @@ export const LOAVES_MOST = 3;
 export const LOAF_MS = 23000;
 const shortOf = (front: Front) => front.squads?.findIndex(s => s !== front.assault?.squad && s.archers < 4) ?? -1;
 /** Is there work for so many more people? */
-const places = (front: Front) => Math.max(0, 3 - (front.recruits?.length ?? 0)) + (front.strays?.length ?? 0)
+const places = (front: Front) => Math.max(0, SPARE_MOST - (front.spare ?? 0)) + (front.strays?.length ?? 0)
 	+ (front.squads ?? []).reduce((n, s) => n + (s === front.assault?.squad ? 0 : 4 - s.archers), 0);
 export const canBake = (front: Front) => trained(front, "baker") && (front.loaves?.length ?? 0) < Math.min(LOAVES_MOST, places(front));
 /** Why the oven is cold: the loaves are out already, or there is nobody to bake for. */
@@ -391,8 +395,8 @@ export function eatLoaves(front: Front, now: number): Front {
 	let next = front;
 	for (const baked of loaves) if (!left.includes(baked)) {
 		const at = shortOf(next);
-		// he sets out for his place from the shelf, at the hour he came to it
-		if ((next.recruits?.length ?? 0) < 3) next = { ...next, recruits: [...(next.recruits ?? []), baked + LOAF_MS] };
+		// he sets out from the shelf, at the hour he came to it
+		if ((next.spare ?? 0) < SPARE_MOST) next = welcome(next, baked + LOAF_MS, SITE.bakery);
 		else if (next.strays?.length) next = { ...next, strays: next.strays.slice(1) };
 		else if (at >= 0) next = { ...next, squads: next.squads!.map((s, i) => i === at ? { ...s, archers: s.archers + 1 } : s) };
 	}
@@ -403,10 +407,18 @@ export function eatLoaves(front: Front, now: number): Front {
 // Two of them at most sit by the fire in the eastern wood, and every morning one more comes, for as long as the trees that hide
 // their camp stand (Edge.ts). Whoever is hired takes the first work there is; with none to do he waits by the castle.
 
-export const VAGRANTS_MOST = 2, SPARE_MOST = 3;
-export const vagrantsHere = (front: Pick<Front, "vagrants" | "land">) => (campGone(front.land) ? 0 : Math.min(VAGRANTS_MOST, front.vagrants ?? VAGRANTS_MOST));
-/** Is there anything for one more man to do, or room by the castle to wait for it? */
-export const canHire = (front: Front) => (front.recruits?.length ?? 0) < 3 || !!front.strays?.length || shortOf(front) >= 0 || (front.spare ?? 0) < SPARE_MOST;
+export const VAGRANTS_MOST = 2, SPARE_MOST = 6;
+/** Those who look for work today, by their fire or at the house that stands there later. */
+export const seekers = (front: Pick<Front, "vagrants">) => Math.min(VAGRANTS_MOST, front.vagrants ?? VAGRANTS_MOST);
+export const vagrantsHere = (front: Pick<Front, "vagrants" | "land">) => (campGone(front.land) ? 0 : seekers(front));
+/** Is there room by the castle for one more man? */
+export const canHire = (front: Front) => (front.spare ?? 0) + (front.tossed?.length ?? 0) < SPARE_MOST;
+/** Somebody there who has not been thrown a coin yet, and room for him. */
+export const hireable = (front: Front) => seekers(front) > (front.tossed?.length ?? 0) && canHire(front);
+/** One more villager without a trade, on his way to the castle from `x`. */
+const welcome = (front: Front, since: number, x: number): Front => ({
+	...front, recruits: front.recruits?.length ? front.recruits : [since], spare: (front.spare ?? 0) + 1, coming: [...(front.coming ?? []), { since, x: Math.round(x * 10) / 10 }].slice(-SPARE_MOST),
+});
 /** The men who wait take the places that have fallen free. */
 export function fillPlaces(front: Front): Front {
 	let next = front;
@@ -418,12 +430,14 @@ export function fillPlaces(front: Front): Front {
 	}
 	return next;
 }
-/** One of them takes the coin and comes along. */
-export function hireVagrant(front: Front, now: number): Front {
-	const left = vagrantsHere(front);
-	if (!left || !canHire(front)) return front;
-	const next: Front = { ...front, vagrants: left - 1 };
-	return (front.recruits?.length ?? 0) < 3 ? { ...next, recruits: [...(front.recruits ?? []), now] } : fillPlaces({ ...next, spare: (front.spare ?? 0) + 1 });
+/** The king throws a coin on the ground at `x`. Nobody is hired by that alone: somebody has to see it, run there and pick it up. */
+export const tossCoin = (front: Front, x: number): Front => (hireable(front) ? { ...front, tossed: [...(front.tossed ?? []), Math.round(x * 10) / 10] } : front);
+/** One of them has picked it up: he is a villager now, and comes along. */
+export function pickCoin(front: Front, x: number, now: number): Front {
+	const at = front.tossed?.indexOf(x) ?? -1;
+	if (at < 0) return front;
+	const left = front.tossed!.filter((_, i) => i !== at);
+	return welcome({ ...front, vagrants: Math.max(0, seekers(front) - 1), tossed: left.length ? left : undefined }, now, x);
 }
 /** The morning has brought one more to the fire. */
 const arrive = (front: Front): Front => (front.vagrants === undefined || front.vagrants >= VAGRANTS_MOST ? front : { ...front, vagrants: front.vagrants + 1 });
@@ -559,7 +573,7 @@ export function crossSea(f:Front):Front{
   ...(prior?only(prior,ISLE_OWN):{}),...(prior?.runes?{runes:standing(prior.runes,land)}:{})};
 }
 /** What stays behind on an island, and what goes along with him over the sea, beside all that is named above. */
-const ISLE_OWN=["runes","doctrines","monolith","altar","crypt"] as const, KINGS_OWN=["scenes","skill","supply","cards","shards","dark","light","colossus","dues","spare","known","guest","visit","song","edict","crowned","endless","scythes"] as const;
+const ISLE_OWN=["runes","doctrines","monolith","altar","crypt"] as const, KINGS_OWN=["scenes","skill","supply","cards","shards","dark","light","colossus","dues","spare","known","guest","visit","song","edict","crowned","endless","scythes","rack","taking","folk"] as const;
 function only<T extends object,K extends keyof T>(from:T,keys:readonly K[]):Pick<T,K>{
  return Object.fromEntries(keys.filter(key=>from[key]!==undefined).map(key=>[key,from[key]])) as Pick<T,K>;
 }
