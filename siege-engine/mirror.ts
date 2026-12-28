@@ -3,6 +3,7 @@ import { ID, around, boxOf, cut, invert, mul, parseColor, parseOrigin, parseTran
 import { LAYERS, PIX, px, SIEGE_CONFIG, type LightKind } from "./config";
 import { FIELD_STEPS, SWAY, type Baker, type Crop } from "./baker";
 import { EFFECT_POOLS } from "./effects";
+import { grazingFrame } from "@/constants/Grazing";
 import { richAt, strideFrame, windAt, type HeroMotion } from "./sim";
 import type { Texture } from "pixi.js";
 
@@ -250,7 +251,16 @@ export class Mirror {
 				const pose = (name: string) => Array.from(node.el.parentElement?.children ?? []).find((c) => (c as HTMLElement).dataset.siege === name);
 				const has = (name: string) => !!pose(name);
 				// a pose met for the first time is still loading: until it has come he keeps the one he had, or he would be gone for a moment
-				const come = (name: string) => { const el = pose(name); return !!el && Array.from(el.querySelectorAll("img")).every((img) => this.baker.source(img.src)); };
+				const come = (name: string) => {
+					const el = pose(name);
+					const layers = el && this.nodes.get(el)?.children;
+					// On a pose change the wrappers may mount before their strips. Check the
+					// same dimensions and sources that stacked() will actually draw.
+					return !!layers?.length && layers.every(layer => {
+						const window = layer.children[0], strip = window?.children[0];
+						return window?.w > 0 && strip?.kind === "image" && strip.w > 0 && strip.h > 0 && !!strip.url && !!this.baker.source(strip.url);
+					});
+				};
 				const gait = shot.hero?.gait ?? "idle";
 				// a beat of the wings is seen whatever he is doing
 				const show = come("hero-flap") ? "hero-flap" : gait === "idle" && come("hero-graze") ? "hero-graze" : gait === "idle" && come("hero-idle") ? "hero-idle" : gait === "gallop" && come("hero-run") ? "hero-run" : "hero-walk";
@@ -313,7 +323,7 @@ export class Mirror {
 		if (kind === "hero-graze") {
 			// the head goes down once, then it crops the grass round and round
 			const age = shot.time - (this.grazedFrom ?? shot.time);
-			const frame = shot.still ? 3 : age < 0.39 ? Math.floor(age / 0.13) : 3 + (Math.floor((age - 0.39) / 0.15) % 5);
+			const frame = shot.still ? 3 : grazingFrame(age * 1000);
 			return Math.min(frames - 1, frame);
 		}
 		if (h.gait === "idle") return 0;
@@ -441,7 +451,7 @@ export class Mirror {
 		if (ctx.wind && !shot.still) {
 			const W = SIEGE_CONFIG.wind;
 			if (field) wind = Math.floor(shot.time * 7) % FIELD_STEPS;
-			else wind = Math.max(-SWAY, Math.min(SWAY, Math.round(W.bushPixels * shot.gust * windAt(shot.time, x + shot.camera, ctx.seed))));
+			else wind = Math.max(-SWAY, Math.min(SWAY, Math.round(W.bushPixels * (shot.gust * .72 + windAt(shot.time, x + shot.camera, ctx.seed) * .32))));
 		}
 		{
 			const lit = this.golden(x, w, ctx, shot);
@@ -455,7 +465,7 @@ export class Mirror {
 				const at = eyeIn(url, crop);
 				if (at) this.shines.push({ texture: this.baker.eye(), x: x + (m[0] < 0 ? w - at[0] - EYE.w : at[0]), y: y + at[1], flip: false, alpha: alpha * shot.dark });
 			}
-			if (texture) this.items.push({ layer: ctx.layer, texture, x: x - pad, y, w: texture.width, h, flip: m[0] < 0, tilt: null, tint, alpha, foe, ...(breathes || (ctx.hero && shot.heaves) ? { dip: Math.max(1, Math.round(h * (1 - squash))) } : {}) });
+			if (texture) this.items.push({ layer: ctx.layer, texture, x: x - pad, y, w: texture.width, h, flip: m[0] < 0, tilt: null, tint, alpha, foe, ...(ctx.hero === "hero-graze" && !shot.still && Math.sin(shot.time * 2.3) > .55 ? { dip: 1 } : breathes || (ctx.hero && shot.heaves) ? { dip: Math.max(1, Math.round(h * (1 - squash))) } : {}) });
 		}
 		if (ctx.light?.kind === "window") {
 			if (ctx.light.done) return;

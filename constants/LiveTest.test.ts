@@ -277,7 +277,8 @@ describe("a deer", () => {
 			expect(d.way).toBe(way);
 			expect(d.pace).toBeLessThanOrEqual(BOLT);
 		}
-		// from afar he does not mind
+		// A moving rider draws his eye just before escape. A distant stationary rider does not.
+		expect(stepDeer(freshDeer(150), 16, { ...wood, rider: 150 - SCARE - 1, speed: 5 })).toMatchObject({ mode: "look", way: -1, pace: 0 });
 		expect(stepDeer(freshDeer(150), 16, { ...wood, rider: 150 - SCARE - 1 }).mode).toBe("graze");
 	});
 	it("stops when he is out of reach and looks back", () => {

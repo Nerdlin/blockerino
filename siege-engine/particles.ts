@@ -21,6 +21,9 @@ export type AirInput = {
 	blood?: boolean;
 	/** how deep in the wood the middle of the view is, 0..1 */
 	wood?: number;
+	/** Nearest visible crown ahead, in sixths. Null when the road is clear. */
+	crown?: { x: number; y: number } | null;
+	wet?: number;
 };
 /** soft gold-green of a firefly */
 const FIREFLIES = [0xd8e86a, 0xc2e064, 0x9fd45a];
@@ -77,6 +80,8 @@ export class Particles {
 		if (i.hoof) this.hooves(i, i.hoof);
 		else this.lastSpeed = 0;
 		this.breathe(i);
+		if (i.weather === "clear" && i.crown && (i.wet ?? 0) > .1 && this.dust.length < 90 && r() < i.dt * 2)
+			this.dust.push({ x: i.crown.x + (r() - .5) * 26, y: i.crown.y, vx: i.wind * 5, vy: 48, age: 0, life: Math.max(.1, (i.ground - i.crown.y) / 70), w: 1, h: 2, color: 0xb1d0d8, alpha: .7 });
 		for (const list of [this.puffs, this.gold]) for (const p of list) {
 			p.age += i.dt;
 			if (list === this.gold) p.vy += 60 * i.dt;
@@ -167,7 +172,12 @@ export class Particles {
 		for (const f of this.flies) {
 			f.age += i.dt;
 			const s = f.seed * 40;
-			f.x += Math.sin(f.age * 0.5 + s) * 4 * i.dt;
+			// A damped offset returns to the same drifting patch after a rider passes.
+			const dx = i.hoof ? f.x - i.hoof.x : Infinity;
+			const flee = i.hoof && i.hoof.gait !== "idle" ? Math.max(0, 1 - Math.abs(dx) / 26) : 0;
+			const offset = f.vx;
+			f.vx += (flee * (dx < 0 ? -15 : 15) - offset) * Math.min(1, i.dt * (flee ? 9 : 1.7));
+			f.x += f.vx - offset + Math.sin(f.age * 0.5 + s) * 4 * i.dt;
 			f.x = i.left - 12 + ((((f.x - i.left + 12) % span) + span) % span);
 			f.y = Math.max(i.ground - 46, Math.min(i.ground - 3, f.y + Math.cos(f.age * 0.7 + s * 2) * 3.5 * i.dt));
 			f.color = FIREFLIES[Math.floor(f.seed * FIREFLIES.length)];
@@ -183,25 +193,31 @@ export class Particles {
 		this.flockRest = Math.max(0, this.flockRest - i.dt);
 		for (const b of this.birds) {
 			b.t += i.dt;
-			b.vy -= 4 * i.dt;
-			b.x += b.vx * i.dt;
+			if (b.t < 0) continue;
+			const glide = b.t > .55 && Math.sin(b.t * 4 + b.seed * 9) > .45;
+			const far = b.seed > .68;
+			b.alpha = far ? Math.max(0, 1 - b.t / 2.4) : 1;
+			b.vy += ((glide ? 3 : -18 - b.seed * 14) - b.vy) * i.dt * 3;
+			b.x += (b.vx * (far ? .62 : 1) + i.wind * 6) * i.dt;
 			b.y += b.vy * i.dt;
-			// ten beats of the wings a second, each bird in its own time
-			b.age = (b.t * 10 + b.seed) % 1;
+			b.age = glide ? .32 : (b.age + i.dt * (b.t < .48 ? 7.5 : 4.2 + b.seed * 1.6)) % 1;
 		}
-		if (this.birds.length) this.birds = this.birds.filter((b) => b.y > -8 && b.x > i.left - 60 && b.x < i.left + i.width + 60 && b.t < 9);
+		if (this.birds.length) this.birds = this.birds.filter((b) => (b.seed <= .68 || b.t < 2.4) && b.y > -8 && b.x > i.left - 60 && b.x < i.left + i.width + 60 && b.t < 9);
 		const speed = h ? Math.abs(h.speed) : 0;
 		if (!h || speed > 60 || (h.gait !== "trot" && h.gait !== "gallop")) return;
 		if (i.cave || i.blood || i.weather !== "clear" || i.day < 0.7 || (i.wood ?? 0) <= 0.4) return;
 		this.ridden += speed * i.dt;
 		if (this.ridden < 20) return;
 		this.ridden = 0;
-		if (this.flockRest || r() >= (i.season === "winter" ? 1 / 9 : 1 / 3)) return;
+		if (i.crown === null || this.flockRest || r() >= (i.season === "winter" ? 1 / 9 : 1 / 3)) return;
 		this.flockRest = FLOCK_REST;
-		const way = Math.sign(h.speed), x = h.x + way * (45 + r() * 45), high = 70 + r() * 30;
+		const way = Math.sign(h.speed), x = i.crown?.x ?? h.x + way * (45 + r() * 45), high = i.crown ? i.ground - i.crown.y : 70 + r() * 30;
+		let delay = 0;
 		const color = i.day > 0.85 ? 0x3a3f4c : 0x4a3438;
-		for (let n = 2 + Math.floor(r() * 3); n > 0 && this.birds.length < FLOCK_MOST; n--)
-			this.birds.push({ x: x + (r() - 0.5) * 18, y: i.ground - high - r() * 10, vx: way * (8 + r() * 62) - (r() < 0.25 ? way * 30 : 0), vy: -(26 + r() * 30), age: 0, life: 1, w: 1, h: 1, color, alpha: 1, art: "bird", flip: false, seed: r(), t: 0 });
+		for (let n = 2 + Math.floor(r() * 3); n > 0 && this.birds.length < FLOCK_MOST; n--) {
+			this.birds.push({ x: x + (r() - 0.5) * 18, y: i.ground - high - r() * 10, vx: way * (8 + r() * 62) - (r() < 0.25 ? way * 30 : 0), vy: -(26 + r() * 30), age: 0, life: 1, w: 1, h: 1, color, alpha: delay ? 0 : 1, art: "bird", flip: false, seed: r(), t: -delay });
+			delay += .05 + r() * .13;
+		}
 		for (const b of this.birds) b.flip = b.vx < 0;
 		const leaves = LEAVES[i.season].length ? LEAVES[i.season] : [0x8a6a4a];
 		for (let n = 4 + Math.floor(r() * 3); n > 0; n--)
@@ -225,7 +241,8 @@ export class Particles {
 		if (speed > 60) { this.lastSpeed = 0; return; }
 		this.lastSpeed = h.speed;
 		this.braked = Math.max(0, this.braked - i.dt);
-		const color = i.season === "winter" || i.weather === "snow" ? 0xe8f0fa : i.cave ? 0x6d5a78 : 0xb59a72;
+		const wet = !i.cave && i.season !== "winter" && (i.weather === "rain" || (i.wet ?? 0) > .4);
+		const color = wet ? 0xa5c3d0 : i.season === "winter" || i.weather === "snow" ? 0xe8f0fa : i.cave ? 0x6d5a78 : 0xb59a72;
 		const speck = (x: number, vx: number, vy: number, life: number, w: number) => this.dust.push({ x, y: i.ground - 1, vx, vy, age: 0, life, w, h: 1, color, alpha: 1 });
 		/** a clod turned up by a hoof, and the dust that rolls after it */
 		const roll = (x: number, vx: number, art: ArtId, life: number) => this.puffs.push({ x, y: i.ground, vx, vy: 0, age: 0, life, w: 1, h: 1, color, alpha: 1, art, flip: vx < 0 });
@@ -233,14 +250,15 @@ export class Particles {
 		if (fall !== this.pace && (h.gait === "trot" || h.gait === "gallop")) {
 			const way = -Math.sign(h.speed);
 			for (let n = h.gait === "gallop" ? 3 : 1; n > 0; n--) speck(h.x + way * (4 + r() * 8), way * (4 + r() * 10), -5 - r() * 9, 0.4 + r() * 0.4, r() < 0.4 ? 2 : 1);
-			if (h.gait === "gallop") roll(h.x + way * (7 + r() * 5), way * (8 + r() * 8), r() < 0.5 ? "scuff7" : "scuff12", 0.42 + r() * 0.14);
+			if (wet) speck(h.x + way * 6, way * 12, -22, .28, 1);
+			else if (h.gait === "gallop") roll(h.x + way * (7 + r() * 5), way * (8 + r() * 8), r() < 0.5 ? "scuff7" : "scuff12", 0.42 + r() * 0.14);
 		}
 		this.pace = fall;
 		// he wheels round on the spot: a scrape of earth from under the hooves covers the turn
 		if (h.way && this.way && h.way !== this.way && !this.braked)
 			for (let n = 5 + Math.floor(r() * 3); n > 0; n--) speck(h.x - h.way * (2 + r() * 9), -h.way * (6 + r() * 20), -5 - r() * 11, 0.3 + r() * 0.3, r() < 0.4 ? 2 : 1);
 		if (h.way) this.way = h.way;
-		if (this.braked || Math.abs(before) <= C.gallopFrom - 0.4) return;
+		if (wet || this.braked || Math.abs(before) <= C.gallopFrom - 0.4) return;
 		if (h.speed * before > 0 && (Math.abs(before) - speed) / i.dt <= 20) return;
 		this.braked = 0.6;
 		const way = Math.sign(before);

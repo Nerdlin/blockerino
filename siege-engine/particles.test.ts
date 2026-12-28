@@ -17,6 +17,20 @@ test("birds burst out of the wood by day, not too often, and never by night or i
 	for (const over of [{ day: 0.1 }, { wood: 0.2 }, { weather: "rain" }, { blood: true }, { cave: true }] as Partial<AirInput>[]) expect(flocks(over)).toBe(0);
 });
 
+test("a flock needs a standing crown and leaves it one bird at a time", () => {
+	expect(flocks({ crown: null })).toBe(0);
+	const air = new Particles(() => .2);
+	const input = ride({ crown: { x: 286, y: 114 } });
+	for (let i = 0; i < 150 && air.flushed === null; i++) air.step(input);
+	expect(air.flushed).toBe(286);
+	const flying = () => air.air.dust.filter(p => p.art === "bird" && p.alpha > 0);
+	expect(flying()).toHaveLength(1);
+	expect(flying()[0].y).toBeCloseTo(112);
+	for (let i = 0; i < 6; i++) air.step(input);
+	expect(flying().length).toBeGreaterThan(1);
+	expect(flying()[0].y).toBeLessThan(flying()[1].y);
+});
+
 test("fireflies glow by night and in the deep wood, not in winter or under a blood moon", () => {
 	const lit = (over: Partial<AirInput>) => {
 		const air = new Particles(() => 0.2);

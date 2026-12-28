@@ -1,8 +1,8 @@
 import { HEAD } from "./common";
 
 /**
- * Still water: the picture above the line once more, upside down, every row in its place. Now and then a row slips aside by one
- * pixel, never more, and short bright dashes one pixel high come up, slide a little and go out.
+ * The reflection combines short row slips with broader wind-driven swells.
+ * Bright dashes stay one pixel high.
  */
 export const WATER = HEAD + `
 uniform sampler2D uScene;
@@ -13,7 +13,7 @@ uniform float uShore;  // the column where the land meets the water: open sea to
 uniform vec4 uMirror;  // share of the rows out of place, how often a row changes, squash, darker at the bottom
 uniform vec4 uDash;    // share of the places taken, brightness, how often they change, pixels a second
 uniform vec4 uMix;     // lost at the bank, lost at the bottom, length of a dash at the bank, at the bottom
-uniform vec4 uTorch;   // the column of the rider's torch and how brightly it burns; how much red mist lies on the water
+uniform vec4 uTorch;   // the column of the rider's torch and how brightly it burns; red mist and signed wind
 
 void main() {
 	vec2 p = pixel();
@@ -24,12 +24,15 @@ void main() {
 	// each row waits for its own moment, so the slips never run down the picture as a wave
 	float beat = floor(uTime * uMirror.y * (0.6 + 0.8 * hash(vec2(k, 1.0))) + hash(vec2(k, 2.0)) * 9.0);
 	float shift = step(1.0 - uMirror.x * (0.7 + 0.6 * depth), hash(vec2(k, beat))) * sign(hash(vec2(beat, k + 31.0)) - 0.5);
+	// Long swells cross several rows. One scene sample, including in rain.
+	float swell = sin(k * .32 - uTime * 2.1 + (p.x + uCamera) * .012);
+	shift += floor(.5 + swell * uTorch.w * (0.6 + 1.6 * depth) * (1.0 + .45 * step(p.x, uShore)));
 	// where the water is deeper than the sky is high the picture turns back, or its first row would run down in smears
 	vec2 q = vec2(clamp(p.x + shift, 0.0, SIZE.x - 1.0), abs(uLine - floor(k * uMirror.z) - 1.0));
 	vec3 mirror = at(uScene, q).rgb;
 	// no sky gets down to the water under the roof of the wood
 	float roof = texture(uColumns, vec2((p.x + 0.5) / SIZE.x, 0.25)).r;
-	vec3 c = mix(mirror, uDeep * (1.0 - 0.4 * roof), mix(uMix.x, uMix.y, depth));
+	vec3 c = mix(mirror, uDeep * (1.0 - 0.4 * roof), mix(uMix.x, min(.95, uMix.y + .12), depth * (.7 + .3 * depth)));
 	c *= 1.0 - uMirror.w * depth;
 
 	// the ripples: every row is cut into places, and a few of them hold a dash for a while
@@ -47,7 +50,7 @@ void main() {
 	float inside = step(abs(in_ - from - len * 0.5 + 0.5), half_ - 0.01);
 	float taken = step(1.0 - uDash.x * (k < 4.0 * PIX ? 1.5 : 0.85 + 0.4 * depth), luck);
 	float lit = max(max(mirror.r, mirror.g), mirror.b);
-	c = mix(c, max(uGlint * (1.0 - 0.5 * roof), mirror * 1.15), inside * taken * uDash.y * (0.55 + 0.45 * lit) * (own > 0.6 ? 1.0 : 0.72));
+	c = mix(c, max(uGlint * (1.0 - 0.5 * roof), mirror * 1.15), inside * taken * (1.0 + .22 * swell * abs(uTorch.w)) * uDash.y * (0.55 + 0.45 * lit) * (own > 0.6 ? 1.0 : 0.72));
 
 	// flat shreds of red mist creep over the water while the moon is red or a portal is avenged
 	if (uTorch.z > 0.01) {

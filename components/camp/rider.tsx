@@ -6,7 +6,8 @@ import React, { useEffect } from "react";
 import { View } from "react-native";
 import { Sage } from "../CampExpedition";
 import Svg, { Rect } from "react-native-svg";
-import Animated, { Easing, cancelAnimation, useAnimatedStyle, useFrameCallback, useSharedValue, withRepeat, withSequence, withTiming, type SharedValue } from "react-native-reanimated";
+import Animated, { Easing, cancelAnimation, useAnimatedStyle, useFrameCallback, useSharedValue, withRepeat, withTiming, type SharedValue } from "react-native-reanimated";
+import { chewDuration, grazingFrame } from "@/constants/Grazing";
 import { saddleOffset } from "@/constants/CampHero";
 import { strideAt, strideOf, TURNS } from "@/constants/Stride";
 import { PEOPLE } from "@/constants/CampPeople";
@@ -43,15 +44,21 @@ export function Rider({ eating = false, flap = 0, guide, uncrowned, passenger, q
 	const layers = worn.map((name) => ({ ...PEOPLE[name], ppc: riderPpc(sprite[0]) }));
 	const sheet = layers[0];
 	const meal = eating ? PEOPLE[sprite[0].replace(/^hero_(mount_)?/, "hero_graze_")] : undefined;
+	const dir = useSharedValue(1);
 	const bite = useSharedValue(3);
+	const lowered = useSharedValue(0);
+	const chewing = !!meal && !quiet;
 	useEffect(() => {
-		if (!meal || quiet) { bite.value = 3; return; }
-		// the head goes down once, then he chews
-		bite.value = 0;
-		bite.value = withSequence(withTiming(2.99, { duration: 390, easing: Easing.linear }), withRepeat(withSequence(withTiming(3, { duration: 0 }), withTiming(7.99, { duration: 750, easing: Easing.linear })), -1, false));
-		const crop = setInterval(() => emitFx({ t: "graze", x: x.value + dir.value * 3 }), 620);
-		return () => { clearInterval(crop); cancelAnimation(bite); };
-	}, [!!meal, quiet, bite]);
+		lowered.value = 0;
+		if (!chewing) { bite.value = 3; return; }
+		let n = 0;
+		const crop = () => {
+			emitFx({ t: "graze", x: x.value + dir.value * 3 });
+			timer = setTimeout(crop, chewDuration(n++));
+		};
+		let timer = setTimeout(crop, 450);
+		return () => clearTimeout(timer);
+	}, [chewing, bite, lowered, x, dir]);
 	const flapFrame = useSharedValue(0);
 	useEffect(() => {
 		flapFrame.value = 0;
@@ -65,7 +72,6 @@ export function Rider({ eating = false, flap = 0, guide, uncrowned, passenger, q
 	const runFrame = useSharedValue(0);
 	const last = useSharedValue(0);
   const turns=useSharedValue(0),lastFrame=useSharedValue(0),legs=strideOf(sprite[0]);
-	const dir = useSharedValue(1);
 	const moving = useSharedValue(false);
  const lastMotion=useSharedValue(-100);
 	const idleFrame = useSharedValue(0);
@@ -79,6 +85,10 @@ export function Rider({ eating = false, flap = 0, guide, uncrowned, passenger, q
 		return () => cancelAnimation(idleFrame);
 	}, [idleFrame, silver, breathes, quiet]);
 	useFrameCallback(({timestamp}) => {
+		if (chewing) {
+			if (!lowered.value) lowered.value = timestamp;
+			bite.value = grazingFrame(timestamp - lowered.value);
+		}
 		const dx = last.value ? x.value - last.value : 0;
 		if (Math.abs(dx) > .002) {
    const speed=Math.abs(dx)*1000/Math.max(8,timestamp-lastFrame.value);

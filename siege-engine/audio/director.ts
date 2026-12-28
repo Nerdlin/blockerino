@@ -12,6 +12,7 @@ import { EDGE, RECORDED, type Recorded } from "./ambient/bank";
 
 export type Ambience = {
 	/** as sim.windAt gives it, -1..1 */ wind: number;
+	camp?: boolean; wet?: number;
 	/** 0..1 */ rain: number;
 	/** 0 by day, 1 deep in the night */ night: number;
 	season: "spring" | "summer" | "autumn" | "winter"; cave: boolean;
@@ -113,7 +114,7 @@ export function createDirector(host?: AudioHost) {
 	const beds = new Map<synth.BedId, synth.Bed>();
 	/** the recorded land (ambient/bank.ts), one loop of each kind; and what is unpacked of it */
 	const layers = new Map<Recorded, { gain: GainNode; source?: AudioBufferSourceNode }>(), unpacked = new Map<string, AudioBuffer>();
-	let rumble = 0, rain = 0, night: number | null = null;
+	let rumble = 0, rain = 0, wet = 0, night: number | null = null;
 	let ambienceOwner: object | null = null, ambienceAt = 0;
 	/** the herald: his lines in the language of the app, or nobody; what he has said and is saying */
 	let bank: VoiceBank | null = null;
@@ -520,7 +521,7 @@ export function createDirector(host?: AudioHost) {
 				let made: GainNode | undefined;
 				play(e.t, at, (k, t) => {
 					made = k.out as GainNode;
-					synth.hoof(k, t, { surface: e.surface, gait: e.gait, gain: e.gain, wet: rain > 0.3 && e.surface !== "cave" });
+					synth.hoof(k, t, { surface: e.surface, gait: e.gait, gain: e.gain, wet: wet > 0.4 && e.surface !== "cave" });
 				});
 				if (e.surface === "cave") made?.connect(echo());
 				break;
@@ -574,7 +575,10 @@ export function createDirector(host?: AudioHost) {
 			// a horn carries: it is heard across the whole island
 			case "horn": play(e.t, { level: Math.max(0.35, distanceGain(e.x - camera)), pan: panOf(e.x - camera) }, synth.warHorn); break;
 			case "splash": play(e.t, place(e.x), synth.splash); break;
-			case "flush": play(e.t, place(e.x), (k, t) => cry(k, t, "flush", 0.5)); break;
+			case "flush": play(e.t, place(e.x), (k, t) => {
+				cry(k, t, "flush", .45);
+				synth.rustle(k, t);
+			}); break;
 			case "spearBreak": play(e.t, place(e.x), synth.spearBreak); break;
 			case "bolt": {
 				const flight = Math.max(0.2, Math.min(1, e.flightMs / 1000));
@@ -802,6 +806,7 @@ export function createDirector(host?: AudioHost) {
 			// a flock does not wait for its tape to be unpacked (once; after that the tape is kept)
 			void tape(RECORDED.flush.raw);
 			rain = s.cave ? 0 : clamp01(s.rain);
+			wet = s.cave ? 0 : clamp01(s.wet ?? rain);
 			const fire = clamp01(s.fire);
 			const k = (Math.max(-1, Math.min(1, s.wind)) + 1) / 2;
 			const gusts = (1 + 0.7 * rain) * (s.season === "winter" ? 0.7 : 1);
@@ -840,8 +845,12 @@ export function createDirector(host?: AudioHost) {
 				scatter("beast", dark && Math.max(rift, clamp01(s.curse ?? 0)) > 0.15, between(22, 55), (k_, t) => cry(k_, t, "beast", 0.36), between(0.25, 0.68));
 				const morning = !s.cave && !s.attack && !s.lost && (s.dawn || s.night < 0.3) && rain < 0.05;
 				if (morning && sea > 0.35) void tape(RECORDED.gull.raw);
-				scatter("canopy", morning && wood > 0.45 && s.season !== "winter", between(6, 19), synth.bird, -0.32);
-				layer("birds", morning && s.season !== "winter" ? (s.season === "autumn" ? 0.24 : 0.36) * (1 + 0.6 * wood) * (1 - 0.7 * sea) * (1 - 0.8 * rift) * (1 - s.night) : 0);
+				const camp = !!s.camp && morning && !s.dawn && rift < .2 && !chase;
+				scatter("gear", camp, between(5, 14), synth.gear, between(-.52, .52));
+				scatter("effort", camp && fire > .2, between(10, 23), synth.effort, between(-.36, .36));
+				scatter("afterRain", !rain && wet > .1 && wood > .35, between(.6, 2.2), synth.raindrop, between(-.65, .65));
+				scatter("canopy", morning && rift < .3 && wood > 0.45 && s.season !== "winter", between(6, 19), synth.bird, -0.32);
+				layer("birds", morning && s.season !== "winter" ? (s.season === "autumn" ? 0.24 : 0.36) * (1 + 0.6 * wood) * (1 - 0.7 * sea) * clamp01(1 - 1.65 * rift) * (1 - s.night) : 0);
 				scatter("gull", morning && sea > 0.35, between(14, 34), (k_, t) => cry(k_, t, "gull", 0.38), between(-0.64, -0.19));
 			} catch (error) {
 				console.warn("Siege sound failed:", error);

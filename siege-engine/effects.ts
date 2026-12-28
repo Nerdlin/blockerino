@@ -216,6 +216,8 @@ export class Effects {
 			case "splash": {
 				if (line === null) return 0;
 				const x = e.x * 6, at = line + 7;
+				Object.assign(this.rings[this.at.ring], { x, y: at, age: 0, wide: true });
+				this.at.ring = (this.at.ring + 1) % this.rings.length;
 				for (let i = 0; i < 18; i++) this.drop(x + this.span(-3, 3), at, this.span(-30, 30), -this.span(25, 75), i % 4 ? 1 : 2, i % 4 ? 1 : 2, this.pick(WATERDROP), at + this.span(0, 5));
 				// the fish: back, belly, tail and eye, all thrown alike so it stays a fish
 				const way = this.random() < 0.5 ? -1 : 1, from = x - way * 12;

@@ -566,6 +566,28 @@ function throat(k: Kit, t: number, { pitch, to = pitch, dur, peak, from, into }:
 	hiss(k, { t, peak: peak * 0.16, attack: 0.015, dur: dur * 0.5, filters: [["bandpass", 1700, 0.8]] });
 }
 const AH = [720, 1180, 2500] as const, EH = [530, 1750, 2500] as const, OH = [450, 830, 2400] as const, UH = [360, 700, 2250] as const;
+/** Short, unvoiced lead-in to a worker lifting or setting down a load. */
+export function effort(k: Kit, t: number) {
+	const lift = k.random() < .45, pitch = 108 + k.random() * 62;
+	hiss(k, { t, peak: .024, attack: .014, dur: .07, filters: [["bandpass", 940, .8]] });
+	throat(k, t + .036, { pitch, to: pitch * (lift ? 1.23 : .82), dur: .13 + k.random() * .11, peak: .105, from: lift ? UH : OH, into: lift ? EH : AH });
+}
+
+/** A leather strap and its buckle, or wood laid down beside the hearth. */
+export function gear(k: Kit, t: number) {
+	const metal = k.random() < .48;
+	hiss(k, { t, attack: .025, dur: .14, peak: .025, filters: [["bandpass", metal ? 1500 : 640, 1.1]] });
+	for (let n = 0; n < 2; n++) {
+		const at = t + .085 + n * (.065 + .06 * k.random());
+		tone(k, { t: at, freq: (metal ? 1580 : 246) * vary(k, .19), type: "sine", peak: (metal ? .009 : .032) / (1 + n), attack: .002, release: metal ? .09 : .043 });
+		hiss(k, { t: at, peak: .031 / (1 + n), dur: .032, filters: [["bandpass", metal ? 2900 : 890, 1]] });
+	}
+}
+
+export function rustle(k: Kit, t: number) {
+	for (let i = 0; i < 3; i++) hiss(k, { t: t + i * (.08 + k.random() * .055), attack: .015, dur: .13, peak: .037 / (i + 1), filters: [["bandpass", 1700 + k.random() * 900, .74]] });
+}
+
 /** Voices without words. */
 export function shout(k: Kit, t: number, who: "alarm" | "archers" | "builders" | "rider") {
 	switch (who) {
@@ -575,7 +597,7 @@ export function shout(k: Kit, t: number, who: "alarm" | "archers" | "builders" |
 		case "archers": for (let i = 0; i < 3; i++) throat(k, t + k.random() * 0.07, { pitch: [122, 141, 158][i] * vary(k, 0.05), to: [112, 128, 142][i], dur: 0.2, peak: 0.13, from: UH, into: AH }); break;
 		// "oh-hoh", content
 		case "builders": for (const [at, pitch] of [[0, 128], [0.24, 150]] as const) throat(k, t + at, { pitch: pitch * vary(k, 0.04), to: pitch * 0.94, dur: 0.19, peak: 0.2, from: OH, into: OH }); break;
-		case "rider": throat(k, t, { pitch: 150, to: 196, dur: 0.62, peak: 0.36, from: OH, into: AH });
+		case "rider": throat(k, t, { pitch: 150 * vary(k, .09), to: 196 * vary(k, .06), dur: .34 + .14 * k.random(), peak: .31, from: OH, into: AH });
 	}
 }
 
@@ -836,6 +858,8 @@ export function gull(k: Kit, t: number) {
 
 /** Grass torn and chewed, hardly heard. */
 export function graze(k: Kit, t: number) {
+	hiss(k, { t: t + .14, attack: .03, dur: .16, peak: .045, filters: [["bandpass", 530 * vary(k, .18), 1.2]] });
+	if (k.random() < .15) hiss(k, { t: t + .34, attack: .045, dur: .24, peak: .046, filters: [["lowpass", 820], ["highpass", 180]] });
 	for (let i = 0; i < 3; i++) hiss(k, { t: t + i * 0.13 + k.random() * 0.03, peak: 0.035, attack: 0.008, dur: 0.05, filters: [["bandpass", 1500 + k.random() * 900, 1.2]] });
 }
 

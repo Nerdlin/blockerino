@@ -188,6 +188,10 @@ export class SiegeEngine {
 	private lead: Spring = { x: 0, v: 0 };
 	private shake = 0;
 	private spent = false;
+	private breeze = 0;
+	private wet = 0;
+	private crown = { x: 0, y: 0 };
+	private hasCrown = false;
 	/** where the hooves were last counted, and when the sounds of the scene were last told */
 	private heard = 0;
 	private trod = 0;
@@ -464,7 +468,7 @@ export class SiegeEngine {
 		let fire = 0, rift = 0;
 		for (const l of this.mirror.lamps) if (l.kind === "rift") rift = Math.max(rift, 1 - Math.abs(l.x - VW / 2) / px(330));
 		for (const l of this.mirror.lamps) fire += (CRACKLE[l.kind] ?? 0) * Math.max(0, 1 - Math.abs(l.x - VW / 2) / px(260));
-		siegeAudio.ambience({ wind: windAt(this.time, this.drawnLeft), rain: s.weather === "rain" ? 1 : 0, night: 1 - this.look.day, season: s.season, cave: !!s.day.cave, fire: Math.min(1, fire), attack: s.day.stage === "attack",
+		siegeAudio.ambience({ wind: this.breeze, wet: this.wet, camp: this.camera.x >= s.village[0] && this.camera.x <= s.village[1], rain: s.weather === "rain" ? 1 : 0, night: 1 - this.look.day, season: s.season, cave: !!s.day.cave, fire: Math.min(1, fire), attack: s.day.stage === "attack",
 			stage: s.day.stage, dawn: this.phase === "dawn", blood: s.day.blood || !!s.day.wrath, lost: s.lost, sea: s.shore === undefined || s.day.cave ? 0 : 1 - Math.max(0, this.camera.x - s.shore) / 55, rift, wood: this.thick(VW / 2), curse: this.curse,
 			chase: s.wave ? Math.max(0.05, Math.min(1, 1 - (s.wave.value - this.hero.x) / 45)) : 0 }, this);
 	}
@@ -542,9 +546,14 @@ export class SiegeEngine {
 		this.settleDisc(dt);
 		// the air is told everything in sixths of a cell
 		const left = this.camera.x * SIXTHS - VW / PIX / 2, wide = VW / PIX, ground = s.ground * SIXTHS;
+		const wood = this.thick(VW / 2);
+		const sea = s.shore === undefined ? 0 : Math.max(0, 1 - Math.max(0, this.camera.x - s.shore) / 55);
+		this.wet = s.day.cave || s.weather === "snow" ? 0 : s.weather === "rain" ? 1 : Math.max(0, this.wet - dt / 12);
+		const exposure = (1 + .35 * sea - .45 * wood) * (s.weather === "clear" ? 1 : SIEGE_CONFIG.wind.stormBoost);
+		this.breeze = s.day.cave ? 0 : Math.max(-1, Math.min(1, windAt(this.time, this.camera.x * CELL) * exposure));
 		this.particles.step({
 			dt, time: this.time, left, width: wide, height: VH / PIX, ground, day: this.look.day, dark: this.look.day < 0.3, season: s.season, weather: s.weather,
-			wind: windAt(this.time, left * PIX), cave: !!s.day.cave,
+			wind: this.breeze, wet: this.wet, crown: this.hasCrown ? this.crown : null, cave: !!s.day.cave,
 			fires: this.mirror.lamps.filter((l) => l.kind === "fire" || l.kind === "torch" || l.kind === "forge" || l.kind === "blast" || l.kind === "cave")
 				.map((l) => ({ x: (l.x + this.drawnLeft) / PIX, y: l.y / PIX - 3, rate: l.kind === "blast" ? 6 : l.kind === "torch" ? 0.5 : 1 })),
 			hoof: s.watch ? undefined : { x: this.hero.x * SIXTHS, speed: this.hero.v, turns: this.hero.turns, gait: this.hero.gait, way: this.hero.way },
@@ -558,7 +567,7 @@ export class SiegeEngine {
 			emitFx({ t: "splash", x: (left + wide * (0.3 + Math.random() * 0.4)) / SIXTHS });
 		}
 		const n = this.weatherNow;
-		n.dt = dt; n.time = this.time; n.left = left; n.width = wide; n.height = s.height / PIX; n.wind = windAt(this.time, left * PIX);
+		n.dt = dt; n.time = this.time; n.left = left; n.width = wide; n.height = s.height / PIX; n.wind = this.breeze;
 		n.line = s.water === null || s.day.cave ? null : Math.round(s.water * CELL) / PIX;
 		n.calm = s.weather === "clear" && !s.still;
 		n.rain = s.weather === "rain"; n.night = this.look.day < 0.45;
@@ -572,7 +581,7 @@ export class SiegeEngine {
 		} else if (this.caveFall.bits.length) this.caveFall.out();
 		else this.brushes.warm();
 		// the flame lags a moment behind the hand, both ways
-		this.torch.blown += (blownBy(this.hero.v) - this.torch.blown) * Math.min(1, dt * 7);
+		this.torch.blown += (blownBy(this.hero.v - this.breeze * 4) - this.torch.blown) * Math.min(1, dt * 7);
 		if (this.torch.lit > 0.3 && (this.sputter -= dt) <= 0) {
 			this.sputter = 0.08 + Math.random() * 0.3;
 			this.effects.ember((this.torch.x + this.drawnLeft) / PIX - this.torch.way * Math.round(this.torch.blown * 2), this.torch.y / PIX - 6);
@@ -651,7 +660,7 @@ export class SiegeEngine {
 		const left = Math.round(middle * CELL) - VW / 2;
 		this.drawnLeft = left;
 		const ground = Math.round(s.ground * CELL), line = s.water === null ? 9999 : Math.round(s.water * CELL);
-		const gust = (s.weather === "clear" ? 1 : C.wind.stormBoost) * C.wind.strength;
+		const gust = this.breeze * C.wind.strength;
 		// sparks, dust and grass shake with the sprites; the sky and the water stay
 		const shake = s.still ? 0 : shakeOffset(this.shake, this.time);
 		this.shakeNow = shake;
@@ -695,6 +704,8 @@ export class SiegeEngine {
 		this.woodland(s.glades ?? NO_GLADES, biomeIndex(s.island));
 		const paled = s.still ? 1 : Math.min(1, Math.max(0, this.time - this.paledAt) / C.woods.fade);
 		this.paledAt = this.time;
+		this.hasCrown = false;
+		let nearest = px(110);
 		for (const item of this.mirror.items) {
 			// a tree behind the road stands whole or not at all: it is decided once for the tree, not anew for every place on the screen
 			let shown = 1;
@@ -710,6 +721,14 @@ export class SiegeEngine {
 				// one that the axe has reached pales where it stands
 				if (tree.shown !== Number(tree.stands)) tree.shown = tree.stands ? Math.min(1, tree.shown + paled) : Math.max(0, tree.shown - paled);
 				shown = tree.shown;
+				const center = item.x + item.w * .5;
+				const ahead = (center + left - this.hero.x * CELL) * this.hero.way;
+				if (shown > .6 && item.h >= px(42) && ahead > px(16) && ahead < nearest) {
+					nearest = ahead;
+					this.hasCrown = true;
+					this.crown.x = (center + left) / PIX;
+					this.crown.y = Math.max(18, (item.y + item.h * .4) / PIX);
+				}
 			}
 			if (!shown) continue;
 			// one who breathes out is drawn in two pieces, his legs where they were and the rest of him a row lower
@@ -799,8 +818,8 @@ export class SiegeEngine {
 		if (s.day.cave) this.passes.caveWater.set({ uTime: this.time, uLine: line, uBottom: s.height, uCamera: left, ...this.near });
 		else this.passes.water.set({
 			uDeep: look.water, uGlint: [0, 1, 2].map((i) => look.low[i] * 0.4 + look.sun[i] * 0.3 + (0.12 + 0.2 * look.day)), uTime: this.time, uLine: line, uBottom: s.height, uCamera: left, uShore: toe,
-			uMirror: [W.slip, W.slipRate, W.squash, W.darker], uDash: [W.dashes, W.dashLight, W.dashRate, W.dashDrift], uMix: [W.mixNear, W.mixFar, W.dashNear, W.dashFar],
-			uTorch: [this.torch.x, this.torch.lit * (1 - 0.5 * look.day * (1 - this.gloom)), look.mist, 0],
+			uMirror: [W.slip + this.wet * .08, W.slipRate + this.wet * 1.5, W.squash, W.darker], uDash: [W.dashes, W.dashLight, W.dashRate, W.dashDrift], uMix: [W.mixNear, W.mixFar, W.dashNear, W.dashFar],
+			uTorch: [this.torch.x, this.torch.lit * (1 - 0.5 * look.day * (1 - this.gloom)), look.mist, s.still ? 0 : this.breeze],
 		});
 		this.renderer.render({ container: this.passes[s.day.cave ? "caveWater" : "water"].mesh, target: this.targets.wet, clear: true });
 		this.front.begin();
@@ -818,7 +837,7 @@ export class SiegeEngine {
 		const murk = this.murk(look);
 		this.passes.air.set({
 			uMurk: murk.at, uMurkTint: murk.tint,
-			uDusk: dusk, uHaze: look.haze, uTint: look.tint, uFog: [F.ground, F.water, F.groundHeight, F.waterHeight], uFogMove: [F.speed, F.scale, F.steps, look.fog * (s.weather === "clear" ? 1 : 1.3)],
+			uDusk: dusk, uHaze: look.haze, uTint: look.tint, uFog: [F.ground, F.water, F.groundHeight, F.waterHeight], uFogMove: [F.speed, F.scale, F.steps, look.fog * (s.weather === "clear" ? 1 + this.wet * .3 : 1.3)],
 			uTime: this.time, uCamera: left, uGround: ground, uLine: line, uVignette: F.vignette + (F.seaVignette - F.vignette) * this.sea, uBottom: s.height, uWidth: s.width, uGlare: this.glare(),
 		});
 		this.renderer.render({ container: this.passes.air.mesh, clear: true });
@@ -957,8 +976,8 @@ export class SiegeEngine {
 			let art = this.grass.get(season);
 			if (!art) this.grass.set(season, (art = grass(season)));
 			const near = heroX - c - 1.4;
-			const push = Math.abs(near) < 2.6 && this.hero.gait !== "idle" ? -Math.sign(near) * 2 * PIX : 0;
-			const bend = s.still ? 0 : Math.max(-GRASS_LEAN, Math.min(GRASS_LEAN, Math.round(windAt(this.time, x * PIX, kind) * SIEGE_CONFIG.wind.grassPixels * gust * 0.8 + push + this.effects.gustAt(x) * PIX)));
+			const push = Math.abs(near) < 2.6 && this.hero.gait !== "idle" ? -Math.sign(near) * (1 - Math.abs(near) / 2.6) * 3 * PIX : 0;
+			const bend = s.still ? 0 : Math.max(-GRASS_LEAN, Math.min(GRASS_LEAN, Math.round((gust * .72 + windAt(this.time, x * PIX, kind) * .32) * SIEGE_CONFIG.wind.grassPixels + push + this.effects.gustAt(x) * PIX)));
 			const sprite = this.layers.front.next(art[kind][GRASS_BENDS.indexOf(bend)]);
 			// a beast that goes on its belly lies on the grass, not under it
 			const pressed = (s.saddle ?? 0) >= px(7) && Math.abs(heroX - c - 1.4) < 5.2 ? px(5) : 0;
@@ -990,7 +1009,7 @@ export class SiegeEngine {
 			if (x > VW + AHEAD) break;
 			if (x < -w - AHEAD || g.x < land || (g.x > west - 3 && g.x < east + 3) || (g.shore && g.x < s.pier + 22) || (s.rock !== undefined && g.x > s.rock - 2) || (s.clear !== undefined && !g.shore && s.clear.some((at) => Math.abs(g.x - at) < CLEAR)) || s.gone?.includes(i)) continue;
 			const soft = !STIFF.test(plant);
-			const bend = s.still || !soft ? 0 : Math.max(-px(2), Math.min(px(2), Math.round(windAt(this.time, g.x * CELL, g.seed) * C.wind.bushPixels * gust * (h < px(13) ? 1 : 1.3) + this.effects.gustAt(g.x * SIXTHS) * PIX)));
+			const bend = s.still || !soft ? 0 : Math.max(-px(2), Math.min(px(2), Math.round((gust * .72 + windAt(this.time, g.x * CELL, g.seed) * .32) * C.wind.bushPixels * (h < px(13) ? 1 : 1.3) + this.effects.gustAt(g.x * SIXTHS) * PIX)));
 			const texture = this.baker.get(sheets[this.seasonOf(g.x)], { x: u, y: v, w: pw, h: ph }, w, h, bend, false, 1, 0, g.shore ? C.air.rich.bank : C.air.rich.back);
 			if (!texture) continue;
 			const sprite = this.layers[g.shore ? "bank" : "back"].next(texture);

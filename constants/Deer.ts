@@ -30,6 +30,9 @@ export function stepDeer(d: Deer, ms: number, { rider, speed = 0, lure = false, 
 		const x = at(d.x + way * Math.min(BOLT * dt, away - BEHIND));
 		return { ...d, x, way, mode: "run", t: d.mode === "run" ? d.t + ms : 0, pace: BOLT, gone: d.gone + Math.abs(x - d.x), to: x };
 	}
+	// Watch a distant approach without delaying escape at the original scare radius.
+	if (rider !== null && !lure && speed > .5 && away > SCARE && away < SCARE + 5 && d.mode !== "run" && d.pace === 0)
+		return { ...d, mode: "look", way: rider > d.x ? 1 : -1, t: d.mode === "look" ? d.t + ms : 0 };
 	if (rider !== null && !lure && away <= SCARE) {
 		const way = d.x >= rider ? 1 : -1, wild = away < CLOSE || speed > FAST;
 		const pace = d.pace + ((wild ? BOLT : TROT) - d.pace) * Math.min(1, ms / 180), x = at(d.x + way * pace * dt);
