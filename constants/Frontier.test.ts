@@ -15,20 +15,25 @@ it("clears and builds each parcel once, persisting work and extending both flank
 		// the builder walks to the plot first, so the work ends later than it did when a second man appeared on the spot
 		expect(cutting.land!.job!.due).toBe(100+travelMs(i)+((front.land?.cleared??0)&(1<<i)?5200:3500));
 		expect(settlePlot(cutting,cutting.land!.job!.due-1)).toBe(cutting);
-		const cleared=restoreFront(encodeFront(cutting),40000);
+		const cleared=restoreFront(encodeFront(cutting),cutting.land!.job!.due);
 		expect(cleared.land?.built).toBe(front.land?.built??0);
-		const build=orderPlot(cleared,i,40100);
-		front=restoreFront(encodeFront(build),90000);
+		const build=orderPlot(cleared,i,cutting.land!.job!.due+1);
+		front=restoreFront(encodeFront(build),build.land!.job!.due);
 		// only a farm can be built upon once more
 		if(plot.type!=="farm")expect(orderPlot(front,i,12345)).toBe(front);
 		else {
-			front=restoreFront(encodeFront(orderPlot(front,i,90100)),140000);
+			const manor=orderPlot(front,i,build.land!.job!.due+1);
+			front=restoreFront(encodeFront(manor),manor.land!.job!.due);
 			expect(front.land?.manor!&(1<<i)).toBeTruthy();
 			expect(orderPlot(front,i,140100)).toBe(front);
 		}
 	}
-	expect(front.land?.built).toBe(63);
-	expect(frontier(6,front.land?.built)).toEqual({west:115,east:480});
+	expect(front.land?.built).toBe(16383);
+	expect(plots.slice(0,6).map(p=>p.x)).toEqual([175,148,119,432,452,476]);
+	expect(frontier(6,front.land?.built)).toEqual({west:98,east:592});
+	const second=fallWall(fallWall(front,"west"),"east");
+	expect(frontier(6,second.land?.built)).toEqual({west:115,east:480});
+	expect(frontier(6,fallWall(fallWall(second,"west"),"east").land?.built)).toEqual(frontier(6));
 	expect(advanceExpedition({...front,boat:true},"sail").land).toBeUndefined();
 });
 

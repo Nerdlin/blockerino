@@ -26,7 +26,7 @@ describe("the ground between the walls", () => {
 	it("lies open to the far land, plots and all", () => {
 		expect(yardGlades(inner)).toEqual([]);
 		for (let x = line.west + 12; x < inner.west - 12; x++) expect(yardGlades(line).some((at) => Math.abs(at - x) <= 6)).toBe(true);
-		expect(openPlots(4, frontier(3, 4))).toBe(7);
+		expect(openPlots(4, frontier(3, 4))).toBe(7 | (1 << 6));
 		expect(openPlots(0, inner)).toBe(0);
 	});
 	it("has no bush, no berries and no hares", () => {

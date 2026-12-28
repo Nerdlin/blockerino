@@ -12,7 +12,7 @@ export const plantSize = (plant: Plant) => ({ w: PLANTS[plant][2] / GROWN, h: PL
 export type Tree = { plant: Plant; /** the middle of the trunk's foot */ x: number; flip?: boolean };
 const grove = (...trees: [Plant, number, boolean?][]): Tree[] => trees.map(([plant, x, flip]) => ({ plant, x, flip }));
 
-/** The front row, west to east. The six plots a builder can clear keep a tree of their own (PLOT_TREES). */
+/** The front row, west to east. The plots a builder can clear keep a tree of their own (PLOT_TREES). */
 export const GROVES: readonly (readonly Tree[])[] = [
 	// from the shore to the western portal
 	grove(["fir-lean", -49], ["oak-gnarled", -42.5], ["pine-old", -36]),
@@ -69,7 +69,8 @@ export const FAR_GROVES: readonly (readonly Tree[])[] = [
 ];
 export const WOOD: readonly Tree[] = [...GROVES, ...SHORE_GROVES, ...FAR_GROVES].flat();
 /** The tree on each plot of constants/Frontier.ts until it is cut down. */
-export const PLOT_TREES: readonly Plant[] = ["willow", "oak-broad", "pine-old-b", "oak-gnarled", "leaning", "twin"];
+export const PLOT_TREES: readonly Plant[] = ["willow", "oak-broad", "pine-old-b", "oak-gnarled", "leaning", "twin",
+	"pine-high", "birch", "fir-broad", "maple", "fir-lean", "maple-slim", "birch-twin", "pine-old"];
 
 // Each island has its own wood: the quarry hills broadleaf, the pine ridge conifers, the iron thicket gnarled and dead
 // trees, the last crown dark firs and dead wood. A tree is changed for one of about its size or smaller, so it does not grow
@@ -145,8 +146,8 @@ const OPENINGS: readonly (readonly [x: number, half: number, open: number])[] = 
 	[36, 6, 0.85], [203, 9, 1], [240, 8, 1], [VILLAGE_GLADE, 27, 1], [370, 10, 1], [402, 10, 1], [547.7, 7, 0.9], [614, 8, 0.9],
 ];
 /** Half the glade the axe makes on each plot, and half the wood that stands there before: farm, tower, wall and again. */
-const CUT = [13, 10, 11, 13, 10, 11];
-/** The glades of an island, the same eight in every one but a little elsewhere, then the six plots, open once cleared. */
+const CUT = [13, 10, 11, 13, 10, 11, 10, 13, 11, 10, 10, 13, 11, 10];
+/** The glades of an island, the same eight in every one but a little elsewhere, then the plots, open once cleared. */
 export function gladesOf(island: number, cleared: number, plotsAt: readonly { x: number }[], felled: readonly number[] = []): Glade[] {
 	const random = seeded(311 + island * 97);
 	return [

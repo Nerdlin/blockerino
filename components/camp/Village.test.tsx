@@ -106,7 +106,7 @@ it("gives the top of a tower to the ballista alone, and under a roof leaves no r
 	for (const trained of [false, true]) {
 		const tree = await show(scene({ guides: trained ? ["watch"] : [], land: { cleared: 2, built: 2 } }, { trained, loose: () => {} }));
 		// the lookout in the wood, and the tower of the castle
-		expect(men(tree)).toBe(trained ? 0 : 2);
+		expect(men(tree)).toBe(trained ? 0 : 4);
 		// whoever is up there stands behind the battlements
 		expect(tops(tree)).toBe(2);
 		expect(count(tree, "ballista-builder")).toBe(trained ? 2 : 0);
@@ -121,24 +121,46 @@ it("gives the top of a tower to the ballista alone, and under a roof leaves no r
 		for (const row of [towerFloor(level, look), engineFloor(level, look)]) expect(row).toBeGreaterThan(24 - SIZE.tower(level) + .6);
 });
 
+it("mans every forward deck, leaves rear decks and returns after a breach", async () => {
+	const render = (built: number) => scene({ land: { cleared: 16383, built } }, {
+		camp: { earned: 24, levels: { wall: 5, tower: 6, fire: 2, flag: 1 } },
+	});
+	const middle = 2 | 4 | 16 | 32 | 64 | 512 | 1024 | 8192, outer = middle | 256 | 4096;
+	const tree = await show(render(middle));
+	const seats = () => tree.root.findAll(n => n.type === Perch && n.props.row === towerFloor(6, "classic"));
+	expect(seats()).toHaveLength(18);
+	expect(new Set(seats().map(n => n.props.left)).size).toBe(18);
+	const deck = seats().map(n => n.props.left + 1.5).filter(x => Math.abs(x - 148) < 4);
+	expect(deck).toHaveLength(3);
+	for (const x of deck) expect(Math.abs(x - 148)).toBeLessThan(1.6);
+	await act(async () => tree.update(render(outer)));
+	expect(count(tree, "tower-archer-climbs")).toBe(6);
+	expect(seats()).toHaveLength(12);
+	expect(count(tree, "tower-top")).toBe(4);
+	await act(async () => tree.update(render(outer & ~256)));
+	await step(7000);
+	expect(seats()).toHaveLength(15);
+	await close(tree);
+});
+
 it("sends the archer of a tower down while the builders are at it, and up again to the new platform", async () => {
-	const land = { cleared: 2, built: 2 }, high = (p1: number) => ({ west: 3, east: 3, tower: 3, p1, p2: 0, p4: 0, p5: 0 });
+	const land = { cleared: 2, built: 2 }, high = (p1: number) => ({ west: 3, east: 3, tower: 3, p1, p2: 0, p4: 0, p5: 0, p6: 0, p8: 0, p9: 0, p10: 0, p12: 0, p13: 0 });
 	const at = (raising: { site: "p1"; from: number } | null, p1: number) => scene({ land }, { heights: high(p1), raising });
 	const tree = await show(at(null, 2));
-	expect(count(tree, "tower-archer")).toBe(2);
+	expect(count(tree, "tower-archer")).toBe(3);
 	await act(async () => tree.update(at({ site: "p1", from: 2 }, 3)));
 	// he is on the ladder, and nobody hangs over the scaffold
-	expect([count(tree, "tower-archer"), count(tree, "tower-archer-climbs")]).toEqual([1, 1]);
+	expect([count(tree, "tower-archer"), count(tree, "tower-archer-climbs")]).toEqual([2, 1]);
 	await step(2500);
 	expect([count(tree, "tower-archer-climbs"), count(tree, "tower-archer-down")]).toEqual([0, 1]);
 	const perch = tree.root.findAll(n => n.type === Perch && n.props.row === 24);
 	expect(perch).toHaveLength(1);
 	expect(Math.abs(perch[0].props.left + 1.5 - 148)).toBeGreaterThan(5);
 	await act(async () => tree.update(at(null, 3)));
-	expect(count(tree, "tower-archer-climbs")).toBe(1);
+	expect(count(tree, "tower-archer-climbs")).toBe(2);
 	await step(2500);
-	expect([count(tree, "tower-archer"), count(tree, "tower-archer-down")]).toEqual([2, 0]);
-	expect(tree.root.findAll(n => n.type === Perch && n.props.row === towerFloor(3, "classic"))).toHaveLength(2);
+	expect([count(tree, "tower-archer"), count(tree, "tower-archer-down")]).toEqual([4, 0]);
+	expect(tree.root.findAll(n => n.type === Perch && n.props.row === towerFloor(3, "classic"))).toHaveLength(4);
 	await close(tree);
 });
 

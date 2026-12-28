@@ -143,9 +143,8 @@ const bowOf = (sheet: PeopleSheet) => sheet.ppc === GRID_PPC ? { drawn: 5.4, loo
 /** so long after an arrow he keeps the bow up, ms */
 const ROUSED_MS = 2600;
 /** An archer on the tower, breathing. When monsters are about he stands with the bow drawn, and lets go with the arrow that leaves it. */
-const PERCH_SIZE = 1;
 
-export function Perch({ left, row, scale, delay, alert: called, faceLeft = false, sheet }: { faceLeft?: boolean; left: number; row: number; scale: number; delay: number; alert: boolean; sheet: PeopleSheet }) {
+export function Perch({ left, row, scale, size = 1, delay, alert: called, faceLeft = false, sheet }: { faceLeft?: boolean; left: number; row: number; scale: number; size?: number; delay: number; alert: boolean; sheet: PeopleSheet }) {
 	const bow = SHOOTING.get(sheet), drawn = !!bow;
 	const middle = left + 1.5;
 	// his arrow may be the first thing anybody hears of the raid: then he has the bow up from that moment on
@@ -186,10 +185,10 @@ export function Perch({ left, row, scale, delay, alert: called, faceLeft = false
 	}, [breathe, frame, delay, sheet.frames, alert, drawn, middle, DRAWN, LOOSED, DRAW_MS]);
 	const style = useAnimatedStyle(() => ({ transform: [{ scaleY: breathe.value < -.075 && (alert || !drawn) ? BREATH : 1 }, { scaleX: faceLeft ? -1 : 1 }] }));
 	const ppc = sheet.ppc ?? 6;
-	const w = (sheet.w / ppc) * PERCH_SIZE;
-	const h = (sheet.h / ppc) * PERCH_SIZE;
+	const w = (sheet.w / ppc) * size;
+	const h = (sheet.h / ppc) * size;
 	return <Animated.View style={[styles.actor, { transformOrigin: "50% 100%", left: (left + 1.5 - w / 2) * scale, top: (row - h) * scale, width: w * scale, height: h * scale }, style]}>
-		<SheetView sheet={sheet} scale={scale * PERCH_SIZE} frame={frame} />
+		<SheetView sheet={sheet} scale={scale * size} frame={frame} />
 	</Animated.View>;
 }
 

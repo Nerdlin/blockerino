@@ -315,7 +315,7 @@ export interface KingdomBoost {
 }
 
 const FIRE_COINS = [0, 2, 3, 4, 5, 6, 8] as const;
-const TOWER_ARCHERS = [0, 1, 1, 2, 2, 3, 3] as const;
+export const TOWER_ARCHERS = [0, 1, 1, 2, 2, 3, 3] as const;
 const WALL_START = [0, 0, 1, 1, 2, 2, 2] as const;
 const FLAG_PEASANTS = [0, 0, 1, 1, 2, 2, 3] as const;
 

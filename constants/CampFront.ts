@@ -564,12 +564,12 @@ function only<T extends object,K extends keyof T>(from:T,keys:readonly K[]):Pick
  return Object.fromEntries(keys.filter(key=>from[key]!==undefined).map(key=>[key,from[key]])) as Pick<T,K>;
 }
 function standing(runes:NonNullable<Front["runes"]>,land:Front["land"]):Front["runes"]{
- const left=Object.entries(runes).filter(([site])=>site[0]!=="p"||(land?.built??0)&(1<<Number(site[1])));
+ const left=Object.entries(runes).filter(([site])=>site[0]!=="p"||(land?.built??0)&(1<<Number(site.slice(1))));
  return left.length?Object.fromEntries(left):undefined;
 }
 /** What time takes from an island nobody looks after: first one outer wall, then the other, and at last the houses of the farmers. Clearings, farms and towers stay. */
 function neglect(land:NonNullable<Front["land"]>,decay:number):NonNullable<Front["land"]>{
- const gone=((decay>=2?4:0)|(decay>=3?32:0))&land.built;
+ const gone=((decay>=2?4|256:0)|(decay>=3?32|4096:0))&land.built;
  const {manor=0,...rest}=land, houses=decay>=4?0:manor, fallen=(land.fallen??0)|gone;
  return {...rest,built:land.built&~gone,...(fallen?{fallen}:{}),...(houses?{manor:houses}:{})};
 }
@@ -609,10 +609,10 @@ export type Shop = "pikes" | "workshop" | "forge";
 export const SHOP_TIER: Record<Shop, number> = { pikes: 3, workshop: 4, forge: 5 };
 export function shopStands(front: Pick<Front, "land">, shop: Shop, tier: number) {
 	const rings = (front.land?.built ?? 0) | (front.land?.fallen ?? 0);
-	return tier >= SHOP_TIER[shop] && !!(rings & (shop === "forge" ? 36 : 4));
+	return tier >= SHOP_TIER[shop] && !!(rings & (shop === "forge" ? 36 | 256 | 4096 : 4 | 256));
 }
 /** It sells only while the wall before it is whole. */
-export const shopOpen = (front: Pick<Front, "land">, shop: Shop, tier: number) => shopStands(front, shop, tier) && (shop === "forge" || !!(front.land!.built & 4));
+export const shopOpen = (front: Pick<Front, "land">, shop: Shop, tier: number) => shopStands(front, shop, tier) && (shop === "forge" || !!(front.land!.built & (4|256)));
 /** as many barrels as the stack holds */
 export const BARRELS_MOST = 6;
 /** The two builders who serve the engine, by the keys of whoever is robbed. */

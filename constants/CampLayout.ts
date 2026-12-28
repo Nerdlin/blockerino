@@ -14,6 +14,7 @@ export const SITE = {
 	// where the ship is built, in the wood between the western portal and the outer wall
 	stocks: 80,
 	outerWestWall: 119,
+	westWatch: 127.5, coastFarm: -36, farWestWall: 102, coastWatch: 63.25,
 	westTower: 148,
 	// the stall of the pikemen, past the tower: the road between the wall and the engine belongs to the squads
 	pikes: 155,
@@ -46,6 +47,7 @@ export const SITE = {
 	eastFarm: 432,
 	eastTower: 452,
 	outerEastWall: 476,
+	eastWatch: 566, brookFarm: 542, farEastWall: 588, mineWatch: 646,
 	// the first coins of a campaign, on the road to the vagrants (first island only)
 	firstChest: 490,
 	hearth: TENT_X - 5.2,

@@ -7,9 +7,9 @@ import { FOLK_RUN } from "./Stride";
 // has no trade takes it from the rack, and goes to the nearest farm that has a place for him. Whoever loses his scythe to a raider is a
 // villager again. Pure rules, in cells and ms; the men are drawn by components/camp/people.tsx.
 
-/** The farm by the castle (the mill), and the two outer ones on the plots 0 and 3. */
-export type Farm = "mill" | "p0" | "p3";
-export const FARMS: readonly Farm[] = ["mill", "p0", "p3"];
+/** The farm by the castle (the mill), and the outer farms. */
+export type Farm = "mill" | "p0" | "p3" | "p7" | "p11";
+export const FARMS: readonly Farm[] = ["mill", "p0", "p3", "p7", "p11"];
 /** `id`: his own number as long as he holds the scythe; `since`: when he set out for it. */
 export type Farmer = { id: number; farm: Farm; since: number };
 type Told = Pick<Front, "farmers" | "land" | "recruits" | "spare" | "scythes" | "days">;
@@ -22,11 +22,11 @@ export const PLACES = { field: 4, mill: 6 } as const;
 /** `mill`: the level of the farm by the castle. */
 export function farmLevel(front: Pick<Front, "land">, mill: number, farm: Farm): 0 | 1 | 2 {
 	if (farm === "mill") return mill <= 0 ? 0 : mill === 1 ? 1 : 2;
-	const bit = farm === "p0" ? 1 : 8;
+	const bit = 1 << Number(farm.slice(1));
 	return !((front.land?.built ?? 0) & bit) ? 0 : (front.land?.manor ?? 0) & bit ? 2 : 1;
 }
 export const placesOn = (front: Pick<Front, "land">, mill: number, farm: Farm) => [0, PLACES.field, PLACES.mill][farmLevel(front, mill, farm)];
-export const farmX = (farm: Farm) => (farm === "mill" ? FARM_X + 18 : plots[farm === "p0" ? 0 : 3].x);
+export const farmX = (farm: Farm) => (farm === "mill" ? FARM_X + 18 : plots[Number(farm.slice(1))].x);
 
 /** Everybody with a scythe. Nothing written down is a camp from when every farm had its men for nothing, or that of another player. */
 export function farmersOf(front: Told, mill: number): readonly Farmer[] {

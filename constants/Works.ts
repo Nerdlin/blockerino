@@ -2,21 +2,21 @@ import { BUILDING_COSTS, CAMP_MAX_LEVEL, wallArchers, type BuildingId } from "./
 import type { Front } from "./CampFront";
 import { borders, KEEP_X } from "./CampWorld";
 import { SITE } from "./CampLayout";
-import { plots } from "./Frontier";
+import { FARM_BITS, FARM_MASK, plots } from "./Frontier";
 
 // Every wall and every tower of an island is raised by itself, at the place where it stands, as in Kingdom Two Crowns.
 // `levels` of the camp is the best the builders have made so far (that is what the account keeps); how high each of them
 // stands on this island is kept with the expedition, in `front.heights`.
 
 /** The inner wall of either side, the tower of the castle, and what was built on a plot (its number in Frontier.plots). */
-export type Site = "west" | "east" | "tower" | "p1" | "p2" | "p4" | "p5";
+export type Site = "west" | "east" | "tower" | "p1" | "p2" | "p4" | "p5" | "p6" | "p8" | "p9" | "p10" | "p12" | "p13";
 export type Heights = Partial<Record<Site, number>>;
-export const SITES: readonly Site[] = ["west", "east", "tower", "p1", "p2", "p4", "p5"];
-export const WALL_SITES: readonly Site[] = ["west", "east", "p2", "p5"], TOWER_SITES: readonly Site[] = ["tower", "p1", "p4"];
+export const SITES: readonly Site[] = ["west", "east", "tower", "p1", "p2", "p4", "p5", "p6", "p8", "p9", "p10", "p12", "p13"];
+export const WALL_SITES: readonly Site[] = ["west", "east", "p2", "p5", "p8", "p12"], TOWER_SITES: readonly Site[] = ["tower", "p1", "p4", "p6", "p9", "p10", "p13"];
 type Kind = "wall" | "tower";
 export const kindOf = (site: Site): Kind => (WALL_SITES.includes(site) ? "wall" : "tower");
 /** The plot a site stands on, or -1 for what belongs to the castle. */
-export const plotOf = (site: Site) => (site[0] === "p" ? Number(site[1]) : -1);
+export const plotOf = (site: Site) => (site[0] === "p" ? Number(site.slice(1)) : -1);
 type Levels = Record<BuildingId, number>;
 type Land = Pick<Front, "land" | "heights">;
 
@@ -37,8 +37,11 @@ export const heightsOf = (front: Land, levels: Levels) => Object.fromEntries(SIT
 
 export type Sides = { west: number; east: number };
 /** The inner walls, and the outermost whole ones: those that the raiders meet. */
+/** An inside lookout is still on duty while its arrows can reach the wall. */
+export const TOWER_REACH = 38;
+export const onWatch = (x: number, line: Sides) => x <= line.west + TOWER_REACH || x >= line.east - TOWER_REACH;
 export const innerWalls = (h: Record<Site, number>): Sides => ({ west: h.west, east: h.east });
-export const frontWalls = (h: Record<Site, number>): Sides => ({ west: h.p2 || h.west, east: h.p5 || h.east });
+export const frontWalls = (h: Record<Site, number>): Sides => ({ west: h.p8 || h.p2 || h.west, east: h.p12 || h.p5 || h.east });
 
 /** Whoever has never been written down is, as he stands: the next level of the best must not lift him along. */
 export function pinHeights<F extends Land>(front: F, levels: Levels): F {
@@ -88,11 +91,11 @@ export function activeLevels(front: Land, levels: Levels): Levels {
 	return { ...levels, wall: kindState(front, levels, "wall").active, tower: kindState(front, levels, "tower").active };
 }
 
-/** The farms as their bonus sees them: the mill by the castle and the two outer ones, on plots 0 and 3. */
+/** The farms as their bonus sees them: the mill by the castle and all outer farms. */
 export function farmState(front: Pick<Front, "land">, mill: number): KindState {
 	const built = front.land?.built ?? 0, manor = front.land?.manor ?? 0;
 	// a farm that does not exist holds nothing down; a stone house makes an outer farm a farm of level 3
-	const all = [Math.min(3, mill), ...[1, 1 << 3].map((bit) => (built & bit ? (manor & bit ? 3 : 1) : 0))].filter((n) => n > 0);
+	const all = [Math.min(3, mill), ...FARM_BITS.map((bit) => (built & bit ? (manor & bit ? 3 : 1) : 0))].filter((n) => n > 0);
 	const best = all.length ? Math.max(...all) : 0;
 	return { best, active: all.length ? Math.min(...all) : 0, count: all.length, behind: all.filter((n) => n < best).length };
 }
@@ -123,7 +126,7 @@ export function buyTool(front: Front, levels: Levels, tool: Tool, tier: number):
 /** The castle has to be a house before anybody ploughs, and larger still for the farmhouse of stone. */
 export const FARM_TIER = 2, MANOR_TIER = 3;
 /** Anybody to hold a scythe: the mill by the castle, or a wheel in one of the outer brooks. */
-export const farmed = (front: Pick<Front, "land">, mill = 0) => mill > 0 || !!((front.land?.built ?? 0) & 0b1001);
+export const farmed = (front: Pick<Front, "land">, mill = 0) => mill > 0 || !!((front.land?.built ?? 0) & FARM_MASK);
 
 /** What the hunter brings down in a day, a coin each: more as the wood is opened, and with a tower to look out from. */
 export const catchesOf = (clearings: number, tower: number) => 2 + clearings + Math.min(2, tower);

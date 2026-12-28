@@ -25,7 +25,7 @@ export const FIRE_REACH = 17;
 export const IMPACT_MS = 722;
 export const ENGINE_X = 7.35;
 /** Where the engine stands behind the wall at `west`: behind the outer one the stall of the pikemen comes first. */
-export const engineAt = (west: number) => west + (west < VILLAGE_OFFSET ? 17.2 : ENGINE_X);
+export const engineAt = (west: number) => Math.max(115, west) + (west < VILLAGE_OFFSET ? 17.2 : ENGINE_X);
 /** cells a second: raiders who have broken a wall and run for the next one; people who run for their lives; the engine on its wheels */
 export const RAID_RUN = 9, ENGINE_ROLL = 5;
 /** they climb over the rubble first */

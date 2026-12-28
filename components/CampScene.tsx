@@ -237,12 +237,12 @@ function Campfire({ x, scale, animate }: { x: number; scale: number; animate: bo
 /** rows of the pikemen's stall above its counter */
 const COUNTER = 32;
 const nobody: Stray[] = [];
-const NO_HEIGHTS: Record<Site, number> = { west: 0, east: 0, tower: 0, p1: 0, p2: 0, p4: 0, p5: 0 };
+const NO_HEIGHTS: Record<Site, number> = { west: 0, east: 0, tower: 0, p1: 0, p2: 0, p4: 0, p5: 0, p6: 0, p8: 0, p9: 0, p10: 0, p12: 0, p13: 0 };
 /** A building going up: which one, how the camp stood before, and when the hammers begin and end. Of the walls and the towers only the one at `site` grows, from `from`. */
 export type Rise = { id: BuildingId; site?: Site; from: number; before: Record<BuildingId, number>; start: number; ms: number };
 const lineOf = (inner: { west: number; east: number }, built = 0) => { const { west, east } = frontier(inner, built); return [west, east] as const; };
 /** The outer edge of a wall, wherever it stands. */
-const wallEdge = (site: Site, h: Record<Site, number>) => site === "p2" ? plots[2].x - 4 : site === "p5" ? plots[5].x + 4 : borders(innerWalls(h))[site as "west" | "east"];
+const wallEdge = (site: Site, h: Record<Site, number>) => plotOf(site) >= 0 ? plots[plotOf(site)].x + (plots[plotOf(site)].x < SITE.keep ? -4 : 4) : borders(innerWalls(h))[site as "west" | "east"];
 /** The middle, the width and the height of what is raised, in cells of the world. */
 /** The castle as the scaffold sees it: its whole outline. */
 const keepBox = (levels: Record<BuildingId, number>) => {
@@ -252,7 +252,7 @@ const keepBox = (levels: Record<BuildingId, number>) => {
 function raisedBox({ id, site }: Pick<Rise, "id" | "site">, levels: Record<BuildingId, number>, heights: Record<Site, number>): { x: number; w: number; h: number; shape?: Outline } {
 	if (id === "wall" && site) {
 		const w = rampartWidth(heights[site]);
-		return { x: wallEdge(site, heights) + (site === "west" || site === "p2" ? w / 2 : -w / 2), w, h: SIZE.wall(heights[site]) };
+		return { x: wallEdge(site, heights) + (site === "west" || site === "p2" || site === "p8" ? w / 2 : -w / 2), w, h: SIZE.wall(heights[site]) };
 	}
 	if (id === "tower" && site) return { x: site === "tower" ? SITE.tower : plots[plotOf(site)].x, w: 9, h: SIZE.tower(heights[site]) };
 	return keepBox(levels);
@@ -731,7 +731,7 @@ function SurfaceScene({
 	const plotOpen = own && !poorHere && plot>=0 && !job && !axe && (!(land.built & (1<<plot)) || farmGrows(land,plot)) && !front.sailing && !front.assault && !front.bomb;
 	const plotNeeds = !plotOpen ? null : !hammers ? "hammer" as const
 		: land.cleared & (1<<plot) && plots[plot].type==="farm" && tier<(land.built & (1<<plot) ? MANOR_TIER : FARM_TIER) ? (land.built & (1<<plot) ? "manor" as const : "farm" as const)
-		: land.cleared & (1<<plot) && plots[plot].type==="wall" && !inner[plot<3 ? "west" : "east"] ? "inner" as const : null;
+		: land.cleared & (1<<plot) && plots[plot].type==="wall" && !inner[plots[plot].x<SITE.keep ? "west" : "east"] ? "inner" as const : null;
 	const plotAvailable = plotOpen && !plotNeeds;
 	// what stands before the rider and can be raised by itself
 	const lots = React.useMemo((): { id: Lot; x: number }[] => !own || !shop ? [] : [
@@ -1056,7 +1056,7 @@ function SurfaceScene({
 	// An outer wall is lost for good: the fence behind it comes down, everybody runs for the next wall and the raiders after them.
 	const extend = React.useRef<(ms: number) => void>(undefined);
 	const lose = (side: Flank) => {
-		const next = borders(inner)[side], run = pursuitMs(boundary[side], next);
+		const next = frontier(inner, fallWall(front, side).land?.built)[side], run = pursuitMs(boundary[side], next);
 		setFront(prev => ({ ...fallWall(prev, side), wounds: { ...prev.wounds, [side]: 0 } }));
 		setFell(prev => ({ ...prev, [side]: campNow() + run }));
 		extend.current?.(run + 9000);
@@ -1064,8 +1064,8 @@ function SurfaceScene({
 	};
 	useEffect(() => {
 		if (stage !== "attack") return;
-		if (westWear === 1 && ringed("west") && !fell.west) lose("west");
-		if (eastWear === 1 && ringed("east") && !fell.east) lose("east");
+		if (westWear === 1 && ringed("west") && (fell.west ?? 0) <= campNow()) lose("west");
+		if (eastWear === 1 && ringed("east") && (fell.east ?? 0) <= campNow()) lose("east");
 	}, [stage, westWear, eastWear]);
 	// ---- the Siege Colossus of the last island (constants/Colossus.ts): with which raid he comes, and from which side
 	const [giant, setGiant] = React.useState<{ id: number; side: Flank; left: number } | null>(null), giantHp = React.useRef(COLOSSUS_HP);
@@ -1740,7 +1740,7 @@ function SurfaceScene({
 	}, [spell, foes]);
 	// ---- the runes of the blocks (constants/Runes.ts): what stands before him and would take one of his shards
 	const runeSite: RuneSite | null = !own || !shop ? null : lot === "mill" ? mill > 0 ? "mill" : null : lot && !isDistrict(lot) ? heights[lot] > 0 && rise?.site !== lot ? lot : null
-		: (plot === 0 || plot === 3) && land.built & (1 << plot) ? plot ? "p3" : "p0" : null;
+		: plots[plot]?.type === "farm" && land.built & (1 << plot) ? ("p" + plot) as RuneSite : null;
 	const runesHere = runeSite && skilled && !foeNear ? runesFor(front, runeSite) : NO_RUNES;
 	const inlay = (rune: Rune) => {
 		if (!runeSite || !runesHere.includes(rune)) return;
@@ -2249,8 +2249,8 @@ function SurfaceScene({
 	// behind every eastern portal lies a cave until it is blown up; the last one keeps its heart for the account's reward
 	const cave = own && shop ? !front.detonated || (islandId === ISLANDS.length && !!shop.expedition?.ready) : !!cavern;
 	/** for the runes: the outer foot of every wall, how far those are gone that are stormed, and the farms that stand */
-	const edges = { west: wallEdge("west", heights), east: wallEdge("east", heights), p2: wallEdge("p2", heights), p5: wallEdge("p5", heights) };
-	const worn = { [frontSite(land, "west")]: westWear, [frontSite(land, "east")]: eastWear }, farmsAt = { ...(mill ? { mill: SITE.mill + 6.4 } : {}), ...(land.built & 1 ? { p0: plots[0].x + 9 } : {}), ...(land.built & 8 ? { p3: plots[3].x + 9 } : {}) };
+	const edges = { west: wallEdge("west", heights), east: wallEdge("east", heights), p2: wallEdge("p2", heights), p5: wallEdge("p5", heights), p8: wallEdge("p8", heights), p12: wallEdge("p12", heights) };
+	const worn = { [frontSite(land, "west")]: westWear, [frontSite(land, "east")]: eastWear }, farmsAt = { ...(mill ? { mill: SITE.mill + 6.4 } : {}), ...Object.fromEntries(plots.flatMap(({x,type},i) => type === "farm" && land.built & (1 << i) ? [["p" + i, x + 9]] : [])) };
 	const underground = underRock && cave && !rifts.east && !collapse;
 	const pierX = PIER_X + inset;
 	const glows = !interactive || !own || !shop || landing ? undefined : glowTargets({ front, stands: [...(["hall"] as const).filter(id => shop.price(id) !== null && !shop.locked?.[id]), ...(["bow", "hammer"] as const).filter(id => toolsOf(front, levels, id) < toolRoom(id, tier))], scythe: fieldsOpen && !noScythe, lots: lots.filter(it => { const offer = offerOf(it.id); return !!offer && typeof offer === "object"; }), stations, trees: brink, tier, tower: heights.tower, hammer: hammers, cold, ready: !!shop.expedition?.ready });
@@ -2724,7 +2724,7 @@ const SWING_MS = 560;
 const noWounds: Partial<Record<Flank, number>> = {};
 const NO_RUNES: Rune[] = [];
 /** the middle of every tower */
-const TOWERS_AT = { tower: SITE.tower, p1: plots[1].x, p4: plots[4].x };
+const TOWERS_AT = { tower: SITE.tower, p1: plots[1].x, p4: plots[4].x, p6: plots[6].x, p9: plots[9].x, p10: plots[10].x, p13: plots[13].x };
 
 
 const WorldSides = React.memo(function WorldSides({ bowsLeft, hammersLeft, scythes, kept, heights, tier, portals, farmed = false, warned = false, own = false, broken = false, island = 1, rise, blood, land, westWear, eastWear, inset, crop, rifts, hasEngine, season, depth, skyRows, districts, cavern, spawning, dark, snow, follow, view, levels, styles, earned, scale, animate }: { /** what can still be bought at the two stalls; not told of another player's camp */ bowsLeft?: number; hammersLeft?: number; /** those that hang on the rack of the third, paid for */ scythes?: number; /** how high every wall and tower stands */ heights: Record<Site, number>; /** the same as written in the save: a ruin remembers its height there */ kept?: Partial<Record<Site, number>>; tier: number; /** where every portal stands or stood */ portals: ReturnType<typeof riftSites>; /** the pier lies broken */ broken?: boolean; /** the last trees that hide the merchant's camp are marked */ farmed?: boolean; /** the last trees that hide the vagrants are marked */ warned?: boolean; rise: Rise | null; /** the ship of this rider lies on the stocks here */ own?: boolean; /** 1..5: its wood */ island?: number; blood:boolean; land: Clearing; westWear: number; eastWear: number; depth: number; skyRows: number; inset: number; crop: SharedValue<number>; rifts: RiftHealth; hasEngine: boolean; season: ReturnType<typeof siegeSeason>; districts?: Districts; cavern?: boolean; spawning: boolean; dark: boolean; snow: boolean; follow: SharedValue<number>; view: number; levels: Record<BuildingId, number>; styles?: CampStyles; earned: number; scale: number; animate: boolean }) {
@@ -2736,13 +2736,17 @@ const WorldSides = React.memo(function WorldSides({ bowsLeft, hammersLeft, scyth
 	const inner = borders(low), banners = posts(west, east), road = roadOf({ west, east }, land);
 	/** every wall there is: the inner ones, and the outer ones that stand or lie in ruins on their mounds */
 	const walls = levels.wall ? (["west", "east"] as const).flatMap(side => {
-		const at = plots[side === "west" ? 2 : 5].x, bit = RING[side], far = side === "west" ? "p2" as const : "p5" as const, stands = !!(land.built & bit), ruined = !stands && !!((land.fallen ?? 0) & bit);
-		const wear = side === "west" ? westWear : eastWear, outer = side === "west" ? at - 4 : at + 4;
-		return [
-			...(low[side] ? [{ key: side as string, site: side as Site, level: low[side], side, x: inner[side], damage: stands ? 0 : wear }] : []),
-			// the ruin makes way for the builders of the next one
-			...(stands || (ruined && land.job?.index !== (side === "west" ? 2 : 5)) ? [{ key: "outer-" + side, site: far as Site, level: Math.max(1, heights[far]), side, x: outer, damage: ruined ? 1 : wear }] : []),
-		];
+		const wear = side === "west" ? westWear : eastWear, active = frontSite(land, side);
+		const row = (site: Site, x: number, ruined = false) => ({
+			key: site, site, level: Math.max(1, heights[site]), side, x, damage: ruined ? 1 : active === site ? wear : 0,
+		});
+		const result = low[side] ? [row(side, inner[side])] : [];
+		for (const i of side === "west" ? [2, 8] : [5, 12]) {
+			const site = ("p" + i) as Site, bit = 1 << i;
+			const ruined = !!((land.fallen ?? 0) & bit) && land.job?.index !== i;
+			if (land.built & bit || ruined) result.push(row(site, wallEdge(site, heights), ruined));
+		}
+		return result;
 	}) : [];
 	/** a wall that is built out of its ruins is as high as it was; one on a bare mound starts low */
 	const rebuilt = (i: number) => (land.fallen ?? 0) & (1 << i) ? Math.max(1, kept?.[("p" + i) as Site] ?? levels.wall) : 1;
@@ -2903,7 +2907,7 @@ const WorldSides = React.memo(function WorldSides({ bowsLeft, hammersLeft, scyth
 							? <LiftedTower x={x} level={Math.max(1,heights[("p"+i) as Site])} due={due} rise={rise?.site==="p"+i?rise:null} look={styles?.tower??"classic"} scale={scale} season={season} quiet={!animate}/>
 							: type==="farm" ? <Homestead x={x} manor={!!((land.manor??0)&bit)} upgrade={!!(land.built&bit)&&due!==undefined} due={due} scale={scale} season={season} live={animate&&live} quiet={!animate} dark={dark} fieldHeight={fieldHeight}/>
 							: due!==undefined && <PlotRaise due={due} {...place} w={rampartWidth(rebuilt(i))} h={SIZE.wall(rebuilt(i))} quiet={!animate}>
-								<Rampart level={rebuilt(i)} look={wallLook} scale={scale} left={i<3?x-4:x-12} right={i>=3} animate={false} heard={false}/>
+								<Rampart level={rebuilt(i)} look={wallLook} scale={scale} left={x<SITE.keep?x-4:x-12} right={x>SITE.keep} animate={false} heard={false}/>
 							</PlotRaise>)}
 					</>}
 				</View>;

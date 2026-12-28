@@ -88,7 +88,7 @@ describe("the farms", () => {
 		expect(restoreFront(encodeFront(built), 1e6).land?.manor).toBe(bit);
 	});
 	it("never grow out of a tower or a wall", () => {
-		plots.forEach((p, i) => expect(farmGrows({ ...emptyLand, cleared: 63, built: 63 }, i)).toBe(p.type === "farm"));
+		plots.forEach((p, i) => expect(farmGrows({ ...emptyLand, cleared: 16383, built: 16383 }, i)).toBe(p.type === "farm"));
 	});
 });
 

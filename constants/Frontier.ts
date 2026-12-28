@@ -1,3 +1,4 @@
+import { SITE } from "./CampLayout";
 import { BUILDING_COSTS } from "./Camp";
 import { campGone, GUARDS } from "./Edge";
 import { dropRune } from "./Runes";
@@ -8,20 +9,26 @@ import { BANNER_X, borders, YARD, type Flank, type WorldProp } from "./CampWorld
 export const plots = [
 	{x:175, type:"farm"}, {x:148, type:"tower"}, {x:119, type:"wall"},
 	{x:432, type:"farm"}, {x:452, type:"tower"}, {x:476, type:"wall"},
+	// Append only. Plot indices are persisted in the clearing and building masks.
+	{x:SITE.westWatch, type:"tower"}, {x:SITE.coastFarm, type:"farm"}, {x:SITE.farWestWall, type:"wall"}, {x:SITE.coastWatch, type:"tower"},
+	{x:SITE.eastWatch, type:"tower"}, {x:SITE.brookFarm, type:"farm"}, {x:SITE.farEastWall, type:"wall"}, {x:SITE.mineWatch, type:"tower"},
 ] as const;
+export const PLOT_MASK = (1 << plots.length) - 1;
+export const FARM_BITS = plots.flatMap((p,i) => p.type === "farm" ? [1 << i] : []);
+export const FARM_MASK = FARM_BITS.reduce((mask, bit) => mask | bit, 0);
 /** Where the tree of a plot grows: on the far side of the place itself, so it falls clear of it and leaves its stump beside it. */
-export const treeOf = (index: number) => plots[index].x + (index < 3 ? -4 : 4);
+export const treeOf = (index: number) => plots[index].x + (plots[index].x < SITE.keep ? -4 : 4);
 /** the axe and the hammer: how long a plot takes once the builder is there */
 export const CUT_MS = 3500, BUILD_MS = 5200;
 /** `fallen` are the outer walls that stood and were lost: their rubble lies on the mound until somebody pays for a new one */
 export type Clearing = {cleared: number; built: number; fallen?: number; /** farms with a stone house: their farmers sleep there */ manor?: number; job?: {index:number; due:number}; /** trees of the edge that are gone (Wildwood.WOOD), and the one the builder is on his way to (Axe.ts) */ felled?: number[]; axe?: {tree:number; x:number; due:number}};
-/** the bit of the outer wall of each side */
-export const RING = {west:4,east:32} as const;
+/** All plot walls of each side */
+export const RING = {west:4 | (1<<8),east:32 | (1<<12)} as const;
 /** An outer wall is lost: its place is free again, and everything falls back to the next wall. */
 export function fallWall(front:Front, side:Flank):Front {
-	const land=front.land, bit=RING[side];
+	const land=front.land, index=outerPlot(land?.built ?? 0,side), bit=1<<index;
 	if(!land || !(land.built & bit)) return front;
-	return dropRune({...front,land:{...land,built:land.built & ~bit,fallen:(land.fallen??0)|bit}},side==="west"?"p2":"p5");
+	return dropRune({...front,land:{...land,built:land.built & ~bit,fallen:(land.fallen??0)|bit}},("p"+index) as "p2"|"p5"|"p8"|"p12");
 }
 /** Is `x` behind the outermost whole wall of its side? */
 export const sheltered=(x:number,{west,east}:{west:number;east:number})=>x>west&&x<east;
@@ -100,9 +107,10 @@ export function settlePlot(front:Front, now:number): Front {
  return {...front,...raised,regrowth,land:{cleared:land.cleared|bit,built,...(land.felled?{felled:land.felled}:{}),...(fallen?{fallen}:{}),...(manor?{manor}:{})}};
 }
 /** `level`: of the inner walls, one number for both or each side by itself. */
+export const outerPlot = (built:number, side:Flank) => side==="west" ? (built & (1<<8) ? 8 : 2) : (built & (1<<12) ? 12 : 5);
 export function frontier(level:number|{west:number;east:number}, built=0) {
 	const inner=borders(level);
-	return {west:built&4?plots[2].x-4:inner.west,east:built&32?plots[5].x+4:inner.east};
+	return {west:built&RING.west?plots[outerPlot(built,"west")].x-4:inner.west,east:built&RING.east?plots[outerPlot(built,"east")].x+4:inner.east};
 }
 export function squadPosition(order:Assault, now:number) {
 	"worklet";

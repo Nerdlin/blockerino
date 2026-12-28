@@ -22,7 +22,7 @@ describe("a farm brings nobody along", () => {
 	it("whatever is built, nobody works there until a scythe is paid for", () => {
 		const front = on({ land: BOTH });
 		expect(farmersOf(front, 1)).toEqual([]);
-		expect(FARMS.map((farm) => cropOf(front, 3, farm, T))).toEqual([0, 0, 0]);
+		expect(FARMS.map((farm) => cropOf(front, 3, farm, T))).toEqual([0, 0, 0, 0, 0]);
 		// a new campaign opens its book before the first farm
 		const begun = settleFarmers(freshFront, 0);
 		expect(begun.farmers).toEqual([]);
@@ -136,7 +136,7 @@ describe("the book of the farmers", () => {
 		const old: Front = { ...freshFront, days: 9, land: { ...BOTH, manor: 8 }, recruits: [1, 2, 3] };
 		const opened = settleFarmers(old, 2);
 		// one at the mill, one at the wheel, two at the stone house, and the third man of the village who used to stand in the field
-		expect(FARMS.map((farm) => onFarm(opened, 2, farm).length)).toEqual([2, 1, 2]);
+		expect(FARMS.map((farm) => onFarm(opened, 2, farm).length)).toEqual([2, 1, 2, 0, 0]);
 		expect(opened.recruits).toEqual([1, 2]);
 		expect(settleFarmers(opened, 2)).toBe(opened);
 		// without a farm he has nothing to work on, and nobody is taken from the village
@@ -144,7 +144,7 @@ describe("the book of the farmers", () => {
 	});
 	it("finds another place for whoever has lost his, or he is a villager", () => {
 		const crowded = on({ land: { ...BOTH, manor: 0 }, farmers: men("p0", 6) });
-		expect(FARMS.map((farm) => onFarm(settleFarmers(crowded, 0), 0, farm).length)).toEqual([0, 4, 2]);
+		expect(FARMS.map((farm) => onFarm(settleFarmers(crowded, 0), 0, farm).length)).toEqual([0, 4, 2, 0, 0]);
 		const alone = settleFarmers(on({ land: { cleared: 1, built: 1 }, farmers: men("p0", 5) }), 0);
 		expect([alone.farmers!.length, alone.spare]).toEqual([4, 1]);
 	});

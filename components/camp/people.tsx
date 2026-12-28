@@ -271,6 +271,7 @@ export function WallArcher({ who, sheet, scale, spot, inward, from, night, erran
 /** Where the men of a farm work, cells: along the rows by the castle, and around the wheel of an outer farm. The first one there leads. */
 const ROWS: Readonly<Record<Farm, readonly number[]>> = {
 	mill: [20.5, 13, 16.6, 9.5, 24, 6].map((dx) => FARM_X + dx),
+	p7: [-1, 5, -4.4, 8.4, 2, 11.4].map(dx => farmX("p7") + dx), p11: [-1, 5, -4.4, 8.4, 2, 11.4].map(dx => farmX("p11") + dx),
 	p0: [-1, 5, -4.4, 8.4, 2, 11.4].map((dx) => farmX("p0") + dx), p3: [-1, 5, -4.4, 8.4, 2, 11.4].map((dx) => farmX("p3") + dx),
 };
 export const reaperKey = (id: number) => "reap" + id;

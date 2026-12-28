@@ -17,6 +17,8 @@ export function resonanceOf(a: Rune | undefined, b: Rune | undefined): Resonance
 /** The tower nearest to the wall that is stormed: the lookout on the plot behind an outer wall, or the great one of the castle. */
 export function nearTower(land: Front["land"], side: Flank): Site {
 	const built = land?.built ?? 0, [ring, tower, site] = side === "west" ? [4, 2, "p1" as const] : [32, 16, "p4" as const];
+	if (side === "west" && built & 256 && built & 64) return "p6";
+	if (side === "east" && built & 4096 && built & 1024) return "p10";
 	return built & ring && built & tower ? site : "tower";
 }
 type Runed = Pick<Front, "runes" | "land">;

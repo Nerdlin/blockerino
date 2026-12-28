@@ -18,8 +18,8 @@ import React, { useEffect } from "react";
 import { StyleSheet, View } from "react-native";
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withTiming, type SharedValue } from "react-native-reanimated";
-import { farmExtra, towerPace, type CampState, type StyleId } from "@/constants/Camp";
-import { catchesOf, activeFarm, activeLevels, FARM_TIER, frontWalls, heightsOf, innerWalls, plotOf, toolsOf, type Site } from "@/constants/Works";
+import { TOWER_ARCHERS, farmExtra, towerPace, type CampState, type StyleId } from "@/constants/Camp";
+import { TOWER_SITES, TOWER_REACH, onWatch, catchesOf, activeFarm, activeLevels, FARM_TIER, frontWalls, heightsOf, innerWalls, plotOf, toolsOf, type Site } from "@/constants/Works";
 import { archerCount, knightCount, monsterCount, residentCount, towerPerchRow } from "@/constants/CampLife";
 import { type HeroWear, heroSheets } from "@/constants/CampHero";
 import { PEOPLE, type PeopleSheet } from "@/constants/CampPeople";
@@ -57,7 +57,7 @@ import { BarrelStack, Catapult } from "./camp/Catapult";
 
 const nobody: Stray[] = [];
 /** How far the archer of a tower shoots, cells. */
-const TOWER_REACH = 34;
+
 /** Where a new man waits for the coin of one who was carried off: between the stands and the caravan. */
 const HOPEFUL = 412;
 const TRADE: Record<Stand, FolkRole> = { bow: "archer", hammer: "builder", scythe: "farmer" };
@@ -258,7 +258,7 @@ export function CampWorldLife({ heights: built, bowsHeld, hammersHeld, mill = 0,
 		const spot = x + (x < SITE.keep ? 5.6 : -5.6);
 		return { site, level, x, busy, was: busy ? raising!.from : level, spot, manX: busy ? spot : x + towerMiddle(level, towerLook), row: busy ? GROUND : towerFloor(level, towerLook) };
 	};
-	const lookouts = (["tower", "p1", "p4"] as const).filter(site => heights[site] > 0).map(towerAt);
+	const lookouts = TOWER_SITES.filter(site => heights[site] > 0).map(towerAt);
  const still = useSharedValue(0);
  const drops = { quiet, manual, pickup, heroX, scale };
 	// whoever is not there when the scene opens walks in from where he comes from, never out of thin air
@@ -320,6 +320,26 @@ export function CampWorldLife({ heights: built, bowsHeld, hammersHeld, mill = 0,
  useEffect(()=>{if(stage==="away")claimed.current.clear();},[stage]);
  /** who is not at his work */
  const gone:Record<string,Loss|Stray|Prey>={...fleeing,...Object.fromEntries(strays.map(s=>[s.key,s])),...lifted,...Object.fromEntries(falling.map(p=>[p.key,p]))};
+	// One roster drives drawing, targeting and Volleys. Keep the first seat's old save key.
+	const [moving, setMoving] = React.useState<ReadonlySet<string>>(() => new Set());
+	const travel = React.useCallback((id: string, underway: boolean) => setMoving(old => {
+		if (old.has(id) === underway) return old;
+		const next = new Set(old);
+		if (underway) next.add(id); else next.delete(id);
+		return next;
+	}), []);
+	const guards = trained || quiet ? [] : lookouts.flatMap(at => {
+		const {site, busy, x, level, was} = at;
+		if (site === "tower" && !towerReady && !busy) return [];
+		const rear = !onWatch(x, line);
+		const spot = rear ? (x < SITE.keep ? leftWall + 6 : rightWall - 6) : at.spot;
+		const n = TOWER_ARCHERS[busy ? Math.max(1, was) : level] ?? 1;
+		const seats = Array.from({length:n}, (_,seat) => ({
+			id: "tower" + plotOf(site) + (seat ? ":" + seat : ""), offset: (seat - (n - 1) / 2) * (n === 3 ? 1.4 : 1.9), compact: n === 3,
+		})).filter(({id}) => !gone[id]);
+		return seats.map(({id, offset, compact}, i) => ({...at, spot, id, offset, compact, rear, top: i === seats.length - 1, manX: at.manX + offset}));
+	});
+	const postedGuards = guards.filter(g => !g.rear && !g.busy && !moving.has(g.id));
  const back=React.useRef<Record<string,number>>({});
  const returned=(key:string,tool:Stand)=>{
   back.current[key]=STANDS[tool].x;
@@ -367,9 +387,7 @@ export function CampWorldLife({ heights: built, bowsHeld, hammersHeld, mill = 0,
     hit("west",bowman("west",0),"bow");
     hit("east",bowman("east",0),"bow");
    }
-   plots.forEach(({x,type},i)=>{
-    if(type==="tower"&&!trained&&((front.land?.built??0)&(1<<i)))hit("tower"+i,towerAt(("p"+i) as Site).manX,"bow");
-   });
+   for (const g of postedGuards) if (g.site !== "tower") hit(g.id, g.manX, "bow");
    return false;
   }
   if(!front.bomb && hammers)hit("crew",workerX.value,"hammer");
@@ -382,7 +400,7 @@ export function CampWorldLife({ heights: built, bowsHeld, hammersHeld, mill = 0,
 	const inTheOpen = (flank: "west" | "east"): Prey[] => {
 		const people = new Map<string, Prey>();
 		const add = (key: string, tool: Stand, x: number, h = 0) => { if (!gone[key] && !people.has(key) && (x < SITE.keep) === (flank === "west")) people.set(key, { key, tool, x, h }); };
-		plots.forEach(({ x, type }, i) => { if (type === "tower" && !trained && (front.land?.built ?? 0) & (1 << i)) { const at = towerAt(("p" + i) as Site); add("tower" + i, "bow", at.manX, GROUND - at.row); } });
+		for (const g of postedGuards) if (g.site !== "tower") add(g.id, "bow", g.manX, GROUND - g.row);
 		if (bowSlots && !quiet) {
 			add("west", "bow", bowman("west", 0));
 			if (bowSlots > 1) add("hunter", "bow", bowman("west", bowSlots - 1));
@@ -416,7 +434,7 @@ export function CampWorldLife({ heights: built, bowsHeld, hammersHeld, mill = 0,
 	// two hare coins a day, one more for every clearing with its tall grass left and for each of the first two levels of the archers' tower
 	const [hunt, setHunt] = React.useState({ day: today, n: 0 });
 	const shot = hunt.day === today ? hunt.n : 0;
-	const open = plots.flatMap(({ x }, i) => i < 3 && ((front.land?.cleared ?? 0) & (1 << i)) && !((front.land?.built ?? 0) & (1 << i)) ? [x] : []);
+	const open = plots.flatMap(({ x }, i) => x < SITE.keep && ((front.land?.cleared ?? 0) & (1 << i)) && !((front.land?.built ?? 0) & (1 << i)) ? [x] : []);
 	// the workshop of the engine takes the place of the second clearing
 	const workshop = shopStands(front, "workshop", tier);
 	// the hares keep to the wood: never between the walls, nor where the last tree is gone. A cleared plot feeds one more of them, but nothing grows on it
@@ -529,8 +547,8 @@ export function CampWorldLife({ heights: built, bowsHeld, hammersHeld, mill = 0,
    <Ballista x={x+towerMiddle(level,towerLook)} delay={i*430} row={engineFloor(level,towerLook)} roofed={towerRoofed(level,towerLook)} battle={stage==="attack"} sheet={folk("builder")} season={season} scale={scale} quiet={quiet} loose={loose}/>
    <TowerTop x={x} level={level} look={towerLook} from={engineFloor(level,towerLook)} scale={scale}/>
   </React.Fragment>)}
-  {!quiet&&!trained&&lookouts.map(({site,x,spot,level,was,busy},i)=>gone["tower"+plotOf(site)]||(site==="tower"&&!towerReady&&!busy)?null:
-   <TowerMan key={island+site} x={x} spot={spot} level={level} was={was} busy={busy} fresh={born.current} look={towerLook} sheet={folk("archer")} scale={scale} delay={i*300} faceLeft={x<SITE.keep} alert={live.some(at=>Math.abs(x-at)<TOWER_REACH)}/>)}
+  {guards.map(({id,offset,compact,top,rear,x,spot,level,was,busy},i)=>
+   <TowerMan key={island+id} id={id} travel={travel} compact={compact} offset={offset} top={top} rear={rear} x={x} spot={spot+offset} level={level} was={was} busy={busy||rear} fresh={born.current} look={towerLook} sheet={folk("archer")} scale={scale} delay={i*317} faceLeft={x<SITE.keep} alert={live.some(at=>Math.abs(x-at)<TOWER_REACH)}/>)}
   {!!pickup&&<Wildlife dusk={dusk} eating={eating} key={`${island}-${!!front.dog}`} front={front} day={daylight} stage={stage} side={side} winter={winter} gate={rightWall} mount={hero?.legend==="none"?hero.mount:""} gallop={gallop} archer={folk("archer")} canShoot={archers>0} {...drops}/>}
 		{!asleep && steward && <Wages {...drops} x={steward === "mill" ? FARM_X + 20 : farmX(steward)} coins={owed.field} onPaid={() => setOwed(was => ({ ...was, field: 0 }))} />}
 		{!asleep && archers > 0 && !gone[hunterKey] && <Wages {...drops} x={bowman("west", 0)} coins={owed.wall} onPaid={() => setOwed(was => ({ ...was, wall: 0 }))} />}
@@ -549,7 +567,7 @@ export function CampWorldLife({ heights: built, bowsHeld, hammersHeld, mill = 0,
 			if(!((front.land?.built??0)&(1<<i)))return null;
 			// the farms carry the village, until the snow
 			if(type==="farm") return <React.Fragment key={x}>
-				{Array.from({ length: yieldOf(i ? "p3" : "p0") }, (_, n) => <CoinDrop key={"crop" + n} {...drops} x={x-4+n%6*2.2+Math.floor(n/6)*1.1} onLost={()=>keep("field")}/>)}
+				{Array.from({ length: yieldOf(("p" + i) as Farm) }, (_, n) => <CoinDrop key={"crop" + n} {...drops} x={x-4+n%6*2.2+Math.floor(n/6)*1.1} onLost={()=>keep("field")}/>)}
 			</React.Fragment>;
 			return null;
 		})}
@@ -593,9 +611,7 @@ export function CampWorldLife({ heights: built, bowsHeld, hammersHeld, mill = 0,
 			const x = squadPostX(front, stations, n) + (side === "west" ? 1 : -1) * fileX(i);
 			return { id: "squad" + n + ":" + i, side, x, row: GROUND - 2.3, over: downOf[side] ? 0 : wallTop[side], reach: reach(side, x) };
 		})),
-	]).concat(trained ? [] : lookouts.flatMap(({ site, x, manX, row }) => gone["tower" + plotOf(site)] ? []
-		// the man of the great tower east of the hall is the last who shoots there once the wall is lost
-		: [{ id: "tower" + site, side: x < SITE.keep ? "west" as const : "east" as const, x: manX, row: row - 1.9, over: 0, reach: TOWER_REACH, rune: runeAt(front, site), pace: towerSpeed }]))
+	]).concat(postedGuards.map(({ id, site, x, manX, row }) => ({ id, side: x < SITE.keep ? "west" as const : "east" as const, x: manX, row: row - 1.9, over: 0, reach: TOWER_REACH, rune: runeAt(front, site), pace: towerSpeed })))
 		// the runes of a side that answer one another, and the song of the minstrel
 		.map((bow: Bow) => ({ ...bow, resonance: resonances[bow.side], ...(sung ? { pace: (bow.pace ?? 1) / SONG } : {}) }));
 	const blades: Blade[] = !stations ? [] : (["west", "east"] as const).flatMap(side => !downOf[side] ? [] : teamFor(front, side).flatMap((team, i) => team === front.assault?.squad ? [] : [{ id: "blade" + side + i, side, x: squadPostX(front, stations, front.squads!.indexOf(team)), power: team.knight ? 2 : 1 }]));
@@ -637,7 +653,7 @@ export function CampWorldLife({ heights: built, bowsHeld, hammersHeld, mill = 0,
 			{beggars > 1 && <Walker key="vag0" testID="camp-vagrant" x={vagrantX[0]} sheet={folk("poor")} scale={scale} to={asleep ? SITE.hearth - 2.5 : TENT_X - 13} roam={asleep ? 0 : 3} speed={2} roamSpeed={1.3} pause={2200} />}
 
 			{FARMS.flatMap(farm => farmers.filter(it => it.farm === farm).map((it, hand) => gone[reaperKey(it.id)] ? null : <Farmhand bush={bush} key={reaperKey(it.id)} man={it} hand={hand} housed={farmLevel(front, mill, farm) === 2} night={asleep}
-				shelter={farm === "p3" ? refuge.east : refuge.west} harvest={harvest} winter={winter} from={back.current[reaperKey(it.id)]} villager={folk("villager")} sheet={folk("farmer")} scale={scale} onBush={() => setBerries(true)} />))}
+				shelter={farmX(farm) > SITE.keep ? refuge.east : refuge.west} harvest={harvest} winter={winter} from={back.current[reaperKey(it.id)]} villager={folk("villager")} sheet={folk("farmer")} scale={scale} onBush={() => setBerries(true)} />))}
 			{Array.from({ length: bowSlots }, (_, i) => {
 				const hunter = i === bowSlots - 1;
 				const west = bowman("west", i), east = bowman("east", i);

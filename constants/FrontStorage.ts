@@ -1,5 +1,5 @@
 import { enterTunnel, raidValid } from "./CaveRaid";
-import { settlePlot } from "./Frontier";
+import { FARM_MASK, PLOT_MASK, plots, RING, settlePlot } from "./Frontier";
 import { knownValid } from "./Chronicle";
 import { guestsValid } from "./Guests";
 import { farmersValid } from "./Farmers";
@@ -33,13 +33,13 @@ const location = (n: number) => Number.isFinite(n) && n >= CAMERA_WEST && n <= W
 const validList = (items: string[] | undefined, allowed: string[]) => items === undefined ||
  (Array.isArray(items) && new Set(items).size === items.length && items.every(item => allowed.includes(item)));
 /** only an outer wall can lie in rubble, on its own mound, and not while a new one stands there */
-const ringsValid = ({fallen = 0, manor = 0, built, cleared}: NonNullable<Front["land"]>) => integer(manor,63) && !(manor & ~9) && !(manor & ~built) && integer(fallen,63) && !(fallen & ~36) && !(fallen & built) && !(fallen & ~cleared);
+const ringsValid = ({fallen = 0, manor = 0, built, cleared}: NonNullable<Front["land"]>) => integer(manor,PLOT_MASK) && !(manor & ~FARM_MASK) && !(manor & ~built) && integer(fallen,PLOT_MASK) && !(fallen & ~(RING.west | RING.east)) && !(fallen & built) && !(fallen & ~cleared);
 /** the trees of the edge that are gone, each once */
 const felledValid = ({ felled }: NonNullable<Front["land"]>) => felled === undefined || (Array.isArray(felled) && new Set(felled).size === felled.length && felled.every(tree => integer(tree, WOOD.length - 1)));
 const heightsValid = (h: Front["heights"]) => !h || (typeof h === "object" && Object.entries(h).every(([site, n]) => (SITES as readonly string[]).includes(site) && integer(n as number, 6)));
 const validCoast = (c: Pick<Front,"land"|"heights"|"beacon"|"chests"|"gates"|"regrowth"|"mine"|"barrels"|"runes"|"doctrines"|"monolith"|"altar"|"crypt"|"dock">) => integer(c.dock ?? 0, DOCK_HP) && heightsValid(c.heights) && runesValid({ runes: c.runes }) && doctrinesValid(c.doctrines) && isleValid(c) &&
  integer(c.beacon ?? 0,3) && integer(c.gates ?? 0,3) && integer(c.chests ?? 0,7) && integer(c.mine ?? 0,10) && integer(c.barrels ?? 0,BARRELS_MOST) &&
- (!c.land || (integer(c.land.cleared,63) && integer(c.land.built,63) && !(c.land.built & ~c.land.cleared) && ringsValid(c.land) && felledValid(c.land))) &&
+ (!c.land || (integer(c.land.cleared,PLOT_MASK) && integer(c.land.built,PLOT_MASK) && !(c.land.built & ~c.land.cleared) && ringsValid(c.land) && felledValid(c.land))) &&
  (!c.regrowth || (Array.isArray(c.regrowth) && c.regrowth.length === 6 && c.regrowth.every(t => integer(t))));
 
 /** The form of the save. A save without a number is from before there was one, and has the same form. */
@@ -81,8 +81,8 @@ function sound(front: Front, marching: number | undefined): boolean {
 		!validList(front.scenes,[...CUTS]) || !validList(front.mounts,MOUNTS) || (front.steed !== undefined && !MOUNTS.includes(front.steed)) ||
 		!Object.entries(front.coasts ?? {}).every(coastValid)) return false;
 	const land = front.land;
-	if (land && (!integer(land.cleared,63) || !integer(land.built,63) || (land.built & ~land.cleared) ||
-		(land.job && (!integer(land.job.index,5) || !integer(land.job.due))) || (land.axe && (land.job || !integer(land.axe.tree,WOOD.length-1) || !location(land.axe.x) || !integer(land.axe.due))))) return false;
+	if (land && (!integer(land.cleared,PLOT_MASK) || !integer(land.built,PLOT_MASK) || (land.built & ~land.cleared) ||
+		(land.job && (!integer(land.job.index,plots.length-1) || !integer(land.job.due))) || (land.axe && (land.job || !integer(land.axe.tree,WOOD.length-1) || !location(land.axe.x) || !integer(land.axe.due))))) return false;
 	const teams = front.squads ?? [];
 	const hires = front.recruits ?? [];
 	if (!Array.isArray(hires) || hires.length > 3 || hires.some(t => !integer(t))) return false;
@@ -90,7 +90,7 @@ function sound(front: Front, marching: number | undefined): boolean {
 		(s.side !== "west" && s.side !== "east") || !integer(s.archers, 4) || !integer(s.armour, 6))) return false;
 	const strays = front.strays ?? [];
 	if (!Array.isArray(strays) || strays.length > 14 || new Set(strays.map(s => s.key)).size !== strays.length ||
-		strays.some(s => !/^(west|east|crew|field|hunter|hand[0-2]|farm[0-5]|tower[0-5]|gunner[01])$/.test(s.key) || !["bow", "hammer", "scythe"].includes(s.tool) || !location(s.x))) return false;
+		strays.some(s => !/^(west|east|crew|field|hunter|hand[0-2]|farm[0-5]|tower(?:[0-6]|9|10|13)(?::[12])?|gunner[01])$/.test(s.key) || !["bow", "hammer", "scythe"].includes(s.tool) || !location(s.x))) return false;
 	if (front.forging && (!integer(front.forging.start) || !integer(front.forging.index, teams.length - 1))) return false;
 	if (front.assault) {
 		const order = front.assault;

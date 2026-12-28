@@ -48,7 +48,11 @@ function footprints({ wall, built, district, engine, ring }: { wall: number; bui
 		...plots.flatMap(({ x, type }, i) => (!(ring & (1 << i)) || type === "wall" ? [] : [around("plot " + i, x, type === "farm" ? 11.4 : 8.6)])),
 	];
 	if (wall) things.push({ name: "west wall", from: inner.west, to: inner.west + thick }, { name: "east wall", from: inner.east - thick, to: inner.east });
-	if (wall && ring) things.push({ name: "outer west wall", from: west, to: west + thick }, { name: "outer east wall", from: east - thick, to: east });
+	if (wall) plots.forEach(({x,type},i) => {
+		if (type !== "wall" || !(ring & (1 << i))) return;
+		const from = x < SITE.keep ? x - 4 : x + 4 - thick;
+		things.push({ name: "wall " + i, from, to: from + thick });
+	});
 	return things.sort((a, b) => a.from - b.from);
 }
 
@@ -60,7 +64,7 @@ const overlaps = (things: Foot[], slack: number) => things.slice(1).flatMap((t, 
 it("never puts one structure on top of another, whatever has been built", () => {
 	const found = new Set<string>();
 	for (let wall = 0; wall <= 6; wall++) for (const built of [0, 1, 5, 9, 13, 17, 24]) for (let district = 0; district <= 3; district++)
-		for (const engine of wall >= 3 ? [false, true] : [false]) for (const ring of [0, 63])
+		for (const engine of wall >= 3 ? [false, true] : [false]) for (const ring of [0, 63, 16383, 16383 & ~256, 16383 & ~4096, 16383 & ~36])
 			// a village without a wall has nothing but its keep and its stands yet
 			overlaps(footprints({ wall, built, district, engine, ring }).filter((t) => wall || !["workshop", "treasury", "barrel", "bomb", "anvil", "pikes", "caravan", "west banner", "east banner"].includes(t.name)), .35).forEach((o) => found.add(o));
 	expect([...found]).toEqual([]);
@@ -75,7 +79,7 @@ it("keeps the door of the keep free between the stalls of the shields, and each 
 
 it("gives the keeper of the gems a place of his own on every level and island, and takes his gems where he stands", () => {
 	const man = around("keeper", SITE.gems, 1.7), covers = (t: Foot) => t.to > man.from && t.from < man.to;
-	for (let wall = 0; wall <= 6; wall++) for (const built of [0, 1, 5, 9, 13, 17, 24]) for (let district = 0; district <= 3; district++) for (const engine of [false, true]) for (const ring of [0, 63]) {
+	for (let wall = 0; wall <= 6; wall++) for (const built of [0, 1, 5, 9, 13, 17, 24]) for (let district = 0; district <= 3; district++) for (const engine of [false, true]) for (const ring of [0, 63, 16383, 16383 & ~256, 16383 & ~4096, 16383 & ~36]) {
 		const things = [...footprints({ wall, built, district, engine, ring }), around("west shields", SITE.westShield, STALL), around("east shields", SITE.eastShield, STALL)];
 		expect(things.filter(covers).map((t) => t.name)).toEqual([]);
 	}
@@ -201,7 +205,7 @@ it("finds free ground for the altar, the crypt, the monolith and the tent of the
 	for (const island of [2, 3, 4, 5]) {
 		const rifts = riftSites({ island, hp: { west: 3, east: 3 } }).map(({ x, side }) => around("portal " + side + x, x, 12));
 		const own = placesOn({ island }).map(({ id, x }) => around(id, x, HALF[id] * 2)).concat(around("healer", healerX, HALF.healer * 2));
-		for (let wall = 1; wall <= 6; wall++) for (const ring of [0, 63]) {
+		for (let wall = 1; wall <= 6; wall++) for (const ring of [0, 63, 16383, 16383 & ~256, 16383 & ~4096, 16383 & ~36]) {
 			const things = footprints({ wall, built: 24, district: 3, engine: wall >= 3, ring }).filter((t) => (t.name !== "mine" || island === 2 || island === 4) && (t.name !== "first chest" || island <= 3));
 			expect(overlaps([...things, ...rifts, ...own].sort((a, b) => a.from - b.from), 1)).toEqual([]);
 		}

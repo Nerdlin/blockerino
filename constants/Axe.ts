@@ -70,7 +70,7 @@ export function bareGround(front: Isle & Pick<Front, "land">, line: Road): (x: n
 	const trunks = (it: Isle & Pick<Front, "land">, cleared: number) => [...standing(it, line).map(({ x }) => x), ...plots.flatMap((_, i) => (cleared & (1 << i) ? [] : [treeOf(i)]))];
 	const wood = trunks({ ...front, land: { ...land, cleared: 0, felled: undefined } }, 0), left = trunks(front, land.cleared);
 	const near = (all: number[], x: number) => all.some((at) => Math.abs(at - x) < ROOTS);
-	return (x) => near(wood, x) && !near(left, x);
+	return (x) => plots.some((p, i) => (land.cleared & (1 << i)) && Math.abs(p.x - x) < 4) || (near(wood, x) && !near(left, x));
 }
 /** What is left between the walls of what grows by itself, and what is left on bare ground. */
 const YARD_KEEPS = /^(grass-low|flowers|stones)/, BARE_KEEPS = /^(grass-low|flowers|stones|boulder|stump)/;
