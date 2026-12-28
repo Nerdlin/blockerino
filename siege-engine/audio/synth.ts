@@ -35,8 +35,24 @@ function sample(k: Kit, t: number, cue: keyof typeof CUES, level: number, rate =
 	return true;
 }
 
+// ---- the coins ----
+// Soft and warm, no metal in them: a celesta for what is paid, a leather purse for what is taken, a dry tick on the ground.
+/** Nothing of a coin is heard above this, Hz. */
+const VELVET = 3500;
+/** E5 F#5 A5 B5 C#6 E6: coin after coin up a warm pentatonic scale. */
+export const COIN_SCALE = [659.3, 740, 880, 987.8, 1108.7, 1318.5] as const;
+/** One round note: the ground tone and a breath of its octave, a soft tap of felt where it begins. */
+function celesta(k: Kit, t: number, freq: number, peak: number, dur: number) {
+	tone(k, { t, peak, attack: 0.005, dur, freq });
+	tone(k, { t, peak: peak * 0.16, attack: 0.005, dur: dur * 0.55, freq: freq * 2 });
+	hiss(k, { t, peak: peak * 0.22, attack: 0.002, dur: 0.01, filters: [["lowpass", VELVET], ["highpass", 500]] });
+}
+/** The purse gives under a coin: leather and nothing else. */
+const leatherTap = (k: Kit, t: number, peak: number) => hiss(k, { t, peak, attack: 0.003, dur: 0.02, filters: [["lowpass", 1800], ["highpass", 140]] });
+
+/** The last coin is in: three soft notes run up into one chord. */
 export function paid(k: Kit, t: number) {
-	if (!sample(k, t + .085, "paid", .19)) coinPick(k, t + .085);
+	[COIN_SCALE[0], COIN_SCALE[2], COIN_SCALE[4]].forEach((freq, i) => celesta(k, t + 0.06 + i * 0.035, freq, 0.085 - i * 0.012, 0.29));
 }
 
 /** Two seconds of seeded noise, white and brown, made once for a context. The ends are blended, so a loop has no seam. */
@@ -210,38 +226,28 @@ export function thud(k: Kit, t: number) {
 	for (let i = 1; i < 4; i++) tone(k, { t: t + i * 0.028, peak: 0.035 / i, attack: 0.003, dur: 0.03, freq: 310 * r, type: "triangle" });
 }
 
+/** A dry tick on the ground, gone at once; the softer it lands, the less there is of it. */
 export function coinBounce(k: Kit, t: number, vel: number) {
-	if (sample(k, t, "drop", .19 * vel, vary(k, .055))) return;
-	// a small disc of gold: partials that do not agree, and the harder it lands the longer it rings
-	const cents = (k.random() * 2 - 1) * 60, peak = 0.085 * vel, dur = 0.05 + 0.16 * vel;
-	for (const [freq, share, ring] of [[2489, 1, 1], [3640, 0.6, 0.8], [5510, 0.35, 0.5], [7350, 0.12, 0.3]]) tone(k, { t, peak: peak * share, attack: 0.001, dur: dur * ring, freq, cents });
-	hiss(k, { t, peak: 0.04 * vel, attack: 0.001, dur: 0.004, filters: [["highpass", 5000]] });
+	const r = vary(k, 0.05);
+	tone(k, { t, peak: 0.07 * vel, attack: 0.002, dur: 0.028, freq: 1180 * r, to: 760 * r });
+	hiss(k, { t, peak: 0.1 * vel, attack: 0.001, dur: 0.018, filters: [["lowpass", VELVET], ["highpass", 600]] });
 }
 
 /** A coin lands in its slot of the price: each one a little higher than the one before. */
 export function coinSlot(k: Kit, t: number, n: number) {
-	if (sample(k, t, "ring", .135, .94 + Math.min(12, Math.max(0, n)) * .012)) return;
-	const up = 1 + 0.012 * Math.max(0, Math.min(n, 12));
-	tone(k, { t, peak: 0.08, attack: 0.001, dur: 0.09, freq: 2093 * up });
-	tone(k, { t, peak: 0.04, attack: 0.001, dur: 0.09, freq: 3136 * up });
+	celesta(k, t, COIN_SCALE[Math.max(0, n) % COIN_SCALE.length], 0.095, 0.12);
 }
 
-/** A coin among the others in the purse: a short double chink, muffled by the leather. */
+/** A coin among the others in the purse: the leather gives, and one of them hums. */
 export function purse(k: Kit, t: number, n: number) {
-	if (sample(k, t, "tink", .12, 1 + Math.min(n, 10) * .01)) return;
-	const up = 1 + 0.03 * Math.min(n, 6) + (k.random() - 0.5) * 0.04;
-	tone(k, { t, peak: 0.05, attack: 0.001, dur: 0.06, freq: 1760 * up });
-	tone(k, { t: t + 0.055, peak: 0.035, attack: 0.001, dur: 0.05, freq: 2349 * up });
-	tone(k, { t: t + 0.09, peak: 0.018, attack: 0.001, dur: 0.05, freq: 3322 * up });
-	hiss(k, { t, peak: 0.02, attack: 0.001, dur: 0.02, filters: [["bandpass", 1400]] });
-	// the bag gives under it
-	tone(k, { t, peak: 0.06, attack: 0.004, dur: 0.06, freq: 170, to: 105 });
+	leatherTap(k, t, 0.09);
+	celesta(k, t + 0.012, COIN_SCALE[2 + n % 3], 0.036, 0.075);
 }
 
-/** Only a glint: the app's own coin cue already says it was picked up. */
+/** Picked up: a soft thump of the purse and one round note. */
 export function coinPick(k: Kit, t: number) {
-	if (sample(k, t, "tink", .17, 1.08)) return;
-	tone(k, { t, peak: 0.03, dur: 0.05, freq: 3136, to: 4186 });
+	leatherTap(k, t, 0.13);
+	celesta(k, t + 0.012, COIN_SCALE[3] * vary(k, 0.012), 0.062, 0.075);
 }
 
 /** Wet slap on the pier, followed by the flex of the planks and falling spray. */

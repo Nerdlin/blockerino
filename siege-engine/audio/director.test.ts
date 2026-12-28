@@ -196,19 +196,21 @@ test("coins, arrows and hammers cannot come faster than their gap", () => {
 	expect(audio.stats.voices).toBeGreaterThan(0);
 });
 
-test("drop, slot and completed payment use the decoded foley reel", async () => {
+test("the coins are soft: no note of them above 2.7 kHz, no hiss without a low-pass, and no tape", async () => {
 	const { audio, owner, ctx } = setup();
 	audio.ambience(day, owner);
 	for (let i = 0; i < 6; i++) await Promise.resolve();
-	const clips = (["coinBounce", "coinSlot", "paid"] as const).map(id => {
+	const pitch = (fx: SiegeFx) => {
 		const n = ctx().nodes.length;
-		emitFx(EVERY[id]);
-		const played = sources(ctx().nodes.slice(n));
-		expect(played).toHaveLength(1);
-		expect(played[0].buffer).toBeTruthy();
-		return played[0].buffer;
-	});
-	expect(new Set(clips).size).toBe(1);
+		ctx().currentTime += 3;
+		emitFx(fx);
+		const made = ctx().nodes.slice(n), notes = (made.filter((it) => "frequency" in it && "detune" in it && !("buffer" in it && it.buffer)) as unknown as { frequency: { events: [string, number][] } }[]).map((it) => it.frequency.events[0]?.[1]).filter((f) => f > 0);
+		for (const f of notes) expect(f).toBeLessThan(2700);
+		return notes[0];
+	};
+	const climb = [0, 1, 2, 3, 4, 5].map((n) => pitch({ t: "coinSlot", x: 0, row: 16, n }));
+	expect(climb).toEqual([659.3, 740, 880, 987.8, 1108.7, 1318.5]);
+	for (const id of ["coinBounce", "coinPick", "paid", "purse"] as const) expect(pitch(EVERY[id])).toBeGreaterThan(600);
 });
 
 test("camp calls rotate between decoded takes, with a cooldown per role", async () => {

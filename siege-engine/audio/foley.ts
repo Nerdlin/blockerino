@@ -1,10 +1,6 @@
 // Original ElevenLabs Starter foley for Siege. Seconds into one gapless, mono 24 kHz reel.
 export const CUES = {
-	ring: [0.06, 0.49838],
-	tink: [0.67837, 0.35583],
-	drop: [1.15421, 0.61138],
 	pouch: [1.88558, 0.45238],
-	paid: [2.45796, 0.59337],
 	hammer: [3.17133, 0.33558],
 	axe: [3.62692, 0.60633],
 	bow: [4.35325, 0.54312],
