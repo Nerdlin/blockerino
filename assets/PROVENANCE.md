@@ -32,6 +32,7 @@ Written 2026-10-20 from what the owner stated; items marked **TO CONFIRM** need 
   notes rendered by `scripts/coin_sounds.py`. No recording is used.
 - The masters of the stalls, their pennants and the small things of the yard (`assets/camp/maker-*`, `pennant-*`, `yard-*`) were made in SpriteCook
   (sources in `scripts/art/siege/yard`) and set on the grid by `scripts/yard-art.py`, which also mutes the fence and lights the tools on the racks.
+- The hare (`assets/camp/hare.png`): poses from SpriteCook (`scripts/art/siege/hare`), every pixel set by `scripts/hare-art.py`.
 - The Siege has no spoken voice: the herald was taken out on 2026-12-28. His recordings (ElevenLabs, 2026-12-27, paid Starter
   plan) are kept only as sources in `scripts/art/siege/voice` and are not in the app.
 - Screenshots in `docs/screenshots/` are screenshots of the game itself.

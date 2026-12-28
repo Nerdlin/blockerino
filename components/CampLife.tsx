@@ -39,7 +39,8 @@ import { Merchant } from "./camp/Merchant";
 import { BreadRun } from "./camp/Bakery";
 import { Ballista } from "./camp/Ballista";
 import { TowerMan, TowerTop } from "./camp/TowerMan";
-import { Zzz, Farmhand, reaperKey, reaperOf, Knocker, Walker, WallArcher, WinterBush, Refugee, refugeeX, RosterContext, type Loss, type Roster, WorkCrew, Mate, Meadow, Wildlife, Hunt, FelledTree, Neglect } from "./camp/people";
+import { Hunt, Meadow } from "./camp/Hare";
+import { Zzz, Farmhand, reaperKey, reaperOf, Knocker, Walker, WallArcher, WinterBush, Refugee, refugeeX, RosterContext, type Loss, type Roster, WorkCrew, Mate, Wildlife, FelledTree, Neglect } from "./camp/people";
 import { ForestDeer } from "./camp/Deer";
 import { MountPowers } from "./camp/MountPowers";
 import { Rider } from "./camp/rider";
@@ -468,7 +469,9 @@ export function CampWorldLife({ heights: built, bowsHeld, hammersHeld, mill = 0,
 	/** the clearing whose hare is being shot at is empty for the time */
 	const [bag2, setBag] = React.useState<{ day: number; at: number[] }>({ day: today, at: [] });
 	const bitten = bag2.day === today ? bag2.at : [];
-	const out = (x: number) => !asleep && !quiet && !(hunting && quarry(shot) === x) && !bitten.includes(x);
+	const out = (x: number) => !asleep && !(hunting && !deer && quarry(shot) === x);
+	/** the hares hear him gallop */
+	const rider = React.useMemo(() => heroX && gallop && !quiet ? { heroX, gallop } : undefined, [heroX, gallop, quiet]);
 	const wolf = !!pickup && !quiet && hero?.legend === "none" && hero.mount === "wolf";
 	/** what he brings down on the run leaves its coin, so many hares a day */
 	const preyAt = (home: number) => wolf && bitten.length < HARES_A_DAY && heroX ? { heroX, gallop, caught: (x: number) => {
@@ -566,7 +569,7 @@ export function CampWorldLife({ heights: built, bowsHeld, hammersHeld, mill = 0,
 			{(Object.keys(STANDS) as Stand[]).filter(id => id !== "scythe" || tier >= FARM_TIER).map(id => <Neglect key={id} x={STANDS[id].x} w={3} h={SIZE.stand} scale={scale} amount={decay} />)}
 			{workshop && <Neglect x={SITE.workshop} w={8} h={5} scale={scale} amount={decay} />}
 		</>}
-		{!winter && patches.map(x => <Meadow key={"warren" + x} since={growing.current.get(x) ?? campNow()} x={x} scale={scale} season={season} dens={TUFT} hare={out(x)} prey={preyAt(x)} />)}
+		{!winter && patches.map(x => <Meadow key={"warren" + x} since={growing.current.get(x) ?? campNow()} x={x} scale={scale} season={season} dens={TUFT} hare={out(x)} gone={quiet || bitten.includes(x)} rider={rider} prey={preyAt(x)} />)}
 		{felled.map(({ key, plant, x, coin }) => <FelledTree key={island + "-" + key} {...drops} coin={coin} plant={kinOf(plant, island)} x={x} season={season} over={() => setFelled(list => list.filter(it => it.key !== key))} />)}
 		{plots.map(({type,x},i)=>{
 			if(!((front.land?.built??0)&(1<<i)))return null;
@@ -601,7 +604,7 @@ export function CampWorldLife({ heights: built, bowsHeld, hammersHeld, mill = 0,
 		{front.barrels ? <BarrelStack n={front.barrels} scale={scale} /> : null}
 		{engineHit && high.west > 0 && <Catapult front={front} line={leftWall} shelter={cover.west + 3} battle={stage === "attack"} asleep={asleep} shot={volley?.time ?? 0} incendiary={!!volley?.fire} scale={scale} quiet={quiet}
 			sheet={folk("builder")} season={season} gone={gone} back={gunnerBack} blow={engineHit} ready={engineReady} />}
-		{hunting && !deer && <Hunt key={today + "-" + shot + "-" + quarry(shot)} {...drops} patch={quarry(shot)} ready={quiet || inPlace || retrieving === quarry(shot)} onHit={retrieve} onDone={() => { retrieve(undefined); setHunt({ day: today, n: shot + 1 }); }} />}
+		{hunting && !deer && <Hunt key={today + "-" + shot + "-" + quarry(shot)} {...drops} rider={rider} patch={quarry(shot)} ready={quiet || inPlace || retrieving === quarry(shot)} onHit={retrieve} onDone={() => { retrieve(undefined); setHunt({ day: today, n: shot + 1 }); }} />}
 	</>;
 	const gateOf = { west: leftWall, east: rightWall }, downOf = { west: !!westDown, east: !!eastDown };
 	/** as far as a bow at `x` carries beyond the wall of its side; with that broken, as far around the castle */

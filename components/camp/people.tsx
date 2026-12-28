@@ -11,7 +11,7 @@ import type { Plant } from "@/constants/ForestArt";
 import type { Season } from "@/siege-engine/scenery";
 import { siegeTag } from "@/siege-engine/tag";
 import { Growing } from "./Wood";
-import { Spot, SpotArt, spotSize } from "./Spot";
+import { Spot, SpotArt } from "./Spot";
 import { CoastArt } from "../Coast";
 import React, { useEffect } from "react";
 import { StyleSheet, View } from "react-native";
@@ -496,7 +496,6 @@ export function Mate({ who, sheet, scale, at, rest, from, quiet }: { who?: React
 
 /** The wolf is out hunting: `caught` is told where he brought it down. */
 export type Prowl={heroX:SharedValue<number>;gallop:SharedValue<number>;caught:(x:number,key:number)=>void};
-const HARE_SNAP=2.6;
 /** Whoever a galloping wolf comes near is his. */
 export function useProwl(prey:Prowl|undefined,at:()=>number,key:number,snap:number){
  const now=React.useRef(at);
@@ -509,30 +508,6 @@ export function useProwl(prey:Prowl|undefined,at:()=>number,key:number,snap:numb
   },60);
   return ()=>clearInterval(look);
  },[prey,key,snap]);
-}
-
-/** The grass comes back on a cleared plot: two tall tufts the hares like. */
-/** A hare at home: he comes out of his tuft, hops about, sits and looks round. */
-function Nibbler({x:home,scale,prey}:{x:number;scale:number;prey?:Prowl}){
- const x=useSharedValue(home);
- useProwl(prey,()=>x.value,home,HARE_SNAP);
- const {moving,dir}=useWalk(x,{to:home,roam:3.4,speed:5,roamSpeed:5,pause:2600+seeded(home,5)*2400});
- const {w,h}=spotSize("hare");
- const body=useAnimatedStyle(()=>({transform:[{translateX:(x.value-w/2)*scale},{translateY:-Math.abs(Math.sin(x.value*2.4))*.45*scale}]}));
- return <Animated.View testID="meadow-hare" style={[styles.actor,{top:(GROUND-h)*scale},body]}><SpotArt name="hare" k={scale/6} ms={moving?80:0} flip={dir<0}/></Animated.View>;
-}
-/** The tall grass of a clearing, and the hare that lives in it. */
-export function Meadow({x,since,scale,season,hare=false,prey,dens=[-5.6,5.6]}:{x:number;since:number;scale:number;season:Season;/** he is out */hare?:boolean;prey?:Prowl;/** where the tufts are, cells from `x` */dens?:readonly number[]}){
- const [growth,grow]=React.useState(()=>Math.min(4,Math.floor((campNow()-since)/1800)));
- useEffect(()=>{
-  if(growth>=4)return;
-  const timer=setTimeout(()=>grow(growth+1),1800);
-  return ()=>clearTimeout(timer);
- },[growth]);
- return <>
-  {hare&&growth>=4&&<Nibbler x={x+dens[0]+(dens[0]<0?2.5:-2.5)} scale={scale} prey={prey}/>}
-  {dens.map((dx,i)=>growth>i*2+1&&<Spot key={dx} testID="camp-tuft" name="tuft" frame={i} season={season} x={x+dx} scale={scale} tag={siegeTag({siege:"back",siegeWind:"bush"})}/>)}
- </>;
 }
 
 /** The boar of the winter wood: a meal for the whole village. He has to be led to the archers at the eastern wall. */
@@ -659,45 +634,4 @@ export function Wildlife({eating,front,day,stage,dusk=false,side,winter,gate,mou
   {aim&&<><Perch sheet={archer} left={gate-4} row={24} alert scale={scale} delay={0}/><Arrow fromX={gate-2} row={22} target={boar} dir={1} delay={100} scale={scale}/></>}
   {dead&&winter&&Array.from({length:BOAR_COINS},(_,i)=><CoinDrop key={i} x={boar-(BOAR_COINS-1)/2+i} {...drops}/>)}
  </>;
-}
-
-/** The hare hops in; he is shot once the archer has walked up to him. */
-export function Hunt({ patch, ready, onHit, onDone, ...drops }: Omit<React.ComponentProps<typeof CoinDrop>, "x"> & { patch: number; onHit?: (x: number) => void; /** the archer stands at his mark */ ready: boolean; onDone: () => void }) {
-	const { scale, quiet } = drops;
-	const [phase, setPhase] = React.useState<"track" | "aim" | "hit">("track");
-	const hare = patch;
-	const dir = hare > SITE.keep ? 1 : -1;
-	const hunter = hare - dir * 11;
-	const hop = useSharedValue(0);
-	const [sits, sit] = React.useState(quiet);
-	useEffect(() => {
-		const timer = setTimeout(() => sit(true), 4100);
-		return () => clearTimeout(timer);
-	}, []);
-	const { w, h } = spotSize("hare");
-	const done = React.useRef(onDone);
-	done.current = onDone;
-	const [born] = React.useState(() => campNow());
-	useEffect(() => {
-		if (!quiet) hop.value = withTiming(1, { duration: 4100, easing: Easing.linear });
-		return () => cancelAnimation(hop);
-	}, [hop, quiet]);
-	// the draw, the hit and the time his coin lies there, counted from the moment both are in place
-	useEffect(() => {
-		if (!ready) return;
-		const wait = Math.max(0, born + 4200 - campNow());
-		const timers = [setTimeout(() => setPhase("aim"), wait), setTimeout(() => { setPhase("hit"); onHit?.(hare); }, wait + 1700), setTimeout(() => done.current(), wait + 4300)];
-		return () => timers.forEach(clearTimeout);
-	}, [ready, born]);
-	// out of the tuft east of the place and into the open
-	const jump = useAnimatedStyle(() => ({
-		transform: [{ translateX: quiet ? 0 : (1 - hop.value) * 5 * scale }, { translateY: -Math.abs(Math.sin(hop.value * Math.PI * 6)) * scale * .75 }],
-	}));
-	return <>
-		{phase === "aim" && !quiet && <Arrow fromX={hunter} target={hare + dir} targetRow={GROUND - .6} row={GROUND - 2.3} dir={dir} delay={1050} scale={scale} />}
-		{phase === "hit" ? <Litter {...drops} x={hare} /> :
-			<Animated.View testID="camp-hare" style={[styles.actor, { left: (hare - w / 2) * scale, top: (GROUND - h) * scale }, jump]}>
-				<SpotArt name="hare" k={scale / 6} ms={sits ? 0 : 80} frame={phase === "aim" ? 4 : 0} flip />
-			</Animated.View>}
-	</>;
 }

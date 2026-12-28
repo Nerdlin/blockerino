@@ -137,6 +137,7 @@ export const GRID: Readonly<Record<string, GridPicture | undefined>> = {
 	"hearth-royal-4": { src: require("../assets/camp/hearth-royal-4.png"), w: 42, h: 54, frames: 1 },
 	"hearth-royal-5": { src: require("../assets/camp/hearth-royal-5.png"), w: 42, h: 54, frames: 1 },
 	"hearth-royal-6": { src: require("../assets/camp/hearth-royal-6.png"), w: 42, h: 54, frames: 1 },
+	"hare": { src: require("../assets/camp/hare.png"), w: 20, h: 16, frames: 8 },
 	"hut": { src: require("../assets/camp/own-hut.png"), w: 106, h: 80, frames: 4 },
 	"monolith": { src: require("../assets/camp/own-monolith.png"), w: 84, h: 106, frames: 4 },
 	"nest": { src: require("../assets/camp/own-nest.png"), w: 40, h: 41, frames: 3 },
