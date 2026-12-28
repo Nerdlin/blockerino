@@ -53,7 +53,7 @@ export type Front = {
 	/** what he has met on his way: the open entries of the chronicle (Chronicle.ts). It stays with him when the crown is lost */ known?: string[];
 	/** which of the first coins on the glade are in the purse already, a bit for each (CampLayout.ts, STREWN) */ gathered?: number;
 	/** which of the two celebrations have been shown: 1 the last cave, 2 all five */ hailed?: number;
-	/** the merchant of the first two islands: the day he was last given a coin for tomorrow, and the day his goods were poured out */ trade?: number; traded?: number;
+	/** the merchant of the first two islands: the day he was last given a coin for tomorrow, and the day his goods were poured out */ trade?: number; traded?: number; /** Unclaimed coins from the last cart, one bit per coin. */ cargo?: number;
 	/** the loaves on the shelf of the bakery: when each was put there. The smell brings a vagrant to every one of them */ loaves?: number[];
 	/** the wait for the skill of the rider (HeroSkill.ts) */ skill?: import("./HeroSkill").Charge;
 	/** what a strong sortie over the board has sent for the next night (SortieGift.ts) */ supply?: import("./SortieGift").Supply;
@@ -361,7 +361,7 @@ export const PIER_COINS = 2;
 // whoever gave him a coin the day before gets a heap of them, and he asks for the next one. The trees round his camp hide it.
 
 /** What a coin given to him is worth the next morning, and what he brings on the very first one. */
-export const TRADE_COINS = 5, TRADE_GIFT = 2;
+export const TRADE_COINS = 5, TRADE_GIFT = TRADE_COINS;
 export const merchantHere = (front: Pick<Front, "island" | "land">) => islandNumber(front.island) <= 2 && !merchantGone(front.land);
 /** The road is under snow: in winter he stays in his camp, and a coin given to him before it waits for the spring. */
 export const merchantTravels = (front: Pick<Front, "island" | "land" | "days" | "endless">) => merchantHere(front) && !snowy(front);
@@ -372,7 +372,15 @@ export function goodsOf(front: Front): number {
 	return front.trade !== undefined ? front.trade < today ? TRADE_COINS : 0 : front.traded === undefined ? TRADE_GIFT : 0;
 }
 /** He pours out his cart; the coin that was in it is spent. */
-export const pourGoods = (front: Front): Front => ({ ...front, traded: front.days ?? 0, trade: undefined });
+export function pourGoods(front: Front): Front {
+	if (!merchantTravels(front) || front.traded === (front.days ?? 0) || front.trade === (front.days ?? 0)) return front;
+	const n = goodsOf(front);
+	return { ...front, traded: front.days ?? 0, trade: undefined, cargo: n ? (1 << n) - 1 : front.cargo };
+}
+export function collectGoods(front: Front, slot: number): Front {
+	const cargo = front.cargo ?? 0;
+	return cargo & (1 << slot) ? { ...front, cargo: (cargo & ~(1 << slot)) || undefined } : front;
+}
 export const wantsTrade = (front: Front) => merchantTravels(front) && front.trade === undefined;
 export const payTrade = (front: Front): Front => wantsTrade(front) ? { ...front, trade: front.days ?? 0 } : front;
 

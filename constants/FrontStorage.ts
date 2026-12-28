@@ -68,7 +68,7 @@ function sound(front: Front, marching: number | undefined): boolean {
 		!integer(front.proceeds ?? 0) || !integer(front.lent ?? 0) || !integer(front.vault ?? 0) || !integer(front.chests ?? 0, 7) || !integer(front.ship ?? 0, SHIP_COINS) ||
 		!integer(front.tech ?? 0, 2) || !integer(front.gathered ?? 0, 63) || !integer(front.hailed ?? 0, 2) || !integer(front.course ?? 1, 5) ||
 		!integer(front.bankedGems ?? 0) || !integer(front.tamed ?? 0, 7) || !integer(front.dues ?? 0, 9) || !integer(front.vagrants ?? 0, VAGRANTS_MOST) || !integer(front.spare ?? 0, CROWD) || !knownValid(front.known) || !guestsValid(front) || !farmersValid(front) || !endlessValid(front) ||
-		!integer(front.trade ?? 0) || !integer(front.traded ?? 0) || !integer(front.pier ?? 0, PIER_COINS) || !location(front.convoy ?? 0) ||
+		!integer(front.trade ?? 0) || !integer(front.cargo ?? 0, 31) || !integer(front.traded ?? 0) || !integer(front.pier ?? 0, PIER_COINS) || !location(front.convoy ?? 0) ||
 		(front.loaves !== undefined && (!Array.isArray(front.loaves) || front.loaves.length > LOAVES_MOST || front.loaves.some(t => !integer(t))))) return false;
 	for (const t of [front.shipAt, front.launch, front.bell, front.landed, front.sailing, front.bomb, front.fallen.west, front.fallen.east, front.chase?.start]) {
 		if (t !== undefined && !integer(t)) return false;

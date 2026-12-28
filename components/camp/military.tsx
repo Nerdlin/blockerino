@@ -21,7 +21,7 @@ import { siegeTag } from "@/siege-engine/tag";
 import { Stall } from "./GridArt";
 import { Spot, SpotArt, spotSize } from "./Spot";
 import { Arrow } from "./arrow";
-import { CoinArt, type CoinDrop, Litter } from "./drops";
+import { useCollector, CoinArt, type CoinDrop, Litter } from "./drops";
 
 /** What the soldiers need from the world around them and the raid does not pass down: is it day, and where each squad is. */
 export const CampDayContext = React.createContext<{ day: boolean; live: Map<string, SharedValue<number>> }>({ day: true, live: new Map() });
@@ -57,6 +57,7 @@ export function Pikeman({ side, gate, post, daylight, alert, ...drops }: Omit<Re
 	// in the west the ship lies on her stocks a little further on: he keeps to the open bank before her
 	const shore = gate + out * (out < 0 ? 8 : 16);
 	const x = useSharedValue(quiet && daylight ? shore : post);
+	useCollector(x);
 	const uses = React.useRef(side === "west" ? 0 : 2);
 	const [errand, setErrand] = React.useState<"stall" | undefined>();
 	const [broken, setBroken] = React.useState<{ id: number; x: number }>();
@@ -273,13 +274,20 @@ function MarchingArcher({ x, gait, index, sheet, scale }: {
 }
 
 /** A shared march, with a different lead foot for each archer. */
-function Squad({ hunter, fresh, post, from, west, knight, gone, armour, archers, forge, start, horn, alert, quiet, scale, sheet, lead }: {
+function FileCollector({ x, offset }: { x: SharedValue<number>; offset: number }) {
+	useCollector(x, true, undefined, offset);
+	return null;
+}
+
+function Squad({ index, hunter, fresh, post, from, west, knight, gone, armour, archers, forge, start, horn, alert, quiet, scale, sheet, lead }: {
+	index: number;
 	/** the archers of the village: they join a new squad one after another and change into its colours */ hunter: PeopleSheet; fresh: boolean;
 	post: number; from?: number; west: boolean; knight: boolean; /** the knight is away with the bomb */ gone: boolean; armour: number; archers: number;
 	/** where the anvil is, while this squire is being knighted */ forge?: number; start?: number; horn: boolean; alert: boolean; quiet: boolean; scale: number; sheet: PeopleSheet; /** the side he speaks for */ lead?: string;
 }) {
 	const { day, live } = useContext(CampDayContext);
 	const x = useSharedValue(from ?? post);
+	useCollector(x, !gone && forge === undefined, index);
 	const [joined, setJoined] = React.useState(fresh && !quiet ? 0 : 4);
 	const patrol = day && !alert && forge === undefined && joined >= archers;
 	const pace = horn || Math.abs(post - x.value) > 60 ? Math.max(FOLK_RUN, Math.abs(post - x.value) / HORN_S) : !day ? FOLK_RUN : 6;
@@ -306,6 +314,7 @@ function Squad({ hunter, fresh, post, from, west, knight, gone, armour, archers,
 	return <>
 		{Array.from({ length: Math.max(0, archers - joined) }, (_, k) => joined + k).map(j => <Walker key={"join" + j} testID="archer-joins" sheet={hunter} scale={scale} speed={FOLK_RUN}
 			from={post - dir * (7 + j * 2)} to={post + dir * fileX(j)} onArrive={() => { emitFx({ t: "spark", x: post + dir * fileX(j) }); setJoined(n => n + 1); }} />)}
+		{Array.from({ length: Math.min(archers, joined) }, (_, j) => <FileCollector key={j} x={x} offset={dir * fileX(j)} />)}
 		<Animated.View testID="camp-squad" style={[styles.actor, group]}>
 			<Animated.View testID={forge === undefined ? undefined : "squire-at-forge"} style={[styles.actor, own]}>
 				{!gone && <Soldier x={0} knight={knight} squire moving={moving || smith.moving} facing={smith.moving ? smith.dir : heading}
@@ -354,7 +363,7 @@ export function MilitaryPosts({ front, stations, scale, tier, quiet, sheet, aler
 			const smithing = front.forging?.index === i;
 			const shield = stations[team.side === "west" ? "westShield" : "eastShield"];
 			if (!enlisted(i)) return <Volunteer key={"new" + i} from={shield + (team.side === "west" ? -20 : 24)} to={shield} sheet={villager} scale={scale} taken={() => setArmed(set => new Set(set).add(i))} />;
-			return <Squad key={i} post={squadPostX(front, stations, i)} hunter={sheet} fresh={!known.has(i)} from={known.has(i) ? undefined : shield}
+			return <Squad key={i} index={i} post={squadPostX(front, stations, i)} hunter={sheet} fresh={!known.has(i)} from={known.has(i) ? undefined : shield}
 				west={(front.horn ?? team.side) === "west"} horn={!!front.horn} knight={team.knight} gone={escort} armour={smithing ? 0 : team.armour} archers={team.archers}
 				forge={smithing ? stations.forge : undefined} start={front.forging?.start} alert={alert} quiet={quiet} scale={scale} sheet={SQUAD_ARCHER}
 				lead={all.findIndex(t => t.side === team.side) === i ? team.side : undefined} />;

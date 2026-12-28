@@ -4,6 +4,7 @@ import { FARM_X, KEEP_X, VILLAGE, WORLD_PROPS, type WorldProp } from "./CampWorl
 import { lastGuard } from "./Edge";
 import { CUT_MS, emptyLand, frontier, overlapsPlot, plots, treeOf, type Clearing } from "./Frontier";
 import { hidesPlace } from "./Isles";
+import { WOOD } from "./Wildwood";
 import { UNDERGROWTH } from "./Undergrowth";
 
 // The axe at the edge of the wood. The two nearest trees on either side of the village can always be marked for a coin, and so can the
@@ -79,14 +80,24 @@ export function goneGrowth(front: Isle & Pick<Front, "land">, line: Road): numbe
 	const road = roadOf(line, front.land), bare = bareGround(front, line);
 	return UNDERGROWTH.flatMap((g, i) => !g.shore && ((g.x > road.west - 3 && g.x < road.east + 3 && !YARD_KEEPS.test(g.plant)) || (!BARE_KEEPS.test(g.plant) && bare(g.x))) ? [i] : []);
 }
-/** Where hares live, the nearest first: by the farm, and when a wall has closed that in, before the wall and deeper in the wood. */
-const WARRENS = [FARM_X - 1, FARM_X - 23, 84, 28];
-/** Their tuft grows so far east of the place where they come out. */
+/** Offset from the feeding place to its bush. */
 export const DEN = 4;
-/** The two places of today; none once the wood round all of them is gone. `workshop`: that of the engine stands on the second one. */
 export function warrensOf(front: Isle & Pick<Front, "land">, line: Road, workshop: boolean): number[] {
-	const road = roadOf(line, front.land), bare = bareGround(front, line);
-	return WARRENS.filter((x, i) => !(workshop && i === 1) && x + DEN < road.west - 3 && !bare(x + DEN) && (i !== 3 || clearOfThings(x, false, front, road))).slice(0, 2);
+	const land = front.land ?? emptyLand, road = roadOf(line, land);
+	const trees = standing(front, line);
+	const homes: number[] = [];
+	const cuts = (land.felled ?? []).flatMap(id => WOOD[id] ? [WOOD[id].x] : []);
+	const fields = plots.flatMap(({ x }, i) => (land.cleared & ~land.built) & (1 << i) ? [x] : []);
+	// The original pasture stays productive. Elsewhere a cut must leave a sunlit gap.
+	const pasture = FARM_X - 1 + DEN;
+	for (const bush of [pasture, ...fields, ...cuts]) {
+		if (!(bush < road.west - 4 || bush > road.east + DEN + 4)) continue;
+		if (workshop && Math.abs(bush - (FARM_X - 23 + DEN)) < 8) continue;
+		if (bush !== pasture && (!clearOfThings(bush, false, front, road) || trees.some(t => Math.abs(t.x - bush) < 4))) continue;
+		if (plots.some(({ x }, i) => land.built & (1 << i) && Math.abs(x - bush) < 8)) continue;
+		if (homes.every(x => Math.abs(x + DEN - bush) >= 12)) homes.push(bush - DEN);
+	}
+	return homes;
 }
 
 /** Those the axe may go to now. `line`: the outermost whole walls. */

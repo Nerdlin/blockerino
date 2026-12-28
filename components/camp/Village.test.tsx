@@ -12,6 +12,7 @@ import { DAY_MS, DUSK_MS } from "@/constants/CampClock";
 import { TRADE_X } from "@/constants/CampLayout";
 import { MERCHANT_X } from "@/constants/MerchantWood";
 import { FOLK_RUN, runs } from "@/constants/Stride";
+import { CoinRelay } from "./drops";
 import { PACE } from "./Merchant";
 import { TAKES_MS, toStall } from "@/constants/Farmers";
 
@@ -38,9 +39,37 @@ const foe = (x: number): Foe => ({ kind: "raider", at: () => x, left: () => 1, h
 const nobody: Party = { west: [], east: [], level: 1 };
 const close = (tree: TestRenderer.ReactTestRenderer) => act(async () => tree.unmount());
 
+it("reserves loose gold for the nearest ally and pays only on a slow pass", () => {
+	const relay = new CoinRelay(), pay = jest.fn(), shield = jest.fn(() => false);
+	const far = { position: () => 18, purse: 0 }, near = { position: () => 20, purse: 0 };
+	relay.people.add(far);
+	relay.people.add(near);
+	relay.coins.add({ x: 21, take: () => true });
+	relay.coins.add({ x: 21, take: () => false }); // already picked up by the king
+	relay.coins.add({ x: 26, take: () => true });
+	relay.step(undefined, shield, pay);
+	expect([far.purse, near.purse, relay.coins.size]).toEqual([0, 1, 1]);
+	relay.step(undefined, shield, pay);
+	relay.step(30, shield, pay);
+	expect(pay).not.toHaveBeenCalled();
+	relay.step(23, shield, pay);
+	relay.step(23, shield, pay);
+	expect(pay).toHaveBeenCalledTimes(1);
+	expect(pay).toHaveBeenCalledWith(20, 1);
+});
+it("a squad repairs its shield before carrying the excess", () => {
+	const relay = new CoinRelay(), knight = { position: () => 20, purse: 0, squad: 1 };
+	relay.people.add(knight);
+	const shield = jest.fn(() => false).mockReturnValueOnce(true);
+	for (let i = 0; i < 2; i++) relay.coins.add({ x: 21, take: () => true });
+	relay.step(undefined, shield, jest.fn());
+	expect(shield).toHaveBeenCalledWith(1);
+	expect(knight.purse).toBe(1);
+});
+
 it("the merchant walks at the pace of his donkey, and is home before the dusk", () => {
 	expect(runs(PACE)).toBe(false);
-	expect(900 + 2 * (TRADE_X - MERCHANT_X) / PACE * 1000 + 11000).toBeLessThan(DAY_MS - DUSK_MS);
+	expect(900 + (16 + TRADE_X - MERCHANT_X) / PACE * 1000 + 1300).toBeLessThan(DAY_MS - DUSK_MS);
 });
 
 it("puts the merchant's camp on the first two islands, until his trees are cut", async () => {

@@ -27,7 +27,7 @@ import { GridArt } from "./GridArt";
 import { BOW_DOWN, BREATH, GROUND, HAMMERING, SHOOTING, inBox, PIXELATED, REAPING, RESTING, RUNNING, SheetView, Perch, seeded, styles } from "./parts";
 import { Arrow } from "./arrow";
 import { type GreedStage, BurnPatch } from "./raiders";
-import { type Drops, CoinArt, CoinDrop, Litter } from "./drops";
+import { type Drops, CoinArt, CoinDrop, Litter, useCollector } from "./drops";
 
 // ---- One way to walk --------------------------------------------------------------------------------------------
 // Everybody who goes somewhere uses this: he sets out from where he stands, so nobody blinks or jumps when the day turns.
@@ -90,6 +90,7 @@ export function Walker({ routine, who, sheet, scale, x: shared, from, feet = GRO
 }) {
 	const local = useSharedValue(from ?? walk.to);
 	const x = shared ?? local;
+	useCollector(x, !!testID && /^camp-(spare|takes-|reaper|plot-farmer|harvester)/.test(testID));
 	const roster = React.useContext(RosterContext), name = who?.key, tool = who?.tool;
 	useEffect(() => {
 		if (!roster || !name || !tool) return;
@@ -144,9 +145,9 @@ export function Walker({ routine, who, sheet, scale, x: shared, from, feet = GRO
 	useEffect(() => {
 		clock.value = 0;
 		if (checking) clock.value = withSequence(withTiming(task === "bow" ? 4 : 2, { duration: 390 }), withDelay(250, withTiming(0, { duration: 380 })));
-		else if (!quiet) clock.value = withRepeat(withTiming(pose.frames - .51, { duration: rest ? pose.frames * 150 : bend ? 1500 : 2600, easing: Easing.linear }), -1, false);
+		else if (!quiet && !moving) clock.value = withRepeat(withTiming(pose.frames - .51, { duration: rest ? pose.frames * 150 : bend ? 1500 : 2600, easing: Easing.linear }), -1, false);
 		return () => cancelAnimation(clock);
-	}, [clock, pose.frames, quiet, !!rest, bend, checking, task]);
+	}, [clock, pose.frames, quiet, !!rest, bend, checking, task, moving]);
 	useEffect(() => {
 		change.value = morph ? withTiming(1, { duration: 600 }) : 0;
 		return () => cancelAnimation(change);
@@ -155,8 +156,8 @@ export function Walker({ routine, who, sheet, scale, x: shared, from, feet = GRO
 	const w = sheet.w / ppc;
 	const h = sheet.h / ppc;
 	const body = useAnimatedStyle(() => {
-		step.value = Math.floor(legPhase(gait.value, x.value) * frames);
-		const wave = Math.sin(clock.value / pose.frames * Math.PI * 2);
+		if (moving) step.value = Math.floor(legPhase(gait.value, x.value) * frames);
+		const wave = moving || rest ? 0 : Math.sin(clock.value / pose.frames * Math.PI * 2);
 		const dx = !moving && !quiet && routine && stage === "away" && routine.gallop.value ? routine.hero.value - x.value : 0;
 		const glance = Math.abs(dx) > 1 && Math.abs(dx) < 10;
 		return { transform: [
@@ -183,12 +184,13 @@ export function Walker({ routine, who, sheet, scale, x: shared, from, feet = GRO
  * An archer of the wall: by day he strolls behind it (or is out after game), from dusk on he stands at his place on the ground and
  * shoots over the top. `spot` is the middle of that place.
  */
-export function WallArcher({ who, sheet, scale, spot, inward, from, night, errand, onErrand, alert, faceLeft, delay }: {
+export const WallArcher = React.memo(function WallArcher({ who, sheet, scale, spot, inward, from, night, errand, onErrand, alert, faceLeft, delay }: {
 	who?: React.ComponentProps<typeof Walker>["who"];
 	sheet: PeopleSheet; scale: number; spot: number; /** +1 when the yard is east of his place */ inward: 1 | -1; from?: number; night: boolean;
 	errand?: number; onErrand?: (at: number) => void; alert: boolean; faceLeft: boolean; delay: number;
 }) {
 	const x = useSharedValue(from ?? (night ? spot : spot + inward * 3));
+	useCollector(x);
 	const [up, setUp] = React.useState<number | undefined>(night && from === undefined ? spot : undefined);
 	// day breaks, or his wall is lost: he runs for the next one from where he stood
 	if (up !== undefined && (!night || up !== spot)) setUp(undefined);
@@ -196,10 +198,10 @@ export function WallArcher({ who, sheet, scale, spot, inward, from, night, erran
 		<Perch sheet={sheet} faceLeft={faceLeft} left={spot - 1.5} row={GROUND} scale={scale} delay={delay} alert={alert} />
 	</View>;
 	const out = !night && errand !== undefined;
-	return <Walker testID="camp-wall-walker" who={who} x={x} sheet={sheet} scale={scale} to={night ? spot : errand ?? spot + inward * 3} face={out ? -1 : undefined}
+	return <Walker testID="camp-wall-walker" who={who} x={x} sheet={sheet} scale={scale} to={night ? spot : errand ?? spot + inward * 3} face={out ? (errand > SITE.keep ? 1 : -1) : undefined}
 		roam={night || out ? 0 : 3} speed={FOLK_RUN} roamSpeed={1.5} pause={1500}
 		onArrive={() => { if (night) setUp(spot); else if (errand !== undefined) onErrand?.(errand); }} />;
-}
+});
 
 /** Where the men of a farm work, cells: along the rows by the castle, and around the wheel of an outer farm. The first one there leads. */
 const ROWS: Readonly<Record<Farm, readonly number[]>> = {
@@ -420,6 +422,7 @@ type WorkProps = Omit<React.ComponentProps<typeof CoinDrop>, "x"> & {
 /** A single foreman: paid work first, then the wall the night is coming for, then the grove, then a stroll by the gate. */
 export function WorkCrew({ x, island, season, logging, stage, side, dusk, cover, mendAt, westOnly, westWear, eastWear, repairWall, marked, hammer, sheet, ...drops }: WorkProps & {x:SharedValue<number>;logging:boolean}) {
 	const { scale, quiet } = drops;
+	useCollector(x);
 	const [cut, setCut] = React.useState(false);
 	const [at, setAt] = React.useState<number>();
 	// the flank is chosen when the march starts and kept until morning: he never turns round half way
@@ -468,7 +471,7 @@ export function WorkCrew({ x, island, season, logging, stage, side, dusk, cover,
 			: <View testID="camp-timber" {...siegeTag({ siege: "back" })} style={[styles.actor, { left: GROVE * scale, top: (GROUND - plantSize(grove).h) * scale, width: 1, height: plantSize(grove).h * scale }]}>
 				<Growing plant={grove} season={season} x={trunkShift(grove)} floor={plantSize(grove).h} scale={scale} />
 			</View>)}
-		{cut && logging && <CoinDrop {...drops} x={GROVE} />}
+		{cut && logging && <CoinDrop loose {...drops} x={GROVE} />}
 		{working ?
 			<View testID={"camp-work-" + job} style={StyleSheet.absoluteFill}><Knocker sheet={sheet} scale={scale} x={target - 2} flip={job === "repair" && broken === "west"} phase={0} kind={job === "fell" || (job === "plot" && marked!.tree) ? "chop" : "build"} /></View> :
 			<Walker testID="camp-foreman" x={x} sheet={sheet} scale={scale} quiet={quiet} to={target} speed={CREW_SPEED}
@@ -479,6 +482,7 @@ export function WorkCrew({ x, island, season, logging, stage, side, dusk, cover,
 /** Another builder of the village: he helps the foreman at `at`, and waits at `rest` while there is nothing to raise. */
 export function Mate({ who, sheet, scale, at, rest, from, quiet }: { who?: React.ComponentProps<typeof Walker>["who"]; sheet: PeopleSheet; scale: number; at?: number; rest: number; from?: number; quiet: boolean }) {
 	const to = at ?? rest, x = useSharedValue(from ?? to);
+	useCollector(x);
 	const [there, setThere] = React.useState<number>();
 	if (there !== undefined && there !== at) setThere(undefined);
 	return at !== undefined && there === at ? <View testID="camp-mate" style={StyleSheet.absoluteFill}><Knocker sheet={sheet} scale={scale} x={at - 2} phase={.45} /></View>
@@ -653,11 +657,12 @@ export function Wildlife({eating,front,day,stage,dusk=false,side,winter,gate,mou
 }
 
 /** The hare hops in; he is shot once the archer has walked up to him. */
-export function Hunt({ patch, ready, onDone, ...drops }: Omit<React.ComponentProps<typeof CoinDrop>, "x"> & { patch: number; /** the archer stands at his mark */ ready: boolean; onDone: () => void }) {
+export function Hunt({ patch, ready, onHit, onDone, ...drops }: Omit<React.ComponentProps<typeof CoinDrop>, "x"> & { patch: number; onHit?: (x: number) => void; /** the archer stands at his mark */ ready: boolean; onDone: () => void }) {
 	const { scale, quiet } = drops;
 	const [phase, setPhase] = React.useState<"track" | "aim" | "hit">("track");
 	const hare = patch;
-	const hunter = hare+11;
+	const dir = hare > SITE.keep ? 1 : -1;
+	const hunter = hare - dir * 11;
 	const hop = useSharedValue(0);
 	const [sits, sit] = React.useState(quiet);
 	useEffect(() => {
@@ -676,7 +681,7 @@ export function Hunt({ patch, ready, onDone, ...drops }: Omit<React.ComponentPro
 	useEffect(() => {
 		if (!ready) return;
 		const wait = Math.max(0, born + 4200 - campNow());
-		const timers = [setTimeout(() => setPhase("aim"), wait), setTimeout(() => setPhase("hit"), wait + 1700), setTimeout(() => done.current(), wait + 2600)];
+		const timers = [setTimeout(() => setPhase("aim"), wait), setTimeout(() => { setPhase("hit"); onHit?.(hare); }, wait + 1700), setTimeout(() => done.current(), wait + 4300)];
 		return () => timers.forEach(clearTimeout);
 	}, [ready, born]);
 	// out of the tuft east of the place and into the open
@@ -684,7 +689,7 @@ export function Hunt({ patch, ready, onDone, ...drops }: Omit<React.ComponentPro
 		transform: [{ translateX: quiet ? 0 : (1 - hop.value) * 5 * scale }, { translateY: -Math.abs(Math.sin(hop.value * Math.PI * 6)) * scale * .75 }],
 	}));
 	return <>
-		{phase === "aim" && !quiet && <Arrow fromX={hunter} target={hare - 1} targetRow={GROUND - .6} row={GROUND - 2.3} dir={-1} delay={1050} scale={scale} />}
+		{phase === "aim" && !quiet && <Arrow fromX={hunter} target={hare + dir} targetRow={GROUND - .6} row={GROUND - 2.3} dir={dir} delay={1050} scale={scale} />}
 		{phase === "hit" ? <Litter {...drops} x={hare} /> :
 			<Animated.View testID="camp-hare" style={[styles.actor, { left: (hare - w / 2) * scale, top: (GROUND - h) * scale }, jump]}>
 				<SpotArt name="hare" k={scale / 6} ms={sits ? 0 : 80} frame={phase === "aim" ? 4 : 0} flip />

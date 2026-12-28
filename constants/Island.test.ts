@@ -1,6 +1,6 @@
 import {
 	advanceExpedition, bake, BOMB_FROM, BOMB_SPEED, bombTarget, canBake, CONVOY_REACH, convoyStep, convoyWaits, eatLoaves, expeditionAction, freshFront, gems,
-	goodsOf, LOAF_MS, LOAVES_MOST, merchantHere, payTrade, PIER_COINS, pourGoods, TRADE_COINS, TRADE_GIFT, wantsTrade, type Front,
+	collectGoods, goodsOf, LOAF_MS, LOAVES_MOST, merchantHere, payTrade, PIER_COINS, pourGoods, TRADE_COINS, TRADE_GIFT, wantsTrade, type Front,
 } from "./CampFront";
 import { handsOn } from "./Builder";
 import { SITE } from "./CampLayout";
@@ -13,9 +13,18 @@ import { lastShelter, merchantGone } from "./MerchantWood";
 const front = (over: Partial<Front> = {}): Front => ({ ...freshFront, ...over });
 
 describe("the merchant", () => {
-	it("brings a small gift, asks for a coin and comes back with a heap in the morning", () => {
+	it("brings a full cart, asks for a coin and comes back with a heap in the morning", () => {
 		let f = front({ days: 0 });
+		expect(TRADE_GIFT).toBe(TRADE_COINS);
 		expect(goodsOf(f)).toBe(TRADE_GIFT);
+		f = pourGoods(f);
+		expect(f.cargo).toBe(31);
+		f = collectGoods(f, 2);
+		expect(f.cargo).toBe(27);
+		expect(collectGoods(f, 2)).toBe(f);
+		expect(pourGoods(f)).toBe(f);
+		for (let i = 0; i < TRADE_COINS; i++) f = collectGoods(f, i);
+		expect(f.cargo).toBeUndefined();
 		f = pourGoods(f);
 		expect(goodsOf(f)).toBe(0);
 		expect(wantsTrade(f)).toBe(true);

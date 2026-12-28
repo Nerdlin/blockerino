@@ -34,8 +34,8 @@ describe("the ground between the walls", () => {
 		expect(left(ringed).filter((g) => g.x > line.west && g.x < line.east && BUSH.test(g.plant))).toEqual([]);
 		for (const built of [0, 4, 36, 63]) {
 			const front = on({ cleared: built, built }), at = frontier(3, built), homes = warrensOf(front, at, false);
-			expect(homes.length).toBeGreaterThan(0);
-			for (const x of homes) expect(x + DEN).toBeLessThan(at.west);
+			if (!built) expect(homes.length).toBeGreaterThan(0);
+			for (const x of homes) expect(x + DEN < at.west || x > at.east).toBe(true);
 		}
 	});
 });
@@ -54,10 +54,20 @@ describe("a bush and its trees", () => {
 	it("leaves nothing green on the spot of a cleared plot", () => {
 		for (const [p, { x }] of plots.entries()) expect(bareGround(on({ cleared: 1 << p, built: 0 }), inner)(x)).toBe(true);
 	});
-	it("takes the hares away with it", () => {
+	it("grows a bush on a cleared eastern plot until the wall encloses it", () => {
+		const bush = plots[3].x - DEN;
+		expect(warrensOf(on(), inner, false)).not.toContain(bush);
+		expect(warrensOf(on({ cleared: 8, built: 0 }), inner, false)).toContain(bush);
+		expect(warrensOf(on({ cleared: 40, built: 32 }), frontier(3, 32), false)).not.toContain(bush);
+	});
+	it("opens new feeding grounds outside the walls", () => {
 		const near = WOOD.flatMap((t, tree) => (t.x > 170 && t.x < 200 ? [tree] : []));
-		expect(warrensOf(on(), inner, false)).toContain(184);
-		expect(warrensOf(on({ cleared: 1, built: 0, felled: near }), inner, false)).not.toContain(184);
+		const before = warrensOf(on(), inner, false);
+		const homes = warrensOf(on({ cleared: 1, built: 0, felled: near }), inner, false);
+		expect(homes).toEqual(expect.arrayContaining(before));
+		expect(homes.some(x => x + DEN >= 170 && x + DEN < 200)).toBe(true);
+		expect(homes.length).toBeGreaterThan(before.length);
+		for (const x of homes) expect(homes.every(y => x === y || Math.abs(x - y) >= 12)).toBe(true);
 	});
 	it("an open meadow, where no tree ever stood, is no bare ground", () => {
 		const trees = [...standing(on(), inner).map((t) => t.x), ...plots.map((_, p) => treeOf(p))];

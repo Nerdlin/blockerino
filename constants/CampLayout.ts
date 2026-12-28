@@ -69,7 +69,7 @@ export const WAITS = { hall: CORE_X - 19.2, tower: CORE_X + 63.4 + YARD } as con
 /** the log the dog is caught under */
 export const DOG_X = 534;
 /** Where the merchant stops with his cart: on the road by the fire of the village, between the west gate and the stalls. */
-export const TRADE_X = CORE_X - 20.5;
+export const TRADE_X = KEEP_X - 10.5;
 export const GUIDE_HOME = { watch: SITE.tower + 3, guard: SITE.tower + 3, baker: SITE.bakery - 2.6, groom: SITE.stable - 2.8 } as const;
 
 /** The west end of the island: the cell where the sloping shore meets the water. Open sea beyond; add the island's inset. */
