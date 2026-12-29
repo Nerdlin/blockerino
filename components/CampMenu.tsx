@@ -7,8 +7,7 @@ import { BOOTHS, type Booth } from "@/constants/CampWorld";
 import CampFullscreen from "./CampFullscreen";
 import CampLegends from "./CampLegends";
 import CampBonuses, { BUILDING_COLORS, bonusStates, bonusSummary } from "./CampBonuses";
-import { Fold } from "./camp/Fold";
-import CampChronicle, { chronicleNote } from "./CampChronicle";
+import CampChronicle from "./CampChronicle";
 import CampEndless, { endlessNote } from "./CampEndless";
 import { beginEndless, endlessOpen, PURSE_LESS, type Vow } from "@/constants/Endless";
 import { useEndlessRecord } from "@/constants/EndlessRecord";
@@ -28,7 +27,7 @@ import UiIcon from "./UiIcon";
 import { CAMP_GRID_H, CAMP_GRID_W } from "@/constants/CampArt";
 import { usePhoneCamp } from "@/siege-engine/phone/PhoneCamp";
 import { useSiegeEngine } from "@/siege-engine/SiegeStage";
-import { ShopButton, ShopPlate, ShopTabs } from "./camp/ShopPlate";
+import { ShopButton, ShopPlate } from "./camp/ShopPlate";
 
 
 /** The camp: what the nights of Siege have built, and what the stones can still build. */
@@ -44,12 +43,13 @@ export default function CampMenu({ sortie, board }: { /** the way to the board, 
 
 	const setCamp = useSetAtom(viewAtom), setFront = useSetAtom(frontAtom), setStay = useSetAtom(stayAtom), reigned = useEndlessRecord();
 	const { commit: commitShopState } = useShopState();
-	const { width } = useWindowDimensions();
+	const { width, height } = useWindowDimensions();
 	const [note, setNote] = useState<string | null>(null);
-	const [tab, setTab] = useState<"camp" | "board">("camp");
+	const [tab, setTab] = useState<"camp" | "hero" | "chronicle" | "board">("camp");
 	const [expanded, setExpanded] = useState(false);
-	// one shelf at a time, all of them shut at first: the camp itself is what the screen is for
-	const [unfolded, setUnfolded] = useState<"memo" | "chronicle" | "endless" | "hero" | "looks" | null>(null);
+	const [looks, setLooks] = useState(false);
+	const [guide, setGuide] = useState(false);
+	const [endless, setEndless] = useState(false);
 	// the level the looks are shown at, so every level of a look can be seen before buying
 	const [previewLevel, setPreviewLevel] = useState(CAMP_MAX_LEVEL);
 	// three looks of a building side by side, sized by the room the grid really has
@@ -100,12 +100,12 @@ export default function CampMenu({ sortie, board }: { /** the way to the board, 
 		}
 		return result.ok;
 	};
-	const fold = (id: "memo" | "chronicle" | "endless" | "hero" | "looks") => {
-		setUnfolded((now) => (now === id ? null : id));
+	const playSelection = () => {
 		setNote(null);
 		void playSfx("menuClick");
 	};
 	const bonuses = bonusStates(front, camp.levels, camp.districts?.mill ?? 0), memo = bonusSummary(bonuses, t);
+	const activeBonus = bonuses.find(item => item.active > 0);
 	const chooseLegend = (legend: LegendState) => {
 		if (legend.id === worn) return;
 		if (wear(legend.id)) {
@@ -126,7 +126,7 @@ export default function CampMenu({ sortie, board }: { /** the way to the board, 
 		setCamp((current) => (current ? { ...current, camp: ground } : current));
 		void playSfx("achievement");
 		track("siege_endless_begin", { vows: vows.length });
-		setUnfolded(null);
+		setEndless(false);
 		enter.current?.();
 	};
 	const shop = {
@@ -216,40 +216,59 @@ export default function CampMenu({ sortie, board }: { /** the way to the board, 
 	// what went wrong is said over the page, wherever it is scrolled to, and goes away by itself
 	return (
 		<View style={styles.page}>
-		<ScrollView style={styles.wrapper} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-			<View style={styles.scene}>
+		<View style={styles.nav}>
+			{([["camp", "fire", "camp.tab.camp"], ["hero", "shield", "camp.tab.hero"], ["chronicle", "card", "chronicle.title"], ["board", "crown", "camp.tab.board"]] as const).map(([key, icon, label]) => (
+				<Pressable key={key} testID={`camp-tab-${key}`} accessibilityRole="tab" accessibilityState={{ selected: tab === key }}
+					style={[styles.tab, tab === key && styles.selected]} onPress={() => { playSelection(); setTab(key); setGuide(false); setLooks(false); setEndless(false); }}>
+					<UiIcon name={icon} dimmed={tab !== key} />
+					<Text style={[styles.label, tab === key && styles.gold]}>{t(label)}</Text>
+				</Pressable>
+			))}
+		</View>
+		<ScrollView key={tab} style={styles.wrapper} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+			{tab === "camp" && <>
+			<View style={[styles.scene, { maxHeight: Math.max(84, Math.min(232, height * (phone ? .27 : .22))) }]}>
 				<CampScene levels={camp.levels} earned={camp.earned} styles={camp.styles} width={sceneWidth} rows={sceneRows} hero={hero} wide hub lively={expanded ? false : undefined} shop={shop} />
 				<CampFullscreen opener={enter} shop={shop} onVisibility={setExpanded} levels={camp.levels} earned={camp.earned} styles={camp.styles} hero={hero} />
 			</View>
 			<View style={styles.ways}>
-				<ShopButton big testID="camp-enter" tone="gold" text={t("camp.enter")} detail={t("camp.enterHint")} onPress={() => enter.current?.()} />
+				<ShopButton big testID="camp-enter" tone="gold" text={t("camp.enter")} detail={t("camp.journey", { island: islandNumber(front.island), day: (front.days ?? 0) + 1 })} onPress={() => enter.current?.()} />
 				{sortie}
 			</View>
-			<ShopTabs
-				items={[{ key: "camp", label: t("camp.tab.camp") }, { key: "board", label: t("camp.tab.board") }] as const}
-				value={tab}
-				onChange={(key) => {
-					setTab(key);
-					setNote(null);
-					void playSfx("menuClick");
-				}}
-			/>
-			{tab === "board" && board}
-			{tab === "camp" && <>
-			<Fold id="memo" title={t("camp.memo.title")} note={memo.text} noteTone={memo.tone} open={unfolded === "memo"} onToggle={() => fold("memo")}>
-				<CampBonuses states={bonuses} districts={camp.districts} doctrines={front.doctrines} />
-			</Fold>
-			<Fold id="chronicle" title={t("chronicle.title")} note={chronicleNote(front, t)} open={unfolded === "chronicle"} onToggle={() => fold("chronicle")}>
-				<CampChronicle front={front} />
-			</Fold>
-			<Fold id="endless" title={t("endless.title")} note={endlessNote(front, t)} noteTone={endlessOpen(front) ? "#FF9A8A" : undefined} open={unfolded === "endless"} onToggle={() => fold("endless")}>
+			<Pressable testID="fold-endless-head" accessibilityRole="button" accessibilityState={{ expanded: endless }} style={styles.line}
+				onPress={() => { playSelection(); setEndless(!endless); }}>
+				<UiIcon name={endlessOpen(front) ? "crown" : "lock"} />
+				<Text style={styles.main}>{t("endless.title")}</Text>
+				<Text testID="fold-endless-note" style={styles.label}>{endlessOpen(front) ? t("camp.enter") : t("camp.isleFive")} ›</Text>
+			</Pressable>
+			{endless && <View testID="fold-endless" style={styles.ways}>
+				<Text style={styles.label}>{endlessNote(front, t)}</Text>
 				<CampEndless front={front} best={reigned} begin={beginReign} />
-			</Fold>
-			<Fold id="hero" title={t("camp.tab.hero")} note={t("camp.legends.note", { name: t(`camp.hero.item.legend.${worn}`), n: legends.filter((it) => it.open).length, all: legends.length })} open={unfolded === "hero"} onToggle={() => fold("hero")}>
-				<CampLegends legends={legends} worn={worn} width={Math.min(width - 48, 420)} onChoose={chooseLegend} />
-			</Fold>
-			<Fold id="looks" title={t("camp.tab.looks")} note={t("camp.looksBonus", { n: camp.ownedStyles.length })} open={unfolded === "looks"} onToggle={() => fold("looks")}>
+			</View>}
+			<Pressable testID="fold-memo-head" accessibilityRole="button" style={styles.line} onPress={() => { playSelection(); setGuide(true); setTab("chronicle"); }}>
+				<UiIcon name="starGold" />
+				<Text testID="fold-memo-note" style={[styles.main, { color: activeBonus ? "#FFE1A0" : memo.tone }]}>{activeBonus ? `${t(`camp.memo.${activeBonus.id}`)}: +${activeBonus.active}` : memo.text.split(" · ")[0]}</Text>
+				<Text style={styles.gold}>›</Text>
+			</Pressable>
+			</>}
+			{tab === "board" && board}
+			{(tab === "hero" || tab === "chronicle") && <View style={styles.nav}>
+				{(tab === "hero" ? ["hero", "looks"] : ["chronicle", "memo"]).map((id, i) => {
+					const active = (tab === "hero" ? looks : guide) === !!i;
+					return <Pressable key={id} testID={`fold-${id}-head`} accessibilityRole="tab" accessibilityState={{ selected: active }}
+						style={[styles.tab, active && styles.selected]} onPress={() => { playSelection(); if (tab === "hero") setLooks(!!i); else setGuide(!!i); }}>
+						<Text testID={`fold-${id}-note`} style={[styles.label, active && styles.gold]}>{id === "hero" ? t("camp.tab.hero") + "  " + legends.filter(it => it.open).length + "/" + legends.length
+							: t(id === "looks" ? "camp.tab.looks" : id === "memo" ? "camp.memo.title" : "chronicle.title")}</Text>
+					</Pressable>;
+				})}
+			</View>}
+			{tab === "chronicle" && (guide ? <View style={styles.ways} testID="fold-memo">
+				<CampBonuses states={bonuses} districts={camp.districts} doctrines={front.doctrines} />
+			</View> : <View testID="fold-chronicle" style={styles.ways}><CampChronicle front={front} /></View>)}
+			{tab === "hero" && !looks && <View testID="fold-hero" style={styles.ways}><CampLegends legends={legends} worn={worn} width={Math.min(width - 48, 420)} onChoose={chooseLegend} /></View>}
+			{tab === "hero" && looks && <View testID="fold-looks" style={styles.ways}>
 				<View testID="camp-looks" style={styles.looksGrid} onLayout={(event) => setGridWidth(Math.floor(event.nativeEvent.layout.width))}>
+					<Text style={styles.label}>{t("camp.looksBonus", { n: camp.ownedStyles.length }).replace(/\([^()]*\)/g, part => part.replace(/ /g, "\u00A0"))}</Text>
 					<View style={styles.levelRow}>
 						<Text style={[styles.levelLabel, { color: currentTheme.textSecondary }]}>{t("camp.previewLevel")}</Text>
 						{Array.from({ length: CAMP_MAX_LEVEL }, (_, i) => i + 1).map((lv) => (
@@ -291,7 +310,8 @@ export default function CampMenu({ sortie, board }: { /** the way to the board, 
 					))}
 					<CampFolkLooks earned={camp.earned} />
 				</View>
-			</Fold>
+			</View>}
+			{tab === "camp" && <>
 			{((caveOpen(camp) && !front.endless) || !!camp.caveUntil) && (
 				<ShopPlate testID="camp-cave" tone={camp.caveUntil ? "gold" : "slate"} style={styles.card}>
 					<Image testID="camp-cave-art" source={require("../assets/camp/cave-card.png")} style={{ width: 80, height: 66, opacity: camp.caveUntil ? 0.35 : 1 }} />
@@ -332,9 +352,16 @@ const styles = StyleSheet.create({
 	page: { width: "100%", flex: 1 },
 	toast: { position: "absolute", left: 12, right: 12, bottom: 12, alignItems: "center", borderWidth: 2, borderColor: "#EF9079", backgroundColor: "#2A1420F2", paddingVertical: 9, paddingHorizontal: 12 },
 	wrapper: { width: "100%", flexGrow: 1 },
-	content: { alignItems: "center", paddingBottom: 24, gap: 10 },
+	content: { alignItems: "center", paddingBottom: 6, paddingTop: 8, gap: 6 },
 	ways: { width: "100%", gap: 8 },
-	scene: { overflow: "hidden", borderWidth: 2, borderColor: "#715638" },
+	scene: { overflow: "hidden", justifyContent: "center" },
+	nav: { width: "100%", flexDirection: "row", backgroundColor: "#1B2330" },
+	tab: { flex: 1, gap: 4, alignItems: "center", justifyContent: "center", paddingVertical: 8, minHeight: 40, borderBottomWidth: 2, borderColor: "transparent" },
+	selected: { backgroundColor: "#38302A", borderColor: "#FFBF56" },
+	label: { color: "#C9CED8", fontSize: 12, fontWeight: "600", textAlign: "center" },
+	gold: { color: "#FFD279", fontWeight: "bold" },
+	main: { flex: 1, color: "#F5E6CA", fontSize: 14, fontWeight: "600" },
+	line: { width: "100%", minHeight: 44, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 10, backgroundColor: "#202836" },
 	card: { flexDirection: "row", alignItems: "center", gap: 10 },
 	cardMain: { flex: 1, gap: 3 },
 	cardTitle: { fontFamily: "SilkscreenBold", fontSize: 14 },

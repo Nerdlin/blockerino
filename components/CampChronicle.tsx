@@ -8,7 +8,6 @@ import { CHRONICLE_CUTS, CHRONICLE_SHEET } from "@/constants/ChronicleArt";
 import { useLanguage } from "@/constants/Localization";
 import type { Rune } from "@/constants/Runes";
 import { CoastArt } from "./Coast";
-import { ShopPlate } from "./camp/ShopPlate";
 
 /** What is cut out of a sheet: the painted part of its first frame, in its own pixels, and the whole pixels it is drawn at. */
 type Cut = { src: ImageSourcePropType; sheet: readonly [number, number]; box: readonly [number, number, number, number]; k: number };
@@ -60,8 +59,11 @@ export default function CampChronicle({ front }: { front: Front }) {
 	const { t } = useLanguage();
 	// an old save shows what it has met before anybody has written it down
 	const told = backfill(front);
-	return <ShopPlate testID="camp-chronicle" style={styles.plate}>
+	return <View testID="camp-chronicle" style={styles.plate}>
 		<Text testID="chronicle-count" style={styles.count}>{chronicleNote(front, t)}</Text>
+		<View style={{ height: 6, backgroundColor: "#354354" }}>
+			<View style={{ height: 6, width: `${100 * openCount(told) / CHRONICLE_ALL}%`, backgroundColor: "#F9BE58" }} />
+		</View>
 		{CHRONICLE.map(({ id: section, entries }) => {
 			const open = entries.filter((id) => knows(told, id)), shut = entries.filter((id) => !knows(told, id));
 			return <View key={section} testID={`chronicle-section-${section}`} style={styles.section}>
@@ -90,11 +92,11 @@ export default function CampChronicle({ front }: { front: Front }) {
 				</>}
 			</View>;
 		})}
-	</ShopPlate>;
+	</View>;
 }
 
 const styles = StyleSheet.create({
-	plate: { gap: 10 },
+	plate: { width: "100%", padding: 10, gap: 10 },
 	count: { fontFamily: "SilkscreenBold", fontSize: 13, color: "#FFD469" },
 	section: { gap: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.12)" },
 	line: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },

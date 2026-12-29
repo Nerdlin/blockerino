@@ -1,13 +1,13 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Modal, Platform, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Modal, Pressable, Platform, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import SimplePopupView from "./SimplePopupView";
-import { ShopButton, ShopPlate } from "./camp/ShopPlate";
+import UiIcon from "./UiIcon";
+import { ShopButton } from "./camp/ShopPlate";
 import CampMenu from "./CampMenu";
 import { settleCamp } from "@/siege-engine/phone/PhoneCamp";
 import SiegeBoard from "./SiegeBoard";
 import { GameModeType, useAppState } from "@/hooks/useAppState";
-import { useTheme } from "@/constants/Theme";
 import { useLanguage } from "@/constants/Localization";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import { loadBestNights } from "@/constants/SiegeRecord";
@@ -17,7 +17,7 @@ import { track } from "@/constants/Analytics";
 import { giftWords } from "@/constants/SortieGift";
 import { soundManager, useSoundSettings } from "@/constants/Sound";
 
-const SIEGE_COLOR = "#7C8CF8";
+const SIEGE_COLOR = "#FFCF77";
 
 // a stand for the ears, every theme and sound by itself: only for development, a finished build does not carry it
 const SoundStand = __DEV__ ? (require("@/siege-engine/audio/SoundStand") as typeof import("@/siege-engine/audio/SoundStand")).default : null;
@@ -25,7 +25,6 @@ const giveMusic = async (on: boolean) => soundManager.yieldMusic(on);
 
 /** The Siege screen: the camp with its buildings, the best run so far and the way into a new run. */
 export default function SiegeHub() {
-	const { currentTheme } = useTheme();
 	const { t } = useLanguage();
 	const [, setAppState, , popAppState] = useAppState();
 	const { width } = useWindowDimensions();
@@ -57,33 +56,43 @@ export default function SiegeHub() {
 	};
 
 	// The camp is the game; the board is a way out of it for gold, with its own rule of the week and its own risk.
+	const [help, setHelp] = useState(false);
+	const rule = event.id === "longDays" ? t("siege.event.longDays.name") : "×" + event.stoneMultiplier;
 	const sortie = (
-		<ShopPlate testID="siege-sortie" style={styles.rules}>
-			<ShopButton testID="siege-play" text={t("camp.play")} onPress={play} />
-			<Text style={styles.earn} testID="siege-earn">{report ? [...(report.coins ? [t("siege.report", { n: report.coins })] : []), ...(report.gift ? giftWords(report.gift, t) : [])].join(". ") : t("siege.earn")}</Text>
-			{!report && <Text style={styles.feats} testID="siege-feats">{t("siege.feats")} {t("siege.runes")}</Text>}
-			<View testID="siege-event">
-				<View style={styles.eventRow}>
-					<Text style={[styles.rulesTitle, { color: "#FACC15", flex: 1 }]} numberOfLines={1} adjustsFontSizeToFit>{t(`siege.event.${event.id}.name`)} · {t("siege.event.title")}</Text>
-					<Text style={[styles.rule, { color: currentTheme.textSecondary }]}>{t("siege.event.left", { n: event.daysLeft })}</Text>
-				</View>
-				<Text style={[styles.rule, { color: currentTheme.textPrimary }]}>{t(`siege.event.${event.id}.desc`)}</Text>
+		<View testID="siege-sortie" style={styles.rules}>
+			<View style={styles.eventRow}>
+				<Pressable accessibilityRole="button" testID="siege-play" onPress={play} style={styles.play}>
+					<UiIcon name="dice" /><Text style={styles.rulesTitle}>{t("camp.play")}</Text>
+				</Pressable>
+				<Pressable testID="siege-help" accessibilityRole="button" accessibilityLabel={t("siege.event.title")}
+					accessibilityState={{ expanded: help }} onPress={() => setHelp(!help)} style={styles.help}>
+					<Text style={styles.rulesTitle}>?</Text>
+				</Pressable>
 			</View>
-			{/* a newcomer has nothing to lose yet: he reads what a sortie gives first */}
-			{bestNights > 0 && <Text style={styles.risk} testID="siege-risk">{t("siege.risk")}</Text>}
-		</ShopPlate>
+			<View style={styles.eventRow} testID="siege-earn">
+				<View style={styles.chip}><UiIcon name="coin" /><Text style={styles.earn}>{report?.coins ?? "–"}</Text></View>
+				<View style={styles.chip}><UiIcon name="diamond" /><Text style={styles.earn}>{report?.gift?.won?.length ?? (report ? 0 : "–")}</Text></View>
+				<View style={styles.chip} testID="siege-event"><Text style={styles.earn}>{rule} · {t("camp.daysLeft", { n: event.daysLeft })}</Text></View>
+			</View>
+			{help && <>
+				<Text style={styles.risk} testID="siege-risk">{t("siege.risk")}</Text>
+				<Text style={styles.rule}>{t(`siege.event.${event.id}.name`)} · {t(`siege.event.${event.id}.desc`)}</Text>
+				<Text style={styles.rule}>{report ? [t("siege.report", { n: report.coins }), ...giftWords(report.gift ?? { haste: 0 }, t)].join(" · ") : t("siege.earn")}</Text>
+				<Text style={styles.rule} testID="siege-feats">{t("siege.feats")} {t("siege.runes")}</Text>
+			</>}
+		</View>
 	);
 
 	return (
 		<SimplePopupView style={[
-			{ justifyContent: "flex-start", backgroundColor: currentTheme.menuBackground },
+			{ justifyContent: "flex-start", backgroundColor: "#121923" },
 			phone && { width: "97%", height: "93%" },
 		]} contentStyle={phone ? styles.phone : undefined}>
 			<Animated.View entering={FadeIn} style={styles.content} testID="siege-hub">
 				<View style={styles.topRow}>
 					<ShopButton tone="slate" text={t("ch.back")} onPress={back} />
-					<Text style={[styles.header, { color: currentTheme.textPrimary }]} numberOfLines={1} adjustsFontSizeToFit>{t("ch.title.siege")}</Text>
-					<Text style={[styles.best, { color: bestNights > 0 ? SIEGE_COLOR : currentTheme.textSecondary }]} numberOfLines={3} testID="siege-hub-best">
+					<Text style={[styles.header, { color: "#FFE2A2" }]} numberOfLines={1} adjustsFontSizeToFit>{t("ch.title.siege")}</Text>
+					<Text style={[styles.best, { color: bestNights > 0 ? SIEGE_COLOR : "#C4C9CC" }]} numberOfLines={3} testID="siege-hub-best">
 						{bestNights > 0 ? t("siege.bestNights", { n: bestNights }) : t("siege.noNights")}
 					</Text>
 				</View>
@@ -107,12 +116,14 @@ const styles = StyleSheet.create({
 	topRow: { width: "100%", flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
 	header: { flex: 1, textAlign: "center", fontFamily: "SilkscreenBold", fontSize: 20 },
 	best: { width: 78, textAlign: "right", fontFamily: "Silkscreen", fontSize: 10, lineHeight: 13 },
-	eventRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+	eventRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
+	play: { flex: 1, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 10, minHeight: 42, backgroundColor: "#354354" },
+	help: { width: 42, height: 42, alignItems: "center", justifyContent: "center", backgroundColor: "#354354" },
+	chip: { flexDirection: "row", alignItems: "center", gap: 4, borderRadius: 12, backgroundColor: "#121923", paddingHorizontal: 9, minHeight: 24 },
 	risk: { fontFamily: "Silkscreen", fontSize: 11, lineHeight: 14, color: "#FFBD84", textAlign: "center" },
-	earn: { fontFamily: "Silkscreen", fontSize: 11, lineHeight: 14, color: "#FACC15", textAlign: "center" },
-	feats: { fontFamily: "Silkscreen", fontSize: 11, lineHeight: 14, color: "#FFB46B", textAlign: "center" },
-	rules: { paddingVertical: 9, gap: 6 },
-	rulesTitle: { fontFamily: "SilkscreenBold", fontSize: 11 },
-	rule: { fontFamily: "Silkscreen", fontSize: 11, lineHeight: 14 },
+	earn: { fontWeight: "600", fontSize: 12, color: "#FFD67F" },
+	rules: { padding: 7, gap: 7, backgroundColor: "#202836" },
+	rulesTitle: { fontWeight: "700", fontSize: 16, color: "#FFE2A2" },
+	rule: { fontSize: 13, lineHeight: 17, color: "#E2E4EC" },
 	stand: { alignSelf: "center", marginBottom: 8 },
 });

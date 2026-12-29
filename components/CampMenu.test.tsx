@@ -10,6 +10,13 @@ import { freshFront, frontAtom } from "@/constants/CampFront";
 import { flushAchievementProgress, recordAchievementProgress } from "@/constants/Achievements";
 
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
+// A renderer test has no WebView. Exercise the same fallback as a phone without one.
+jest.mock("@/siege-engine/phone/PhoneCamp", () => ({
+	usePhoneCamp: () => false,
+	settleCamp: async () => {},
+	phoneCampBusy: () => false,
+	phoneCampIdle: async () => {},
+}));
 jest.mock("@/constants/Sound", () => ({ useSoundSettings: () => ({ playSfx: jest.fn() }) }));
 jest.mock("@/constants/Haptic", () => ({ buzz: jest.fn() }));
 const mockSession = jest.fn(async () => ({ data: { session: null } as { session: { user: { id: string } } | null } }));
@@ -54,7 +61,7 @@ describe("camp screen", () => {
 		await flush();
 	};
 
-	it("shows the purse and three shelves, all of them shut, and sells no levels", async () => {
+	it("opens camp with four tabs and links directly to the bonus memo", async () => {
 		await saveCamp({ ...emptyCamp(), stones: 7, earned: 7 });
 		let tree!: TestRenderer.ReactTestRenderer;
 		await act(async () => {
@@ -62,15 +69,16 @@ describe("camp screen", () => {
 		});
 		await flush();
 		expect(textsOf(tree).some((line) => line.includes("7"))).toBe(true);
-		for (const id of ["memo", "hero", "looks"]) expect(has(tree, `fold-${id}-head`)).toBe(true);
+		for (const id of ["camp", "hero", "chronicle", "board"]) expect(has(tree, `camp-tab-${id}`)).toBe(true);
 		for (const id of ["camp-bonuses", "camp-hero", "camp-looks", "camp-tab-build", "camp-building-wall", "camp-district-mill"]) expect(has(tree, id)).toBe(false);
 		expect(has(tree, "camp-scene")).toBe(true);
-		// one shelf at a time
+		// Only the selected page mounts.
 		await open(tree, "fold-memo-head");
 		expect(has(tree, "camp-bonuses")).toBe(true);
-		await open(tree, "fold-hero-head");
+		await open(tree, "camp-tab-hero");
 		expect([has(tree, "camp-bonuses"), has(tree, "camp-hero")]).toEqual([false, true]);
-		await open(tree, "fold-hero-head");
+		await open(tree, "camp-tab-chronicle");
+		expect(has(tree, "camp-chronicle")).toBe(true);
 		expect(has(tree, "camp-hero")).toBe(false);
 		await act(async () => tree.unmount());
 	});
@@ -115,7 +123,7 @@ describe("camp screen", () => {
 		let tree!: TestRenderer.ReactTestRenderer;
 		await act(async () => { tree = TestRenderer.create(<CampMenu />); });
 		await flush();
-		await open(tree, "fold-hero-head");
+		await open(tree, "camp-tab-hero");
 		for (const id of ["silver", "fire", "frost", "toxic", "void", "sun"]) expect(has(tree, `camp-hero-legend-${id}`)).toBe(true);
 		for (const id of ["camp-hero-legend-none", "camp-hero-mount", "camp-hero-cape"]) expect(has(tree, id)).toBe(false);
 		await open(tree, "camp-hero-legend-frost");
@@ -146,8 +154,9 @@ describe("camp screen", () => {
 			tree = TestRenderer.create(<CampMenu />);
 		});
 		await flush();
-		// the looks are on their own shelf
+		// Building looks share the hero tab.
 		expect(has(tree, "camp-looks")).toBe(false);
+		await open(tree, "camp-tab-hero");
 		await open(tree, "fold-looks-head");
 		expect(tree.root.findAll((node) => node.props?.testID === "camp-looks").length).toBeGreaterThan(0);
 		for (const id of ["wall", "tower", "fire", "flag"]) {

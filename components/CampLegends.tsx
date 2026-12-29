@@ -8,7 +8,6 @@ import { heroAs, type LegendState } from "@/constants/Legends";
 import { skillOf } from "@/constants/HeroSkill";
 import { PixelFrame, PixelIcon } from "./camp/PixelHud";
 import { SKILL_ICON } from "./camp/SkillButton";
-import { ShopPlate } from "./camp/ShopPlate";
 
 /** The Legends of the hero: the one who is ridden as, and what every other one asks for. A deed opens it, never a coin. */
 export default function CampLegends({ legends, worn, width, onChoose }: { legends: readonly LegendState[]; worn: string; width: number; onChoose: (legend: LegendState) => void }) {
@@ -20,7 +19,7 @@ export default function CampLegends({ legends, worn, width, onChoose }: { legend
 				<HeroPreview wear={heroAs(worn)} pixel={3} />
 				<Text style={styles.wornName}>{t(`camp.hero.item.legend.${worn}`)}</Text>
 			</PixelFrame>
-			<ShopPlate testID="camp-hero-legend" style={styles.plate}>
+			<View testID="camp-hero-legend" style={styles.plate}>
 				<Text style={styles.rule}>{t("camp.legends.rule")}</Text>
 				<View style={styles.row}>
 					{legends.map((it) => {
@@ -33,12 +32,12 @@ export default function CampLegends({ legends, worn, width, onChoose }: { legend
 								<View style={{ height: 42 * pixel, justifyContent: "flex-end", opacity: open ? 1 : 0.42 }}><HeroPreview wear={heroAs(id)} pixel={pixel} /></View>
 								<Text style={[styles.name, { fontSize: fitFontSize(name, card - 10, 12) }]} numberOfLines={1}>{name}</Text>
 								<View testID={`camp-legend-skill-${id}`} style={styles.skill}>
-									<View style={styles.skillName}><PixelIcon name={SKILL_ICON[skillOf(id).kind]} size={18} /><Text style={styles.skillTitle} numberOfLines={2}>{t("camp.skill." + skillOf(id).kind)}</Text></View>
+									<View style={styles.skillName}><PixelIcon name={SKILL_ICON[skillOf(id).kind]} size={18} /><Text style={styles.skillTitle}>{t("camp.skill." + skillOf(id).kind)}</Text></View>
 									<Text style={styles.skillText}>{t("camp.skill." + skillOf(id).kind + ".about")}</Text>
 								</View>
 								{deed ? <View style={styles.deed}>
 									<AchievementIcon achievementId={deed.id} size={27} dimmed={!open} />
-									<Text style={styles.deedText} numberOfLines={6}>{t(`ach.${deed.id}.unlock`)}</Text>
+									<Text style={styles.deedText}>{t(`ach.${deed.id}.unlock`)}</Text>
 								</View> : <Text style={[styles.deedText, styles.free]}>{t("camp.legends.free")}</Text>}
 								{!open && <View style={styles.track}><View testID={`camp-legend-progress-${id}`} style={[styles.fill, { width: `${Math.round((current / Math.max(1, target)) * 100)}%` as `${number}%` }]} /></View>}
 								<View style={[styles.chip, { backgroundColor: on ? "#FFD469" : open ? "#2F6B45" : "#2A2438" }]}>
@@ -48,7 +47,7 @@ export default function CampLegends({ legends, worn, width, onChoose }: { legend
 						);
 					})}
 				</View>
-			</ShopPlate>
+			</View>
 		</View>
 	);
 }
@@ -60,7 +59,7 @@ const styles = StyleSheet.create({
 	plate: { gap: 8 },
 	rule: { fontFamily: "Silkscreen", fontSize: 11, lineHeight: 15, color: "#E4DAF0" },
 	row: { flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "center" },
-	card: { alignItems: "center", gap: 5, paddingTop: 6, paddingHorizontal: 4, borderWidth: 2, backgroundColor: "#14121F" },
+	card: { alignItems: "center", gap: 5, paddingTop: 6, paddingHorizontal: 4, borderTopWidth: 2, backgroundColor: "#202836" },
 	name: { fontFamily: "SilkscreenBold", color: "#FFFFFF", textAlign: "center" },
 	skill: { alignSelf: "stretch", gap: 3, paddingHorizontal: 3 },
 	skillName: { flexDirection: "row", alignItems: "center", gap: 5 },
