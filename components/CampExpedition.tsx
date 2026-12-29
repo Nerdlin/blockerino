@@ -201,18 +201,19 @@ function Treasure({x,index,open,quiet,scale,heroX,hoard}:{hoard:boolean[];x:numb
  const opened=useAnimatedStyle(()=>({opacity:time.value>=.14?1:0}));
  // the heap goes as the things leap out of it
  const emptied=useAnimatedStyle(()=>({opacity:Math.min(1,Math.max(0,time.value-.2)*5)}));
- const k=3.1*scale/52;
+ // so far down the box of four cells the lid ends: eleven rows of a chest of 22
+ const seam=4-11/GRID_CELL, px=scale/GRID_CELL;
  return <View testID={"forest-chest-"+index} {...siegeTag({ siegeGlow: "yes" })} style={{position:"absolute",left:(x-2)*scale,top:20*scale,width:4*scale,height:4*scale}}>
    {!open && <Animated.View style={[{...anchor},{position:"absolute"}]}><Detail id={7} x={2} floor={4} h={2.8} scale={scale}/></Animated.View>}
    {open && <>
      <Animated.View style={[{...anchor},shut]}>
-       <View style={{position:"absolute",left:0,top:2.5*scale,width:4*scale,height:1.5*scale,overflow:"hidden"}}><View style={{position:"absolute",top:-2.5*scale}}><Detail id={7} x={2} floor={4} h={2.8} scale={scale}/></View></View>
-       <Animated.View style={[{position:"absolute",left:0,top:0,width:4*scale,height:2.5*scale,overflow:"hidden",transformOrigin:"15% 100%"},lid]}><Detail id={7} x={2} floor={4} h={2.8} scale={scale}/></Animated.View>
+       <View style={{position:"absolute",left:0,top:seam*scale,width:4*scale,height:(4-seam)*scale,overflow:"hidden"}}><View style={{position:"absolute",top:-seam*scale}}><Detail id={7} x={2} floor={4} h={2.8} scale={scale}/></View></View>
+       <Animated.View style={[{position:"absolute",left:0,top:0,width:4*scale,height:seam*scale,overflow:"hidden",transformOrigin:"15% 100%"},lid]}><Detail id={7} x={2} floor={4} h={2.8} scale={scale}/></Animated.View>
      </Animated.View>
      <Animated.View style={[{...anchor},opened]}>
        <Detail id={8} x={2} floor={4} h={3.1} scale={scale}/>
-       <Animated.View testID="chest-empty" style={[{position:"absolute",left:2*scale-26*k,top:4*scale-52*k},emptied]}>
-         <Svg width={52*k} height={52*k} viewBox="0 0 52 52"><Path fill="#3a2024" d="M8 27L27 19.5H37L48 25.6 21 33.4z"/></Svg>
+       <Animated.View testID="chest-empty" style={[{position:"absolute",left:2*scale-12.5*px,top:4*scale-25*px},emptied]}>
+         <Svg width={25*px} height={25*px} viewBox="0 0 25 25"><Path fill="#3a2024" d="M15 9h2v1H15zM10 10h8v1H10zM8 11h13v1H8zM5 12h16v1H5zM6 13h13v1H6zM7 14h8v1H7z"/></Svg>
        </Animated.View>
      </Animated.View>
    </>}

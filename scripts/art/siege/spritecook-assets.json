@@ -394,5 +394,35 @@
     "label": "narrow/tent-2.png",
     "asset_id": "55e8e616-6638-4875-a8ed-191e15e4af0b",
     "sha12": "5888b4840a34"
+  },
+  {
+    "label": "creatures/donkey.png",
+    "asset_id": "bd8defff-48e5-4f2f-bef9-0f9769033168",
+    "sha12": "f3dd38bbbc99"
+  },
+  {
+    "label": "creatures/boar.png",
+    "asset_id": "ff04dee9-843f-4bbb-9aa7-ccebd50e0758",
+    "sha12": "7500f7ae3352"
+  },
+  {
+    "label": "creatures/dog.png",
+    "asset_id": "f798de9a-adde-4034-8fd2-59a98e533611",
+    "sha12": "3b210a994437"
+  },
+  {
+    "label": "creatures/props.png",
+    "asset_id": "b277c1ac-5c7f-4075-9e11-e1dad3f12e47",
+    "sha12": "67dc2cfa0e69"
+  },
+  {
+    "label": "creatures/swallow.png",
+    "asset_id": "68ecdee4-1eb4-4d90-83b6-10ae1e370972",
+    "sha12": "cb6a3bac4fbc"
+  },
+  {
+    "label": "creatures/cart.png",
+    "asset_id": "af52d335-02fa-45d4-abcc-c3e2d7d7c481",
+    "sha12": "7cce05ce21d9"
   }
 ]

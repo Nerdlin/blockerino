@@ -9,10 +9,10 @@ import { useWalk, Walker } from "./people";
 import { emitFx } from "@/siege-engine/fx";
 import { shieldsLeft } from "@/constants/Shift";
 import { canPayAt, BOMB_FROM, convoyStep, convoyWaits, SHIELDS, SHIELD_TIER, SMITH_MS, shopStands, type Front, type Station, type Assault, ASSAULT_MS } from "@/constants/CampFront";
-import Svg, { Path } from "react-native-svg";
 import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useDerivedValue, useFrameCallback, useSharedValue, withRepeat, withTiming, type SharedValue } from "react-native-reanimated";
 import type { PeopleSheet } from "@/constants/CampPeople";
 import { RIFT_WEST, RIFT_EAST } from "@/constants/CampWorld";
+import { GRID, GRID_CELL } from "@/constants/GridArt";
 import { GRID_FOLK } from "@/constants/GridFolk";
 import { GROUND, inBox, RUNNING, SheetView, Perch, Guard, SQUAD_ARCHER, styles } from "./parts";
 import { FOLK_RUN, legPhase, type Leg } from "@/constants/Stride";
@@ -148,6 +148,10 @@ function Splinters({ x, scale }: { x: number; scale: number }) {
 }
 
 export type Convoy = { /** every few seconds, and whenever it stops or goes on: where it is */ stand?: (x: number, waiting: boolean) => void; /** it is at the cave, and the rider with it */ arrive?: () => void };
+const BOMB: PeopleSheet = { ...GRID["prop-bomb"]!, ppc: GRID_CELL };
+/** cells of road to a picture of its wheel: 12 pixels across, turning by 15 degrees */
+const WHEEL_STEP = .196;
+
 /**
  * The striped bomb on its cart: two builders push it along the road, the knights walk behind. They go only while the rider is close
  * by; when he is far ahead or far behind they stop and wait. `at` is where it stood when the scene opened, `stand` tells how far it is.
@@ -193,8 +197,8 @@ export function BombTrain({ escorts, at, target, heroX, scale, quiet, sheet, sta
 	useEffect(() => { if (at > x.value) x.value = at; }, [at, x]);
 	const legs = useAnimatedStyle(() => ({ transform: [{ translateX: x.value * scale }] }));
 	const step = useDerivedValue(() => rolling.value ? frame.value % (sheet.frames - .01) : 0);
-	// one turn of the wheel to its girth of road
-	const wheel = useAnimatedStyle(() => ({ transform: [{ rotate: (x.value - BOMB_FROM) / .8 + "rad" }] }));
+	// the next picture of the wheel, 15 degrees on, for so much of the road
+	const wheel = useDerivedValue(() => Math.floor(Math.max(0, x.value - BOMB_FROM) / WHEEL_STEP) % BOMB.frames);
 	const suspension = useAnimatedStyle(() => ({ transform: [{ translateY: quiet || !rolling.value ? 0 : -scale * .14 * Math.abs(Math.sin(x.value * 1.9)) }] }));
 	return <Animated.View testID="camp-bomb-train" style={[styles.actor, legs]}>
 		{[-8.6, -5.6].map(dx => <View key={dx} testID="bomb-pusher" style={[styles.actor, { left: (dx + inBox(sheet)) * scale, top: (GROUND - sheet.h / (sheet.ppc ?? 6)) * scale, width: sheet.w / (sheet.ppc ?? 6) * scale }]}>
@@ -205,14 +209,7 @@ export function BombTrain({ escorts, at, target, heroX, scale, quiet, sheet, sta
 		</View>)}
 		<Animated.View style={[styles.actor, { top: (GROUND - 4) * scale }]}>
 			<Animated.View testID="bomb-cart" {...siegeTag({ siegeGlow: "yes" })} style={suspension}>
-				<FrontArt name="bomb" height={4 * scale} scale={scale}/>
-				<Animated.View style={[styles.actor, {top: 2.37 * scale, left: .08 * scale, width: 1.6 * scale, height: 1.6 * scale}, wheel]}>
-					<Svg width={1.6 * scale} height={1.6 * scale} viewBox="0 0 16 16">
-						<Path fill="#241620" stroke="#ac7146" strokeWidth="1.5" d="M5 1h6l4 4v6l-4 4H5l-4-4V5z"/>
-						<Path fill="#905330" d="M7 1h2v14H7zM1 7h14v2H1z"/>
-						<Path fill="#f4bc69" d="M6 6h4v4H6zM10 1h2v2h-2z"/>
-					</Svg>
-				</Animated.View>
+				<SheetView full sheet={BOMB} scale={scale} frame={wheel} />
 			</Animated.View>
 		</Animated.View>
 		{waits && !quiet && <Waiting scale={scale} />}

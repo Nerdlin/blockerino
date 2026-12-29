@@ -229,7 +229,7 @@ def catapult():
 # ---- everything that is taken as it is -----------------------------------------------------------------------------------------
 # name -> frames. The size is that of the drawing; what the scene expects of it is told in the report of the sheet.
 AS_IS = {"donkey": 8, "cart": 8, "dog": 16, "stag": 8}
-PROPS = {"swallow": 3}  # those with more than one frame
+PROPS = {"swallow": 4, "boar": 6, "bomb": 4}  # those with more than one frame
 def hearths():
     """the ring of stones and the fire over it, of every look and level, on one canvas; and the flames of the torches"""
     for look in LOOKS:

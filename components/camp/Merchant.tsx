@@ -6,7 +6,6 @@ import type { Season } from "@/siege-engine/scenery";
 import { TRADE_COINS, goodsOf, merchantHere, merchantTravels, type Front } from "@/constants/CampFront";
 import { MERCHANT_X } from "@/constants/MerchantWood";
 import { TRADE_X } from "@/constants/CampLayout";
-import type { PeopleSheet } from "@/constants/CampPeople";
 import { emitFx } from "@/siege-engine/fx";
 import { GRID, GRID_CELL } from "@/constants/GridArt";
 import { GRID_FOLK } from "@/constants/GridFolk";
@@ -18,16 +17,15 @@ import { Spot } from "./Spot";
 
 /** Cells a second of the donkey: an old man at a walk, he never hurries, and still he is home before dusk. */
 export const PACE = 3.2;
-/** cells he covers from one picture of his walk to the next */
+/** cells he covers from one picture of his walk to the next: the wheel of the cart, 14 pixels across, turns by 15 degrees in it */
 const STEP = .29;
 const SET_OUT_MS = 900;
 /** Is the king beside his train: from the cart to the man who leads it, and a few cells to either side? */
 export const meets = (rider: number) => rider > TRADE_X - 5 && rider < TRADE_X + 6.6 + 5;
-/** the middle of the cart, of the donkey in its shafts and of the man who leads it, cells from the cart (scripts/npc_sheets.py) */
-const sheetOf = (src: PeopleSheet["src"], w: number, h: number, ppc: number): PeopleSheet => ({ src, frames: 8, w, h, ppc });
+/** the middle of the cart, of the donkey in its shafts and of the man who leads it, cells from the cart (scripts/creature_art.py) */
 const TRAIN = [
-	{ id: "cart", at: 0, sheet: GRID.cart ? { ...GRID.cart, ppc: GRID_CELL } : sheetOf(require("../../assets/camp/merchant-cart.png"), 112, 84, 23) },
-	{ id: "donkey", at: 3.3, sheet: GRID.donkey ? { ...GRID.donkey, ppc: GRID_CELL } : sheetOf(require("../../assets/camp/merchant-donkey.png"), 92, 80, 23) },
+	{ id: "cart", at: -.375, sheet: { ...GRID.cart!, ppc: GRID_CELL } },
+	{ id: "donkey", at: 3.3, sheet: { ...GRID.donkey!, ppc: GRID_CELL } },
 	{ id: "man", at: 6.6, sheet: GRID_FOLK.merchant! },
 ];
 
@@ -91,7 +89,8 @@ export function Merchant({ front, day, season, pour, collect, present, ...drops 
 		if (!quiet) breath.value = withRepeat(withTiming(7.49, { duration: 2600, easing: Easing.linear }), -1, false);
 		return () => cancelAnimation(breath);
 	}, [breath, quiet]);
-	const step = useDerivedValue(() => moving ? Math.abs(x.value / STEP) % 8 - .49 : 0);
+	// the way he faces is forward: on the road home neither his legs nor the wheel go backwards
+	const step = useDerivedValue(() => moving ? (Math.floor(dir * x.value / STEP) % 8 + 8) % 8 : 0, [moving, dir]);
 	if (!here) return null;
 	const parked = !moving && !visiting;
 	return <>

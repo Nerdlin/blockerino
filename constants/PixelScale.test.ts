@@ -146,8 +146,6 @@ const RIFT = CAMP + "forest-rift.png";
 /** On the glass or on a page, not on the grid of the world; or only in the plain renderer; or worn by another picture, in its own pixels. */
 const OFF_GRID = /^(card-(arrows|bolt|dark|fire|flash|gold|ice|light|rhythm|runes|thorns|volley|walls)|purse-(shadow|back-\d|front-\d|gem|coin)|campaign-(map|islands|marks|trophy|finale)|chronicle|cave-card|disc-\w+|haze-\w+|rainfall|snowfall|torch-light|laurel|crest-\w+)\.png$/;
 /** Nobody sees them: no code asks for them, or only the old narrow scene and a fallback. */
-/** The pictures of before the grid, shown only where a new one is missing. */
-const BEFORE = /^merchant-(cart|donkey)\.png$/;
 /** The fires on the cards of the menu, where nothing goes by the grid. */
 const CARDS = /^(fire|flame)-[a-z]+-[1-6]\.png$/;
 const UNSEEN = /^(coin-tiny|cave-portal|daylight|loam|people-hero_legend_silver_run|sign-\w+|vault-chip|wallstrip|wall-\w+-[1-6]|tree-[ab]|tent-(back|main|left|right))\.png$/;
@@ -189,7 +187,7 @@ it("keeps nobody on the waiting list who has been drawn to size, and nobody who 
 
 it("knows how large every picture of the camp is drawn", () => {
 	const files = [...fs.readdirSync(CAMP), ...["grid"].flatMap(d => fs.existsSync(CAMP + d) ? fs.readdirSync(CAMP + d).map(f => d + "/" + f) : [])].filter(f => f.endsWith(".png"));
-	const strange = files.filter(f => !drawn.has(CAMP + f) && ![AS_DRAWN, OFF_GRID, UNSEEN, BEFORE, CARDS].some(list => list.test(f)));
+	const strange = files.filter(f => !drawn.has(CAMP + f) && ![AS_DRAWN, OFF_GRID, UNSEEN, CARDS].some(list => list.test(f)));
 	expect(strange).toEqual([]);
 });
 

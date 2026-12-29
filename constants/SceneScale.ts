@@ -2,7 +2,7 @@ import type {BuildingId,StyleId} from "./Camp";
 import { BUILDING_ROWS, FORT_CELL, TOWER_ROWS, WALL_FOOT, WALL_ROWS, WALL_WIDE } from "./BuildingArt";
 import {FOLK, FOLK_LOOKS, FOLK_POSES, FOLK_ROLES, SQUAD_ART} from "./CampFolk";
 import type {PeopleSheet} from "./CampPeople";
-import {BANNER_ROWS,GRID_CELL} from "./GridArt";
+import {BANNER_ROWS,GRID,GRID_CELL} from "./GridArt";
 
 // Dimensions in world cells, measured on opaque pixels from the contact line.
 // The rider's art is 62 rows high: at 31 every two of its pixels are one of the grid.
@@ -13,7 +13,7 @@ export const SIZE = {
  house:(level:number)=>H*(1.6+.09*level),
  wall:(level:number)=>WALL_ROWS[level]/FORT_CELL,
  tower:(level:number)=>TOWER_ROWS[level]/FORT_CELL,
- beacon:(level:number)=>H*(2.3+.1*level),
+ beacon:GRID["prop-beacon"]!.h/GRID_CELL,
 };
 // Where the archer stands on a tower, in rows of its picture: always inside, behind the rail, the boards or the battlements, whose
 // picture is drawn once more before him (camp/TowerMan.tsx). The hermit's engine stands so high that its bow clears them.

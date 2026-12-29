@@ -22,10 +22,10 @@ import {GRID,GRID_CELL} from "@/constants/GridArt";
 import {GridArt} from "./camp/GridArt";
 import {GRID_FOLK} from "@/constants/GridFolk";
 
-// (u, v, width, height); the height ends on the last painted row, so a picture stands on the ground and not above it
-// the beacon, the gate, the dog, the boar; 0 to 3 are the hermits, who have sheets of their own (scripts/grid_folk.py)
-const art:Record<number,readonly [number,number,number,number]>={4:[8,47,37,81],5:[49,70,53,58],7:[152,95,47,33]};
-const COAST={src:require("../scripts/art/siege/coast.png"),w:200,h:200};
+// the beacon, the gate and the dog, and how many cells of height each is asked for at: they are drawn one to one, whatever it is.
+// 0 to 3 are the hermits, who have sheets of their own (scripts/grid_folk.py)
+const GATE_ROWS=GRID["prop-gate"]!.h/GRID_CELL;
+const art:Record<number,readonly [name:string,cells:number]>={4:["prop-beacon",SIZE.beacon],5:["prop-gate",GATE_ROWS],6:["dog",SIZE.dog]};
 const pos={position:"absolute"} as const;
 export const guideIds:Guide[]=["watch","baker","groom","guard"];
 export function CoastArt({id,h,x=0,y=0,flip=false}:{id:number;h:number;x?:number;y?:number;flip?:boolean}){
@@ -37,16 +37,8 @@ export function CoastArt({id,h,x=0,y=0,flip=false}:{id:number;h:number;x?:number
    <Image source={man.src} resizeMode="stretch" style={[{...pos,left:0,top:0,width:man.w*man.frames*p,height:man.h*p},{imageRendering:"pixelated"} as object]}/>
   </View>;
  }
- const drawn=id===6?"dog":id===7?"prop-boar":undefined;
- if(drawn&&GRID[drawn]){
-  const {w,h:rows}=GRID[drawn]!,k=h/(id===6?SIZE.dog:3.2)/GRID_CELL;
-  return <View style={{...pos,left:x-w*k/2,top:y-rows*k}}><GridArt name={drawn} k={k} flip={flip}/></View>;
- }
- const [u,v,w,height]=art[id],k=h/height,from=COAST;
- return <View {...siegeTag(id===4?{siege:"back",siegeLight:"beacon"}:{})} style={{...pos,top:y-h,left:x-w*k/2,width:w*k,height:h,overflow:"hidden",transform:[{scaleX:flip?-1:1}]}}>
-  <Image source={from.src} resizeMode="stretch"
-   style={[{...pos,left:-u*k,top:-v*k,width:from.w*k,height:from.h*k},{imageRendering:"pixelated"} as object]}/>
- </View>;
+ const [drawn,cells]=art[id],{w,h:rows}=GRID[drawn]!,k=h/cells/GRID_CELL;
+ return <View {...siegeTag(id===4?{siege:"back",siegeLight:"beacon"}:{})} style={{...pos,left:x-w*k/2,top:y-rows*k,width:w*k,height:rows*k}}><GridArt name={drawn} k={k} flip={flip}/></View>;
 }
 /** The stable, and in it whoever would be led out next. */
 function StableHouse({front:f,scale:s,season}:{front:Front;scale:number;season:Season}){
@@ -64,8 +56,8 @@ export function CoastalSites({front:f,scale:s,season="summer",quiet=false,walls=
  // on the shore behind the berth
  const beacon=SITE.beacon+islandOf(f).inset;
  return <>
- {f.beacon?<CoastArt id={4} x={beacon*s} y={24*s} h={s*SIZE.beacon(f.beacon)}/>:null} 
-  {[0,1].map(i=>((f.gates??0)&(1<<i))!==0&&<CoastArt key={i} id={5} x={ruinX(f,i?"east":"west")*s} y={24*s} h={s*8}/>)}
+ {f.beacon?<CoastArt id={4} x={beacon*s} y={24*s} h={s*SIZE.beacon}/>:null} 
+  {[0,1].map(i=>((f.gates??0)&(1<<i))!==0&&<CoastArt key={i} id={5} x={ruinX(f,i?"east":"west")*s} y={24*s} h={s*GATE_ROWS}/>)}
   {!f.dog&&<View {...siegeTag({siegeGlow:"yes"})} style={{...pos,left:0,top:0}}><CoastArt id={6} x={DOG*s} y={24*s} h={SIZE.dog*s}/><IslandArt wild id={5} x={DOG-1.5} scale={s} h={4}/></View>}
   {trained(f,"baker")&&<BakeHouse loaves={f.loaves?.length??0} season={season} scale={s}/>}
   {trained(f,"groom")&&<StableHouse front={f} season={season} scale={s}/>}

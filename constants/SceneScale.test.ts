@@ -14,6 +14,7 @@ it("keeps the silhouettes proportional to the mounted rider",()=>{
  };
  inside(SIZE.foot,.55,.62);
  inside(SIZE.dog,.3,.3);
+ inside(SIZE.beacon,1.9,2.1);
  inside(SIZE.mount,.85,.90);
  inside(SIZE.target,.65,.80);
  inside(SIZE.stand,.65,.80);
@@ -25,7 +26,6 @@ it("keeps the silhouettes proportional to the mounted rider",()=>{
   if(tier>1){expect(SIZE.tower(tier)).toBeGreaterThan(SIZE.tower(tier-1));expect(SIZE.wall(tier)).toBeGreaterThan(SIZE.wall(tier-1));}
   if(tier<=3){
    inside(SIZE.house(tier),1.6,1.9);
-   inside(SIZE.beacon(tier),2.3,2.6);
   }
   for(const look of ["classic","ember","jade","royal","crystal","bone"]){
    expect(towerFloor(tier,look)).toBeGreaterThan(24-SIZE.tower(tier));

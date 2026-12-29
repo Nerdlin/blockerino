@@ -12,7 +12,6 @@ import type { Season } from "@/siege-engine/scenery";
 import { siegeTag } from "@/siege-engine/tag";
 import { Growing } from "./Wood";
 import { Spot, SpotArt } from "./Spot";
-import { CoastArt } from "../Coast";
 import React, { useEffect } from "react";
 import { StyleSheet, View } from "react-native";
 import { FrontArt, MarchArt } from "../FrontArt";
@@ -23,7 +22,7 @@ import { KEEP_X, FARM_X, STANDS, type Stand } from "@/constants/CampWorld";
 import { emitFx, watchFx } from "@/siege-engine/fx";
 import { FOLK_RUN, DEER_STRIDE, footStride, runs, legPhase, type Leg } from "@/constants/Stride";
 import { GRID, GRID_CELL } from "@/constants/GridArt";
-import { GridArt } from "./GridArt";
+import { GridArt, GridThing } from "./GridArt";
 import { BOW_DOWN, BREATH, GROUND, HAMMERING, SHOOTING, inBox, PIXELATED, REAPING, RESTING, RUNNING, SheetView, Perch, seeded, styles } from "./parts";
 import { Arrow } from "./arrow";
 import { type GreedStage, BurnPatch } from "./raiders";
@@ -512,6 +511,9 @@ export function useProwl(prey:Prowl|undefined,at:()=>number,key:number,snap:numb
 
 /** The boar of the winter wood: a meal for the whole village. He has to be led to the archers at the eastern wall. */
 const BOAR_COINS=6;
+/** cells he covers in a tick of his charge, and with each the next picture of his gallop (the first of the sheet is him standing) */
+const BOAR_STEP=1.15, BOAR_RUN=GRID["prop-boar"]!.frames-1;
+const gallopOf=(x:number,west:boolean)=>1+((Math.round((west?-x:x)/BOAR_STEP)%BOAR_RUN)+BOAR_RUN)%BOAR_RUN;
 const BARK_MS=6000;
 /** drawn one to one: eight frames of his run, then eight of his bark */
 const DOG=GRID.dog!;
@@ -544,6 +546,8 @@ export function Wildlife({eating,front,day,stage,dusk=false,side,winter,gate,mou
  const [boar,move]=React.useState(606);
  // he looks the way he last went: a charge at a rider east of him is not run backwards
  const boarWest=React.useRef(true);
+ const [charging,charge]=React.useState(false);
+ const boarAt=React.useRef(boar);boarAt.current=boar;
  const [dead,kill]=React.useState(false);
  const [grazing,graze]=React.useState<number>();
  const today=front.days??0;
@@ -560,7 +564,7 @@ export function Wildlife({eating,front,day,stage,dusk=false,side,winter,gate,mou
  useEffect(()=>{
   if(seen.current===today)return;
   seen.current=today;
-  kill(false);move(606);graze(undefined);boarWest.current=true;
+  kill(false);move(606);charge(false);graze(undefined);boarWest.current=true;
  },[today]);
  const warning=dusk||stage==="walk"||stage==="attack";
  const flank=side==="left"?-1:1;
@@ -598,12 +602,11 @@ export function Wildlife({eating,front,day,stage,dusk=false,side,winter,gate,mou
   if(!heroX||!winter||dead||front.boarDay===today)return;
   let angry=false;
   const timer=setInterval(()=>{
-   move(x=>{
-    if(Math.abs(heroX.value-x)<12)angry=true;
-    const next=angry?Math.max(gate+4,x+Math.max(-1.15,Math.min(1.15,heroX.value-x))):x;
-    if(next!==x)boarWest.current=next<x;
-    return next;
-   });
+   const x=boarAt.current;
+   if(Math.abs(heroX.value-x)<12)angry=true;
+   const next=angry?Math.max(gate+4,x+Math.max(-BOAR_STEP,Math.min(BOAR_STEP,heroX.value-x))):x;
+   if(next!==x)boarWest.current=next<x;
+   move(next);charge(next!==x);
   },100);
   return ()=>clearInterval(timer);
  },[heroX,winter,dead,front.boarDay,today,gate]);
@@ -630,7 +633,7 @@ export function Wildlife({eating,front,day,stage,dusk=false,side,winter,gate,mou
   {front.dog&&!front.sailing&&warning&&<Animated.View testID="dog-bark" pointerEvents="none" style={[styles.actor,mark]}><SpotArt name="barkmark" k={scale/6} ms={quiet?0:160}/></Animated.View>}
   {grazing!==undefined&&[-2.4,0,2.4].map((dx,i)=><CoinDrop key={"unicorn"+dx} {...drops} from={grazing-3} x={grazing-3+dx-(i===1?.6:0)}/>)}
   {eating&&winter&&mount==="griffin"&&heroX&&<Mice heroX={heroX} scale={scale} quiet={quiet}/>}
-  {winter&&front.boarDay!==today&&<CoastArt id={7} x={boar*scale} y={24*scale} flip={boarWest.current} h={scale*3.2}/>}
+  {winter&&front.boarDay!==today&&<GridThing name="prop-boar" testID="winter-boar" x={boar} scale={scale} flip={boarWest.current} frame={charging&&!dead?gallopOf(boar,boarWest.current):0}/>}
   {aim&&<><Perch sheet={archer} left={gate-4} row={24} alert scale={scale} delay={0}/><Arrow fromX={gate-2} row={22} target={boar} dir={1} delay={100} scale={scale}/></>}
   {dead&&winter&&Array.from({length:BOAR_COINS},(_,i)=><CoinDrop key={i} x={boar-(BOAR_COINS-1)/2+i} {...drops}/>)}
  </>;

@@ -536,7 +536,7 @@
  },
  "dog": {
   "cell": [
-   20,
+   21,
    14
   ],
   "frames": 16
@@ -1273,6 +1273,90 @@
   "cell": [
    122,
    19
+  ],
+  "frames": 1
+ },
+ "donkey": {
+  "cell": [
+   29,
+   26
+  ],
+  "frames": 8
+ },
+ "cart": {
+  "cell": [
+   44,
+   30
+  ],
+  "frames": 8
+ },
+ "prop-boar": {
+  "cell": [
+   39,
+   23
+  ],
+  "frames": 6
+ },
+ "prop-swallow": {
+  "cell": [
+   14,
+   14
+  ],
+  "frames": 4
+ },
+ "prop-chest-shut": {
+  "cell": [
+   25,
+   22
+  ],
+  "frames": 1
+ },
+ "prop-chest-open": {
+  "cell": [
+   25,
+   25
+  ],
+  "frames": 1
+ },
+ "prop-anvil": {
+  "cell": [
+   20,
+   15
+  ],
+  "frames": 1
+ },
+ "prop-bomb": {
+  "cell": [
+   30,
+   32
+  ],
+  "frames": 4
+ },
+ "prop-stake": {
+  "cell": [
+   20,
+   32
+  ],
+  "frames": 1
+ },
+ "prop-beacon": {
+  "cell": [
+   37,
+   81
+  ],
+  "frames": 1
+ },
+ "prop-gate": {
+  "cell": [
+   53,
+   58
+  ],
+  "frames": 1
+ },
+ "prop-berries": {
+  "cell": [
+   32,
+   29
   ],
   "frames": 1
  }
