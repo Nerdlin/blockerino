@@ -2,11 +2,15 @@
 
 > Blockerino: Pixel Duels (short name: Blockerino) is a free pixel block puzzle game by indie developer Nerdlin. Place blocks on a grid, clear rows and columns, climb monthly leaderboards and duel friends 1v1 in real time. It runs in the browser, on Android and as a Discord Activity. No ads in the middle of a game.
 
+Note: this is not the "Blockerino: Puzzle Game" by KR STUDIO on Google Play. The official site is https://blockerino.aionerdlin.me/ and the official source is https://github.com/Nerdlin/blockerino.
 
 ## Play and download
 - [Play in the browser](https://blockerino.aionerdlin.me/): no install, works on desktop and phone
+- [About & FAQ](https://blockerino.aionerdlin.me/about.html): game overview, modes and FAQ in English and Russian
 - [Google Play](https://play.google.com/store/apps/details?id=com.nerdlin.blockerino): the main way to install on Android, updates itself
 - [Android APK and releases](https://github.com/Nerdlin/blockerino/releases/latest): fallback for phones without Google Play (cannot be installed over the Google Play version)
+- [Windows version on itch.io](https://nerdlin.itch.io/blockerino-pixel-duels): download, unzip and run
+- [YouTube channel](https://www.youtube.com/@nerdlinn): trailers
 - [Discord Activity](https://discord.com/discovery/applications/1529076492775194836): launch Blockerino Pixel Duels inside a voice channel (Activities button)
 
 ## Features
@@ -16,7 +20,7 @@
 - Challenges: Rescue (start from a crowded board) and Combo Trial (double line score, combo breaks after two moves without a clear), plus daily quests
 - Player profiles: records per mode, rank, rare achievements, top rewards, privacy options (everyone, friends, nobody)
 - Share card with your result after a game
-- More games in one app: chess, Sea Battle (Battleship), Durak, tic-tac-toe
+- More games in one app: chess, backgammon, Durak, Sea Battle (Battleship), checkers, tic-tac-toe, sudoku, mahjong
 - Languages: English and Russian
 
 ## Good fit for

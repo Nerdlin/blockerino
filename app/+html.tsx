@@ -5,7 +5,14 @@ import { FRAME_GUARD_SCRIPT } from '../constants/FrameGuard';
 // Static HTML shell for the web build. Search engines and AI crawlers do not run the game's JavaScript,
 // so the structured data and a plain-text summary live here, in the HTML they actually read.
 const PLAY_URL = 'https://play.google.com/store/apps/details?id=com.nerdlin.blockerino';
-const SAME_AS = ['https://github.com/Nerdlin/blockerino', PLAY_URL];
+const YOUTUBE_URL = 'https://www.youtube.com/@nerdlinn';
+const SAME_AS = [
+	'https://github.com/Nerdlin/blockerino',
+	PLAY_URL,
+	'https://discord.com/discovery/applications/1529076492775194836',
+	'https://nerdlin.itch.io/blockerino-pixel-duels',
+	YOUTUBE_URL,
+];
 
 const structuredData = {
 	'@context': 'https://schema.org',
@@ -55,6 +62,7 @@ export default function Root({ children }: PropsWithChildren) {
 				<noscript>
 					<h1>Blockerino: Pixel Duels, a pixel block puzzle with 1v1 duels</h1>
 					<p>Blockerino: Pixel Duels is a free pixel block puzzle game by indie developer Nerdlin. Clear rows and columns, climb monthly leaderboards and duel friends 1v1 in real time. Also includes chess, Sea Battle, Durak and tic-tac-toe. Play in the browser, on Android or as a Discord Activity. JavaScript is required to play.</p>
+					<p><a href="https://blockerino.aionerdlin.me/about.html">About Blockerino: Pixel Duels and FAQ</a> · <a href={PLAY_URL}>Google Play</a> · <a href={YOUTUBE_URL}>YouTube</a></p>
 				</noscript>
 			</body>
 		</html>
