@@ -56,8 +56,6 @@ function releasePlayer(player: AudioPlayer) {
 
 // Атомы для хранения состояния звука
 export const musicVolumeAtom = atom(0.5);
-// behind the switch as a whole: a build without the Siege does not carry its synthesizer
-const siegeAudio = process.env.EXPO_PUBLIC_SIEGE === "1" ? (require("@/siege-engine/audio") as typeof import("@/siege-engine/audio")).siegeAudio : null;
 
 export const sfxVolumeAtom = atom(0.7);
 const soundReadyAtom = atom(false);
@@ -1454,11 +1452,6 @@ export function useSoundSettings(options: { manageMusicPlayback?: boolean } = {}
       void soundManager.playMusic(musicVolume * getMusicVolumeMultiplier(musicPackId), musicPackId);
     }
   }, [manageMusicPlayback, ready, shopLoaded, musicEnabled, musicPackId, musicVolume]);
-
-  // The Siege makes its own sounds; they follow the same switch and the same slider.
-  useEffect(() => {
-    if (manageMusicPlayback && ready) siegeAudio?.setVolume(sfxEnabled ? sfxVolume : 0);
-  }, [manageMusicPlayback, ready, sfxEnabled, sfxVolume]);
 
   // The music is paused while the app is in the background (see app/index.tsx); start it again on return.
   const resumeRef = useRef({ musicEnabled, musicVolume, musicPackId });
