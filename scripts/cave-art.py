@@ -1059,7 +1059,8 @@ def portal():
 			if 0 <= x < W - 1 and 0 <= y < H - 1:
 				d.rectangle([x, y, x, y + i % 2], fill=PINK[4] + (255,))
 		frames.append(art)
-	save(strip(frames), "cave-portal")
+	# only cliff-art.py takes it from here: the game shows the portal in the cliff
+	save(strip(frames), os.path.join("..", "..", "scripts", "art", "siege", "cave-portal"))
 
 
 def stones():

@@ -205,5 +205,4 @@ def shadow():
 
 for n in range(3): save(back(n), "purse-back-%d" % n); save(front(n), "purse-front-%d" % n)
 save(small(), "purse-small"); save(gem(), "purse-gem"); big().save(OUT + "coin-big.png", optimize=True)
-save(coin(), "purse-coin")
 shadow().save(OUT + "purse-shadow.png", optimize=True)

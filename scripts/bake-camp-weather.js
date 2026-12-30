@@ -10,7 +10,8 @@ function tile(name, w, h, draw) {
 		png.data.writeUInt32BE(color * 256 + alpha, i);
 	};
 	draw(pixel);
-	fs.writeFileSync("assets/camp/" + name + ".png", PNG.sync.write(png));
+	// the game no longer shows the daylight; it is still drawn, or the chance numbers of what follows would change
+	if (name !== "daylight") fs.writeFileSync("assets/camp/" + name + ".png", PNG.sync.write(png));
 }
 tile("daylight",512,144,pixel => {
 	for (let y=0;y<144;y++) {

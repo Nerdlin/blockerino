@@ -1,9 +1,11 @@
-# Straight watchtowers for levels 1..6 (assets/kingdom/tower1..6.png) from one straight SpriteCook tower (towerN.png, 64x112):
+# Straight watchtowers for levels 1..6 (scripts/art/siege/buildings/tower-1..6.png) from one straight SpriteCook tower (tower-base.png, 64x112);
+# the ride of the old kingdom shows the first three (assets/kingdom/tower1..3.png):
 # the lower levels are the same tower cut shorter, the higher ones get torches, a banner and a gold course. Flat bottoms, so the tower stands on the ground.
 import os
 from PIL import Image, ImageDraw
-K = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "kingdom")
-base = Image.open(os.path.join(K, "towerN.png")).convert("RGBA")
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+K = os.path.join(ROOT, "scripts", "art", "siege", "buildings")
+base = Image.open(os.path.join(K, "tower-base.png")).convert("RGBA")
 W, H = base.size
 def cut(h):
     # keep the crown and the foot, drop courses from the middle
@@ -24,5 +26,7 @@ def dress(img, torches=False, banner=None, gold=False):
 levels = [cut(72), cut(88), cut(100), dress(cut(112)), dress(base, torches=True), dress(base, torches=True, banner=(52, 92, 196, 255), gold=True)]
 levels[3] = dress(base, torches=True)
 levels[4] = dress(base, torches=True, gold=True)
-for i, im in enumerate(levels, 1): im.save(os.path.join(K, f"tower{i}.png"))
+for i, im in enumerate(levels, 1):
+    im.save(os.path.join(K, f"tower-{i}.png"))
+    if i < 4: im.save(os.path.join(ROOT, "assets", "kingdom", f"tower{i}.png"))
 print([im.size for im in levels])

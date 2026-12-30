@@ -89,7 +89,7 @@ export function heroOf(raw: unknown, owned: readonly string[] | null): HeroWear 
 
 /**
  * The sprite sheets that make the hero, bottom layer first. A legend is a whole hero drawn by hand (mount and rider together,
- * assets/source/hero-*-ride-raw.png), so while one is worn it stands in for all the layers.
+ * scripts/art/siege/legends), so while one is worn it stands in for all the layers.
  */
 export function heroSheets(wear: HeroWear): string[] {
 	if (wear.legend !== "none") return [`hero_legend_${wear.legend}`];

@@ -155,7 +155,7 @@ const OFF_GRID = /^(card-(arrows|bolt|dark|fire|flash|gold|ice|light|rhythm|rune
 /** Nobody sees them: no code asks for them, or only the old narrow scene and a fallback. */
 /** The fires on the cards of the menu, where nothing goes by the grid. */
 const CARDS = /^(fire|flame)-[a-z]+-[1-6]\.png$/;
-const UNSEEN = /^(coin-tiny|cave-portal|daylight|loam|people-hero_legend_silver_run|sign-\w+|vault-chip|wallstrip|wall-\w+-[1-6]|tree-[ab]|tent-(back|main|left|right))\.png$/;
+const UNSEEN = /^(people-hero_legend_silver_run|wall-\w+-[1-6]|tree-[ab]|tent-(back|main|left|right))\.png$/;
 for (const file of [...drawn.keys()]) if (OFF_GRID.test(path.basename(file))) drawn.delete(file);
 
 /**

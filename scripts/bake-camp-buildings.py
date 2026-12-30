@@ -1,12 +1,12 @@
 # Builds the camp's wall, tower, flag and fire sprites (assets/camp/<building>-<look>-<level>.png, levels 1..6) from the Kingdom art
-# (assets/kingdom/wallN, towerN, flagN, fireN), recoloured for each look. Level 0 (the blueprint) is left as it was; the flame of the fire is its own animated sheet (CampFlames).
+# (scripts/art/siege/buildings/wall-N, tower-N, flag-N, fire-N; flag-1 is drawn by grid_rest.py now), recoloured for each look. Level 0 (the blueprint) is left as it was; the flame of the fire is its own animated sheet (CampFlames).
 # Afterwards run ground-feet.py (every foot on the ground) and camp-start.py (level 0, the first two hearths).
 import os
 import numpy as np
 from PIL import Image
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-SRC = os.path.join(ROOT, "assets", "kingdom")
+SRC = os.path.join(ROOT, "scripts", "art", "siege", "buildings")
 OUT = os.path.join(ROOT, "assets", "camp")
 # look -> (hue, saturation scale, value scale, grey tint saturation)
 LOOKS = {"classic": None, "ember": (14, 1.15, 1.0, 0.30), "jade": (150, 1.0, 0.95, 0.26), "bone": (42, 0.2, 1.12, 0.0), "royal": (48, 1.25, 1.05, 0.34), "crystal": (190, 0.95, 1.12, 0.30)}
@@ -49,7 +49,10 @@ def place(building, art):
 
 for building in SIZES:
     for level in range(1, 7):
-        base = Image.open(os.path.join(SRC, f"{'lwall' if building == 'wall' else building}{level}.png")).convert("RGBA")
+        source = os.path.join(SRC, f"{building}-{level}.png")
+        if not os.path.exists(source):
+            continue
+        base = Image.open(source).convert("RGBA")
         for look, params in LOOKS.items():
             if building == "tower" and look == "classic":
                 continue  # drawn by bake-tower-classic.py

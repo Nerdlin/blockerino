@@ -21,8 +21,7 @@ Written 2026-10-20 from what the owner stated; items marked **TO CONFIRM** need 
 
 ## Images
 
-- `assets/images/icon.png`, `adaptive-icon.png`, `splash-icon.png`, `favicon.*`, `gold_block.png`,
-  `green_block.png`, `purple_block.png`: in the repository since the first commits.
+- `assets/images/icon.png`, `adaptive-icon.png`, `splash-icon.png`, `favicon.*`: in the repository since the first commits.
   **TO CONFIRM:** drawn by the owner or generated with an AI tool (which one).
 - The pixel icons (`components/PixelIcon.tsx`, `constants/UiGlyphs.ts`) are bitmaps written in code.
 - The pictures of the Siege (`assets/camp`, `assets/images/camp-*`) are drawn with SpriteCook (paid credits) or by the scripts

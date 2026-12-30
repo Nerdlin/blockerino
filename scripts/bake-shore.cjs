@@ -11,7 +11,8 @@ function tile(name,w,h,draw){
   im.data[p]=c>>16;im.data[p+1]=c>>8;im.data[p+2]=c;im.data[p+3]=a;
  }
  draw(dot);
- fs.writeFileSync('assets/camp/'+name+'.png',PNG.sync.write(im));
+ // the bare loam has given way to those of the seasons; it is still drawn, or the chance numbers of what follows would change
+ if(name!=='loam')fs.writeFileSync('assets/camp/'+name+'.png',PNG.sync.write(im));
 }
 tile('loam',512,44,d=>{
  for(let x=0;x<512;x++){

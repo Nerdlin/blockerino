@@ -85,7 +85,7 @@ for y in range(FOOT):
 foot.save(os.path.join(SIX, "cliff-foot.png"), optimize=True)
 
 # the portal from the side: the disc of the cave's own portal, narrowed to the opening
-disc = Image.open(os.path.join(OUT, "cave-portal.png")).convert("RGBA")
+disc = Image.open(os.path.join(ROOT, "scripts", "art", "siege", "cave-portal.png")).convert("RGBA")
 FRAMES, dw = 8, disc.width // 8
 PAD = 9
 bw, bh = x1 - x0 + 1 + 2 * PAD, y1 - y0 + 1 + PAD

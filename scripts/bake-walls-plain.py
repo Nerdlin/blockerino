@@ -1,11 +1,11 @@
-# Plain wall sections for levels 4..6 (assets/kingdom/lwall4..6.png), 128 px wide: stone courses with merlons on top, torches and a banner,
-# built from the stone of lwall3. No end towers: a wall of Kingdom Two Crowns is a run of low section, not a gatehouse. Levels 1..3 stay as drawn.
+# Plain wall sections for levels 4..6 (scripts/art/siege/buildings/wall-4..6.png), 128 px wide: stone courses with merlons on top, torches and a banner,
+# built from the stone of wall-3. No end towers: a wall of Kingdom Two Crowns is a run of low section, not a gatehouse. Levels 1..3 stay as drawn.
 import os
 from PIL import Image, ImageDraw
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-K = os.path.join(HERE, "..", "assets", "kingdom")
-base3 = Image.open(os.path.join(K, "lwall3.png")).convert("RGBA")
+K = os.path.join(HERE, "art", "siege", "buildings")
+base3 = Image.open(os.path.join(K, "wall-3.png")).convert("RGBA")
 body = base3.crop((0, 14, 128, 56))  # stone courses, 128 x 42
 W = 128
 
@@ -47,7 +47,7 @@ def with_merlons(height, torches=False, banner=None, gold=False, light=False):
         pass
     return canvas
 
-with_merlons(64).save(os.path.join(K, "lwall4.png"))
-with_merlons(72, torches=True).save(os.path.join(K, "lwall5.png"))
-with_merlons(76, torches=True, banner=(52, 92, 196, 255), gold=True).save(os.path.join(K, "lwall6.png"))
-print([Image.open(os.path.join(K, f"lwall{i}.png")).size for i in (4, 5, 6)])
+with_merlons(64).save(os.path.join(K, "wall-4.png"))
+with_merlons(72, torches=True).save(os.path.join(K, "wall-5.png"))
+with_merlons(76, torches=True, banner=(52, 92, 196, 255), gold=True).save(os.path.join(K, "wall-6.png"))
+print([Image.open(os.path.join(K, f"wall-{i}.png")).size for i in (4, 5, 6)])
