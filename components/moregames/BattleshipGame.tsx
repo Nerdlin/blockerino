@@ -1,14 +1,13 @@
 import { AdminWinButton } from "./AdminWinButton";
 import Svg, { Path } from "react-native-svg";
-import { useWindowDimensions, View, Text, Pressable, Animated, PanResponder, Platform } from "react-native";
+import { useWindowDimensions, View, Text, Pressable, Platform } from "react-native";
 import { useTheme } from "@/constants/Theme";
 import { useLanguage } from "@/constants/Localization";
-import { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import { useState, useRef, useEffect, useCallback, type ReactNode, type RefObject } from "react";
 import { submitMoreGameMatchResult } from "@/constants/Supabase";
 import UiIcon from "@/components/UiIcon";
 import StylizedButton from "../StylizedButton";
 import Collapsible from "../Collapsible";
-import { useUiScale } from "../SimplePopupView";
 import ShipArt from "@/components/ShipArt";
 import { recordMoreGameWin } from "@/constants/Achievements";
 import { recordGameOutcome } from "@/constants/GameStats";
@@ -18,6 +17,7 @@ import { BattleShip, DuelRole, OnlineRole } from "./types";
 import { ExtraGameCosmetics, SEA_SKINS, pixelTile } from "./cosmetics";
 import { OnlineRoomControls, SHOT_RESEND_LIMIT, SHOT_RESEND_MS, getDuelOpponent, isDuelRole, normalizeStoredPlayerName, reportLeftGame, roleLabel, useLeaveGuard, useMiniGameRoom } from "./shared";
 import { styles } from "./styles";
+import { FleetDock, PlacedShip, PlacementHint, PlacementTools, type FleetDragHandlers } from "./FleetPlacement";
 import { GameResultCard } from "./GameResultCard";
 import { useIncomingGameInvite } from "@/constants/GameInvite";
 import { useBattleFeedback } from "./battleFeedback";
@@ -29,10 +29,10 @@ export function createDefaultFleet(): BattleShip[] {
 	return [
 		{ id: "b4", name: "Carrier", length: 4, x: -99, y: 0, orientation: "h" },
 		{ id: "b3a", name: "Cruiser A", length: 3, x: -99, y: 2, orientation: "h" },
-		{ id: "b3b", name: "Cruiser B", length: 3, x: -99, y: 0, orientation: "v" },
+		{ id: "b3b", name: "Cruiser B", length: 3, x: -99, y: 0, orientation: "h" },
 		{ id: "b2a", name: "Destroyer A", length: 2, x: -99, y: 4, orientation: "h" },
 		{ id: "b2b", name: "Destroyer B", length: 2, x: -99, y: 4, orientation: "h" },
-		{ id: "b2c", name: "Destroyer C", length: 2, x: -99, y: 5, orientation: "v" },
+		{ id: "b2c", name: "Destroyer C", length: 2, x: -99, y: 5, orientation: "h" },
 		{ id: "b1a", name: "Boat A", length: 1, x: -99, y: 7, orientation: "h" },
 		{ id: "b1b", name: "Boat B", length: 1, x: -99, y: 7, orientation: "h" },
 		{ id: "b1c", name: "Boat C", length: 1, x: -99, y: 7, orientation: "h" },
@@ -105,6 +105,31 @@ export function isShipPlacementValid(candidate: BattleShip, fleet: BattleShip[])
 	return cells.every((cell) => !forbiddenCells.has(cell));
 }
 
+/** The ship on the board as close to its place as the other ships allow, or null when it fits nowhere. */
+export function findNearestPlacement(ship: BattleShip, fleet: BattleShip[]): BattleShip | null {
+	let best: BattleShip | null = null;
+	let bestDistance = Infinity;
+	for (let y = 0; y < BATTLE_BOARD_SIZE; y += 1) {
+		for (let x = 0; x < BATTLE_BOARD_SIZE; x += 1) {
+			const distance = (x - ship.x) ** 2 + (y - ship.y) ** 2;
+			if (distance >= bestDistance) continue;
+			const candidate = { ...ship, x, y };
+			if (!isShipPlacementValid(candidate, fleet)) continue;
+			best = candidate;
+			bestDistance = distance;
+		}
+	}
+	return best;
+}
+
+/** The first cell of a ship whose middle is over the given point (in cells), kept inside the board. */
+export function shipCellUnder(ship: BattleShip, column: number, row: number): { x: number; y: number } {
+	const wide = ship.orientation === "h" ? ship.length : 1;
+	const tall = ship.orientation === "v" ? ship.length : 1;
+	const keep = (value: number, size: number) => Math.max(0, Math.min(BATTLE_BOARD_SIZE - size, Math.round(value - size / 2)));
+	return { x: keep(column, wide), y: keep(row, tall) };
+}
+
 /** Reply to a shot that was already resolved (the shooter re-sent it), or null for a new shot. */
 export function getRepeatedShotReply(incoming: Record<string, "hit" | "miss">, occupied: Set<string>, cell: string) {
 	const result = incoming[cell];
@@ -159,13 +184,11 @@ export function CrossMark({ size }: { size: number }) {
 
 export function BattleshipGame({ cosmetics, playerName, onRatingChange }: { cosmetics: ExtraGameCosmetics; playerName: string; onRatingChange: () => void }) {
 	const windowWidth = useWindowDimensions().width;
-	const compactFleet = windowWidth < 420;
+	const wideScreen = windowWidth >= 600;
 	const battleGridSize = useBattleGridSize();
 	const { target: targetGridSize, fleet: fleetGridSize } = useInBattleGridSize();
-	// the buttons row and the 4-deck ship need ~140 px; 70 px let them stick out of the card on the web
-	const leftPanelWidth = compactFleet ? 70 : 150;
-	// before a room, a phone shows the fleet above the board, so the board gets the whole width
-	const preLobbyGridSize = compactFleet ? Math.round(Math.max(battleGridSize, Math.min(340, windowWidth - 36))) : battleGridSize;
+	// While placing ships a phone gives the board its whole width, with the dock above it; a wide window keeps them side by side.
+	const placingGridSize = wideScreen ? battleGridSize : Math.round(Math.max(SETUP_GRID_MIN, Math.min(360, windowWidth - 36)));
 	const { currentTheme } = useTheme();
 	const { t } = useLanguage();
 	const [fleet, setFleet] = useState(createDefaultFleet);
@@ -191,7 +214,6 @@ export function BattleshipGame({ cosmetics, playerName, onRatingChange }: { cosm
 	const [opponentPresent, setOpponentPresent] = useState(false);
 	const [opponentName, setOpponentName] = useState("Opponent");
 	const [timeLeft, setTimeLeft] = useState(60);
-	const [boardLayout, setBoardLayout] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
 	const [dragPreview, setDragPreview] = useState<{ shipId: string; x: number; y: number; valid: boolean } | null>(null);
 	const ratingSubmittedRef = useRef<string | null>(null);
 	const fleetRef = useRef(fleet);
@@ -203,9 +225,10 @@ export function BattleshipGame({ cosmetics, playerName, onRatingChange }: { cosm
 	startedRef.current = ready && opponentReady;
 	const boardRef = useRef<View>(null);
 	// Re-measure when a drag starts: the card may have moved or been scaled since the first layout.
+	const boardRectRef = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
 	const remeasureBoard = () => {
-		measureScreenRect(boardRef.current, (pageX, pageY, w, h) => {
-			setBoardLayout({ x: pageX, y: pageY, w, h });
+		measureScreenRect(boardRef.current, (x, y, w, h) => {
+			boardRectRef.current = { x, y, w, h };
 		});
 	};
 
@@ -455,58 +478,65 @@ export function BattleshipGame({ cosmetics, playerName, onRatingChange }: { cosm
 		});
 	};
 
-	const onDropShip = useCallback((shipId: string, pageX: number, pageY: number) => {
-		if (ready || !boardLayout) return;
-		const { x, y, w, h } = boardLayout;
-		if (pageX >= x && pageX <= x + w && pageY >= y && pageY <= y + h) {
-			const cellX = Math.floor((pageX - x) / (w / 10));
-			const cellY = Math.floor((pageY - y) / (h / 10));
+	/** Where a ship from the dock would stand with the finger at this point of the screen; null outside the board. */
+	const cellAt = (shipId: string, pageX: number, pageY: number) => {
+		const rect = boardRectRef.current;
+		const ship = fleet.find((one) => one.id === shipId);
+		if (!rect || !ship || pageX < rect.x || pageX > rect.x + rect.w || pageY < rect.y || pageY > rect.y + rect.h) return null;
+		return { ship, ...shipCellUnder(ship, ((pageX - rect.x) / rect.w) * BATTLE_BOARD_SIZE, ((pageY - rect.y) / rect.h) * BATTLE_BOARD_SIZE) };
+	};
 
-			setFleet((current) => {
-				const selected = current.find((ship) => ship.id === shipId);
-				if (!selected) return current;
-				const nextShip = { ...selected, x: cellX, y: cellY };
-				if (isShipPlacementValid(nextShip, current)) {
-					return current.map((ship) => (ship.id === shipId ? nextShip : ship));
-				}
-				return current;
-			});
-		}
+	const showPreview = (ship: BattleShip, x: number, y: number) => {
+		setDragPreview((current) => (current && current.shipId === ship.id && current.x === x && current.y === y
+			? current
+			: { shipId: ship.id, x, y, valid: isShipPlacementValid({ ...ship, x, y }, fleet) }));
+	};
+
+	const moveShip = (shipId: string, x: number, y: number) => {
 		setDragPreview(null);
-	}, [boardLayout, ready]);
-
-	const onDragMove = useCallback((shipId: string, pageX: number, pageY: number) => {
-		if (!boardLayout) return;
-		const { x, y, w, h } = boardLayout;
-		if (pageX >= x && pageX <= x + w && pageY >= y && pageY <= y + h) {
-			const cellX = Math.floor((pageX - x) / (w / 10));
-			const cellY = Math.floor((pageY - y) / (h / 10));
-
-			const ship = fleet.find((s) => s.id === shipId);
-			if (!ship) return;
-
-			const candidateShip = { ...ship, x: cellX, y: cellY };
-			const valid = isShipPlacementValid(candidateShip, fleet);
-
-			setDragPreview({ shipId, x: cellX, y: cellY, valid });
-		} else {
-			setDragPreview(null);
-		}
-	}, [boardLayout, fleet]);
-
-	const onDragEnd = useCallback(() => {
-		setDragPreview(null);
-	}, []);
-
-	const rotateSelectedShip = () => {
 		if (ready) return;
 		setFleet((current) => {
-			const selected = current.find((ship) => ship.id === selectedShipId);
-			if (!selected) return current;
-			const nextShip = { ...selected, orientation: selected.orientation === "h" ? "v" as const : "h" as const };
-			if (!isShipPlacementValid(nextShip, current)) return current;
-			return current.map((ship) => ship.id === selectedShipId ? nextShip : ship);
+			const ship = current.find((one) => one.id === shipId);
+			if (!ship) return current;
+			const next = { ...ship, x, y };
+			return isShipPlacementValid(next, current) ? current.map((one) => (one.id === shipId ? next : one)) : current;
 		});
+	};
+
+	const turnShip = (shipId: string) => {
+		if (ready) return;
+		setFleet((current) => {
+			const ship = current.find((one) => one.id === shipId);
+			if (!ship || (ship.length === 1 && ship.x >= 0)) return current;
+			const turned: BattleShip = { ...ship, orientation: ship.orientation === "h" ? "v" : "h" };
+			// a ship still in the dock is put on the board, turned
+			const next = findNearestPlacement(ship.x >= 0 ? turned : { ...turned, x: 0, y: 0 }, current);
+			return next ? current.map((one) => (one.id === shipId ? next : one)) : current;
+		});
+	};
+
+	const fleetHandlers: FleetDragHandlers = {
+		onSelect: (shipId) => { setSelectedShipId(shipId); remeasureBoard(); },
+		onDockMove: (shipId, pageX, pageY) => {
+			const at = cellAt(shipId, pageX, pageY);
+			if (at) showPreview(at.ship, at.x, at.y);
+			else setDragPreview(null);
+		},
+		onDockDrop: (shipId, pageX, pageY) => {
+			const at = cellAt(shipId, pageX, pageY);
+			if (at) moveShip(shipId, at.x, at.y);
+			else setDragPreview(null);
+		},
+		onBoardMove: (shipId, dx, dy) => {
+			const ship = fleet.find((one) => one.id === shipId);
+			if (ship) showPreview(ship, ship.x + dx, ship.y + dy);
+		},
+		onBoardDrop: (shipId, dx, dy) => {
+			const ship = fleet.find((one) => one.id === shipId);
+			if (ship) moveShip(shipId, ship.x + dx, ship.y + dy);
+		},
+		onTurn: turnShip,
+		onCancel: () => setDragPreview(null),
 	};
 
 	const randomizeFleet = () => {
@@ -639,55 +669,41 @@ export function BattleshipGame({ cosmetics, playerName, onRatingChange }: { cosm
 
 	const allShipsPlaced = fleet.every((ship) => isShipPlacementValid(ship, fleet));
 
+	// Placing the fleet: the dock, the board and its two buttons; `below` is what starts the game.
+	const placement = (below: ReactNode) => {
+		const dock = <FleetDock fleet={fleet} selectedShipId={selectedShipId} narrow={wideScreen} boardCell={(placingGridSize - GRID_EDGE * 2) / BATTLE_BOARD_SIZE} handlers={fleetHandlers} />;
+		const tools = <PlacementTools placed={fleet.filter((ship) => ship.x >= 0).length} total={fleet.length} narrow={wideScreen} onTurn={() => turnShip(selectedShipId)} onRandom={randomizeFleet} />;
+		const board = <BattleGrid testPrefix="sea-mine" cells={incomingShots} crossed={ownCrossed} ships={fleet} selectedShipId={selectedShipId} onPress={placeSelectedShip} cosmetics={cosmetics} dragPreview={dragPreview} size={placingGridSize} innerRef={boardRef} onInnerLayout={remeasureBoard} fleetHandlers={fleetHandlers} />;
+		const hint = <PlacementHint done={allShipsPlaced} color={currentTheme.textSecondary} />;
+		return wideScreen ? (
+			<View style={[styles.battlePlayArea, { gap: 12 }]}>
+				<View style={[styles.battleLeftPanel, styles.fleetSide]}>{dock}{tools}</View>
+				<View style={[styles.battleBoardsVertical, { gap: 8 }]}>{board}{hint}{below}</View>
+			</View>
+		) : (
+			<View style={[styles.fleetColumn, { width: placingGridSize }]}>
+				<View style={styles.fleetDockOver}>{dock}</View>
+				{board}
+				{tools}
+				{hint}
+				{below}
+			</View>
+		);
+	};
+
 	if (!room.role && !botMode) {
 		// Pre-lobby: place ships first, then host or join
 		return (
 			<View style={[styles.onlineGame, { gap: 6, paddingVertical: 0 }]}>
-				<View style={[styles.battlePlayArea, { gap: 6 }]}>
-					<View style={[styles.battleLeftPanel, { width: leftPanelWidth }, compactFleet && { width: "100%" }, { zIndex: 200, elevation: 200 }]}>
-						<View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
-							<Pressable onPress={rotateSelectedShip} style={[styles.battleRotateButton, { width: 38, height: 38 }]}>
-								<Text style={{ fontSize: 20, color: '#FFF', lineHeight: 24 }}>↻</Text>
-							</Pressable>
-							<Text style={{ color: allShipsPlaced ? '#22C55E' : '#FACC15', fontFamily: 'Silkscreen', fontSize: 10, minWidth: 40, textAlign: 'center' }}>
-								{`${fleet.filter(s => s.x >= 0).length}/${fleet.length}`}
-							</Text>
-							<Pressable testID="sea-dice" accessibilityLabel={t("battleship.randomFleet")} onPress={randomizeFleet} style={[styles.battleRotateButton, { width: 38, height: 38 }]}>
-								<UiIcon name="dice" size={16} />
-							</Pressable>
-						</View>
-						<View style={[styles.fleetVerticalList, compactFleet && { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', paddingVertical: 4 }, { overflow: 'visible' }]}>
-							{fleet.map((ship) => (
-								<ShipDragItem
-									key={ship.id}
-									ship={ship}
-									selected={ship.id === selectedShipId}
-									onSelect={() => { setSelectedShipId(ship.id); remeasureBoard(); }}
-									onDrop={onDropShip}
-									onDragMove={onDragMove}
-									onDragEnd={onDragEnd}
-									paper={SEA_SKINS[cosmetics.seaSkin].paper}
-								/>
-							))}
-						</View>
-					</View>
-					<View style={[styles.battleBoardsVertical, { zIndex: 1, gap: 8 }]}>
-						<View ref={boardRef} onLayout={() => {
-							measureScreenRect(boardRef.current, (pageX, pageY, w, h) => {
-								setBoardLayout({ x: pageX, y: pageY, w, h });
-							});
-						}}>
-							<BattleGrid testPrefix="sea-mine" cells={incomingShots} crossed={ownCrossed} ships={fleet} selectedShipId={selectedShipId} onPress={placeSelectedShip} cosmetics={cosmetics} dragPreview={dragPreview} size={preLobbyGridSize} />
-						</View>
+				{placement(
 						<View style={[styles.battleLobbyButtons, { marginTop: 0 }]}>
-							{/* Right under the board: on a phone the opponent panel below pushed it off screen */}
 							<Collapsible visible={vsBot}>
 								<StylizedButton text={t("bot.play")} onClick={startBotGame} backgroundColor={allShipsPlaced ? currentTheme.buttonPrimary : "#555"} style={{ marginBottom: 10 }} disabled={!allShipsPlaced} />
 							</Collapsible>
 							<BotPanel compact vsBot={vsBot} onVsBotChange={setVsBot} difficulty={difficulty} onDifficultyChange={setDifficulty} friendLabel={t("bot.online")} />
 							<View style={{ height: 10 }} />
 							<Collapsible visible={!vsBot}>
-<OnlineRoomControls inviteGame="battleship" inviteHostName={playerName}
+								<OnlineRoomControls inviteGame="battleship" inviteHostName={playerName}
 								roomCode={room.roomCode}
 								setRoomCode={room.setRoomCode}
 								role={room.role}
@@ -698,14 +714,8 @@ export function BattleshipGame({ cosmetics, playerName, onRatingChange }: { cosm
 								disabled={!allShipsPlaced}
 							/>
 							</Collapsible>
-							{!allShipsPlaced && (
-								<Text style={{ color: '#F87171', fontFamily: 'Silkscreen', fontSize: 9, textAlign: 'center', marginTop: 6 }}>
-									{t("battleship.placeAllFirst")}
-								</Text>
-							)}
 						</View>
-					</View>
-				</View>
+				)}
 			</View>
 		);
 	}
@@ -756,44 +766,14 @@ export function BattleshipGame({ cosmetics, playerName, onRatingChange }: { cosm
 			)}
 			<View style={styles.battlePlayArea}>
 				{winner && myRole ? <GameResultCard key={winner} outcome={winner === myRole ? "win" : "loss"} againLabel={t("bot.newGame")} onAgain={botMode ? resetLocal : undefined} delay={1100} /> : null}
-				{!ready && (
-					<View style={[styles.battleLeftPanel, { width: leftPanelWidth }, { zIndex: 200, elevation: 200 }]}>
-						<View style={{ flexDirection: 'row', gap: 8, marginBottom: 4 }}>
-							<Pressable onPress={rotateSelectedShip} style={styles.battleRotateButton}>
-								<Text style={{ fontSize: 22, color: '#FFF', lineHeight: 26 }}>↻</Text>
-							</Pressable>
-							<Pressable testID="sea-dice" accessibilityLabel={t("battleship.randomFleet")} onPress={randomizeFleet} style={styles.battleRotateButton}>
-								<UiIcon name="dice" size={18} />
-							</Pressable>
-						</View>
-						<View style={[styles.fleetVerticalList, { overflow: 'visible' }]}>
-							{fleet.map((ship) => (
-								<ShipDragItem
-									key={ship.id}
-									ship={ship}
-									selected={ship.id === selectedShipId}
-									onSelect={() => { setSelectedShipId(ship.id); remeasureBoard(); }}
-									onDrop={onDropShip}
-									onDragMove={onDragMove}
-									onDragEnd={onDragEnd}
-									paper={SEA_SKINS[cosmetics.seaSkin].paper}
-								/>
-							))}
-						</View>
-						<StylizedButton text={t("moregames.ready")} onClick={markReady} backgroundColor={allShipsPlaced ? currentTheme.buttonPrimary : '#555'} style={[styles.miniActionButton, { width: '100%', marginTop: 10 }]} textStyle={styles.tinyButtonText} disabled={ready || !allShipsPlaced} />
-					</View>
-				)}
+				{!ready ? placement(
+					<StylizedButton text={t("moregames.ready")} onClick={markReady} backgroundColor={allShipsPlaced ? currentTheme.buttonPrimary : "#555"} style={[styles.miniActionButton, { width: "100%" }]} textStyle={styles.tinyButtonText} disabled={!allShipsPlaced} />
+				) : (
 				<View style={[styles.battleBoardsVertical, { zIndex: 1 }]}>
-					{ready ? <BattleGrid testPrefix="sea-target" title={t("moregames.target")} cells={targetShots} crossed={targetCrossed} ships={winner && enemyFleet ? enemyFleet : undefined} onPress={fire} cosmetics={cosmetics} size={targetGridSize} /> : null}
-					<View ref={boardRef} onLayout={() => {
-						measureScreenRect(boardRef.current, (pageX, pageY, w, h) => {
-							setBoardLayout({ x: pageX, y: pageY, w, h });
-						});
-					}}>
-						{/* once the battle starts the fleet is fixed, so no ship stays highlighted as selected */}
-						<BattleGrid testPrefix="sea-mine" title={t("moregames.myFleet")} cells={incomingShots} crossed={ownCrossed} ships={fleet} selectedShipId={ready ? undefined : selectedShipId} onPress={placeSelectedShip} cosmetics={cosmetics} dragPreview={dragPreview} size={ready ? fleetGridSize : battleGridSize} />
-					</View>
+					<BattleGrid testPrefix="sea-target" title={t("moregames.target")} cells={targetShots} crossed={targetCrossed} ships={winner && enemyFleet ? enemyFleet : undefined} onPress={fire} cosmetics={cosmetics} size={targetGridSize} />
+					<BattleGrid testPrefix="sea-mine" title={t("moregames.myFleet")} cells={incomingShots} crossed={ownCrossed} ships={fleet} cosmetics={cosmetics} size={fleetGridSize} />
 				</View>
+				)}
 			</View>
 			{winner && !botMode && isDuelRole(room.role) && room.isConnected && (
 				<StylizedButton text={t("moregames.rematch")} onClick={() => { rematchLocal(); room.send("rematch", {}); }} backgroundColor="#16A34A" style={styles.resetButton} textStyle={styles.smallButtonText} />
@@ -806,67 +786,11 @@ export function BattleshipGame({ cosmetics, playerName, onRatingChange }: { cosm
 	);
 }
 
-export function ShipDragItem({ ship, onDrop, selected, onSelect, paper, onDragMove, onDragEnd }: {
-	ship: BattleShip,
-	onDrop: (id: string, x: number, y: number) => void,
-	selected: boolean,
-	onSelect: () => void,
-	paper: boolean,
-	onDragMove?: (shipId: string, pageX: number, pageY: number) => void,
-	onDragEnd?: () => void
-}) {
-	const pan = useRef(new Animated.ValueXY()).current;
-	const isDragging = useRef(false);
-	const uiScaleRef = useRef(1);
-	uiScaleRef.current = useUiScale();
-	const panResponder = useMemo(() => PanResponder.create({
-		onStartShouldSetPanResponder: () => true,
-		onMoveShouldSetPanResponder: () => true,
-		onPanResponderGrant: () => {
-			isDragging.current = true;
-			onSelect();
-			pan.setOffset({ x: (pan.x as any)._value, y: (pan.y as any)._value });
-			pan.setValue({ x: 0, y: 0 });
-		},
-		onPanResponderMove: (e: any, gs) => {
-			pan.setValue({ x: gs.dx / uiScaleRef.current, y: gs.dy / uiScaleRef.current });
-			if (onDragMove && isDragging.current) {
-				onDragMove(ship.id, e.nativeEvent.pageX, e.nativeEvent.pageY);
-			}
-		},
-		onPanResponderRelease: (e) => {
-			isDragging.current = false;
-			pan.flattenOffset();
-			onDrop(ship.id, e.nativeEvent.pageX, e.nativeEvent.pageY);
-			if (onDragEnd) onDragEnd();
-			Animated.spring(pan, { toValue: { x: 0, y: 0 }, useNativeDriver: false }).start();
-		}
-	}), [ship.id, onDrop, onSelect, onDragMove, onDragEnd]);
-
-	// the fleet list sits in a narrow column next to the board, so its ships keep one size
-	const cellSize = Math.round((SETUP_GRID_MIN / 10) * 0.82);
-	const w = ship.orientation === "h" ? ship.length * cellSize : cellSize;
-	const h = ship.orientation === "v" ? ship.length * cellSize : cellSize;
-
-	return (
-		<Animated.View
-			{...panResponder.panHandlers}
-			style={[
-				{ width: w, height: h, marginVertical: 6 },
-				pan.getLayout(),
-				{ zIndex: selected ? 9999 : 10, elevation: selected ? 9999 : 10 }
-			]}
-		>
-			<ShipArt length={ship.length} orientation={ship.orientation} selected={selected} />
-		</Animated.View>
-	);
-}
-
 const SETUP_GRID_MIN = 220;
+/** The bevelled edge of the board (pixelTile of a 60 px tile). */
+const GRID_EDGE = 5;
 const IN_BATTLE_GRID_MIN = 190;
 
-// Sea Battle board edge while placing ships. A phone plays full screen: the board takes the width left next to the
-// fleet column (70 px). Bigger screens keep the window, which the popup itself scales up.
 /** Checks a fleet sent by the opponent at the end of the game: ten ships inside the 10x10 board. */
 export function parseRevealedFleet(value: unknown): BattleShip[] | null {
 	if (!Array.isArray(value) || value.length === 0 || value.length > 10) return null;
@@ -938,6 +862,9 @@ export function BattleGrid({
 	dragPreview,
 	testPrefix,
 	size,
+	innerRef,
+	onInnerLayout,
+	fleetHandlers,
 }: {
 	title?: string;
 	testPrefix?: string;
@@ -949,6 +876,11 @@ export function BattleGrid({
 	cosmetics: ExtraGameCosmetics;
 	dragPreview?: { shipId: string; x: number; y: number; valid: boolean } | null;
 	size?: number;
+	/** The cells without the edge: what a finger is measured against. */
+	innerRef?: RefObject<View | null>;
+	onInnerLayout?: () => void;
+	/** Set while the fleet is being placed: the ships can be dragged and turned. */
+	fleetHandlers?: FleetDragHandlers;
 }) {
 	const { currentTheme } = useTheme();
 	// Only show ships that are placed on the board (x >= 0)
@@ -1004,8 +936,9 @@ export function BattleGrid({
 					</View>
 				))}
 
-				<View style={styles.battleOverlay} pointerEvents="none">
+				<View ref={innerRef} onLayout={onInnerLayout} collapsable={false} style={styles.battleOverlay} pointerEvents={fleetHandlers ? "box-none" : "none"}>
 					{placedShips.map((ship) => {
+						if (fleetHandlers) return <PlacedShip key={ship.id} ship={ship} cell={(gridSize - GRID_EDGE * 2) / BATTLE_BOARD_SIZE} selected={ship.id === selectedShipId} handlers={fleetHandlers} />;
 						const horizontal = ship.orientation === "h" || ship.length === 1;
 						return (
 							<View

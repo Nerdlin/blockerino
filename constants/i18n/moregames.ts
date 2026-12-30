@@ -303,8 +303,10 @@ export const moregames: ScreenDictionary = {
 
 		// Battleship strings
 		"battleship.timer": "{time}s",
-		"battleship.placeAllFirst": "Place all ships first!",
-		"battleship.randomFleet": "Random fleet",
+		"battleship.turn": "Turn",
+		"battleship.shuffle": "Shuffle",
+		"battleship.hintPlace": "Drag the ships onto the board",
+		"battleship.hintMove": "Drag a ship to move it, tap it to turn",
 	},
 	ru: {
 		// Игра против компьютера
@@ -608,7 +610,9 @@ export const moregames: ScreenDictionary = {
 
 		// Battleship strings
 		"battleship.timer": "{time}с",
-		"battleship.placeAllFirst": "Сначала расставь все корабли!",
-		"battleship.randomFleet": "Расставить случайно",
+		"battleship.turn": "Повернуть",
+		"battleship.shuffle": "Случайно",
+		"battleship.hintPlace": "Перетащи корабли на поле",
+		"battleship.hintMove": "Потяни корабль, чтобы переставить, коснись, чтобы повернуть",
 	},
 };

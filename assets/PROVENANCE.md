@@ -37,6 +37,8 @@ Written 2026-10-20 from what the owner stated; items marked **TO CONFIRM** need 
   SpriteCook, 2026-12-29 (sources in `scripts/art/siege/creatures`), set on the grid without resizing by `scripts/creature_art.py`.
 - The Siege has no spoken voice: the herald was taken out on 2026-12-28. His recordings (ElevenLabs, 2026-12-27, paid Starter
   plan) are kept only as sources in `scripts/art/siege/voice` and are not in the app.
+- The ships of Sea Battle (`assets/sea`) and the card backs (`assets/cards/back-*`): SpriteCook, 2026-12-30 (sources in
+  `scripts/art/moregames`), set on the grid by `scripts/moregames_art.py`, which also draws the suits (`assets/cards/suit-*`).
 - Screenshots in `docs/screenshots/` are screenshots of the game itself.
 
 ## Fonts

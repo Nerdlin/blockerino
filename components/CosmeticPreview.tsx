@@ -15,6 +15,8 @@ import {
 } from "./moregames/cosmetics";
 import { pieceColors } from "@/constants/Piece";
 import SkinnedBlock from "./SkinnedBlock";
+import ShipArt from "./ShipArt";
+import { CardBack, CardFace } from "./moregames/CardArt";
 import { SkinPreviewFx } from "./SkinFx";
 import PixelChessPiece from "./moregames/chess/PixelChessPiece";
 import { FlatPoint, PixelPoint } from "./moregames/backgammon/PixelPoint";
@@ -56,9 +58,9 @@ export default function CosmeticPreview({ item, large = false, animate = large }
 	}
 }
 
-function Frame({ u, children, bg }: { u: number; children: React.ReactNode; bg?: string }) {
+function Frame({ u, children, bg, height = 46 }: { u: number; children: React.ReactNode; bg?: string; height?: number }) {
 	return (
-		<View style={[styles.frame, { height: 46 * u, borderRadius: 6 * Math.min(u, 1.4) }, bg ? { backgroundColor: bg } : null]}>
+		<View style={[styles.frame, { height: height * u, borderRadius: 6 * Math.min(u, 1.4) }, bg ? { backgroundColor: bg } : null]}>
 			{children}
 		</View>
 	);
@@ -166,14 +168,14 @@ function BackgammonPreview({ item, u }: { item: ShopItem; u: number }) {
 function SeaPreview({ item, u }: { item: ShopItem; u: number }) {
 	const sea = pick(SEA_SKINS, keyOf(item));
 	const cell = 9 * u;
-	const ship = sea.paper ? "#1E3A8A" : "#94A3B8";
-	// 1 = ship, 2 = hit, 3 = miss
+	// 2 = hit, 3 = miss
 	const layout = [
-		[0, 1, 1, 1, 0, 3],
+		[0, 0, 0, 0, 0, 3],
 		[0, 0, 0, 0, 0, 0],
-		[3, 0, 2, 0, 1, 0],
-		[0, 0, 2, 0, 1, 0],
+		[3, 0, 2, 0, 0, 0],
+		[0, 0, 2, 0, 0, 0],
 	];
+	const ships = [{ length: 3, x: 1, y: 0, vertical: false }, { length: 2, x: 4, y: 2, vertical: true }];
 	return (
 		<Frame u={u}>
 			<View style={{ borderWidth: 2, borderColor: sea.gridBorder, backgroundColor: sea.gridBg }}>
@@ -185,12 +187,17 @@ function SeaPreview({ item, u }: { item: ShopItem; u: number }) {
 								style={{
 									width: cell,
 									height: cell,
-									backgroundColor: value === 1 ? ship : value === 2 ? "#EF4444" : value === 3 ? sea.miss : sea.water,
+									backgroundColor: value === 2 ? "#EF4444" : value === 3 ? sea.miss : sea.water,
 									borderWidth: StyleSheet.hairlineWidth,
 									borderColor: sea.cellBorder ?? "rgba(255,255,255,0.08)",
 								}}
 							/>
 						))}
+					</View>
+				))}
+				{ships.map((ship) => (
+					<View key={`${ship.x},${ship.y}`} style={{ position: "absolute", left: ship.x * cell, top: ship.y * cell, width: (ship.vertical ? 1 : ship.length) * cell, height: (ship.vertical ? ship.length : 1) * cell }}>
+						<ShipArt length={ship.length} orientation={ship.vertical ? "v" : "h"} />
 					</View>
 				))}
 			</View>
@@ -199,19 +206,15 @@ function SeaPreview({ item, u }: { item: ShopItem; u: number }) {
 }
 
 function CardPreview({ item, u }: { item: ShopItem; u: number }) {
-	const skin = pick(CARD_SKINS, keyOf(item));
-	const w = 24 * u;
-	const h = 34 * u;
+	const key = keyOf(item);
+	const skin = key in CARD_SKINS ? (key as keyof typeof CARD_SKINS) : "classic";
+	const w = 42 * u;
+	const h = 59 * u;
 	return (
-		<Frame u={u}>
-			<View style={{ flexDirection: "row", gap: 6 * u }}>
-				<View style={[styles.cardBase, { width: w, height: h, backgroundColor: skin.backBg, borderColor: skin.backBorder }]}>
-					<Text style={{ color: skin.backGlyph, fontSize: 14 * u }}>{"◆"}</Text>
-				</View>
-				<View style={[styles.cardBase, { width: w, height: h, backgroundColor: skin.faceBg ?? "#FFFFFF", borderColor: skin.faceBorder ?? "#CBD5E1" }]}>
-					<Text style={{ color: "#B91C1C", fontSize: 11 * u, fontFamily: "SilkscreenBold" }}>A</Text>
-					<Text style={{ color: "#B91C1C", fontSize: 11 * u }}>{"♥"}</Text>
-				</View>
+		<Frame u={u} height={67}>
+			<View style={{ flexDirection: "row", gap: 8 * u }}>
+				<CardBack skin={skin} width={w} height={h} />
+				<CardFace rank="A" suit="H" skin={skin} width={w} height={h} />
 			</View>
 		</Frame>
 	);
@@ -423,12 +426,6 @@ const styles = StyleSheet.create({
 		borderColor: "rgba(255,255,255,0.3)",
 	},
 	cellCenter: {
-		alignItems: "center",
-		justifyContent: "center",
-	},
-	cardBase: {
-		borderWidth: 2,
-		borderRadius: 4,
 		alignItems: "center",
 		justifyContent: "center",
 	},

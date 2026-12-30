@@ -44,7 +44,7 @@ export { getDurakPayout, getDurakNetPrize, useMiniGameRoom } from "./moregames/s
 export { getTicTacToeWinner } from "./moregames/TicTacToeGame";
 export { countSudokuSolutions, generateSudoku } from "./moregames/SudokuGame";
 export { createMahjongDeal, createMahjongTiles, isMahjongTileFree, shuffleMahjongTiles } from "./moregames/MahjongGame";
-export { createRandomFleet, getShipCells, isShipPlacementValid, getRepeatedShotReply, getSunkShipCells, getCrossedCells, getBattleGridSize } from "./moregames/BattleshipGame";
+export { createDefaultFleet, createRandomFleet, findNearestPlacement, shipCellUnder, getShipCells, isShipPlacementValid, getRepeatedShotReply, getSunkShipCells, getCrossedCells, getBattleGridSize } from "./moregames/BattleshipGame";
 export { restoreChessGame } from "./moregames/ChessGame";
 export { createDurakState, canBeatDurakCard, resolveDurakCardTarget, drawDurakCards, betFromPosition, positionFromBet } from "./moregames/DurakGame";
 

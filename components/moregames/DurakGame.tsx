@@ -1,6 +1,5 @@
 import { AdminWinButton } from "./AdminWinButton";
 import PixelAnim from "@/components/PixelAnim";
-import Svg, { Path } from "react-native-svg";
 import { useTheme } from "@/constants/Theme";
 import { useWindowDimensions, View, Animated, LayoutAnimation, Text, ScrollView, Image, Pressable, PanResponder, Platform } from "react-native";
 import { useLanguage } from "@/constants/Localization";
@@ -21,7 +20,8 @@ import { DurakBotView, chooseDurakAction, DURAK_CATCH_CHANCE } from "@/constants
 import { BotPanel, useBotSettings } from "./BotPanel";
 import { DurakBout, DurakState, DurakVariant, OnlineRole } from "./types";
 import { DURAK_DECK_SIZES, DURAK_EMOJIS, DurakModeToggleColumn, OnlineRoomControls, SegmentButton, createRoomCode, formatCoins, getActiveDurakRoles, getDurakNetPrize, getNextDurakRole, normalizeStoredPlayerName, roleLabel, useLeaveGuard, useMiniGameRoom } from "./shared";
-import { CARD_SKINS, ExtraGameCosmetics, tone } from "./cosmetics";
+import type { ExtraGameCosmetics } from "./cosmetics";
+import { CardBack, CardFace, SuitPicture } from "./CardArt";
 import { styles } from "./styles";
 import { measureScreenRect } from "./BattleshipGame";
 import { GameResultCard } from "./GameResultCard";
@@ -137,28 +137,6 @@ export function getDurakRanksForDeck(deckSize: number): string[] {
 	const ranksPerSuit = deckSize / DURAK_SUITS.length;
 	return DURAK_RANKS.slice(DURAK_RANKS.length - ranksPerSuit);
 }
-// Suits are drawn as 7x7 pixel art so they match the game's look instead of the platform's emoji glyphs.
-export const SUIT_PIXELS: Record<string, string[]> = {
-	S: ["...#...", "..###..", ".#####.", "#######", "#######", "...#...", "..###.."],
-	C: ["..###..", "..###..", "#######", "#######", "##.#.##", "...#...", "..###.."],
-	H: [".##.##.", "#######", "#######", "#######", ".#####.", "..###..", "...#..."],
-	D: ["...#...", "..###..", ".#####.", "#######", ".#####.", "..###..", "...#..."],
-};
-
-export function DurakSuitIcon({ suit, size, color }: { suit: string; size: number; color: string }) {
-	const rows = SUIT_PIXELS[suit];
-	if (!rows) return null;
-	let d = "";
-	rows.forEach((row, y) => {
-		for (let x = 0; x < row.length; x += 1) if (row[x] === "#") d += `M${x} ${y}h1v1h-1z`;
-	});
-	return (
-		<Svg width={size} height={size} viewBox="0 0 7 7">
-			<Path d={d} fill={color} />
-		</Svg>
-	);
-}
-
 export function createDurakDeck(deckSize: number = 36) {
 	const ranks = getDurakRanksForDeck(deckSize);
 	return DURAK_SUITS.flatMap((suit) => ranks.map((rank) => `${rank}${suit}`)).sort(() => Math.random() - 0.5);
@@ -1212,7 +1190,7 @@ const { t } = useLanguage();
 						<View style={styles.durakDeckArea}>
 							{state.deck.length > 0 && (
 								<View style={[styles.durakTrumpUnder, { transform: [{ rotate: '90deg' }, { translateX: 0 }, { translateY: 20 }, { scale: 1.2 }] }]}>
-									<DurakCardView card={state.deck.length > 1 ? `${state.trump}0` : state.deck[0]} trump={state.trump} cosmetics={cosmetics} />
+									<DurakCardView card={state.deck[0]} trump={state.trump} cosmetics={cosmetics} />
 								</View>
 							)}
 							{state.deck.length > 1 && (
@@ -1223,6 +1201,10 @@ const { t } = useLanguage();
 									</View>
 								</View>
 							)}
+							{/* the backs have a picture of their own, so the trump has a badge; it stays when the deck runs out */}
+							<View testID="durak-trump" accessibilityLabel={t("durak.trump")} style={[styles.durakTrumpBadge, state.deck.length === 0 && styles.durakTrumpBadgeAlone]}>
+								<SuitPicture suit={state.trump} size={14} />
+							</View>
 						</View>
 
 						{/* Opponents */}
@@ -1654,22 +1636,13 @@ export const DurakBoutAnimated = forwardRef<View, DurakBoutProps>(
 });
 
 export function DurakCardView({ card, trump, cosmetics, small = false }: { card: string; trump: string; cosmetics: ExtraGameCosmetics; small?: boolean }) {
-	const skin: { faceBg: string | null; faceBorder: string | null; backBg: string; backBorder: string; backGlyph: string } = CARD_SKINS[cosmetics.cardSkin];
-	const faceSkin = skin.faceBg ? { backgroundColor: skin.faceBg, borderColor: skin.faceBorder ?? skin.faceBg } : null;
-	if (card === "back") {
-		const isRed = trump === "D" || trump === "H";
-		return (
-			<View style={[styles.playingCard, small && styles.smallPlayingCard, { backgroundColor: skin.backBg, borderColor: skin.backBorder, alignItems: 'center', justifyContent: 'center' }, { borderBottomColor: tone(skin.backBg, -0.35), borderRightColor: tone(skin.backBg, -0.2) }]}>
-								<DurakSuitIcon suit={trump} size={small ? 14 : 28} color={isRed ? '#DC2626' : '#111827'} />
-			</View>
-		);
-	}
-	const suit = cardSuit(card);
-	const red = suit === "D" || suit === "H";
+	const width = small ? 40 : 54;
+	const height = small ? 56 : 76;
 	return (
-		<View style={[styles.playingCard, small && styles.smallPlayingCard, faceSkin, cardSuit(card) === trump && styles.trumpCard]}>
-			<Text style={[styles.cardCorner, small && styles.smallCardCorner, { color: red ? "#DC2626" : "#111827" }]}>{cardRank(card)}</Text>
-			<DurakSuitIcon suit={suit} size={small ? 21 : 28} color={red ? "#DC2626" : "#111827"} />
+		<View style={[styles.playingCard, { width, height }]}>
+			{card === "back"
+				? <CardBack skin={cosmetics.cardSkin} width={width} height={height} />
+				: <CardFace rank={cardRank(card)} suit={cardSuit(card)} skin={cosmetics.cardSkin} width={width} height={height} trump={cardSuit(card) === trump} compact={small} />}
 		</View>
 	);
 }
