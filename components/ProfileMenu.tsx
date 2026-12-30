@@ -42,7 +42,6 @@ import { consumeProfileAuthIntent } from "@/constants/ProfileIntent";
 import MatchHistoryList from "./MatchHistoryList";
 import FriendsList from "./FriendsList";
 import ReferralCard from "./ReferralCard";
-import { GOOGLE_WEB_CLIENT_ID, renderGoogleSignIn, type GoogleWebToken } from "@/constants/GoogleAuth";
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { isDiscordActivityLocation } from "@/constants/DiscordEnvironment";
 import { signInWithDiscordNative } from "@/constants/DiscordNativeAuth";
@@ -50,13 +49,13 @@ import { isTelegramMiniApp, requestTelegramLinkUrl } from "@/constants/TelegramA
 import { getAccountSession, accountSessionOf } from '@/constants/AccountSession';
 
 // Inside a Discord Activity the page may not navigate to other sites (Discord ends the activity),
-// so disable external sign-in there, including Google popups.
+// so the OAuth redirects to Google / Discord cannot be used there.
 const IN_DISCORD_ACTIVITY = Platform.OS === "web" && typeof window !== "undefined" && !!window.location
 	&& isDiscordActivityLocation(window.location.hostname, window.location.search);
 
 if (Platform.OS !== "web") {
 	GoogleSignin.configure({
-		webClientId: GOOGLE_WEB_CLIENT_ID,
+		webClientId: '124810801663-q9dfh84aualkiqpmv5ae2f0kj08mig50.apps.googleusercontent.com',
 		scopes: ['profile', 'email'],
 		offlineAccess: false,
 	});
@@ -145,37 +144,6 @@ interface SavedProfile {
 	chaos: number;
 	elo: number | null;
 	games: number;
-}
-
-function WebGoogleButton({ submit }: { submit: (input: GoogleWebToken) => void }) {
-	const { t } = useLanguage();
-	const host = useRef<HTMLDivElement>(null);
-	const [failed, setFailed] = useState(false);
-	const onToken = useRef(submit);
-	useEffect(() => { onToken.current = submit; }, [submit]);
-
-	useEffect(() => {
-		const element = host.current;
-		if (!element || failed) return;
-		const controller = new AbortController();
-		const fail = () => { if (!controller.signal.aborted) setFailed(true); };
-		void renderGoogleSignIn(element, controller.signal, input => onToken.current(input), fail).catch(fail);
-		return () => {
-			controller.abort();
-			element.replaceChildren();
-		};
-	}, [failed]);
-
-	if (failed) return (
-		<StylizedButton
-			onClick={() => setFailed(false)}
-			text={t("profile.googleRetry")}
-			backgroundColor="transparent"
-			borderColor="rgba(255, 255, 255, 0.55)"
-			style={styles.authButton}
-		/>
-	);
-	return <div ref={host} style={{ marginTop: 10, minHeight: 40, width: "100%", display: "flex", justifyContent: "center" }} />;
 }
 
 export default function ProfileMenu() {
@@ -526,30 +494,49 @@ export default function ProfileMenu() {
 		setResendNote(t(error ? "profile.confirmResendFailed" : "profile.confirmResent"));
 	};
 
-	const handleGoogleSignIn = async (webToken?: GoogleWebToken) => {
-		if (IN_DISCORD_ACTIVITY || authLoading) return;
+	const handleGoogleSignIn = async () => {
 		playSfx('menuClick');
 		setAuthLoading(true);
 		setErrorMessage("");
 		try {
-			let input: GoogleWebToken | { provider: "google"; token: string };
 			if (Platform.OS === "web") {
-				if (!webToken) throw new Error(t("profile.googleNoToken"));
-				input = webToken;
-			} else {
-				await GoogleSignin.hasPlayServices();
-				const userInfo = await GoogleSignin.signIn();
-				const token = userInfo.data?.idToken || (userInfo as any).idToken;
-				if (!token) throw new Error(t("profile.googleNoToken"));
-				input = { provider: "google", token };
+				if (typeof window === "undefined") {
+					throw new Error(t("profile.googleUnavailable"));
+				}
+				clearWebAuthCallbackParams();
+				const redirectTo = getWebOAuthRedirectTo();
+				const { data, error } = await supabase.auth.signInWithOAuth({
+					provider: "google",
+					options: {
+						redirectTo,
+						scopes: "openid email profile",
+						queryParams: { prompt: "select_account" },
+						skipBrowserRedirect: true,
+					},
+				});
+				if (error) throw error;
+				if (!data.url) throw new Error(t("profile.googleNoUrl"));
+				window.location.assign(data.url);
+				return;
 			}
-			const { data, error } = await supabase.auth.signInWithIdToken(input);
-			if (error) throw error;
-			if (data.session) {
-				await hydrateSession(data.session, { force: true });
-			} else if (data.user) {
-				const profile = await upsertAuthenticatedProfile(data.user);
-				await applyProfile(profile, data.user);
+
+			await GoogleSignin.hasPlayServices();
+			const userInfo = await GoogleSignin.signIn();
+			const idToken = userInfo.data?.idToken || (userInfo as any).idToken;
+			if (idToken) {
+				const { data, error } = await supabase.auth.signInWithIdToken({
+					provider: 'google',
+					token: idToken,
+				});
+				if (error) throw error;
+				if (data.session) {
+					await hydrateSession(data.session, { force: true });
+				} else if (data.user) {
+					const profile = await upsertAuthenticatedProfile(data.user);
+					await applyProfile(profile, data.user);
+				}
+			} else {
+				throw new Error(t("profile.googleNoToken"));
 			}
 		} catch (e: any) {
 			console.error(e);
@@ -605,7 +592,7 @@ export default function ProfileMenu() {
 	const handleLinkProvider = async (provider: "google" | "discord") => {
 		playSfx('menuClick');
 		setErrorMessage("");
-		if (IN_DISCORD_ACTIVITY || Platform.OS !== "web" || typeof window === "undefined") {
+		if (Platform.OS !== "web" || typeof window === "undefined") {
 			setErrorMessage(t("profile.linkOnWeb"));
 			return;
 		}
@@ -946,18 +933,14 @@ export default function ProfileMenu() {
 							</Text>
 						) : (
 							<>
-								{Platform.OS === "web" ? (
-									authLoading ? <PixelLoader size="small" /> : <WebGoogleButton submit={handleGoogleSignIn} />
-								) : (
-									<StylizedButton
-										onClick={() => handleGoogleSignIn()}
-										text={t("profile.googleSignIn")}
-										backgroundColor="transparent"
-										borderColor="rgba(255, 255, 255, 0.55)"
-										style={[styles.authButton, isMobile && styles.mobileAuthButton]}
-										textStyle={isMobile && styles.mobileAuthButtonText}
-									/>
-								)}
+								<StylizedButton 
+									onClick={handleGoogleSignIn}
+									text={t("profile.googleSignIn")}
+									backgroundColor="transparent"
+									borderColor="rgba(255, 255, 255, 0.55)"
+									style={[styles.authButton, isMobile && styles.mobileAuthButton]}
+									textStyle={isMobile && styles.mobileAuthButtonText}
+								/>
 
 								<StylizedButton 
 									onClick={handleDiscordSignIn}
