@@ -1,3 +1,4 @@
+import { avatarSource } from "@/constants/AvatarUrl";
 import { AdminWinButton } from "./AdminWinButton";
 import { useTheme } from "@/constants/Theme";
 import { useWindowDimensions, View, Animated, LayoutAnimation, Text, ScrollView, Image, Pressable, PanResponder, Platform } from "react-native";
@@ -1230,7 +1231,7 @@ const { t } = useLanguage();
 										<View style={{ alignItems: 'center', gap: 4 }}>
 											<View style={[styles.durakAvatarBorder, isAttacker && { borderColor: "#F97316" }, isDefender && { borderColor: "#38BDF8" }, isMe && { borderColor: '#22C55E', borderWidth: 2 }]}>
 												{avatar && avatar.startsWith("http") ? (
-													<Image source={{ uri: avatar }} style={styles.durakAvatarImage} />
+													<Image source={avatarSource(avatar)} style={styles.durakAvatarImage} />
 												) : (
 													<View style={[styles.durakAvatarImage, { justifyContent: 'center', alignItems: 'center' }]}>
 														<Text style={{ fontFamily: "Silkscreen", fontSize: 16, color: '#FFF' }}>{name.charAt(0).toUpperCase()}</Text>

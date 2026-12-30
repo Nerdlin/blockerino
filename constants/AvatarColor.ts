@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as ImageManipulator from "expo-image-manipulator";
+import { avatarSource } from "./AvatarUrl";
 // pure JavaScript JPEG decoder (no native module, so it also reaches phones through an OTA update)
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const decodeJpeg: (data: Uint8Array, options: { useTArray: boolean; formatAsRGBA: boolean; maxMemoryUsageInMB: number }) => { width: number; height: number; data: Uint8Array } = require("jpeg-js/lib/decoder");
@@ -88,7 +89,7 @@ function mimeOf(bytes: Uint8Array): string {
 }
 
 async function readColor(url: string): Promise<string | null> {
-	const response = await fetch(url);
+	const response = await fetch(avatarSource(url).uri);
 	if (!response.ok) return null;
 	const bytes = new Uint8Array(await response.arrayBuffer());
 	if (bytes.length === 0 || bytes.length > 2_000_000) return null;

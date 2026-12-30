@@ -1,3 +1,4 @@
+import { avatarSource } from "@/constants/AvatarUrl";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { Animated, Easing, Image, Pressable, StyleSheet, Text, View } from "react-native";
 import FadeInView from "./FadeInView";
@@ -104,7 +105,7 @@ export function ProfileBanner({
 				<Pressable disabled={!onAvatarPress} onPress={onAvatarPress} style={styles.avatarWrap}>
 					<View style={[styles.avatarRing, { borderColor: color }]}>
 						{avatarUrl && avatarUrl.startsWith("http") ? (
-							<Image source={{ uri: avatarUrl }} style={styles.avatarImage} />
+							<Image source={avatarSource(avatarUrl)} style={styles.avatarImage} />
 						) : (
 							<View style={styles.avatarFallback}>
 								<Text style={styles.avatarText}>{avatarUrl || name.charAt(0).toUpperCase()}</Text>
