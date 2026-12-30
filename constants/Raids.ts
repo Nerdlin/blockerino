@@ -81,12 +81,13 @@ export function party(level: number, strength: number, most: number, lead: boole
 /** So many of one side are on the field at once. */
 export const MOST = { lead: 10, second: 8 } as const;
 /**
- * A common village (constants/DuoSession.ts): every rider beyond the first makes the raid a third stronger, lets a few more of them
- * on the field and makes each of them a little tougher. Two are met by a little more than one, four by about twice as much. Late in
+ * A common village (constants/DuoSession.ts): every rider beyond the first makes the raid two fifths stronger, lets a few more of
+ * them on the field and makes each of them tougher. Two are met by about half as much again as one, four by two or three times as much
+ * (whole games were played to find this: with less, four riders sat behind their walls with full purses). Late in
  * the campaign the field is full as it is, so there it is their toughness that grows, twice as fast.
  */
-export const COMPANY = { strength: .3, lead: 2, second: 1.5, level: 1, late: 16 } as const;
-const tougher = (level: number, more: number) => level + COMPANY.level * more * (level >= COMPANY.late ? 3 : 1);
+export const COMPANY = { strength: .4, lead: 2, second: 1.5, level: 2, late: 16 } as const;
+const tougher = (level: number, more: number) => level + more * (level >= COMPANY.late ? 4 : COMPANY.level);
 export const RIDERS_MOST = 4;
 export function raidParty(front: Front, moon: Moon, riders = 1): Party {
 	const more = Math.max(0, Math.min(RIDERS_MOST, Math.floor(riders)) - 1), company = 1 + COMPANY.strength * more;
@@ -117,8 +118,8 @@ export function raidParty(front: Front, moon: Moon, riders = 1): Party {
 		if (blood && islandNumber(front.island) === 1 && nightsHere(front) < 10)
 			out[side] = out[side].flatMap(k => k === "brute" ? ["mask", "mask"] as const : [k === "flyer" ? "mask" as const : k]).slice(-(side === lead ? most.lead : most.second));
 	}
-	// the first red moon stays what it is for one: more of them, not tougher ones
-	if (!(blood && islandNumber(front.island) === 1 && nightsHere(front) < 10)) out.level = tougher(out.level, more);
+	// the first red moon finds wooden walls: they are only a little tougher then
+	out.level = blood && islandNumber(front.island) === 1 && nightsHere(front) < 10 ? out.level + Math.ceil(more / 2) : tougher(out.level, more);
 	return out;
 }
 /** Coins on the body of raider `i`: most of them carry nothing, a brute has swallowed a few. */

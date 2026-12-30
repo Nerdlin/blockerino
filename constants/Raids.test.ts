@@ -227,15 +227,17 @@ describe("a common village", () => {
 	it("is as before for one rider", () => {
 		for (const here of [0, 5, 9, 14]) expect(night(here, 1)).toEqual(raidParty({ ...freshFront, here, days: here }, "ordinary"));
 	});
-	it("grows with every rider: a little for two, about twice as much for four", () => {
+	it("grows with every rider: half as much again for two, two or three times as much for four", () => {
 		for (const [island, here, moon] of [[1, 5, "ordinary"], [1, 6, "blood"], [1, 9, "ordinary"], [1, 13, "blood"], [2, 8, "ordinary"], [3, 8, "ordinary"], [4, 9, "ordinary"], [5, 12, "blood"]] as const) {
 			const by = [1, 2, 3, 4].map((n) => strength(night(here, n, moon, island))), told = [island, here, moon, ...by].join();
 			for (let i = 1; i < 4; i++) expect([told, by[i] > by[i - 1]]).toEqual([told, true]);
-			expect([told, by[1] / by[0] < 1.7, by[3] / by[0] > 1.45, by[3] / by[0] < 2.6]).toEqual([told, true, true, true]);
+			expect([told, by[1] / by[0] < 1.9, by[3] / by[0] > 1.5, by[3] / by[0] < 3.4]).toEqual([told, true, true, true]);
 		}
 	});
-	it("they come a little tougher, and never more of them than a phone can draw", () => {
-		expect([1, 2, 3, 4].map((n) => night(9, n).level - night(9, 1).level)).toEqual([0, 1, 2, 3]);
+	it("they come tougher, and never more of them than a phone can draw", () => {
+		expect([1, 2, 3, 4].map((n) => night(9, n).level - night(9, 1).level)).toEqual([0, 2, 4, 6]);
+		// the first red moon meets wooden walls
+		expect([1, 2, 3, 4].map((n) => night(6, n, "blood").level - night(6, 1, "blood").level)).toEqual([0, 1, 1, 2]);
 		for (const island of [1, 3, 5]) for (const here of [6, 13, 25]) for (const moon of ["ordinary", "blood"] as const) {
 			const p = night(here, 4, moon, island);
 			expect(p.west.length + p.east.length).toBeLessThanOrEqual(28);
