@@ -1,6 +1,8 @@
-import { PieceData, getRandomPiece, getRandomPieceWorklet, isClassicComplexPiece, piecesData, pieceColors } from "./Piece";
+import { getRandomPiece, isClassicComplexPiece, pieceColors, PieceData, piecesData } from "./Piece";
+import { pickByWeight } from "./Shapes";
 
-export type Hand = (PieceData | null)[]
+/** The figures a player can place now; a used one leaves an empty place. */
+export type Hand = (PieceData | null)[];
 
 export function makeSeededPrng(seed: number) {
 	"worklet";
@@ -36,105 +38,38 @@ export function getDailyPuzzleKey(date: Date = new Date()): string {
 	return `${year}-${month}-${day}`;
 }
 
-function chooseSeededPiece(prng: ReturnType<typeof makeSeededPrng>, excludeComplex: boolean = true): typeof piecesData[number] {
-	"worklet";
-	let total = 0;
-	for (let i = 0; i < piecesData.length; i++) {
-		const piece = piecesData[i];
-		if (excludeComplex && isClassicComplexPiece(piece)) {
-			continue;
-		}
-		total += piece.distributionPoints;
-	}
-
-	let position = prng.next() * total;
-	for (let i = 0; i < piecesData.length; i++) {
-		const piece = piecesData[i];
-		if (excludeComplex && isClassicComplexPiece(piece)) {
-			continue;
-		}
-		position -= piece.distributionPoints;
-		if (position < 0) {
-			return piece;
-		}
-	}
-
-	return piecesData[0];
-}
-
+/** The same hand for everybody who has the same seed. Hard figures stay out of it. */
 export function createSeededHand(size: number, seedNum: number): Hand {
 	"worklet";
 	const prng = makeSeededPrng(seedNum);
-	const hand = new Array<PieceData | null>(size);
-	for (let i = 0; i < size; i++) {
-		const colorIdx = prng.nextInt(0, pieceColors.length - 1);
-		const basePiece = chooseSeededPiece(prng, true);
-		hand[i] = {
-			matrix: basePiece.matrix.map(row => [...row]),
-			color: pieceColors[colorIdx],
-			distributionPoints: basePiece.distributionPoints
-		};
+	const weights = piecesData.map((shape) => (isClassicComplexPiece(shape) ? 0 : shape.distributionPoints));
+	const hand: Hand = [];
+	while (hand.length < size) {
+		const color = pieceColors[prng.nextInt(0, pieceColors.length - 1)];
+		const { matrix, distributionPoints } = piecesData[Math.max(0, pickByWeight(weights, prng.next()))];
+		hand.push({ matrix: matrix.map((row) => row.slice()), color, distributionPoints });
 	}
 	return hand;
 }
 
+/** Deals a hand. Works on both threads: the first hand is dealt by the screen, the next ones by the game's worklet. */
 export function createRandomHand(size: number, gameMode?: string, difficulty: number = 0): Hand {
-	const hand = new Array<PieceData | null>(size);
-	// A hand normally holds one guaranteed small "rescue" piece; the harder the run, the more hands come without it.
-	const rescueIndex = Math.random() < 1 - 0.75 * difficulty ? Math.floor(Math.random() * size) : -1;
-	if (gameMode !== 'chaos') {
-		// Classic keeps big pieces out while the run is young, then lets one into a hand more and more often.
-		const complexSlot = Math.random() < 0.7 * difficulty ? Math.floor(Math.random() * size) : -1;
-
-		for (let i = 0; i < size; i++) {
-			const rescueOnly = i === rescueIndex;
-			const excludeComplex = i !== complexSlot;
-			hand[i] = getRandomPiece(gameMode, rescueOnly, excludeComplex, difficulty);
-		}
-		return hand;
-	}
-
-	const complexLimit = Math.max(1, Math.floor(size / 2)) + (difficulty >= 0.5 ? 1 : 0);
-	let complexCount = 0;
-	for (let i = 0; i < size; i++) {
-		const rescueOnly = i === rescueIndex;
-		const excludeComplex = !rescueOnly && complexCount >= complexLimit;
-		const piece = getRandomPiece(gameMode, rescueOnly, excludeComplex, difficulty);
-		if (isClassicComplexPiece(piece)) {
-			complexCount++;
-		}
-		hand[i] = piece;
-	}
-	return hand;
-}
-
-export function createRandomHandWorklet(size: number, gameMode?: string, difficulty: number = 0): Hand {
 	"worklet";
-	const hand = new Array<PieceData | null>(size);
-	// A hand normally holds one guaranteed small "rescue" piece; the harder the run, the more hands come without it.
-	const rescueIndex = Math.random() < 1 - 0.75 * difficulty ? Math.floor(Math.random() * size) : -1;
-	if (gameMode !== 'chaos') {
-		// Classic keeps big pieces out while the run is young, then lets one into a hand more and more often.
-		const complexSlot = Math.random() < 0.7 * difficulty ? Math.floor(Math.random() * size) : -1;
+	const place = (chance: number) => (Math.random() < chance ? Math.floor(Math.random() * size) : -1);
+	const chaos = gameMode === "chaos";
+	// Most hands hold one easy figure for sure; the harder the run, the more hands come without it.
+	const easyAt = place(1 - 0.75 * difficulty);
+	// Classic lets a hard figure into one place of the hand, more and more often; Chaos allows about half a hand of them.
+	const hardAt = chaos ? -1 : place(0.7 * difficulty);
+	let hardLeft = Math.max(1, Math.floor(size / 2)) + (difficulty >= 0.5 ? 1 : 0);
 
-		for (let i = 0; i < size; i++) {
-			const rescueOnly = i === rescueIndex;
-			const excludeComplex = i !== complexSlot;
-			hand[i] = getRandomPieceWorklet(gameMode, rescueOnly, excludeComplex, difficulty);
-		}
-		return hand;
-	}
-
-	const complexLimit = Math.max(1, Math.floor(size / 2)) + (difficulty >= 0.5 ? 1 : 0);
-	let complexCount = 0;
+	const hand: Hand = [];
 	for (let i = 0; i < size; i++) {
-		const rescueOnly = i === rescueIndex;
-		const excludeComplex = !rescueOnly && complexCount >= complexLimit;
-		const piece = getRandomPieceWorklet(gameMode, rescueOnly, excludeComplex, difficulty);
-		if (isClassicComplexPiece(piece)) {
-			complexCount++;
-		}
-		hand[i] = piece;
+		const easy = i === easyAt;
+		const noHard = chaos ? !easy && hardLeft <= 0 : i !== hardAt;
+		const piece = getRandomPiece(gameMode, easy, noHard, difficulty);
+		if (isClassicComplexPiece(piece)) hardLeft--;
+		hand.push(piece);
 	}
 	return hand;
 }

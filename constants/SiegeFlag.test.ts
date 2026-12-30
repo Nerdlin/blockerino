@@ -17,7 +17,7 @@ describe("the Siege switch", () => {
 	});
 
 	it("covers every way in", () => {
-		expect(read("components/MainMenu.tsx")).toMatch(/SIEGE_ENABLED && <MainButton\s+onClick=\{\(\) => appendAppState\(MenuStateType\.SIEGE_CAMP\)\}/);
+		expect(read("components/MainMenu.tsx")).toMatch(/SIEGE_ENABLED && <MenuButton[^>]*?onPress=\{\(\) => appendAppState\(MenuStateType\.SIEGE_CAMP\)\}/s);
 		expect(read("app/index.tsx")).not.toMatch(/^import .*(SiegeHub|KingdomGame|CaveRewardsHost)/m);
 		for (const file of ["components/PlayerProfileHost.tsx", "components/GameOverModal.tsx", "constants/CrownLoss.ts", "hooks/useFrontStorage.ts"]) expect(read(file)).toContain("SIEGE_ENABLED");
 	});

@@ -29,20 +29,24 @@ import {
 	BoardBlockType,
 	type ClearedLines,
 	type PlacementPreview,
-	forEachBoardBlock,
 	PossibleBoardSpots,
 	useGameSizes
 } from "@/constants/Board";
 import { Color, colorToHex } from "@/constants/Color";
+import { Hand } from "@/constants/Hand";
+import {
+	createEmptyBlockStyle,
+	createFilledBlockStyle,
 	filledBlockBorderWidth,
 	getPieceSkinColor,
 } from "@/constants/Piece";
 import { shopStateAtom } from "@/constants/Shop";
 import { Theme, useTheme } from "@/constants/Theme";
+import { cellId } from "@/hooks/useBoardDrag";
 import { useDroppable } from "@mgcrea/react-native-dnd";
 import { useAtomValue } from "jotai";
 import { useEffect, useState } from "react";
-import { StyleSheet, Platform, View } from "react-native";
+import { LayoutChangeEvent, Platform, StyleSheet, View } from "react-native";
 import Animated, {
 	SharedValue,
 	makeMutable,
@@ -430,155 +434,108 @@ function BlockGridView({
 		const frame = requestAnimationFrame(() => setLiveRows((rows) => Math.min(rowsTotal, rows + 2)));
 		return () => cancelAnimationFrame(frame);
 	}, [liveRows, boardLength]);
-	const blockElements: any[] = [];
-
 	const { currentTheme } = useTheme();
+	const line = currentTheme.emptyBlockBorder;
 	const pieceSkinId = useAtomValue(shopStateAtom).equipped.piece_skin;
-	const { GRID_BLOCK_SIZE, HITBOX_SIZE } = useGameSizes(boardLength);
+	const { GRID_BLOCK_SIZE: size, HITBOX_SIZE } = useGameSizes(boardLength);
 	// the skin's animation layer joins once every row is live, so it does not slow the opening of a game
+	const allLive = liveRows >= boardLength;
 	const skinAnim = getSkinAnim(pieceSkinId);
 	const reducedFx = useReducedFx();
 	const showDebris = Platform.OS !== "android" || skinAnim == null;
 
-	forEachBoardBlock(snapshot, (block, x, y) => {
-		const blockPositionStyle = {
-			position: "absolute" as const,
-		};
-
-		const live = y < liveRows;
-		// An empty cell draws nothing, so until its row goes live it is not mounted at all: a new game has 64 of them, and their views
-		// were most of the 600 that one frame had to create and draw when a game opened.
-		if (!live && block.blockType === BoardBlockType.EMPTY) return;
-		const plainStyle = live ? null : (block.blockType === BoardBlockType.EMPTY ? createEmptyBlockStyle(currentTheme.emptyBlockBorder, 0) : isGemColor(block.color) ? gemBlockStyle(GRID_BLOCK_SIZE) : createFilledBlockStyle(block.color, 7, pieceSkinId));
-		blockElements.push(
-			<Animated.View key={`${x},${y}`} style={blockPositionStyle}>
-				{!live ? <View style={[plainStyle, { width: GRID_BLOCK_SIZE, height: GRID_BLOCK_SIZE }]} /> : <GridBlock
-					x={x}
-					y={y}
-					cell={cells[y * boardLength + x]}
-					gridBlockSize={GRID_BLOCK_SIZE}
-					currentTheme={currentTheme}
-					pieceSkinId={pieceSkinId}
-					showDebris={showDebris}
-					startsEmpty={block.blockType === BoardBlockType.EMPTY}
-					startColor={block.color}
-				/>}
-				{live && (
-					<BlockDroppable
-						hitboxSize={HITBOX_SIZE}
-						gridBlockSize={GRID_BLOCK_SIZE}
-					></BlockDroppable>
-				)}
-			</Animated.View>
-		);
-	});
-
-	// One 1px line between every two rows and columns, at whole pixels.
-	const gridLines: any[] = [];
-	for (let i = 1; i < boardLength; i++) {
-		gridLines.push(
-			<View key={`v${i}`} style={{ position: "absolute", pointerEvents: "none", left: i * GRID_BLOCK_SIZE, top: 0, width: 1, height: GRID_BLOCK_SIZE * boardLength, backgroundColor: currentTheme.emptyBlockBorder }} />,
-			<View key={`h${i}`} style={{ position: "absolute", pointerEvents: "none", top: i * GRID_BLOCK_SIZE, left: 0, height: 1, width: GRID_BLOCK_SIZE * boardLength, backgroundColor: currentTheme.emptyBlockBorder }} />,
-		);
-	}
-
-	const gridStyle = useAnimatedStyle(() => {
-		const activeIndex = draggingPiece.value;
-		const activePiece = activeIndex !== null ? hand.value[activeIndex] : null;
-		if (!activePiece) {
-			return {
-				borderColor: currentTheme.gridBorder
-			};
+	const renderCell = (block: BoardBlock, x: number, y: number) => {
+		const isEmpty = block.blockType === BoardBlockType.EMPTY;
+		if (y >= liveRows) {
+			// An empty cell draws nothing, so until its row goes live it is not mounted at all: a new game has 64 of them, and their
+			// views were most of the 600 that one frame had to create and draw when a game opened.
+			if (isEmpty) return null;
+			const still = isGemColor(block.color) ? gemBlockStyle(size) : createFilledBlockStyle(block.color, 7, pieceSkinId);
+			return <View key={cellId(x, y)} style={cellFrame(x, y, size)}><View style={[still, { width: size, height: size }]} /></View>;
 		}
-		return {
-			borderColor: colorToHex(activePiece.color)
-		};
+		const cell = cells[y * boardLength + x];
+		return (
+			<View key={cellId(x, y)} style={cellFrame(x, y, size)}>
+				<GridBlock x={x} y={y} cell={cell} gridBlockSize={size} currentTheme={currentTheme} pieceSkinId={pieceSkinId} showDebris={showDebris} startsEmpty={isEmpty} startColor={block.color} />
+				<DropTarget x={x} y={y} spots={possibleBoardDropSpots} size={HITBOX_SIZE} inset={(size - HITBOX_SIZE) / 2} />
+			</View>
+		);
+	};
+
+	// while a figure is carried the frame of the board takes its colour
+	const frame = useAnimatedStyle(() => {
+		const carried = draggingPiece.value === null ? null : hand.value[draggingPiece.value];
+		return { borderColor: carried ? colorToHex(carried.color) : currentTheme.gridBorder };
 	});
 
 	return (
-		<Animated.View
-			testID="board-grid"
-			style={[
-					backgroundColor: currentTheme.gridBackground,
-				},
-				gridStyle
-			]}
-		>
-			{gridLines}
-			{blockElements}
-			<OpeningSweep size={GRID_BLOCK_SIZE} n={boardLength} />
+		<Animated.View testID="board-grid" style={[styles.board, boardFrame(boardLength, size), { backgroundColor: currentTheme.gridBackground }, frame]}>
+			<GridLines count={boardLength} size={size} color={line} />
+			{snapshot.map((row, y) => row.map((block, x) => renderCell(block, x, y)))}
+			<OpeningSweep size={size} n={boardLength} />
 			{/* needed only once something is dragged or cleared, so they join after the cells */}
-			{liveRows >= boardLength && <ClearFlash lineClear={lineClear} size={GRID_BLOCK_SIZE} n={boardLength} />}
-			{liveRows >= boardLength && <LandingPreview placementPreview={placementPreview} hand={hand} draggingPiece={draggingPiece} size={GRID_BLOCK_SIZE} n={boardLength} />}
-			{skinAnim && liveRows >= boardLength && (
-				<OwnBoardFx board={board} lineClear={lineClear} combo={combo} skinId={pieceSkinId} anim={skinAnim} blockSize={GRID_BLOCK_SIZE} reduced={reducedFx} />
+			{allLive && <ClearFlash lineClear={lineClear} size={size} n={boardLength} />}
+			{allLive && <LandingPreview placementPreview={placementPreview} hand={hand} draggingPiece={draggingPiece} size={size} n={boardLength} />}
+			{allLive && skinAnim && (
+				<OwnBoardFx board={board} lineClear={lineClear} combo={combo} skinId={pieceSkinId} anim={skinAnim} blockSize={size} reduced={reducedFx} />
 			)}
 		</Animated.View>
 	);
 }
 
-interface BlockDroppableProps {
-	children?: any;
-	hitboxSize: number;
-	gridBlockSize: number;
+const BOARD_BORDER = 3;
+
+function cellFrame(x: number, y: number, size: number) {
+	return { position: "absolute", left: x * size, top: y * size, width: size, height: size } as const;
 }
 
-const BlockDroppable = React.memo(function BlockDroppable({
-	children,
-	x,
-	y,
-	style,
-	possibleBoardDropSpots,
-	hitboxSize,
-	gridBlockSize,
-	...otherProps
-}: BlockDroppableProps) {
-	const id = `${x},${y}`;
-	const { props } = useDroppable({
-		id,
-	});
+function boardFrame(cells: number, size: number) {
+	const side = cells * size + 2 * BOARD_BORDER;
+	return { width: side, height: side };
+}
 
+/** One 1px line between every two rows and columns, at whole pixels. */
+function GridLines({ count, size, color }: { count: number; size: number; color: string }) {
+	const length = count * size;
+	return Array.from({ length: count - 1 }, (_, i) => {
+		const at = (i + 1) * size;
+		return (
+			<React.Fragment key={at}>
+				<View style={[styles.line, { left: at, top: 0, width: 1, height: length, backgroundColor: color }]} />
+				<View style={[styles.line, { left: 0, top: at, width: length, height: 1, backgroundColor: color }]} />
+			</React.Fragment>
+		);
+	});
+}
+
+interface DropTargetProps {
+	x: number;
+	y: number;
+	spots: SharedValue<PossibleBoardSpots>;
+	/** Smaller than the cell, so that a figure never lies over two targets at once. */
+	size: number;
+	inset: number;
+}
+
+/** Where the corner of a figure can be let go. It has a size only while the carried figure fits here. */
+const DropTarget = React.memo(function DropTarget({ x, y, spots, size, inset }: DropTargetProps) {
+	const { props } = useDroppable({ id: cellId(x, y) });
+	// The drag library knows a target by its last layout. The new size reaches the view a frame after this runs on the UI
+	// thread, so the library is told to measure again only then.
+	const measureAgain = () => {
+		setTimeout(() => props.onLayout(null as unknown as LayoutChangeEvent), 17);
 	};
-
-	useAnimatedReaction(() => {
-		const row = possibleBoardDropSpots.value[y];
-		return row ? row[x] === 1 : false;
-	}, (active, previousActive) => {
-		if (previousActive !== null && active !== previousActive) {
-			runOnJS(updateLayout)();
-		}
+	useAnimatedReaction(() => spots.value[y]?.[x] === 1, (now, before) => {
+		if (before !== null && now !== before) runOnJS(measureAgain)();
 	});
 
-	const animatedStyle = useAnimatedStyle(() => {
-		// nothing can be dropped before a drag starts, so the first (JS thread) run needs no trip for the drop spots
-		if (isJsFirstRun()) return { width: 0, height: 0 };
-		const row = possibleBoardDropSpots.value[y];
-		const active = row ? row[x] === 1 : false;
-		if (active) {
-			// use a smaller size droppable than the block so that detection does not overlap with other blocks.
-			return {
-				width: hitboxSize,
-				height: hitboxSize,
-				top: (gridBlockSize - hitboxSize) / 2,
-				left: (gridBlockSize - hitboxSize) / 2,
-			};
-		} else {
-			return {
-				width: 0,
-				height: 0,
-			};
-		}
+	const area = useAnimatedStyle(() => {
+		// Reanimated follows only the shared values named right here, not the ones read by a helper it calls. The first (JS
+		// thread) run needs no trip for them: nothing can be dropped before a drag starts.
+		const side = !isJsFirstRun() && spots.value[y]?.[x] === 1 ? size : 0;
+		return { left: inset, top: inset, width: side, height: side };
 	});
-
-	return (
-		<Animated.View
-			{...props}
-			{...otherProps}
-			style={[style, animatedStyle]}
-		>
-			{children}
-		</Animated.View>
-	);
+	return <Animated.View {...props} style={[styles.target, area]} />;
 });
 
 const styles = StyleSheet.create({
@@ -586,26 +543,16 @@ const styles = StyleSheet.create({
 	previewCell: { position: "absolute", backgroundColor: "rgba(255,255,255,0.24)", borderWidth: 1, borderColor: "rgba(255,255,255,0.75)" },
 	previewLine: { position: "absolute", borderWidth: 2, borderColor: "#FFE69E" },
 	clip: { overflow: "hidden" },
-	grid: {
-		borderWidth: 3,
-		borderRadius: 2,
-		position: "relative",
+	line: { position: "absolute", pointerEvents: "none" },
+	target: { position: "absolute" },
+	board: {
 		zIndex: 1,
+		borderWidth: BOARD_BORDER,
+		borderRadius: 2,
 		...Platform.select({
-			web: {
-				boxShadow: "0px 4px 8px rgba(0, 0, 0, 0.3)"
-			},
-			default: {
-				shadowColor: "#000",
-				shadowOffset: { width: 0, height: 4 },
-				shadowOpacity: 0.3,
-				shadowRadius: 8,
-				elevation: 8,
-			}
-		})
-	},
-	hitbox: {
-		position: "absolute",
+			web: { boxShadow: "0px 4px 8px rgba(0, 0, 0, 0.3)" },
+			default: { elevation: 8, shadowColor: "black", shadowOpacity: 0.3, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } },
+		}),
 	},
 	pointerEventsNone: {
 		pointerEvents: 'none',
@@ -615,6 +562,7 @@ const styles = StyleSheet.create({
 interface ReadOnlyBlockGridProps {
 	board: Board;
 	gridBlockSize: number;
+	/** The figure its owner carries now: its place in `hand` and the cell its corner hovers over. */
 	hoverIndex?: number | null;
 	hoverX?: number | null;
 	hoverY?: number | null;
@@ -623,87 +571,30 @@ interface ReadOnlyBlockGridProps {
 	pieceSkinId?: string;
 }
 
-export function ReadOnlyBlockGrid({ board, gridBlockSize, hoverIndex, hoverX, hoverY, hand, pieceSkinId: ownerSkin }: ReadOnlyBlockGridProps) {
-	const blockElements: any[] = [];
-	const boardLength = board.length;
+/** Somebody else's board: nothing can be put on it. */
+export function ReadOnlyBlockGrid({ board, gridBlockSize: size, hoverIndex, hoverX, hoverY, hand, pieceSkinId: ownerSkin }: ReadOnlyBlockGridProps) {
 	const { currentTheme } = useTheme();
-	const mySkin = useAtomValue(shopStateAtom).equipped.piece_skin;
-	const pieceSkinId = ownerSkin ?? mySkin;
-	const skinAnim = getSkinAnim(pieceSkinId);
+	const viewerSkin = useAtomValue(shopStateAtom).equipped.piece_skin;
+	const skinId = ownerSkin ?? viewerSkin;
+	const skinAnim = getSkinAnim(skinId);
 
-	// Calculate which cells are covered by the opponent's dragging piece
-	const hoverCells = new Set<string>();
-	const hoverIdx: number[] = [];
-	let hoverColor = { r: 255, g: 255, b: 255 }; // default color
-	if (
-		hoverIndex !== null && hoverIndex !== undefined &&
-		hoverX !== null && hoverX !== undefined &&
-		hoverY !== null && hoverY !== undefined &&
-		hand
-	) {
-		const piece = hand[hoverIndex];
-		if (piece) {
-			hoverColor = piece.color;
-			const pieceHeight = piece.matrix.length;
-			const pieceWidth = piece.matrix[0].length;
-			for (let py = 0; py < pieceHeight; py++) {
-				for (let px = 0; px < pieceWidth; px++) {
-					if (piece.matrix[py][px] >= 1) {
-						const bx = hoverX + px;
-						const by = hoverY + py;
-						if (bx >= 0 && bx < boardLength && by >= 0 && by < boardLength) {
-							hoverCells.add(`${bx},${by}`);
-							hoverIdx.push(by * boardLength + bx);
-						}
-					}
-				}
-			}
-		}
-	}
-
-	forEachBoardBlock(board, (block, x, y) => {
-		const blockPositionStyle = {
-			position: "absolute" as const,
-			top: y * gridBlockSize,
-			left: x * gridBlockSize,
-			width: gridBlockSize,
-			height: gridBlockSize,
-		};
-
-		const isFilledOrHoveredBreak = block.blockType === BoardBlockType.FILLED || block.blockType === BoardBlockType.HOVERED_BREAK_FILLED;
-		const isHoverCell = hoverCells.has(`${x},${y}`);
-		const blockBorder = Math.max(1, Math.round(gridBlockSize * 0.15));
-
-		// the owner's own skin: its colours, block shape and picture (the opponent's, in Versus)
-		if (isFilledOrHoveredBreak) {
-			blockElements.push(<SkinnedBlock key={`${x},${y}`} color={block.color} size={gridBlockSize} skinId={pieceSkinId} borderWidth={blockBorder} style={blockPositionStyle} />);
-			return;
-		}
-		if (isHoverCell) {
-			// ghost preview of the opponent's drag
-			blockElements.push(<SkinnedBlock key={`${x},${y}`} color={hoverColor} size={gridBlockSize} skinId={pieceSkinId} borderWidth={blockBorder} style={[blockPositionStyle, { opacity: 0.35 }]} />);
-			return;
-		}
-		blockElements.push(
-			<View key={`${x},${y}`} style={[blockPositionStyle, createEmptyBlockStyle(currentTheme.emptyBlockBorder), { width: gridBlockSize, height: gridBlockSize, justifyContent: 'center', alignItems: 'center' }]} />
-		);
-	});
+	const carried = hoverIndex != null && hoverX != null && hoverY != null ? hand?.[hoverIndex] : null;
+	const isUnderCarried = (x: number, y: number) => carried != null && (carried.matrix[y - hoverY!]?.[x - hoverX!] ?? 0) >= 1;
+	const ghostColor = carried?.color ?? { r: 255, g: 255, b: 255 };
+	const ghostCells = board.flatMap((row, y) => row.flatMap((_, x) => (isUnderCarried(x, y) ? [y * board.length + x] : [])));
 
 	return (
-		<View
-			style={[
-				styles.grid,
-				{
-					width: gridBlockSize * boardLength + 6,
-					height: gridBlockSize * boardLength + 6,
-					backgroundColor: currentTheme.gridBackground,
-					borderColor: currentTheme.gridBorder,
-				}
-			]}
-		>
-			{blockElements}
+		<View style={[styles.board, boardFrame(board.length, size), { backgroundColor: currentTheme.gridBackground, borderColor: currentTheme.gridBorder }]}>
+			{board.map((row, y) => row.map(({ blockType, color }, x) => {
+				const key = cellId(x, y);
+				const frame = cellFrame(x, y, size);
+				const solid = blockType === BoardBlockType.FILLED || blockType === BoardBlockType.HOVERED_BREAK_FILLED;
+				if (!solid && !isUnderCarried(x, y)) return <View key={key} style={[createEmptyBlockStyle(currentTheme.emptyBlockBorder), frame]} />;
+				// in the owner's own skin; the figure still in the air is a ghost
+				return <SkinnedBlock key={key} color={solid ? color : ghostColor} size={size} skinId={skinId} borderWidth={Math.max(1, Math.round(size * 0.15))} style={solid ? frame : [frame, { opacity: 0.35 }]} />;
+			}))}
 			{skinAnim && (
-				<StaticBoardFx board={board} skinId={pieceSkinId} blockSize={gridBlockSize} hoverCells={hoverIdx} hoverHex={colorToHex(getPieceSkinColor(hoverColor, pieceSkinId))} />
+				<StaticBoardFx board={board} skinId={skinId} blockSize={size} hoverCells={ghostCells} hoverHex={colorToHex(getPieceSkinColor(ghostColor, skinId))} />
 			)}
 		</View>
 	);

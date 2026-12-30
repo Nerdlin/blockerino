@@ -1,34 +1,32 @@
-import { PieceData } from "@/constants/Piece";
-import { View } from "react-native";
-import SkinnedBlock from "./SkinnedBlock";
-import { shopStateAtom } from "@/constants/Shop";
 import { useAtomValue } from "jotai";
+import { StyleProp, View, ViewStyle } from "react-native";
+import type { PieceData } from "@/constants/Piece";
+import { shopStateAtom } from "@/constants/Shop";
+import SkinnedBlock from "./SkinnedBlock";
 
-    const pieceSkinId = useAtomValue(shopStateAtom).equipped.piece_skin;
+interface PieceViewProps {
+	piece: PieceData;
+	blockSize: number;
+	style?: StyleProp<ViewStyle>;
+}
 
-    for (let y = 0; y < pieceHeight; y++) {
-        for (let x = 0; x < pieceWidth; x++) {
-            if (piece.matrix[y][x] === 1) {
-                const blockStyle = {
-                    width: blockSize,
-                    height: blockSize,
-                    top: y * blockSize,
-                    left: x * blockSize,
-                    position: "absolute",
-                    opacity: 0.8,
-                };
-                pieceBlocks.push(
-                    <SkinnedBlock
-                        key={`${x},${y}`}
-                        color={piece.color}
-                        size={blockSize}
-                        skinId={pieceSkinId}
-                        borderWidth={blockSize / 4}
-                        style={blockStyle}
-                    />,
-                );
-            }
-        }
+/** A figure on its own, in the skin the player wears: the decoration behind the menu, a figure in a lesson. */
+export function PieceView({ piece: { matrix, color }, blockSize, style }: PieceViewProps) {
+	const { piece_skin: skinId } = useAtomValue(shopStateAtom).equipped;
+	const size = { width: matrix[0].length * blockSize, height: matrix.length * blockSize };
 
-    </View>
+	return (
+		<View style={[size, style]}>
+			{matrix.flatMap((cells, row) => cells.map((cell, column) => cell === 1 && (
+				<SkinnedBlock
+					key={row * cells.length + column}
+					color={color}
+					size={blockSize}
+					skinId={skinId}
+					borderWidth={blockSize / 4}
+					style={{ position: "absolute", left: column * blockSize, top: row * blockSize, width: blockSize, height: blockSize, opacity: 0.8 }}
+				/>
+			)))}
+		</View>
+	);
 }

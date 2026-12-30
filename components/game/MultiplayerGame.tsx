@@ -2,27 +2,22 @@ import { LeaderboardAvatar } from "@/components/LeaderboardPodium";
 import { usePlayerAvatar } from "@/constants/PlayerAvatars";
 import { useDragGain } from "@/constants/DragGain";
 import { markOnlineRoom } from "@/constants/OutgoingInvite";
-import { getBlockCount } from '@/constants/Piece';
-import { DndProvider, DndProviderProps, Rectangle } from '@mgcrea/react-native-dnd';
+import { DndProvider } from '@mgcrea/react-native-dnd';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View, useWindowDimensions, ScrollView, Image } from "react-native";
 import PixelLoader from "@/components/PixelLoader";
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { GestureHandlerRootView, PointerType, State } from 'react-native-gesture-handler';
-import Animated, { ReduceMotion, runOnJS, useSharedValue, useAnimatedStyle, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import Animated, { runOnJS, useSharedValue, useAnimatedStyle, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { buzz } from "@/constants/Haptic";
 import { CrowdReactionBar, CrowdReactionLayer, type FloatingReaction } from "@/components/CrowdReactions";
 import { CROWD_MAX_VISIBLE, crowdEmoji, crowdReady, type CrowdReactionId } from "@/constants/CrowdReactions";
-import {
-	BoardBlockType, JS_emptyPossibleBoardSpots, breakLines, canPlacePiece, clearHoverBlocks, cloneBoard,
-	createPossibleBoardSpots, emptyPossibleBoardSpots, getPlacementPreview, hasAnyPossibleMove,
-	newEmptyBoard, placePieceOntoBoard, useGameSizes,
-	type Board, type ClearedLines, type PlacementPreview, type PossibleBoardSpots, type XYPoint,
-} from '@/constants/Board';
+import { BoardBlockType, clearHoverBlocks, cloneBoard, hasAnyPossibleMove, newEmptyBoard, useGameSizes, type Board, type ClearedLines, type XYPoint } from '@/constants/Board';
 import { StatsGameHud, StickyGameHud } from '@/components/game/GameHud';
 import BlockGrid, { ReadOnlyBlockGrid } from '@/components/game/BlockGrid';
-import { Hand, createRandomHand, createRandomHandWorklet } from '@/constants/Hand';
-import { movedBeyondDropTarget, useWebDragRelease } from '@/hooks/useWebDragRelease';
+import { Hand, createRandomHand } from '@/constants/Hand';
+import { useBoardDrag } from '@/hooks/useBoardDrag';
+import { playMove } from '@/constants/Move';
 import { useReportDragging } from '@/hooks/useReportDragging';
 import HandPieces, { ReadOnlyHandPieces } from '@/components/game/HandPieces';
 import { GameModeType, MenuStateType, useAppState, activeComboAtom } from '@/hooks/useAppState';
@@ -76,16 +71,6 @@ interface MultiplayerGameProps {
     initialPlayerElo: number;
 }
 
-const SPRING_CONFIG_MISSED_DRAG = {
-	mass: 1,
-
-	const parts = id.split(",");
-	return {
-		x: parts.length > 0 ? Number(parts[0]) : NaN,
-		y: parts.length > 1 ? Number(parts[1]) : NaN
-	};
-}
-
 function impactAsyncHelper() {
 	buzz("light");
 }
@@ -135,20 +120,14 @@ export default function MultiplayerGame({ roomId, myRole, opponentName, gameMode
     const boardLength = modeConfig.boardLength;
 	
     // Game sizes
-	const { GRID_BLOCK_SIZE, HITBOX_SIZE, DRAG_JUMP_LENGTH } = useGameSizes(boardLength);
+	const { GRID_BLOCK_SIZE } = useGameSizes(boardLength);
     const handSize = modeConfig.handSize;
 	
     // Local player states
 	const [opening] = useState(() => ({ board: newEmptyBoard(boardLength), hand: createRandomHand(handSize, gameMode) }));
 	const board = useSharedValue(opening.board);
 	const dragGain = useDragGain();
-	const placementPreview = useSharedValue<PlacementPreview | null>(null);
 	const lineClear = useSharedValue<ClearedLines | null>(null);
-	const draggingPiece = useSharedValue<number | null>(null);
-	const { lastUpdate: lastDragPosition, releasedAt } = useWebDragRelease(draggingPiece);
-	useReportDragging(draggingPiece);
-	const lastHoveredDropId = useSharedValue<string | null>(null);
-	const possibleBoardDropSpots = useSharedValue<PossibleBoardSpots>(JS_emptyPossibleBoardSpots(boardLength));
 	const hand = useSharedValue(opening.hand);
 	const score = useSharedValue(0);
 	const combo = useSharedValue(0);
@@ -762,13 +741,10 @@ export default function MultiplayerGame({ roomId, myRole, opponentName, gameMode
     }, [gameMode, getPersistentPlayerName, isGameOver, myRole, opponentDisconnected, opponentIsGameOver, opponentScore, persistRoomResult, reportMyResult, score.value, submitOpponentForfeitLoss]);
 
     const resetGameLocal = () => {
-        placementPreview.value = null;
+        release();
         lineClear.value = null;
-        draggingPiece.value = null;
-        lastHoveredDropId.value = null;
-        possibleBoardDropSpots.value = JS_emptyPossibleBoardSpots(boardLength);
         board.value = newEmptyBoard(boardLength);
-        hand.value = createRandomHandWorklet(handSize, gameMode);
+        hand.value = createRandomHand(handSize, gameMode);
         score.value = 0;
         combo.value = 0;
         lastBrokenLine.value = 0;
@@ -822,34 +798,6 @@ export default function MultiplayerGame({ roomId, myRole, opponentName, gameMode
         }
     };
 
-	const pieceOverlapsRectangle = (layout: Rectangle, other: Rectangle) => {
-		"worklet";
-		if (other.width === 0 && other.height === 0) {
-			return false;
-
-			layout.y - DRAG_JUMP_LENGTH < other.y + other.height &&
-			layout.y - DRAG_JUMP_LENGTH + GRID_BLOCK_SIZE > other.y
-		);
-	};
-
-	// eslint-disable-next-line @typescript-eslint/no-unused-vars
-	const checkForPossibleMoves = () => {
-		for (let i = 0; i < hand.value.length; i++) {
-			const piece = hand.value[i];
-			if (!piece) continue;
-			
-			const possibleSpots = createPossibleBoardSpots(board.value, piece);
-			for (let y = 0; y < possibleSpots.length; y++) {
-				for (let x = 0; x < possibleSpots[y].length; x++) {
-					if (possibleSpots[y][x] === 1) {
-						return true;
-					}
-				}
-			}
-		}
-		return false;
-	};
-
     const handleGameOver = () => {
         setIsGameOver(true);
         broadcastState(board.value, hand.value, score.value, combo.value, lastBrokenLine.value, true);
@@ -873,146 +821,45 @@ export default function MultiplayerGame({ roomId, myRole, opponentName, gameMode
         }
     };
 
-	const handleDragEnd: DndProviderProps["onDragEnd"] = ({ over }) => {
+	const handleDrop = (place: number, cell: XYPoint | null) => {
 		"worklet";
-		if (draggingPiece.value == null) return;
-		if (over) {
-			const dropIdStr = over.id.toString();
-			const {x: dropX, y: dropY} = decodeDndId(dropIdStr);
-			if (isNaN(dropX) || isNaN(dropY)) {
-				draggingPiece.value = null;
-				possibleBoardDropSpots.value = emptyPossibleBoardSpots(boardLength);
-				runOnJS(broadcastHoverState)(null, null, null);
-				return;
-			}
-			const piece = hand.value[draggingPiece.value];
-			const cleanBoard = board.value;
-			if (!piece || !canPlacePiece(cleanBoard, piece, dropX, dropY)) {
-				draggingPiece.value = null;
-				possibleBoardDropSpots.value = emptyPossibleBoardSpots(boardLength);
-				runOnJS(broadcastHoverState)(null, null, null);
-				return;
-			}
-
-			if (Platform.OS !== 'web') {
-				runPiecePlacedHaptic();
-			} else {
-				if (typeof navigator !== 'undefined' && navigator.vibrate) {
-					navigator.vibrate(15);
-				}
-			}
-
-			// Play placement sound
-			runOnJS(playSfx)('placeBlock');
-
-			const newBoard = cloneBoard(cleanBoard);
-			placePieceOntoBoard(newBoard, piece, dropX, dropY, BoardBlockType.FILLED);
-
-			const cleared: ClearedLines = { rows: [], columns: [] };
-			const linesBroken = breakLines(newBoard, cleared);
-			
-			const pieceBlockCount = getBlockCount(piece);
-			let pointsEarned = pieceBlockCount;
-			
-			if (linesBroken > 0) {
-				lastBrokenLine.value = 0;
-				combo.value += linesBroken;
-
-				// Play combo/break sound and update global active combo
-				runOnJS(playComboSound)(combo.value);
-				runOnJS(updateActiveCombo)(combo.value);
-				
-				if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.vibrate) {
-					navigator.vibrate([25, 45, 25]);
-				}
-				
-				pointsEarned += linesBroken * boardLength * (combo.value / 2) * pieceBlockCount;
-				score.value += pointsEarned;
-
-			} else {
-				score.value += pointsEarned;
-				lastBrokenLine.value++;
-				if (lastBrokenLine.value >= handSize) {
-					combo.value = 0;
-					runOnJS(updateActiveCombo)(0);
-				}
-			}
-			
-			const newHand = [...hand.value];
-			newHand[draggingPiece.value!] = null;
-
-			let empty = true;
-			for (let i = 0; i < handSize; i++) {
-				if (newHand[i] != null) {
-					empty = false;
-					break;
-				}
-			}
-			
-			let nextHand;
-			if (empty) {
-				nextHand = createRandomHandWorklet(handSize, gameMode);
-			} else {
-				nextHand = newHand;
-			}
-			hand.value = nextHand;
-			lineClear.value = linesBroken > 0 ? cleared : null;
-			board.value = newBoard;
-
-            // Broadcast changes to opponent
-            runOnJS(broadcastState)(newBoard, nextHand, score.value, combo.value, lastBrokenLine.value, false);
-			runOnJS(addScorePopup)(pointsEarned, dropX * GRID_BLOCK_SIZE, dropY * GRID_BLOCK_SIZE);
-			runOnJS(recordMoment)(packBoardCells(cleanBoard, BoardBlockType.FILLED, BoardBlockType.HOVERED_BREAK_FILLED), piece.matrix, packColor(piece.color), dropX, dropY, linesBroken, pointsEarned, score.value, combo.value);
-			
-			if (!hasAnyPossibleMove(newBoard, nextHand)) {
-				runOnJS(handleGameOver)();
-			}
-			
-		} else {
-			runOnJS(playSfx)('invalidPlacement');
+		if (!cell) {
+			runOnJS(playSfx)("invalidPlacement");
+			return;
 		}
-		
-		draggingPiece.value = null;
-		lastHoveredDropId.value = null;
-		possibleBoardDropSpots.value = emptyPossibleBoardSpots(boardLength);
-		runOnJS(broadcastHoverState)(null, null, null);
+		const boardBefore = board.value;
+		const move = playMove(boardBefore, hand.value, place, cell.x, cell.y, { combo: combo.value, idleMoves: lastBrokenLine.value }, { comboLife: handSize });
+		if (!move) return;
+		const { lines, points } = move;
+
+		if (Platform.OS !== "web") runPiecePlacedHaptic();
+		else if (typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(lines > 0 ? [25, 45, 25] : 15);
+		runOnJS(playSfx)("placeBlock");
+		if (lines > 0) runOnJS(playComboSound)(move.combo);
+		if (lines > 0 || move.combo === 0) runOnJS(updateActiveCombo)(move.combo);
+
+		combo.value = move.combo;
+		lastBrokenLine.value = move.idleMoves;
+		score.value += points;
+		const nextHand = move.handEmpty ? createRandomHand(handSize, gameMode) : move.hand;
+		hand.value = nextHand;
+		lineClear.value = lines > 0 ? move.cleared : null;
+		board.value = move.board;
+
+		runOnJS(broadcastState)(move.board, nextHand, score.value, move.combo, move.idleMoves, false);
+		runOnJS(addScorePopup)(points, cell.x * GRID_BLOCK_SIZE, cell.y * GRID_BLOCK_SIZE);
+		runOnJS(recordMoment)(packBoardCells(boardBefore, BoardBlockType.FILLED, BoardBlockType.HOVERED_BREAK_FILLED), move.piece.matrix, packColor(move.piece.color), cell.x, cell.y, lines, points, score.value, move.combo);
+		if (!hasAnyPossibleMove(move.board, nextHand)) runOnJS(handleGameOver)();
 	};
 
-	const handleBegin: DndProviderProps["onBegin"] = (_event, meta) => {
+	/** The opponent sees where the figure hovers. */
+	const showHover = (place: number | null, cell: XYPoint | null) => {
 		"worklet";
-		placementPreview.value = null;
-		lastHoveredDropId.value = null;
-		if (Platform.OS === "web") {
-			lastDragPosition.value = null;
-			releasedAt.value = null;
-		}
-
-		placementPreview.value = null;
-		lastHoveredDropId.value = null;
-		if (state !== State.END || (Platform.OS === "web" && movedBeyondDropTarget(lastDragPosition.value, releasedAt.value, GRID_BLOCK_SIZE + HITBOX_SIZE))) {
-			draggingPiece.value = null;
-			possibleBoardDropSpots.value = emptyPossibleBoardSpots(boardLength);
-			runOnJS(broadcastHoverState)(null, null, null);
-		}
+		runOnJS(broadcastHoverState)(place, cell ? cell.x : null, cell ? cell.y : null);
 	};
 
-	const handleUpdate: DndProviderProps["onUpdate"] = (event, { droppableActiveId }) => {
-		"worklet";
-		const index = draggingPiece.value;
-		if (index == null) return;
-		if (Platform.OS === "web" && event.pointerType === PointerType.MOUSE) {
-			lastDragPosition.value = { x: event.absoluteX, y: event.absoluteY };
-		}
-		const currentDropId = droppableActiveId?.toString() ?? null;
-		if (currentDropId === lastHoveredDropId.value) return;
-		lastHoveredDropId.value = currentDropId;
-
-		const { x: dropX, y: dropY } = decodeDndId(currentDropId ?? "");
-		const piece = hand.value[index];
-		const canFit = piece != null && possibleBoardDropSpots.value[dropY]?.[dropX] === 1;
-		placementPreview.value = canFit ? getPlacementPreview(board.value, piece, dropX, dropY) : null;
-		runOnJS(broadcastHoverState)(index, canFit ? dropX : null, canFit ? dropY : null);
-	};
+	const { draggingPiece, possibleBoardDropSpots, placementPreview, release, dnd } = useBoardDrag({ board, hand, boardLength, onDrop: handleDrop, onHover: showHover });
+	useReportDragging(draggingPiece);
 
     const handleExit = async () => {
         await forfeitMatch();
@@ -1291,7 +1138,7 @@ export default function MultiplayerGame({ roomId, myRole, opponentName, gameMode
 									<Text style={[styles.myMiniName, { color: currentTheme.textPrimary }]} numberOfLines={1}>{playerNameRef.current}</Text>
 								</View>
 							)}
-							<DndProvider disabled={appState.current !== MenuStateType.MULTIPLAYER_GAME} dragGain={dragGain} shouldDropWorklet={pieceOverlapsRectangle} springConfig={SPRING_CONFIG_MISSED_DRAG} onBegin={handleBegin} onFinalize={handleFinalize} onDragEnd={handleDragEnd} onUpdate={handleUpdate}>
+							<DndProvider disabled={appState.current !== MenuStateType.MULTIPLAYER_GAME} dragGain={dragGain} {...dnd}>
 								<StatsGameHud score={score} combo={combo} lastBrokenLine={lastBrokenLine} handSize={handSize} />
 								<View style={{ position: 'relative', alignSelf: 'center' }}>
                                     <BlockGrid board={board} placementPreview={placementPreview} lineClear={lineClear} possibleBoardDropSpots={possibleBoardDropSpots} hand={hand} draggingPiece={draggingPiece} combo={combo}></BlockGrid>
@@ -1328,9 +1175,6 @@ export default function MultiplayerGame({ roomId, myRole, opponentName, gameMode
 								<HandPieces 
 									hand={hand} 
 									boardSize={boardLength}
-									onHandChange={(newHand) => {
-										broadcastState(board.value, newHand, score.value, combo.value, lastBrokenLine.value, false);
-									}}
 								/>
 							</DndProvider>
                             <View style={styles.emoteButtonsRow}>
