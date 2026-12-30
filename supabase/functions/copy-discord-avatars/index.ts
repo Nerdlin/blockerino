@@ -1,14 +1,21 @@
-// Copies the Discord pictures of players to our own storage: the address of a Discord picture holds the Discord id, and a
-// profile is read by everyone. Called by pg_cron (migration 20261231030000_hide_discord_id.sql) with the header
-// x-cron-secret while there is something to copy; nobody else can start it.
+// Copies the Discord, Google and Telegram pictures of players to our own storage. The address of a Discord picture holds the
+// Discord id, and a profile is read by everyone; the other two cannot be shown inside a Discord Activity. Called by pg_cron
+// (migrations 20261231030000 and 20261231050000) with the header x-cron-secret while there is something to copy; nobody else
+// can start it.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const BATCH = 40;
 const AT_ONCE = 8;
 const MAX_BYTES = 300 * 1024;
 const TYPES = ["image/png", "image/jpeg", "image/webp"];
-// the database builds this address itself; checked again before our server goes out
-const SOURCE = /^https:\/\/cdn\.discordapp\.com\/avatars\/\d{15,22}\/\w{8,64}\.png\?size=128$/;
+// the database builds these addresses itself; checked again before our server goes out
+const SOURCES = [
+	/^https:\/\/cdn\.discordapp\.com\/avatars\/\d{15,22}\/\w{8,64}\.png\?size=128$/,
+	/^https:\/\/lh3\.googleusercontent\.com\/a\/[\w-]{20,200}=s128-c$/,
+	/^https:\/\/t\.me\/i\/userpic\/320\/[\w-]{16,100}\.(svg|jpg)$/,
+];
+// Telegram answers with a redirect to its own file server; no other redirect is followed
+const TELEGRAM_FILE = /^https:\/\/cdn\d*\.telesco\.pe\/file\/[\w-]+\.(jpg|png|webp)$/;
 
 interface Row {
 	profile_id: string;
@@ -18,8 +25,14 @@ interface Row {
 
 /** The picture, "missing" when Discord has none any more, null when it is worth another try. */
 async function fetchPicture(source: string): Promise<{ body: ArrayBuffer; type: string } | "missing" | null> {
-	if (!SOURCE.test(source)) return "missing";
-	const answer = await fetch(source, { redirect: "error", signal: AbortSignal.timeout(8000) });
+	if (!SOURCES.some((it) => it.test(source))) return "missing";
+	const ask = (url: string) => fetch(url, { redirect: "manual", signal: AbortSignal.timeout(8000) });
+	let answer = await ask(source);
+	if (answer.status >= 300 && answer.status < 400) {
+		const next = answer.headers.get("location") ?? "";
+		if (!source.startsWith("https://t.me/") || !TELEGRAM_FILE.test(next)) return "missing";
+		answer = await ask(next);
+	}
 	if (answer.status === 404 || answer.status === 403 || answer.status === 410) return "missing";
 	if (!answer.ok) return null;
 	const type = (answer.headers.get("content-type") ?? "").split(";")[0].trim();
