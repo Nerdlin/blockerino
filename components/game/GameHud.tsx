@@ -69,6 +69,8 @@ function Gauge({ left, scale: [at, colors], slim, beat }: { left: SharedValue<nu
 	);
 }
 
+const BEAT = { duration: 150 };
+
 /** How many moves are left to clear a line before the combo is lost. */
 const ComboGauge = memo(function ComboGauge({ lastBrokenLine, handSize, width }: { lastBrokenLine: SharedValue<number>; handSize: number; width: number }) {
 	const { t } = useLanguage();
@@ -79,9 +81,13 @@ const ComboGauge = memo(function ComboGauge({ lastBrokenLine, handSize, width }:
 	useAnimatedReaction(() => lastBrokenLine.value, (idleMoves) => {
 		left.value = withSpring(1 - idleMoves / handSize, { duration: 800, overshootClamping: true });
 		const lastChance = idleMoves === handSize - 1;
-		const half = (to: number) => withTiming(to, { duration: 150 });
+		// no helper function for the four steps: the React compiler would lift it out of the worklet, and the UI thread has no
+		// access to it there (constants/WorkletHelpers.test.ts)
 		beat.value = lastChance
-			? withRepeat(withSequence(withDelay(500, half(1.1)), half(1), half(1.1), half(1)), -1)
+			? withRepeat(withSequence(
+				withDelay(500, withTiming(1.1, BEAT)), withTiming(1, BEAT),
+				withTiming(1.1, BEAT), withTiming(1, BEAT),
+			), -1)
 			: withTiming(1, { duration: 200 });
 	});
 
