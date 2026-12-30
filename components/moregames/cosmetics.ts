@@ -82,20 +82,21 @@ export const MAHJONG_THEMES = {
 	gold: { board: "#7C2D12", boardBorder: "#FACC15", tile: "#FEF3C7", tileBorder: "#CA8A04", text: "#991B1B" },
 } as const satisfies Record<string, { board: string; boardBorder: string; tile: string; tileBorder: string; text: string }>;
 
+/** Decks of cards: the paper and the frame of a face. The backs are pictures (CardArt.tsx). */
 export const CARD_SKINS = {
-	classic: { faceBg: null, faceBorder: null, backBg: "#1E40AF", backBorder: "#FFFFFF", backGlyph: "#60A5FA" },
-	casino: { faceBg: "#F8FAFC", faceBorder: "#FACC15", backBg: "#B91C1C", backBorder: "#FACC15", backGlyph: "#FCA5A5" },
-	midnight: { faceBg: "#F8FAFC", faceBorder: "#6366F1", backBg: "#111827", backBorder: "#6366F1", backGlyph: "#818CF8" },
-	forest: { faceBg: "#F7FEE7", faceBorder: "#16A34A", backBg: "#14532D", backBorder: "#86EFAC", backGlyph: "#4ADE80" },
-	sakura: { faceBg: "#FFF1F2", faceBorder: "#F472B6", backBg: "#BE185D", backBorder: "#FBCFE8", backGlyph: "#F9A8D4" },
-	ocean: { faceBg: "#F0FDFA", faceBorder: "#0E7490", backBg: "#0E7490", backBorder: "#67E8F9", backGlyph: "#22D3EE" },
-	noir: { faceBg: "#FAFAFA", faceBorder: "#52525B", backBg: "#0A0A0A", backBorder: "#D4D4D8", backGlyph: "#71717A" },
-	sunset: { faceBg: "#FFF7ED", faceBorder: "#EA580C", backBg: "#C2410C", backBorder: "#FDBA74", backGlyph: "#FB923C" },
-	royal: { faceBg: "#FEFCE8", faceBorder: "#CA8A04", backBg: "#6B21A8", backBorder: "#FACC15", backGlyph: "#C084FC" },
-} as const satisfies Record<string, { faceBg: string | null; faceBorder: string | null; backBg: string; backBorder: string; backGlyph: string }>;
+	classic: { paper: "#FFFDF7", edge: "#1E40AF" },
+	casino: { paper: "#FFF9EC", edge: "#B7791F" },
+	midnight: { paper: "#F3F1FF", edge: "#5B4BC4" },
+	forest: { paper: "#F6FBEF", edge: "#2F8F57" },
+	sakura: { paper: "#FFF3F7", edge: "#DB5C97" },
+	ocean: { paper: "#F0FCFB", edge: "#158C94" },
+	noir: { paper: "#F4F4F5", edge: "#3F3F46" },
+	sunset: { paper: "#FFF6E9", edge: "#E0701A" },
+	royal: { paper: "#FBF5FF", edge: "#6B21A8" },
+} as const satisfies Record<string, { paper: string; edge: string }>;
 
 export const SEA_SKINS = {
-	navy: { paper: false, gridBg: "#082F49", gridBorder: "#38BDF8", water: "rgba(14,165,233,0.12)", miss: "#1E40AF", cellBorder: null },
+	navy: { paper: false, gridBg: "#082F49", gridBorder: "#38BDF8", water: "rgba(14,165,233,0.12)", miss: "#1E40AF", cellBorder: "rgba(56,189,248,0.35)" },
 	paper: { paper: true, gridBg: "#DBEAFE", gridBorder: "#1E3A8A", water: "rgba(255,255,255,0.32)", miss: "#CBD5E1", cellBorder: "#2563EB" },
 	sonar: { paper: false, gridBg: "#022C22", gridBorder: "#34D399", water: "rgba(52,211,153,0.10)", miss: "#065F46", cellBorder: "rgba(52,211,153,0.35)" },
 	sunset: { paper: false, gridBg: "#431407", gridBorder: "#FB923C", water: "rgba(251,146,60,0.14)", miss: "#9A3412", cellBorder: "rgba(251,146,60,0.4)" },

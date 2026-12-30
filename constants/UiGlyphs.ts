@@ -185,6 +185,20 @@ export const UI_GLYPHS = {
 			".........",
 		],
 	},
+	turn: {
+		palette: { a: "#FFD34D", b: "#B45309", c: "#FFD34D", d: "#FFD34D" },
+		rows: [
+			"..aaaa...",
+			".a....a..",
+			"a......a.",
+			"a....aaaa",
+			"a.....aa.",
+			"a......a.",
+			".a.......",
+			"..aaaa...",
+			".........",
+		],
+	},
 	dice: {
 		palette: { a: "#F8FAFC", b: "#94A3B8", c: "#EF4444", d: "#FFFFFF" },
 		rows: [

@@ -1,8 +1,7 @@
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { Animated, Easing, View } from "react-native";
-import { CARD_SKINS, type ExtraGameCosmetics } from "./cosmetics";
+import { Animated, Easing } from "react-native";
+import type { ExtraGameCosmetics } from "./cosmetics";
 import { DurakCardView } from "./DurakGame";
-import { styles } from "./styles";
 
 // Cards that fly across the Durak table: dealt from the deck, swept to the discard pile ("бито") or picked up by the
 // player who could not beat them. They are drawn above the table and removed when they land, so the game state itself
@@ -28,12 +27,6 @@ const CARD_W = 54;
 const CARD_H = 76;
 export const DURAK_FLIGHT_MS = 380;
 const MAX_IN_AIR = 16;
-
-/** A card back without the suit icon: a dozen SVG icons moving at once is what made the deal janky on phones. */
-function FlightBack({ cosmetics }: { cosmetics: ExtraGameCosmetics }) {
-	const skin = CARD_SKINS[cosmetics.cardSkin];
-	return <View style={[styles.playingCard, { backgroundColor: skin.backBg, borderColor: skin.backBorder }]} />;
-}
 
 const Flight = memo(function Flight({ flight, trump, cosmetics, onDone }: { flight: DurakFlight; trump: string; cosmetics: ExtraGameCosmetics; onDone: (id: number) => void }) {
 	const progress = useRef(new Animated.Value(0)).current;
@@ -64,7 +57,7 @@ const Flight = memo(function Flight({ flight, trump, cosmetics, onDone }: { flig
 				],
 			}}
 		>
-			{flight.card === "back" ? <FlightBack cosmetics={cosmetics} /> : <DurakCardView card={flight.card} trump={trump} cosmetics={cosmetics} />}
+			<DurakCardView card={flight.card} trump={trump} cosmetics={cosmetics} />
 		</Animated.View>
 	);
 });

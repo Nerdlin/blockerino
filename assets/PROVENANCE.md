@@ -25,6 +25,8 @@ Written 2026-10-20 from what the owner stated; items marked **TO CONFIRM** need 
   `green_block.png`, `purple_block.png`: in the repository since the first commits.
   **TO CONFIRM:** drawn by the owner or generated with an AI tool (which one).
 - The pixel icons (`components/PixelIcon.tsx`, `constants/UiGlyphs.ts`) are bitmaps written in code.
+- The ships of Sea Battle (`assets/sea`) and the card backs (`assets/cards/back-*`): SpriteCook, 2026-12-30 (sources in
+  `scripts/art/moregames`), set on the grid by `scripts/moregames_art.py`, which also draws the suits (`assets/cards/suit-*`).
 - Screenshots in `docs/screenshots/` are screenshots of the game itself.
 
 ## Fonts

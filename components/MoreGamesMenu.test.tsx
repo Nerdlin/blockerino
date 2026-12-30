@@ -59,6 +59,9 @@ import {
 	MAHJONG_THEMES,
 	BACKGAMMON_SKINS,
 	CARD_SKINS,
+	createDefaultFleet,
+	findNearestPlacement,
+	shipCellUnder,
 	SEA_SKINS,
 	SUDOKU_THEMES,
 	pickCosmetic,
@@ -338,6 +341,32 @@ describe("More Games rules", () => {
 		const destroyer = { id: "b2", name: "Destroyer", length: 2, x: 4, y: 3, orientation: "h" as const };
 
 		expect(getShipCells(destroyer)).toEqual(["4,3", "5,3"]);
+	});
+
+	it("turns a ship in place, or on the nearest free cells when it does not fit", () => {
+		const ship = { id: "a", name: "A", length: 3, x: 4, y: 4, orientation: "v" as const };
+		expect(findNearestPlacement(ship, [ship])).toEqual(ship);
+		// turned at the bottom edge: it moves up just enough
+		expect(findNearestPlacement({ ...ship, y: 9 }, [ship])).toMatchObject({ x: 4, y: 7 });
+		// a neighbour in the way: the ship keeps the distance
+		const other = { id: "b", name: "B", length: 1, x: 4, y: 7, orientation: "h" as const };
+		const moved = findNearestPlacement(ship, [ship, other])!;
+		expect(isShipPlacementValid(moved, [ship, other])).toBe(true);
+		expect(Math.abs(moved.x - 4) + Math.abs(moved.y - 4)).toBe(1);
+	});
+
+	it("puts a dragged ship with its middle under the finger and keeps it on the board", () => {
+		const ship = { id: "a", name: "A", length: 4, x: -99, y: 0, orientation: "h" as const };
+		expect(shipCellUnder(ship, 5, 3.5)).toEqual({ x: 3, y: 3 });
+		expect(shipCellUnder(ship, 0.1, 0.1)).toEqual({ x: 0, y: 0 });
+		expect(shipCellUnder(ship, 9.9, 9.9)).toEqual({ x: 6, y: 9 });
+		expect(shipCellUnder({ ...ship, orientation: "v" }, 9.9, 9.9)).toEqual({ x: 9, y: 6 });
+	});
+
+	it("starts with all ten ships lying in the dock", () => {
+		const fleet = createDefaultFleet();
+		expect(fleet).toHaveLength(10);
+		expect(fleet.every((ship) => ship.x < 0 && ship.orientation === "h")).toBe(true);
 	});
 
 	it("rejects overlapping Battleship placements", () => {

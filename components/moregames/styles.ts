@@ -1070,24 +1070,17 @@ export const styles = StyleSheet.create({
 		gap: 8,
 		overflow: 'visible' as const,
 	},
-	battleRotateButton: {
-		width: 44,
-		height: 44,
-		borderRadius: 22,
-		backgroundColor: "rgba(255,255,255,0.15)",
-		alignItems: "center",
-		justifyContent: "center",
-		borderWidth: 2,
-		borderColor: "rgba(255,255,255,0.3)",
+	fleetSide: {
+		width: 150,
 	},
-	fleetVerticalScroll: {
-		flexGrow: 1,
-		maxHeight: 400,
-	},
-	fleetVerticalList: {
+	fleetColumn: {
 		alignItems: "center",
-		paddingVertical: 10,
 		gap: 8,
+	},
+	// a ship dragged out of the dock flies over the board
+	fleetDockOver: {
+		width: "100%",
+		zIndex: 5,
 	},
 	battleBoardsVertical: {
 		flex: 1,
@@ -1248,7 +1241,7 @@ export const styles = StyleSheet.create({
 	durakDeckArea: {
 		position: 'absolute',
 		top: 180,
-		left: 10,
+		left: 26,
 		zIndex: 5,
 		alignItems: 'center',
 		justifyContent: 'center',
@@ -1262,6 +1255,24 @@ export const styles = StyleSheet.create({
 		shadowOpacity: 0.5,
 		shadowRadius: 5,
 		shadowOffset: { width: 2, height: 2 },
+	},
+	durakTrumpBadge: {
+		position: 'absolute',
+		bottom: -12,
+		left: -8,
+		width: 26,
+		height: 26,
+		borderRadius: 7,
+		alignItems: 'center',
+		justifyContent: 'center',
+		backgroundColor: '#FFF3B8',
+		borderWidth: 2,
+		borderColor: '#FACC15',
+	},
+	durakTrumpBadgeAlone: {
+		position: 'relative',
+		bottom: 0,
+		left: 0,
 	},
 	durakEmojiPicker: {
 		position: 'absolute',
@@ -1460,36 +1471,11 @@ export const styles = StyleSheet.create({
 	playingCard: {
 		width: 54,
 		height: 76,
-		borderWidth: 2,
-		borderRadius: 8,
-		borderColor: "#E5E7EB",
-		backgroundColor: "#FFF7ED",
-		alignItems: "center",
-		justifyContent: "center",
+		borderRadius: 5,
 		shadowColor: "#000",
 		shadowOpacity: 0.25,
 		shadowRadius: 3,
 		shadowOffset: { width: 0, height: 2 },
-	},
-	trumpCard: {
-		borderColor: "#FACC15",
-	},
-	smallPlayingCard: {
-		width: 40,
-		height: 56,
-		borderRadius: 6,
-	},
-	cardCorner: {
-		position: "absolute",
-		left: 5,
-		top: 3,
-		fontFamily: "SilkscreenBold",
-		fontSize: 12,
-	},
-	smallCardCorner: {
-		fontSize: 9,
-		left: 4,
-		top: 2,
 	},
 	cardSuit: {
 		fontFamily: Platform.select({ web: "Georgia, serif", default: "serif" }),
