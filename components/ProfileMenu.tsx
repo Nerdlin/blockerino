@@ -147,10 +147,14 @@ interface SavedProfile {
 	games: number;
 }
 
-function WebGoogleButton({ submit }: { submit: (input: GoogleWebToken) => void }) {
+// The window of the Windows app opens no popups and is not one of the sites Google knows: it signs in through the browser.
+const NO_GOOGLE_POPUP = typeof navigator !== "undefined" && /BlockerinoDesktop/.test(navigator.userAgent ?? "");
+
+/** Google's own button; where it cannot work or did not load, ours, which goes to Google's page and back. */
+function WebGoogleButton({ submit, viaPage }: { submit: (input: GoogleWebToken) => void; viaPage: () => void }) {
 	const { t } = useLanguage();
 	const host = useRef<HTMLDivElement>(null);
-	const [failed, setFailed] = useState(false);
+	const [failed, setFailed] = useState(NO_GOOGLE_POPUP);
 	const onToken = useRef(submit);
 	useEffect(() => { onToken.current = submit; }, [submit]);
 
@@ -168,8 +172,8 @@ function WebGoogleButton({ submit }: { submit: (input: GoogleWebToken) => void }
 
 	if (failed) return (
 		<StylizedButton
-			onClick={() => setFailed(false)}
-			text={t("profile.googleRetry")}
+			onClick={viaPage}
+			text={t("profile.googleSignIn")}
 			backgroundColor="transparent"
 			borderColor="rgba(255, 255, 255, 0.55)"
 			style={styles.authButton}
@@ -534,7 +538,22 @@ export default function ProfileMenu() {
 		try {
 			let input: GoogleWebToken | { provider: "google"; token: string };
 			if (Platform.OS === "web") {
-				if (!webToken) throw new Error(t("profile.googleNoToken"));
+				if (!webToken) {
+					clearWebAuthCallbackParams();
+					const { data, error } = await supabase.auth.signInWithOAuth({
+						provider: "google",
+						options: {
+							redirectTo: getWebOAuthRedirectTo(),
+							scopes: "openid email profile",
+							queryParams: { prompt: "select_account" },
+							skipBrowserRedirect: true,
+						},
+					});
+					if (error) throw error;
+					if (!data.url) throw new Error(t("profile.googleUnavailable"));
+					window.location.assign(data.url);
+					return;
+				}
 				input = webToken;
 			} else {
 				await GoogleSignin.hasPlayServices();
@@ -946,7 +965,7 @@ export default function ProfileMenu() {
 						) : (
 							<>
 								{Platform.OS === "web" ? (
-									authLoading ? <PixelLoader size="small" /> : <WebGoogleButton submit={handleGoogleSignIn} />
+									authLoading ? <PixelLoader size="small" /> : <WebGoogleButton submit={handleGoogleSignIn} viaPage={() => handleGoogleSignIn()} />
 								) : (
 									<StylizedButton
 										onClick={() => handleGoogleSignIn()}
