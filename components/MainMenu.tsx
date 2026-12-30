@@ -2,16 +2,15 @@ import { useEffect, useState } from "react";
 import { chatRoomsAtom, unreadCounts, unreadLabel } from "@/constants/ChatInbox";
 import FadeInView from "./FadeInView";
 import { Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
-import Animated, { ZoomIn, BounceInUp, Easing, useAnimatedStyle, useDerivedValue, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from "react-native-reanimated";
-import { MenuStateType, useSetAppState } from "@/hooks/useAppState";
+import Animated, { BounceInUp, ZoomIn } from "react-native-reanimated";
+import { GameModeType, MenuStateType, useSetAppState } from "@/hooks/useAppState";
 import { cssColors } from "@/constants/Color";
 import { buzz } from "@/constants/Haptic";
-import { GameModeType } from '@/hooks/useAppState';
 import { loadCamp, viewAtom } from "@/constants/CampStore";
 import { shopStateAtom } from "@/constants/Shop";
 import { dailyRewardOpenAtom, dailyRewardStatusAtom } from "@/constants/DailyReward";
 import StreakFlame from "./StreakFlame";
-import { useStillMotion } from "./PixelLoop";
+import MenuButton from "./MenuButton";
 import UiIcon from "@/components/UiIcon";
 import { useAtomValue, useSetAtom } from "jotai";
 import { shouldCheckConnectionBeforeStart } from "@/constants/GameStart";
@@ -97,10 +96,7 @@ export default function MainMenu() {
 	}, []);
 
 	const startSoloMode = (mode: GameModeType) => {
-		if (shouldCheckConnectionBeforeStart(mode)) {
-			return;
-		}
-		appendAppState(mode);
+		if (!shouldCheckConnectionBeforeStart(mode)) appendAppState(mode);
 	};
 	
 	// a newcomer who came back to the menu without finishing a game: which of the buttons is the first one
@@ -197,42 +193,36 @@ export default function MainMenu() {
 			blockerino
 		</Animated.Text>
 
-		<MainButton
-			onClick={() => {
-				startSoloMode(GameModeType.Classic);
-			}}
-			backgroundColor={cssColors.brightNiceRed}
+		<MenuButton
 			title={t("mainmenu.classicTitle")}
-			flavorText={t("mainmenu.classicFlavor")}
+			note={t("mainmenu.classicFlavor")}
+			fill={cssColors.brightNiceRed}
 			tag={newcomer ? t("mainmenu.startHere") : undefined}
-			idleBounce={true}
+			idle="hop"
+			onPress={() => startSoloMode(GameModeType.Classic)}
 		/>
-		<MainButton
-			onClick={() => {
-				startSoloMode(GameModeType.Chaos);
-			}}
-			backgroundColor={CHAOS_VIOLET}
+		<MenuButton
 			title={t("mainmenu.chaosTitle")}
-			flavorText={t("mainmenu.chaosFlavor")}
-			style={{ borderWidth: 2, borderColor: "#A78BFA" }}
-			textStyle={{ color: "white" }}
-			idleBounceRotate={true}
+			note={t("mainmenu.chaosFlavor")}
+			fill={CHAOS_VIOLET}
+			outline="#A78BFA"
+			ink="white"
+			idle="shake"
+			onPress={() => startSoloMode(GameModeType.Chaos)}
 		/>
-		<MainButton
-			onClick={() => {
-				appendAppState(MenuStateType.MULTIPLAYER);
-			}}
-			backgroundColor={cssColors.versusBlue}
+		<MenuButton
 			title={t("mainmenu.versusTitle")}
-			flavorText={t("mainmenu.versusFlavor")}
+			note={t("mainmenu.versusFlavor")}
+			fill={cssColors.versusBlue}
+			onPress={() => appendAppState(MenuStateType.MULTIPLAYER)}
 		/>
-		{SIEGE_ENABLED && <MainButton
-			onClick={() => appendAppState(MenuStateType.SIEGE_CAMP)}
-			backgroundColor="#1E9E57"
+		{SIEGE_ENABLED && <MenuButton
 			title={t("mainmenu.siegeTitle")}
-			flavorText={t("mainmenu.siegeFlavor")}
-			style={{ borderWidth: 2, borderColor: "#7BE3A5" }}
-			textStyle={{ color: "white" }}
+			note={t("mainmenu.siegeFlavor")}
+			fill="#1E9E57"
+			outline="#7BE3A5"
+			ink="white"
+			onPress={() => appendAppState(MenuStateType.SIEGE_CAMP)}
 		/>}
 		<FadeInView index={4} delay={250} style={{ width: "100%", alignItems: "center" }}>
 		<View style={[styles.rowWrap, isShortScreen && { marginBottom: 8 }]}>
@@ -279,7 +269,7 @@ function MainTile({ title, note, color, onClick }: { title: string; note: string
 		>
 			<Text style={[styles.tileText, { color }]} numberOfLines={1} adjustsFontSizeToFit>{title}</Text>
 			{/* what is behind the door, for someone who has not opened it yet */}
-			<Text style={styles.tileNote} numberOfLines={1} adjustsFontSizeToFit>{note}</Text>
+			<Text style={styles.tileNote} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>{note}</Text>
 		</Pressable>
 	);
 }
@@ -293,117 +283,6 @@ function QuietButton({ title, onClick, dot, size, short }: { title: string; onCl
 		>
 			<Text style={[styles.quietText, { fontSize: size }]}>{title}</Text>
 			{dot && <View style={styles.badgeDot} />}
-		</Pressable>
-	);
-}
-
-function MainButton({
-	style,
-	textStyle,
-	backgroundColor,
-	title,
-	flavorText,
-	tag,
-	idleBounce,
-	idleBounceRotate,
-	onClick,
-}: {
-	style?: any;
-	textStyle?: any;
-	backgroundColor: string;
-	title: string;
-	flavorText?: string;
-	/** A small mark on the button's upper edge. */
-	tag?: string;
-	idleBounce?: boolean;
-	const { height } = useWindowDimensions();
-	const isShortScreen = height < 700;
-	const reduced = useStillMotion();
-	const allowIdleMotion = !reduced && height >= 760;
-
-		};
-	});
-
-	useEffect(() => {
-		const idleBounceTotalTime = 3700;
-		if (!allowIdleMotion) {
-			idleAnimTranslateY.value = 0;
-			rotationDeg.value = 0;
-			return;
-		}
-
-		if (idleBounce) {
-			idleAnimTranslateY.value = withRepeat(
-				withSequence(
-					withDelay(2500, withTiming(-8, { duration: 200 })),
-					withTiming(0, { duration: 1000, easing: Easing.bounce }),
-				),
-				1000,
-			);
-		} else if (idleBounceRotate) {
-			const amplitude = 2.5;
-				let deg;
-				if (i === steps - 1) {
-					deg = 0;
-				} else {
-					deg = i % 2 === 0 ? -amplitude : amplitude;
-				}
-				anims.push(
-					withTiming(deg, { duration: stepDuration, easing: Easing.inOut(Easing.sin) }),
-				);
-
-				1000,
-			);
-		}
-	}, [allowIdleMotion, idleAnimTranslateY, idleBounce, idleBounceRotate, rotationDeg]);
-
-	const onPress = () => {
-		buzz("tap");
-		if (!reduced) scale.value = withSequence(withTiming(0.96, { duration: 80 }), withTiming(1, { duration: 120 }));
-		if (onClick)
-			onClick();
-	}
-	
-	const onHoverIn = () => {
-		if (!reduced) hoverAnimTranslateY.value = withSpring(-3, {duration: 400});
-	
-	
-		<Pressable 
-			style={[
-				styles.buttonPressable,
-				isShortScreen && { height: 44, marginBottom: 8 }
-			]} 
-			onPress={onPress} 
-			onHoverIn={onHoverIn} 
-			onHoverOut={onHoverOut}
-		>
-			<Animated.View
-				key={title}
-				style={[
-					styles.button,
-					{ backgroundColor },
-					animatedStyle,
-					style ? style : {},
-				]}
-			>
-				<Text style={[
-					styles.buttonText, 
-					textStyle ? textStyle : {},
-					isShortScreen && { fontSize: 18 }
-				]}>
-					{title}
-				</Text>
-				{flavorText && (
-					<Text style={[
-						styles.buttonFlavorText, 
-						textStyle ? textStyle : {},
-						isShortScreen && { fontSize: 10 }
-					]}>
-						{flavorText}
-					</Text>
-				)}
-				{tag && <View style={styles.startTag}><Text style={styles.startTagText} numberOfLines={1}>{tag}</Text></View>}
-			</Animated.View>
 		</Pressable>
 	);
 }
@@ -432,48 +311,8 @@ const styles = StyleSheet.create({
 		marginBottom: 28,
 		textAlign: "center",
 	},
-	button: {
-		marginBottom: 14,
-		borderRadius: 8,
-		borderWidth: 2
-	},
-	startTag: {
-		position: "absolute",
-		top: -18,
-		right: 10,
-		height: 20,
-		paddingHorizontal: 8,
-		justifyContent: "center",
-		backgroundColor: "#FFD700",
-		borderWidth: 2,
-		borderColor: "#1C1626",
-	},
-	startTagText: { fontFamily: "Silkscreen", fontSize: 11, color: "#1C1626" },
 	/** The small buttons of the corners give under the finger. */
 	chipPressed: { opacity: 0.75, transform: [{ scale: 0.94 }] },
-	buttonPressable: {
-		width: "80%",
-		height: 56,
-		justifyContent: "center",
-		alignItems: "center",
-		marginBottom: 14,
-		borderRadius: 10,
-		maxWidth: 420
-	},
-	buttonText: {
-		fontFamily: "Silkscreen",
-		fontSize: 24,
-		color: "black",
-		textAlign: 'center'
-	},
-	},
-	footer: {
-		fontFamily: "Silkscreen",
-		fontSize: 16,
-		color: "#555",
-		position: "absolute",
-		bottom: 20,
-	},
 	countBadge: {
 		position: "absolute",
 		top: -7,
@@ -588,12 +427,6 @@ const styles = StyleSheet.create({
 		color: "rgba(255, 255, 255, 0.72)",
 		textAlign: "center",
 		zIndex: 20,
-	},
-	achievementsIcon: {
-		fontFamily: "SilkscreenBold",
-		fontSize: 12,
-		color: "#F0AF0C",
-		textAlign: "center",
 	},
 	shopButton: {
 		position: "absolute",

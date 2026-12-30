@@ -1,586 +1,64 @@
 import { Platform } from "react-native";
+import { clampChannel, Color, colorToHex } from "./Color";
+import { countBlocks, isEasyShape, isHardShape, pickByWeight, Shape, SHAPES } from "./Shapes";
 
+/** A figure in the hand: a shape that got its colour. */
+export interface PieceData extends Shape {
+	color: Color;
+}
 
+export const piecesData = SHAPES;
 
-	{
-		matrix: [
-			[1, 0, 0],
-			[1, 1, 1],
-		],
-		distributionPoints: 2,
+/** The six colours of the blocks. Saved games and skins count them by index: the order stays. */
+export const pieceColors: Color[] = [[227, 143, 16], [186, 19, 38], [16, 158, 40], [20, 56, 184], [101, 19, 148], [31, 165, 222]]
+	.map(([r, g, b]) => ({ r, g, b }));
 
-	},
-	{
-		matrix: [
-			[1, 1],
-			[1, 0],
-			[1, 0],
-		],
-		distributionPoints: 2,
-
-	},
-	{
-		matrix: [
-			[1, 1, 1],
-			[0, 0, 1],
-		],
-		distributionPoints: 2,
-
-	},
-	{
-		matrix: [
-			[0, 1],
-			[0, 1],
-			[1, 1],
-		],
-		distributionPoints: 2,
-
-	},
-	{
-		matrix: [
-			[0, 0, 1],
-			[1, 1, 1],
-		],
-		distributionPoints: 2,
-
-	},
-	{
-		matrix: [
-			[1, 0],
-			[1, 0],
-			[1, 1],
-		],
-		distributionPoints: 2,
-
-	},
-	{
-		matrix: [
-			[1, 1, 1],
-			[1, 0, 0],
-		],
-		distributionPoints: 2,
-
-	},
-	{
-		matrix: [
-			[1, 1],
-			[0, 1],
-			[0, 1],
-		],
-		distributionPoints: 2,
-
-	},
-	// Triangle shape
-	{
-		matrix: [
-			[1, 1, 1],
-			[0, 1, 0],
-		],
-		distributionPoints: 1.5,
-
-	},
-	{
-		matrix: [
-			[1, 0],
-			[1, 1],
-			[1, 0],
-		],
-		distributionPoints: 1.5,
-
-	},
-	{
-		matrix: [
-			[0, 1, 0],
-			[1, 1, 1],
-		],
-		distributionPoints: 1.5,
-
-	},
-	{
-		matrix: [
-			[0, 1],
-			[1, 1],
-			[0, 1],
-		],
-		distributionPoints: 1.5,
-
-	},
-	// Z/S shape
-	{
-		matrix: [
-			[0, 1, 1],
-			[1, 1, 0],
-		],
-		distributionPoints: 1,
-
-	},
-	{
-		matrix: [
-			[1, 0],
-			[1, 1],
-			[0, 1],
-		],
-		distributionPoints: 1,
-
-	},
-	{
-		matrix: [
-			[1, 1, 0],
-			[0, 1, 1],
-		],
-		distributionPoints: 1,
-
-	},
-	{
-		matrix: [
-			[0, 1],
-			[1, 1],
-			[1, 0],
-		],
-		distributionPoints: 1,
-
-	},
-	// 3x3
-	{
-		matrix: [
-			[1, 1, 1],
-			[1, 1, 1],
-			[1, 1, 1],
-		],
-		distributionPoints: 3,
-
-	},
-	// 2x2
-	{
-		matrix: [
-			[1, 1],
-			[1, 1],
-		],
-		distributionPoints: 6,
-
-	},
-	// 4x1
-	{
-		matrix: [
-			[1],
-			[1],
-			[1],
-			[1],
-		],
-		distributionPoints: 2,
-	},
-	// 1x4
-	{
-		matrix: [
-			[1, 1, 1, 1],
-		],
-		distributionPoints: 2,
-	},
-	// 3x1
-	{
-		matrix: [
-			[1],
-			[1],
-			[1],
-		],
-		distributionPoints: 4,
-	},
-	// 1x3
-	{
-		matrix: [
-			[1, 1, 1],
-		],
-		distributionPoints: 4,
-	},
-	// 2x1
-	{
-		matrix: [
-			[1],
-			[1],
-		],
-		distributionPoints: 2,
-	},
-	// 1x2
-	{
-		matrix: [
-			[1, 1],
-		],
-		distributionPoints: 2,
-	},
-	// 1x1 (Single block)
-	{
-		matrix: [
-			[1],
-		],
-		distributionPoints: 6,
-	},
-	// Corner 2x2 (L-shape with 3 blocks)
-	{
-		matrix: [
-			[1, 1],
-			[1, 0],
-		],
-		distributionPoints: 4,
-	},
-	{
-		matrix: [
-			[1, 1],
-			[0, 1],
-		],
-		distributionPoints: 4,
-	},
-	{
-		matrix: [
-			[1, 0],
-			[1, 1],
-		],
-		distributionPoints: 4,
-	},
-	{
-		matrix: [
-			[0, 1],
-			[1, 1],
-		],
-		distributionPoints: 4,
-	},
-	// Big L-shape 3x3 (5 blocks)
-	{
-		matrix: [
-			[1, 0, 0],
-			[1, 0, 0],
-			[1, 1, 1],
-		],
-		distributionPoints: 2,
-	},
-	{
-		matrix: [
-			[1, 1, 1],
-			[1, 0, 0],
-			[1, 0, 0],
-		],
-		distributionPoints: 2,
-	},
-	{
-		matrix: [
-			[1, 1, 1],
-			[0, 0, 1],
-			[0, 0, 1],
-		],
-		distributionPoints: 2,
-	},
-	{
-		matrix: [
-			[0, 0, 1],
-			[0, 0, 1],
-			[1, 1, 1],
-		],
-		distributionPoints: 2,
-	},
-	// U-shape 3x2 (5 blocks)
-	{
-		matrix: [
-			[1, 0, 1],
-			[1, 1, 1],
-		],
-		distributionPoints: 1.5,
-	},
-	{
-		matrix: [
-			[1, 1, 1],
-			[1, 0, 1],
-		],
-		distributionPoints: 1.5,
-	},
-	{
-		matrix: [
-			[1, 1],
-			[1, 0],
-			[1, 1],
-		],
-		distributionPoints: 1.5,
-	},
-	{
-		matrix: [
-			[1, 1],
-			[0, 1],
-			[1, 1],
-		],
-		distributionPoints: 1.5,
-	},
-	// Plus/Cross shape 3x3 (5 blocks)
-	{
-		matrix: [
-			[0, 1, 0],
-			[1, 1, 1],
-			[0, 1, 0],
-		],
-		distributionPoints: 1.5,
-	},
-	// 5x1 and 1x5 long lines
-	{
-		matrix: [
-			[1],
-			[1],
-			[1],
-			[1],
-			[1],
-		],
-		distributionPoints: 1.5,
-	},
-	{
-		matrix: [
-			[1, 1, 1, 1, 1],
-		],
-		distributionPoints: 1.5,
-	},
-	// Big T-shape 3x3 (5 blocks)
-	{
-		matrix: [
-			[1, 1, 1],
-			[0, 1, 0],
-			[0, 1, 0],
-		],
-		distributionPoints: 1.0,
-	},
-	{
-		matrix: [
-			[0, 1, 0],
-			[0, 1, 0],
-			[1, 1, 1],
-		],
-		distributionPoints: 1.0,
-	},
-	{
-		matrix: [
-			[1, 0, 0],
-			[1, 1, 1],
-			[1, 0, 0],
-		],
-		distributionPoints: 1.0,
-	},
-	{
-		matrix: [
-			[0, 0, 1],
-			[1, 1, 1],
-			[0, 0, 1],
-		],
-		distributionPoints: 1.0,
-	},
-	// C-shape/Bracket 3x3 (5 blocks)
-	{
-		matrix: [
-			[1, 1, 1],
-			[1, 0, 0],
-			[1, 1, 1],
-		],
-		distributionPoints: 1.0,
-	},
-	{
-		matrix: [
-			[1, 1, 1],
-			[0, 0, 1],
-			[1, 1, 1],
-		],
-		distributionPoints: 1.0,
-	},
-	{
-		matrix: [
-			[1, 1, 1],
-			[1, 0, 1],
-			[1, 0, 1],
-		],
-		distributionPoints: 1.0,
-	},
-	{
-		matrix: [
-			[1, 0, 1],
-			[1, 0, 1],
-			[1, 1, 1],
-		],
-		distributionPoints: 1.0,
-	},
-	// Diagonal / stairs (3 blocks)
-	{
-		matrix: [
-			[1, 0, 0],
-			[0, 1, 0],
-			[0, 0, 1],
-		],
-		distributionPoints: 1.5,
-	},
-	{
-		matrix: [
-			[0, 0, 1],
-			[0, 1, 0],
-			[1, 0, 0],
-		],
-		distributionPoints: 1.5,
-	},
-	// Diagonal Z-shape (5 blocks)
-	{
-		matrix: [
-			[1, 1, 0],
-			[0, 1, 0],
-			[0, 1, 1],
-		],
-		distributionPoints: 1.0,
-	},
-	{
-		matrix: [
-			[0, 1, 1],
-			[0, 1, 0],
-			[1, 1, 0],
-		],
-		distributionPoints: 1.0,
-	},
+/** Figures of the bomb: a cell of 2 blows up instead of filling the board. */
+export const bombPiecesData: Shape[] = [
+	{ matrix: [[2]], distributionPoints: 1 },
+	{ matrix: [[2, 2], [2, 2]], distributionPoints: 0.5 },
 ];
 
-
-			if (piece.matrix[y][x] === 1)
-				count++;
-		}
-	}
-	return count;
-}
-
-export const bombPiecesData = [
-	{
-		matrix: [
-			[2],
-		],
-		distributionPoints: 1.0,
-	},
-	{
-		matrix: [
-			[2, 2],
-			[2, 2],
-		],
-		distributionPoints: 0.5,
-	}
-];
-
-const CLASSIC_MODE = 'classic';
-
-function getMatrixBlockCount(matrix: number[][]): number {
+export function getBlockCount(piece: PieceData): number {
 	"worklet";
-	let count = 0;
-	for (let y = 0; y < matrix.length; y++) {
-		for (let x = 0; x < matrix[0].length; x++) {
-			if (matrix[y][x] === 1)
-				count++;
-		}
-	}
-	return count;
+	return countBlocks(piece.matrix);
 }
 
-function isSmallCornerPiece(matrix: number[][]): boolean {
+export function isClassicRescuePiece(piece: Pick<Shape, "matrix">): boolean {
 	"worklet";
-	return matrix.length === 2 && matrix[0].length === 2 && getMatrixBlockCount(matrix) === 3;
+	return isEasyShape(piece.matrix);
 }
 
-function isThreeBlockDiagonal(matrix: number[][]): boolean {
+export function isClassicComplexPiece(piece: Pick<Shape, "matrix">): boolean {
 	"worklet";
-	if (matrix.length !== 3 || matrix[0].length !== 3 || getMatrixBlockCount(matrix) !== 3) {
-		return false;
-	}
-	return (
-		(matrix[0][0] === 1 && matrix[1][1] === 1 && matrix[2][2] === 1) ||
-		(matrix[0][2] === 1 && matrix[1][1] === 1 && matrix[2][0] === 1)
-	);
+	return isHardShape(piece.matrix);
 }
 
-export function isClassicRescuePiece(piece: Pick<PieceData, 'matrix'>): boolean {
+/** How likely a shape is now. `difficulty` (0..1, RunGoals.getDifficulty) brings the hard ones closer and pushes the easy ones away. */
+function dealWeight(shape: Shape, classic: boolean, difficulty: number): number {
 	"worklet";
-	const matrix = piece.matrix;
-	const height = matrix.length;
-	const width = matrix[0].length;
-	const blockCount = getMatrixBlockCount(matrix);
-
-	return (
-		blockCount === 1 ||
-		(blockCount === 2 && (width === 1 || height === 1)) ||
-		(blockCount === 3 && (width === 1 || height === 1)) ||
-		isSmallCornerPiece(matrix)
-	);
+	const base = shape.distributionPoints;
+	if (isHardShape(shape.matrix)) return classic ? Math.max(0.25, base * (0.25 + 0.75 * difficulty)) : base * (1 + 0.6 * difficulty);
+	return difficulty > 0 && isEasyShape(shape.matrix) ? base * (1 - 0.6 * difficulty) : base;
 }
 
-export function isClassicComplexPiece(piece: Pick<PieceData, 'matrix'>): boolean {
+export function getRandomPieceColor(): Color {
 	"worklet";
-	const matrix = piece.matrix;
-	const height = matrix.length;
-	const width = matrix[0].length;
-	const blockCount = getMatrixBlockCount(matrix);
-
-	return (
-		blockCount >= 5 ||
-		width >= 5 ||
-		height >= 5 ||
-		isThreeBlockDiagonal(matrix)
-	);
+	return pieceColors[Math.floor(Math.random() * pieceColors.length)];
 }
 
-// difficulty (0..1, see RunGoals.getDifficulty): big awkward pieces come more often, small easy ones less often
-function getDistributionPointsForMode(piece: PieceDataSaved, gameMode?: string, difficulty: number = 0): number {
+/** Deals one figure. `rescueOnly` asks for an easy one, `excludeComplex` keeps the hard ones out. */
+export function getRandomPiece(gameMode?: string, rescueOnly = false, excludeComplex = false, difficulty = 0): PieceData {
 	"worklet";
-	if (isClassicComplexPiece(piece)) {
-		if (gameMode !== CLASSIC_MODE) return piece.distributionPoints * (1 + 0.6 * difficulty);
-		return Math.max(0.25, piece.distributionPoints * (0.25 + 0.75 * difficulty));
-	}
-	if (difficulty > 0 && isClassicRescuePiece(piece)) {
-		return piece.distributionPoints * (1 - 0.6 * difficulty);
-	}
-	return piece.distributionPoints;
-}
-
-function chooseWeightedPiece(gameMode?: string, rescueOnly: boolean = false, excludeComplex: boolean = false, difficulty: number = 0): PieceDataSaved {
-	"worklet";
-	let total = 0;
-	for (let i = 0; i < piecesData.length; i++) {
-		const piece = piecesData[i];
-		if (rescueOnly && !isClassicRescuePiece(piece)) {
-			continue;
-		}
-		if (excludeComplex && isClassicComplexPiece(piece)) {
-			continue;
-		}
-		total += getDistributionPointsForMode(piece, gameMode, rescueOnly ? 0 : difficulty);
-	}
-
-	let position = Math.random() * total;
-	for (let i = 0; i < piecesData.length; i++) {
-		const piece = piecesData[i];
-		if (rescueOnly && !isClassicRescuePiece(piece)) {
-			continue;
-		}
-		if (excludeComplex && isClassicComplexPiece(piece)) {
-			continue;
-		}
-		position -= getDistributionPointsForMode(piece, gameMode, rescueOnly ? 0 : difficulty);
-		if (position < 0) {
-			return piece;
-		}
-	}
-
-	return piecesData[piecesData.length - 1];
-}
-
-
-
-export function getRandomPiece(gameMode?: string, rescueOnly: boolean = false, excludeComplex: boolean = false, difficulty: number = 0): PieceData {
-	const piece = chooseWeightedPiece(gameMode, rescueOnly, excludeComplex, difficulty);
-	return {
-		...piece,
-		color: getRandomPieceColor()
-	};
-}
-
-export function getRandomPieceWorklet(gameMode?: string, rescueOnly: boolean = false, excludeComplex: boolean = false, difficulty: number = 0): PieceData {
-	"worklet";
-	const piece = chooseWeightedPiece(gameMode, rescueOnly, excludeComplex, difficulty);
-	return {
-		...piece,
-		color: getRandomPieceColorWorklet()
-	};
+	const classic = gameMode === "classic";
+	const weights = SHAPES.map((shape) => {
+		if (rescueOnly) return isEasyShape(shape.matrix) ? dealWeight(shape, classic, 0) : 0;
+		if (excludeComplex && isHardShape(shape.matrix)) return 0;
+		return dealWeight(shape, classic, difficulty);
+	});
+	const index = pickByWeight(weights, Math.random());
+	const shape = SHAPES[index < 0 ? SHAPES.length - 1 : index];
+	return { matrix: shape.matrix, distributionPoints: shape.distributionPoints, color: getRandomPieceColor() };
 }
 
 function getPieceColorPaletteIndex(color: Color): number {
@@ -1299,11 +777,32 @@ export function getPieceSkinColor(color: Color, pieceSkinId: string = "piece_cla
 		return color;
 	}
 	return liftDark(palette[index % palette.length]);
+}
 
+// The light falls on a block from above and a little from the left: every edge is the block's colour made lighter or
+// darker, per channel, so that a dark channel lifts more than a bright one.
+const BEVEL = {
+	Top: [1.634, 2.012, 1.217],
+	Left: [1.252, 1.434, 1.103],
+	Right: [0.939, 0.831, 0.754],
+	Bottom: [0.702, 0.518, 0.65],
+};
 
+function edgeColor(color: Color, light: number[]): string {
+	"worklet";
+	const channels = [color.r, color.g, color.b].map((value, i) => clampChannel(Math.round(value * light[i])));
+	return `rgb(${channels.join(", ")})`;
+}
 
-
-
+function bevelOf(color: Color) {
+	"worklet";
+	return {
+		borderTopColor: edgeColor(color, BEVEL.Top),
+		borderLeftColor: edgeColor(color, BEVEL.Left),
+		borderRightColor: edgeColor(color, BEVEL.Right),
+		borderBottomColor: edgeColor(color, BEVEL.Bottom),
+	};
+}
 
 /** The border width createFilledBlockStyle gives a block of this skin (skin layers inside the block line up with it). */
 export function filledBlockBorderWidth(borderWidth: number, pieceSkinId: string = "piece_classic"): number {
@@ -1317,57 +816,54 @@ export function filledBlockBorderWidth(borderWidth: number, pieceSkinId: string 
 	return borderWidth;
 }
 
-export function createFilledBlockStyle(color: Color, borderWidth: number = 7, pieceSkinId: string = "piece_classic"): object {
+/** The rounding and the glow of a skin; the width of its border is filledBlockBorderWidth. */
+function skinFrame(color: Color, borderWidth: number, skinId: string): { radius: number; glow: string } {
 	"worklet";
-	const skinFamily = getPieceSkinFamily(pieceSkinId);
-	const hasExactPalette = getExactPieceSkinPalette(pieceSkinId) !== null;
-	const skinColor = getPieceSkinColor(color, pieceSkinId);
-	let finalBorderWidth = borderWidth;
-	let borderRadius = 0;
-	let shadow = "none";
-
-	if (skinFamily === "piece_minecraft") {
-		finalBorderWidth = Math.max(1, Math.round(borderWidth * 0.75));
-		borderRadius = 1;
-	} else if (skinFamily === "piece_crystal") {
-		finalBorderWidth = Math.max(1, Math.round(borderWidth * 0.55));
-		borderRadius = 5;
-		shadow = `0 0 ${Math.max(4, Math.round(borderWidth * 1.2))}px ${colorToHex(skinColor)}`;
-	} else if (skinFamily === "piece_lava") {
-		finalBorderWidth = Math.max(1, Math.round(borderWidth * 0.9));
-		borderRadius = 2;
-		shadow = `0 0 ${Math.max(3, Math.round(borderWidth))}px rgba(255, 77, 0, 0.85)`;
-	} else if (skinFamily === "piece_circuit") {
-		finalBorderWidth = Math.max(1, Math.round(borderWidth * 0.45));
-		borderRadius = 1;
-		shadow = `inset 0 0 ${Math.max(2, Math.round(borderWidth))}px rgba(0, 255, 157, 0.55)`;
-	} else if (hasExactPalette) {
-		finalBorderWidth = Math.max(1, Math.round(borderWidth * 0.65));
-		borderRadius = pieceSkinId === "piece_aurora_glass" ? 4 : 2;
-		if (pieceSkinId === "piece_shadow_gold" || pieceSkinId === "piece_cosmic_ore") {
-			shadow = `0 0 ${Math.max(3, Math.round(borderWidth))}px ${colorToHex(skinColor)}`;
-		}
+	const glow = (least: number, size: number, light: string) => `0 0 ${Math.max(least, Math.round(size))}px ${light}`;
+	switch (getPieceSkinFamily(skinId)) {
+		case "piece_minecraft": return { radius: 1, glow: "none" };
+		case "piece_crystal": return { radius: 5, glow: glow(4, borderWidth * 1.2, colorToHex(color)) };
+		case "piece_lava": return { radius: 2, glow: glow(3, borderWidth, "rgba(255, 77, 0, 0.85)") };
+		case "piece_circuit": return { radius: 1, glow: `inset ${glow(2, borderWidth, "rgba(0, 255, 157, 0.55)")}` };
 	}
-
-	return {
-		backgroundColor: colorToHex(skinColor), //'rgb(131, 83, 203)'
-		...getBorderColors(skinColor),
-		borderWidth: finalBorderWidth,
-		borderRadius,
-		boxSizing: 'border-box',
-		...(Platform.OS === "web" ? { boxShadow: shadow !== "none" ? shadow : "none" } : {}),
-	}
+	if (getExactPieceSkinPalette(skinId) === null) return { radius: 0, glow: "none" };
+	const shines = skinId === "piece_shadow_gold" || skinId === "piece_cosmic_ore";
+	return { radius: skinId === "piece_aurora_glass" ? 4 : 2, glow: shines ? glow(3, borderWidth, colorToHex(color)) : "none" };
 }
 
-export function createEmptyBlockStyle(borderColor: string = 'rgb(40, 40, 40)', borderWidth: number = 0.5): object {
+/** The look of a block on the board, in the hand and under the finger. */
+export function createFilledBlockStyle(color: Color, borderWidth: number = 7, pieceSkinId: string = "piece_classic"): object {
 	"worklet";
+	const face = getPieceSkinColor(color, pieceSkinId);
+	const frame = skinFrame(face, borderWidth, pieceSkinId);
+	const style = {
+		...bevelOf(face),
+		backgroundColor: colorToHex(face),
+		borderWidth: filledBlockBorderWidth(borderWidth, pieceSkinId),
+		borderRadius: frame.radius,
+		boxSizing: "border-box",
+	};
+	return Platform.OS === "web" ? { ...style, boxShadow: frame.glow } : style;
+}
+
+/** A cell with nothing in it. It undoes everything a filled block sets, because the same view shows both in turn. */
+export function createEmptyBlockStyle(borderColor: string = "rgb(40, 40, 40)", borderWidth: number = 0.5): object {
+	"worklet";
+	const style = {
+		opacity: 1,
+		backgroundColor: "rgba(0, 0, 0, 0)",
+		boxSizing: "border-box",
 		borderWidth,
 		borderRadius: 0,
-		boxSizing: 'border-box',
-		...(Platform.OS === "web" ? { boxShadow: "none" } : {}),
-		shadowColor: 'transparent',
+		borderColor,
+		borderTopColor: borderColor,
+		borderRightColor: borderColor,
+		borderBottomColor: borderColor,
+		borderLeftColor: borderColor,
+		elevation: 0,
+		shadowColor: "transparent",
 		shadowOpacity: 0,
 		shadowRadius: 0,
-		elevation: 0,
-	}
+	};
+	return Platform.OS === "web" ? { ...style, boxShadow: "none" } : style;
 }

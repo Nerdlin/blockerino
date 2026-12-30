@@ -8,27 +8,46 @@ import type { SiegePerk, SiegeState } from './Siege';
 import { reportPlayGamesScore } from './PlayGamesSync';
 import { getAccountSession } from './AccountSession';
 
-const highScoresKey = "HIGH_SCORES";
+/** The list of the ids of all results; every result is kept under its own id. Older versions saved the same way. */
+const SCORE_LIST_KEY = "HIGH_SCORES";
 const HIGH_SCORE_UPDATE_DEBOUNCE_MS = 250;
 const ACTIVE_GAME_SAVE_DEBOUNCE_MS = 250;
 
+export type HighScoreId = string;
 
-
+/** The result of one game on this device. */
 export interface HighScore {
-    ownerUserId?: string | null,
-    score: number,
-    date: number,
-    type: GameModeType
+    ownerUserId?: string | null;
+    score: number;
+    date: number;
+    type: GameModeType;
 }
 
 const pendingHighScoreUpdates = new Map<HighScoreId, HighScore>();
 const highScoreUpdateTimers = new Map<HighScoreId, ReturnType<typeof setTimeout>>();
 let highScoreUpdateQueue: Promise<void> = Promise.resolve();
 
+async function readScoreIds(): Promise<HighScoreId[]> {
+    return JSON.parse((await AsyncStorage.getItem(SCORE_LIST_KEY)) ?? "[]");
+}
 
+/** Every saved result of a mode with its id, in the order they were played. Waits for the ones still being written. */
+async function readScores(mode: GameModeType): Promise<[HighScoreId, HighScore][]> {
     await flushHighScoreUpdates();
-        if (gameMode === score.type && (!filterZeroes || score.score !== 0))
-            scores.push(score);
+    const ids = await readScoreIds();
+    const saved = await Promise.all(ids.map((id) => AsyncStorage.getItem(id)));
+    return ids
+        .flatMap((id, i): [HighScoreId, HighScore][] => (saved[i] ? [[id, JSON.parse(saved[i])]] : []))
+        .filter(([, result]) => result.type === mode);
+}
+
+const bestFirst = (a: HighScore, b: HighScore) => b.score - a.score;
+
+export async function getHighScores(gameMode: GameModeType, filterZeroes: boolean = true, sort: boolean = true, limit: number = 0): Promise<HighScore[]> {
+    const results = (await readScores(gameMode)).map(([, result]) => result).filter(({ score }) => score !== 0 || !filterZeroes);
+    if (sort) results.sort(bestFirst);
+    return limit > 0 ? results.slice(0, limit) : results;
+}
 
 async function persistHighScoreUpdate(key: HighScoreId, score: HighScore): Promise<void> {
     reportPlayGamesScore(score.type, score.score);
@@ -85,33 +104,28 @@ export async function updateHighScore(
     }, HIGH_SCORE_UPDATE_DEBOUNCE_MS));
 }
 
+/** Starts the record of a new game and gives the id to update it by. */
 export async function createHighScore(score: HighScore): Promise<HighScoreId> {
     const { data: { session } } = await getAccountSession();
-    score = { ...score, ownerUserId: session?.user.id ?? null };
-    const highScoreKeys = await getHighScoreKeys();
-    const id = createHighScoreId();
-    highScoreKeys.push(id);
-    await AsyncStorage.setItem(highScoresKey, JSON.stringify(highScoreKeys));
-    await AsyncStorage.setItem(id, JSON.stringify(score));
+    const id: HighScoreId = Crypto.randomUUID();
+    const ids = await readScoreIds();
+    await AsyncStorage.setItem(SCORE_LIST_KEY, JSON.stringify([...ids, id]));
+    await AsyncStorage.setItem(id, JSON.stringify({ ...score, ownerUserId: session?.user.id ?? null }));
     return id;
 }
 
+/** The results of one account, the best first. */
 export async function getOwnedHighScores(gameMode: GameModeType, userId: string): Promise<HighScore[]> {
-    await flushHighScoreUpdates();
-    const scores: HighScore[] = [];
-    for (const key of await getHighScoreKeys()) {
-        const raw = await AsyncStorage.getItem(key);
-        if (!raw) continue;
-        const score = JSON.parse(raw) as HighScore;
-        if (score.type !== gameMode) continue;
+    const owned: HighScore[] = [];
+    for (const [id, result] of await readScores(gameMode)) {
         // Claim legacy/guest records once, so switching accounts cannot copy them again.
-        if (!score.ownerUserId) {
-            score.ownerUserId = userId;
-            await AsyncStorage.setItem(key, JSON.stringify(score));
+        if (!result.ownerUserId) {
+            result.ownerUserId = userId;
+            await AsyncStorage.setItem(id, JSON.stringify(result));
         }
-        if (score.ownerUserId === userId) scores.push(score);
+        if (result.ownerUserId === userId) owned.push(result);
     }
-    return scores.sort((a, b) => b.score - a.score);
+    return owned.sort(bestFirst);
 }
 
 const ACTIVE_GAME_KEY = "ACTIVE_GAME";

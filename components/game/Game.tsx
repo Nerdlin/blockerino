@@ -1,23 +1,18 @@
-import { getBlockCount } from '@/constants/Piece';
 import { useDragGain } from "@/constants/DragGain";
-import { DndProvider, DndProviderProps, Rectangle } from '@mgcrea/react-native-dnd';
+import { DndProvider } from '@mgcrea/react-native-dnd';
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useReducedFx } from '../SkinFx';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { GestureHandlerRootView, PointerType, State } from 'react-native-gesture-handler';
-import { ReduceMotion, runOnJS, useAnimatedReaction, useSharedValue } from 'react-native-reanimated';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { runOnJS, useAnimatedReaction, useSharedValue } from 'react-native-reanimated';
 import { buzz } from "@/constants/Haptic";
-import {
-	BoardBlockType, JS_emptyPossibleBoardSpots, breakLines, canPlacePiece, clearHoverBlocks, cloneBoard,
-	createPossibleBoardSpots, createSeededBoard, emptyPossibleBoardSpots, getPlacementPreview,
-	SIEGE_STRIP_FROM, hasAnyPossibleMove, isBoardEmpty, newEmptyBoard, placePieceOntoBoard, useGameSizes,
-	type Board, type ClearedLines, type PlacementPreview, type PossibleBoardSpots, type XYPoint,
-} from '@/constants/Board';
+import { BoardBlockType, clearHoverBlocks, cloneBoard, createSeededBoard, SIEGE_STRIP_FROM, hasAnyPossibleMove, newEmptyBoard, useGameSizes, type Board, type ClearedLines, type XYPoint } from '@/constants/Board';
 import { StatsGameHud, StickyGameHud } from '@/components/game/GameHud';
 import BlockGrid from '@/components/game/BlockGrid';
-import { createRandomHand, createRandomHandWorklet, createSeededHand, getDailyPuzzleKey, getNumericSeedFromDate } from '@/constants/Hand';
-import { movedBeyondDropTarget, useWebDragRelease } from '@/hooks/useWebDragRelease';
+import { createRandomHand, createSeededHand, getDailyPuzzleKey, getNumericSeedFromDate } from '@/constants/Hand';
+import { useBoardDrag } from '@/hooks/useBoardDrag';
+import { playMove, type MoveRules } from '@/constants/Move';
 import { useReportDragging } from '@/hooks/useReportDragging';
 import HandPieces from '@/components/game/HandPieces';
 import { GameModeType, activeComboAtom, nightDepthAtom, useAppStateValue, useSetAppState } from '@/hooks/useAppState';
@@ -75,9 +70,6 @@ import MomentToast from '../MomentToast';
 import MomentShareModal from '../MomentShareModal';
 
 
-const SPRING_CONFIG_MISSED_DRAG = {
-	mass: 1,
-
 type SecondChanceReason = "moves" | "time";
 
 function countFilled(board: Board): number {
@@ -89,15 +81,6 @@ function countFilled(board: Board): number {
 		}
 	}
 	return filled;
-}
-
-function decodeDndId(id: string): XYPoint {
-	"worklet";
-	const parts = id.split(",");
-	return {
-		x: parts.length > 0 ? Number(parts[0]) : NaN,
-		y: parts.length > 1 ? Number(parts[1]) : NaN
-	};
 }
 
 /** What a placed piece feels like: a tick, a push for a line, a thump for two lines at once or a long combo. */
@@ -117,15 +100,17 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 	const levelId = useAtomValue(currentLevelAtom);
 	const level = gameMode === GameModeType.Level && levelId ? getLevel(levelId) : undefined;
 	const boardLength = modeConfig.boardLength;
-	const { GRID_BLOCK_SIZE, HITBOX_SIZE, DRAG_JUMP_LENGTH } = useGameSizes(boardLength);
+	const { GRID_BLOCK_SIZE } = useGameSizes(boardLength);
 	const { height } = useWindowDimensions();
 	const stillFx = useReducedFx();
 	const handSize = modeConfig.handSize;
 	const timeLimitSeconds = level ? level.time : modeConfig.timeLimitSeconds;
 	const allowSecondChance = modeConfig.allowSecondChance;
-	const comboResetMoves = modeConfig.comboResetMoves ?? handSize;
-	const lineScoreMultiplier = modeConfig.lineScoreMultiplier ?? 1;
-	const perfectClearBonus = modeConfig.perfectClearBonus ?? 0;
+	const moveRules: MoveRules = {
+		comboLife: modeConfig.comboResetMoves ?? handSize,
+		lineBonus: modeConfig.lineScoreMultiplier,
+		emptyBoardBonus: modeConfig.perfectClearBonus,
+	};
 	const startBoard = modeConfig.startBoard;
 
 	const isDaily = modeConfig.seedKind === "daily";
@@ -157,13 +142,7 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 	const dragGain = useDragGain();
 	const handCount = useSharedValue(opening.handCount);
 	const board = useSharedValue(opening.board);
-	const placementPreview = useSharedValue<PlacementPreview | null>(null);
 	const lineClear = useSharedValue<ClearedLines | null>(null);
-	const draggingPiece = useSharedValue<number | null>(null);
-	const { lastUpdate: lastDragPosition, releasedAt } = useWebDragRelease(draggingPiece);
-	useReportDragging(draggingPiece);
-	const lastHoveredDropId = useSharedValue<string | null>(null);
-	const possibleBoardDropSpots = useSharedValue<PossibleBoardSpots>(JS_emptyPossibleBoardSpots(boardLength));
 	const hand = useSharedValue(opening.hand);
 	const score = useSharedValue(validInitialState ? validInitialState.score : 0);
 	const combo = useSharedValue(validInitialState ? validInitialState.combo : 0);
@@ -600,11 +579,8 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 		momentRecorder.current?.clear();
 		setMomentOffer(null);
 		score.value = nextScore;
-		placementPreview.value = null;
+		release();
 		lineClear.value = null;
-		draggingPiece.value = null;
-		lastHoveredDropId.value = null;
-		possibleBoardDropSpots.value = JS_emptyPossibleBoardSpots(boardLength);
 		board.value = nextBoard;
 		danger.value = isDangerFill(countFilled(nextBoard), boardLength * boardLength);
 		setDangerOn(danger.value);
@@ -629,16 +605,6 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 		}
 
 		saveCurrentGame(nextBoard, nextHand, nextSecondChancesUsed, movesRemaining.value, true);
-	};
-
-	const pieceOverlapsRectangle = (layout: Rectangle, other: Rectangle) => {
-		"worklet";
-		if (other.width === 0 && other.height === 0) {
-			return false;
-
-			layout.y - DRAG_JUMP_LENGTH < other.y + other.height &&
-			layout.y - DRAG_JUMP_LENGTH + GRID_BLOCK_SIZE > other.y
-		);
 	};
 
 	useEffect(() => {
@@ -669,30 +635,6 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 	useEffect(() => {
 		if (scoreStorageId.value !== undefined || level) return;
 
-	// Проверка наличия возможных ходов
-	const checkForPossibleMoves = () => {
-		// Проверяем каждую фигуру в руке
-		for (let i = 0; i < hand.value.length; i++) {
-			const piece = hand.value[i];
-			if (!piece) continue;
-			
-			// Получаем возможные места для этой фигуры
-			const possibleSpots = createPossibleBoardSpots(board.value, piece);
-			
-			// Проверяем, есть ли хоть одно возможное место
-			for (let y = 0; y < possibleSpots.length; y++) {
-				for (let x = 0; x < possibleSpots[y].length; x++) {
-					if (possibleSpots[y][x] === 1) {
-						return true; // Есть хотя бы одно возможное место
-					}
-				}
-			}
-		}
-		
-		// Если дошли до сюда, значит нет возможных ходов
-		return false;
-	};
-
 	// Development on the web only: lets the promo-video bot read the board and the hand (scripts/promo).
 	useEffect(() => {
 		if (!__DEV__ || Platform.OS !== "web" || typeof window === "undefined") return;
@@ -710,223 +652,118 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 		return () => { delete (window as any).__blockerino; };
 	}, [GRID_BLOCK_SIZE]);
 
-	const handleDragEnd: DndProviderProps["onDragEnd"] = ({ over }) => {
+	const vibrateOnWeb = (pattern: number | number[]) => {
 		"worklet";
-		if (draggingPiece.value == null) return;
-		if (over) {
-			const dropIdStr = over.id.toString();
-			const {x: dropX, y: dropY} = decodeDndId(dropIdStr);
-			if (isNaN(dropX) || isNaN(dropY)) {
-				draggingPiece.value = null;
-				possibleBoardDropSpots.value = emptyPossibleBoardSpots(boardLength);
-				return;
-			}
-			const piece = hand.value[draggingPiece.value];
-			const cleanBoard = board.value;
-			if (!piece || !canPlacePiece(cleanBoard, piece, dropX, dropY) || isGameOver || secondChanceReason || (isSiege && siegeLocked.value)) {
-				draggingPiece.value = null;
-				possibleBoardDropSpots.value = emptyPossibleBoardSpots(boardLength);
-				return;
-			}
-
-			// the block is gonna fit, let's place the block
-			// (the phone's vibration waits for the lines, a few steps below)
-			if (Platform.OS === 'web') {
-				if (typeof navigator !== 'undefined' && navigator.vibrate) {
-					navigator.vibrate(15);
-				}
-			}
-			
-			// Звук размещения блока
-			runOnJS(playSfx)('placeBlock');
-
-			let newBoard = cloneBoard(cleanBoard);
-			placePieceOntoBoard(newBoard, piece, dropX, dropY, BoardBlockType.FILLED);
-
-			const cleared: ClearedLines = { rows: [], columns: [] };
-			const linesBroken = breakLines(newBoard, cleared);
-			
-			// add score from placing block
-			const pieceBlockCount = getBlockCount(piece);
-			let pointsEarned = pieceBlockCount;
-			
-			if (linesBroken > 0) {
-				lastBrokenLine.value = 0;
-				combo.value += linesBroken;
-				
-				 // Улучшенный звук разрушения линий с учетом комбо
-				runOnJS(playComboSound)(combo.value);
-				runOnJS(onLinesCleared)(linesBroken);
-				runOnJS(updateActiveCombo)(combo.value);
-				
-				if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.vibrate) {
-					navigator.vibrate([25, 45, 25]);
-				}
-				
-				// line break score + combo multiplier stuff
-				pointsEarned += linesBroken * boardLength * (combo.value / 2) * pieceBlockCount * lineScoreMultiplier;
-				if (perfectClearBonus > 0 && isBoardEmpty(newBoard)) {
-					pointsEarned += perfectClearBonus;
-				}
-				score.value += pointsEarned;
-
-				// Time Attack: +5s per broken line
-				if (timeLimitSeconds !== undefined && !level) {
-					timeRemaining.value = Math.min(99, timeRemaining.value + linesBroken * 5);
-				}
-			} else {
-				score.value += pointsEarned;
-				lastBrokenLine.value++;
-				if (lastBrokenLine.value >= comboResetMoves) {
-					combo.value = 0;
-					runOnJS(updateActiveCombo)(0);
-				}
-			}
-
-			if (Platform.OS !== 'web') runOnJS(placedHaptic)(linesBroken, combo.value);
-
-			// Time Attack: +1s per 15 points
-			if (timeLimitSeconds !== undefined && !level) {
-				timeRemaining.value = Math.min(99, timeRemaining.value + Math.floor(pointsEarned / 15));
-			}
-			runOnJS(recordAchievementProgress)({ totalPiecesPlaced: 1, totalLinesCleared: linesBroken });
-			runOnJS(dismissCoach)();
-			
-			runOnJS(addScorePopup)(pointsEarned, dropX * GRID_BLOCK_SIZE, dropY * GRID_BLOCK_SIZE, linesBroken > 0 ? combo.value : 0);
-			if (!level) {
-				runOnJS(recordMoment)(packBoardCells(cleanBoard, BoardBlockType.FILLED, BoardBlockType.HOVERED_BREAK_FILLED), piece.matrix, packColor(piece.color), dropX, dropY, linesBroken, pointsEarned, score.value, combo.value);
-			}
-			
-			if (scoreStorageId.value) {
-				runOnJS(updateHighScore)(scoreStorageId.value!, {
-					score: score.value, 
-					date: new Date().getTime(), 
-					type: gameMode
-				});
-			
-
-			let empty = true;
-			for (let i = 0; i < handSize; i++) {
-				if (newHand[i] != null) {
-					empty = false;
-					break;
-				}
-			}
-			
-			let nextHand;
-			if (empty) {
-				if (level) {
-					handCount.value += 1;
-					nextHand = createSeededHand(handSize, level.seed + 1 + handCount.value);
-				} else if (isDaily) {
-					handCount.value += 1;
-					nextHand = createSeededHand(handSize, dailySeed + 1 + handCount.value);
-				} else {
-					nextHand = createRandomHandWorklet(handSize, gameMode, isSiege ? siegeDifficulty(siege.value) : getDifficulty(gameMode, score.value));
-				}
-			} else {
-				nextHand = newHand;
-			}
-			// Siege: every move counts down to the night; when it falls the whole board is pushed up by rubble
-			let siegeNight = 0;
-			let siegeOver = false;
-			if (isSiege) {
-				const purse = siege.value.coins;
-				// a line through a rune gives its shard; now and then another block wakes, before the rubble lifts them all
-				const runes = runeMove(siege.value.runes ?? freshRunes(), newBoard, linesBroken > 0 ? harvestRunes(newBoard, cleared) : []);
-				const step = siegeAfterMove(siegeLines({ ...siege.value, runes }, cleared.rows.length, cleared.columns.length), newBoard, empty);
-				siege.value = step.state;
-				if (step.night) {
-					siegeLocked.value = true;
-					newBoard = step.board;
-					siegeNight = step.night;
-					siegeOver = step.overflow;
-				}
-				runOnJS(onSiegeStep)(step.state, step.night ?? 0, step.overflow, step.stolen, step.proceeds ?? 0, step.shot ?? 0, step.state.coins + step.stolen - purse, linesBroken, combo.value);
-			}
-			hand.value = nextHand;
-			
-			// the cleared rows of a move that brought the night are gone with the shifted board: no clear animation then
-			lineClear.value = linesBroken > 0 && siegeNight === 0 ? cleared : null;
-			board.value = newBoard;
-			const nowDanger = isDangerFill(countFilled(newBoard), boardLength * boardLength);
-			if (nowDanger !== danger.value) {
-				danger.value = nowDanger;
-				runOnJS(setDangerOn)(nowDanger);
-			}
-			const nextMovesRemaining = level ? (level.moves !== undefined ? Math.max(0, movesRemaining.value - 1) : 0) : consumeMoveLimitMove(gameMode, movesRemaining.value, linesBroken, combo.value);
-			movesRemaining.value = nextMovesRemaining;
-			if (level) {
-				levelLines.value += linesBroken;
-				levelBestCombo.value = Math.max(levelBestCombo.value, combo.value);
-				levelGems.value = countGems(newBoard);
-				const run = { score: score.value, lines: levelLines.value, bestCombo: levelBestCombo.value, gemsLeft: levelGems.value };
-				if (isLevelGoalMet(level, run)) {
-					runOnJS(finishLevel)(true, level.moves !== undefined ? nextMovesRemaining : timeRemaining.value);
-				} else if ((level.moves !== undefined && nextMovesRemaining <= 0) || !hasAnyPossibleMove(newBoard, nextHand)) {
-					runOnJS(finishLevel)(false, 0);
-				}
-				draggingPiece.value = null;
-				lastHoveredDropId.value = null;
-				possibleBoardDropSpots.value = emptyPossibleBoardSpots(boardLength);
-				return;
-			}
-
-			// Сохраняем состояние текущей игры
-			runOnJS(saveCurrentGame)(newBoard, nextHand, secondChancesUsed.value, nextMovesRemaining);
-			
-			// Проверка игры на окончание после обновления руки
-			if (siegeOver) {
-				runOnJS(finishGame)("breach");
-			} else if (isMoveLimitComplete(gameMode, nextMovesRemaining)) {
-				runOnJS(finishGame)("move_limit");
-			} else if (!hasAnyPossibleMove(newBoard, nextHand)) {
-				runOnJS(startSecondChanceOrFinish)("moves");
-			}
-		} else {
-			// Звук неудачного размещения
-			runOnJS(playSfx)('invalidPlacement');
-		}
-		
-		draggingPiece.value = null;
-		lastHoveredDropId.value = null;
-		possibleBoardDropSpots.value = emptyPossibleBoardSpots(boardLength);
+		if (Platform.OS === "web" && typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(pattern);
 	};
 
-	const handleBegin: DndProviderProps["onBegin"] = (_event, meta) => {
+	/** The next hand of this mode: the same for everybody in a level and in the puzzle of the day, a random one elsewhere. */
+	const dealHand = () => {
 		"worklet";
-		placementPreview.value = null;
-		lastHoveredDropId.value = null;
-		if (Platform.OS === "web") {
-			lastDragPosition.value = null;
-			releasedAt.value = null;
+		if (level || isDaily) {
+			handCount.value += 1;
+			return createSeededHand(handSize, (level ? level.seed : dailySeed) + 1 + handCount.value);
 		}
-
-		placementPreview.value = null;
-		lastHoveredDropId.value = null;
-		if (state !== State.END || (Platform.OS === "web" && movedBeyondDropTarget(lastDragPosition.value, releasedAt.value, GRID_BLOCK_SIZE + HITBOX_SIZE))) {
-			draggingPiece.value = null;
-			possibleBoardDropSpots.value = emptyPossibleBoardSpots(boardLength);
-		}
+		return createRandomHand(handSize, gameMode, isSiege ? siegeDifficulty(siege.value) : getDifficulty(gameMode, score.value));
 	};
 
-	const handleUpdate: DndProviderProps["onUpdate"] = (event, { droppableActiveId }) => {
+	const addTime = (seconds: number) => {
 		"worklet";
-		const index = draggingPiece.value;
-		if (index == null) return;
-		if (Platform.OS === "web" && event.pointerType === PointerType.MOUSE) {
-			lastDragPosition.value = { x: event.absoluteX, y: event.absoluteY };
-		}
-		const currentDropId = droppableActiveId?.toString() ?? null;
-		if (currentDropId === lastHoveredDropId.value) return;
-		lastHoveredDropId.value = currentDropId;
-
-		const { x: dropX, y: dropY } = decodeDndId(currentDropId ?? "");
-		const piece = hand.value[index];
-		const canFit = piece != null && possibleBoardDropSpots.value[dropY]?.[dropX] === 1;
-		placementPreview.value = canFit ? getPlacementPreview(board.value, piece, dropX, dropY) : null;
+		if (timeLimitSeconds !== undefined && !level) timeRemaining.value = Math.min(99, timeRemaining.value + seconds);
 	};
-	
+
+	const handleDrop = (place: number, cell: XYPoint | null) => {
+		"worklet";
+		if (!cell) {
+			runOnJS(playSfx)("invalidPlacement");
+			return;
+		}
+		if (isGameOver || secondChanceReason || (isSiege && siegeLocked.value)) return;
+		const boardBefore = board.value;
+		const move = playMove(boardBefore, hand.value, place, cell.x, cell.y, { combo: combo.value, idleMoves: lastBrokenLine.value }, moveRules);
+		if (!move) return;
+		const { lines, points, cleared } = move;
+
+		if (move.combo !== combo.value || (lines === 0 && move.combo === 0 && move.idleMoves >= moveRules.comboLife)) runOnJS(updateActiveCombo)(move.combo);
+		combo.value = move.combo;
+		lastBrokenLine.value = move.idleMoves;
+		score.value += points;
+		// a line and every 15 points buy time
+		addTime(lines * 5);
+		addTime(Math.floor(points / 15));
+
+		vibrateOnWeb(15);
+		runOnJS(playSfx)("placeBlock");
+		if (lines > 0) {
+			runOnJS(playComboSound)(move.combo);
+			runOnJS(onLinesCleared)(lines);
+			vibrateOnWeb([25, 45, 25]);
+		}
+		if (Platform.OS !== "web") runOnJS(placedHaptic)(lines, move.combo);
+		runOnJS(recordAchievementProgress)({ totalPiecesPlaced: 1, totalLinesCleared: lines });
+		runOnJS(dismissCoach)();
+		runOnJS(addScorePopup)(points, cell.x * GRID_BLOCK_SIZE, cell.y * GRID_BLOCK_SIZE, lines > 0 ? move.combo : 0);
+		if (!level) {
+			runOnJS(recordMoment)(packBoardCells(boardBefore, BoardBlockType.FILLED, BoardBlockType.HOVERED_BREAK_FILLED), move.piece.matrix, packColor(move.piece.color), cell.x, cell.y, lines, points, score.value, move.combo);
+		}
+		if (scoreStorageId.value) {
+			runOnJS(updateHighScore)(scoreStorageId.value, { score: score.value, date: Date.now(), type: gameMode });
+		}
+
+		const nextHand = move.handEmpty ? dealHand() : move.hand;
+		let nextBoard = move.board;
+		// Siege: every move counts down to the night; when it falls the whole board is pushed up by rubble
+		let siegeNight = 0;
+		let siegeOver = false;
+		if (isSiege) {
+			const purse = siege.value.coins;
+			// a line through a rune gives its shard; now and then another block wakes, before the rubble lifts them all
+			const runes = runeMove(siege.value.runes ?? freshRunes(), nextBoard, lines > 0 ? harvestRunes(nextBoard, cleared) : []);
+			const step = siegeAfterMove(siegeLines({ ...siege.value, runes }, cleared.rows.length, cleared.columns.length), nextBoard, move.handEmpty);
+			siege.value = step.state;
+			if (step.night) {
+				siegeLocked.value = true;
+				nextBoard = step.board;
+				siegeNight = step.night;
+				siegeOver = step.overflow;
+			}
+			runOnJS(onSiegeStep)(step.state, step.night ?? 0, step.overflow, step.stolen, step.proceeds ?? 0, step.shot ?? 0, step.state.coins + step.stolen - purse, lines, move.combo);
+		}
+
+		hand.value = nextHand;
+		// the cleared rows of a move that brought the night are gone with the shifted board: no clear animation then
+		lineClear.value = lines > 0 && siegeNight === 0 ? cleared : null;
+		board.value = nextBoard;
+		const inDanger = isDangerFill(countFilled(nextBoard), boardLength * boardLength);
+		if (inDanger !== danger.value) {
+			danger.value = inDanger;
+			runOnJS(setDangerOn)(inDanger);
+		}
+		const stuck = !hasAnyPossibleMove(nextBoard, nextHand);
+
+		if (level) {
+			const limited = level.moves !== undefined;
+			movesRemaining.value = limited ? Math.max(0, movesRemaining.value - 1) : 0;
+			levelLines.value += lines;
+			levelBestCombo.value = Math.max(levelBestCombo.value, move.combo);
+			levelGems.value = countGems(nextBoard);
+			const run = { score: score.value, lines: levelLines.value, bestCombo: levelBestCombo.value, gemsLeft: levelGems.value };
+			if (isLevelGoalMet(level, run)) runOnJS(finishLevel)(true, limited ? movesRemaining.value : timeRemaining.value);
+			else if (stuck || (limited && movesRemaining.value <= 0)) runOnJS(finishLevel)(false, 0);
+			return;
+		}
+
+		const movesLeft = consumeMoveLimitMove(gameMode, movesRemaining.value, lines, move.combo);
+		movesRemaining.value = movesLeft;
+		runOnJS(saveCurrentGame)(nextBoard, nextHand, secondChancesUsed.value, movesLeft);
+		if (siegeOver) runOnJS(finishGame)("breach");
+		else if (isMoveLimitComplete(gameMode, movesLeft)) runOnJS(finishGame)("move_limit");
+		else if (stuck) runOnJS(startSecondChanceOrFinish)("moves");
+	};
+
+	const { draggingPiece, possibleBoardDropSpots, placementPreview, release, dnd } = useBoardDrag({ board, hand, boardLength, onDrop: handleDrop });
+	useReportDragging(draggingPiece);
+
 	const shareMoment = momentOffer && !isGameOver && !secondChanceReason && !momentOpen && (
 		<MomentToast compact={isSiege}
 			offerId={momentOffer.id}
@@ -946,7 +783,7 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 			<GestureHandlerRootView style={styles.root}>
 				<View style={styles.root}>
 					<StickyGameHud gameMode={gameMode} score={score} onLeave={isSiege && !isGameOver ? askToLeave : undefined}></StickyGameHud>
-					<DndProvider disabled={covered} dragGain={dragGain} shouldDropWorklet={pieceOverlapsRectangle} springConfig={SPRING_CONFIG_MISSED_DRAG} onBegin={handleBegin} onFinalize={handleFinalize} onDragEnd={handleDragEnd} onUpdate={handleUpdate}>
+					<DndProvider disabled={covered} dragGain={dragGain} {...dnd}>
 						<StatsGameHud score={score} combo={combo} lastBrokenLine={lastBrokenLine} handSize={handSize} gameMode={gameMode} timeRemaining={timeRemaining} movesRemaining={movesRemaining} />
 						{level && <LevelHud level={level} score={score} lines={levelLines} bestCombo={levelBestCombo} gemsLeft={levelGems} movesRemaining={movesRemaining} timeRemaining={timeRemaining} width={GRID_BLOCK_SIZE * boardLength + 6} />}
 						{siegeUi && !isGameOver && <siegeUi.SiegeCampStrip strike={siegeStrike} nightShift={siegeView.nightShift} activity={{ charge: siegeView.charge, route: siegeView.route, deposit: siegeView.deposit, shot: siegeOffer?.shot, proceeds: siegeOffer?.proceeds }} coins={siegeView.coins} stolen={siegeOffer?.stolen} nights={siegeView.nights} movesToNight={siegeView.movesToNight} surge={siegeSurge} farms={siegeView.farms} builders={siegeView.builders} width={GRID_BLOCK_SIZE * boardLength + 6} />}
@@ -974,9 +811,6 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 						<HandPieces 
 							hand={hand} 
 							boardSize={boardLength}
-							onHandChange={(newHand) => {
-								saveCurrentGame(board.value, newHand, secondChancesUsed.value, movesRemaining.value);
-							}}
 						/>
 					</DndProvider>
 
