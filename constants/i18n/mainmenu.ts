@@ -55,7 +55,7 @@ export const mainmenu: ScreenDictionary = {
 
 		"mainmenu.challengesTitle": "Испытания",
 		"mainmenu.challengesFlavor": "уровни и головоломки",
-		"mainmenu.moreGamesFlavor": "шахматы, дурак и другое",
+		"mainmenu.moreGamesFlavor": "шахматы, дурак и др.",
 
 		"mainmenu.moreGamesTitle": "Ещё игры",
 

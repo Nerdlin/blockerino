@@ -278,7 +278,7 @@ function MainTile({ title, note, color, onClick }: { title: string; note: string
 		>
 			<Text style={[styles.tileText, { color }]} numberOfLines={1} adjustsFontSizeToFit>{title}</Text>
 			{/* what is behind the door, for someone who has not opened it yet */}
-			<Text style={styles.tileNote} numberOfLines={1} adjustsFontSizeToFit>{note}</Text>
+			<Text style={styles.tileNote} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>{note}</Text>
 		</Pressable>
 	);
 }
