@@ -1,0 +1,78 @@
+import { ScrollViewStyleReset } from 'expo-router/html';
+import type { PropsWithChildren } from 'react';
+import { FRAME_GUARD_SCRIPT } from '../constants/FrameGuard';
+
+// Static HTML shell for the web build. Search engines and AI crawlers do not run the game's JavaScript,
+// so the structured data and a plain-text summary live here, in the HTML they actually read.
+const PLAY_URL = 'https://play.google.com/store/apps/details?id=com.nerdlin.blockerino';
+const DISCORD_URL = 'https://discord.com/discovery/applications/1529076492775194836';
+const YOUTUBE_URL = 'https://www.youtube.com/@nerdlinn';
+const SAME_AS = ['https://github.com/Nerdlin/blockerino', PLAY_URL, DISCORD_URL, YOUTUBE_URL];
+
+const structuredData = {
+	'@context': 'https://schema.org',
+	'@type': 'VideoGame',
+	name: 'Blockerino: Pixel Duels',
+	alternateName: ['Blockerino', 'Blockerino by Nerdlin', 'Blockerino Осада'],
+	url: 'https://blockerino.aionerdlin.me/',
+	description: 'Free pixel block puzzle and strategy game by indie developer Nerdlin. Clear rows and columns in Classic 8x8 and Chaos 10x10, duel friends 1v1 in real time, defend your kingdom in Siege mode, and play Chess, Sea Battle, Durak and Tic-Tac-Toe. Runs in the browser, on Android (Google Play) and as a Discord Activity.',
+	genre: ['Puzzle', 'Block puzzle', 'Strategy', 'Multiplayer'],
+	gamePlatform: ['Web browser', 'Android', 'Discord Activity'],
+	applicationCategory: 'Game',
+	operatingSystem: 'Android, Web',
+	playMode: ['SinglePlayer', 'MultiPlayer'],
+	inLanguage: ['en', 'ru'],
+	isAccessibleForFree: true,
+	offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+	image: 'https://blockerino.aionerdlin.me/social-preview.png',
+	author: { '@type': 'Person', name: 'Nerdlin', url: 'https://github.com/Nerdlin', sameAs: ['https://github.com/Nerdlin', YOUTUBE_URL] },
+	sameAs: SAME_AS,
+	installUrl: PLAY_URL,
+	downloadUrl: PLAY_URL,
+};
+
+// Tells Google that the site name is "Blockerino" (the brand people search for) and that these pages are the same product.
+const siteData = {
+	'@context': 'https://schema.org',
+	'@type': 'WebSite',
+	name: 'Blockerino: Pixel Duels',
+	alternateName: ['Blockerino', 'Blockerino game', 'Blockerino by Nerdlin'],
+	url: 'https://blockerino.aionerdlin.me/',
+	publisher: { '@type': 'Person', name: 'Nerdlin', url: 'https://github.com/Nerdlin', sameAs: ['https://github.com/Nerdlin', YOUTUBE_URL] },
+};
+
+export default function Root({ children }: PropsWithChildren) {
+	return (
+		<html lang="en">
+			<head>
+				<meta charSet="utf-8" />
+				<title>Blockerino: Pixel Duels — Free Pixel Block Puzzle, 1v1 Duels &amp; Siege Mode</title>
+				<meta name="description" content="Play Blockerino: Pixel Duels by Nerdlin — free pixel block puzzle with Classic 8x8, Chaos 10x10, real-time 1v1 duels, Siege kingdom defense, Chess, Sea Battle &amp; Durak on Web, Android &amp; Discord." />
+				<link rel="canonical" href="https://blockerino.aionerdlin.me/" />
+				<meta property="og:type" content="website" />
+				<meta property="og:site_name" content="Blockerino: Pixel Duels" />
+				<meta property="og:title" content="Blockerino: Pixel Duels — Free Pixel Block Puzzle, 1v1 Duels &amp; Siege Mode" />
+				<meta property="og:description" content="Free pixel block puzzle by Nerdlin. Play Classic, Chaos, 1v1 real-time duels, Siege mode and mini-games in browser, on Android and in Discord." />
+				<meta property="og:url" content="https://blockerino.aionerdlin.me/" />
+				<meta property="og:image" content="https://blockerino.aionerdlin.me/social-preview.png" />
+				<meta name="twitter:card" content="summary_large_image" />
+				<meta name="twitter:title" content="Blockerino: Pixel Duels" />
+				<meta name="twitter:description" content="Free pixel block puzzle with 1v1 duels, Siege mode, Chess, Sea Battle &amp; Durak by Nerdlin." />
+				<meta name="twitter:image" content="https://blockerino.aionerdlin.me/social-preview.png" />
+				<script dangerouslySetInnerHTML={{ __html: FRAME_GUARD_SCRIPT }} />
+				<meta httpEquiv="X-UA-Compatible" content="IE=edge" />
+				<ScrollViewStyleReset />
+				<script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }} />
+				<script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(siteData) }} />
+			</head>
+			<body>
+				{children}
+				<noscript>
+					<h1>Blockerino: Pixel Duels — Free Pixel Block Puzzle, 1v1 Duels &amp; Siege Mode</h1>
+					<p>Blockerino: Pixel Duels is a free pixel block puzzle and strategy game by indie developer Nerdlin. Clear rows and columns in Classic 8x8 and Chaos 10x10, duel friends 1v1 in real time, defend your pixel kingdom in Siege mode, and play Chess, Sea Battle, Durak and Tic-Tac-Toe on Web, Android (Google Play) and Discord Activity.</p>
+					<p><a href="https://blockerino.aionerdlin.me/about.html">About Blockerino: Pixel Duels &amp; FAQ</a> · <a href={PLAY_URL}>Download on Google Play</a> · <a href={YOUTUBE_URL}>YouTube (@nerdlinn)</a></p>
+				</noscript>
+			</body>
+		</html>
+	);
+}
