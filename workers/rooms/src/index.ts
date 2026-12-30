@@ -12,6 +12,13 @@ import { DurableObject } from "cloudflare:workers";
 //                   {t:"b", e, p} {t:"ack", a}
 //                   {t:"err", a, r:"rate"|"size"}    a broadcast with an ack id was dropped (over the limits)
 //                   {t:"pj", k, p} {t:"pl", k, p}          presence join / leave
+//
+// A common village of the Siege ("more-games:duo:<code>", constants/DuoSession.ts) is also kept here, so any of its
+// riders can go on while the others are away. The first four accounts that come have its four seats; anybody else is closed with 4003.
+//   client -> room  {t:"sv", rev, d:text}    the village as it stands; an older `rev` than the kept one changes nothing
+//                   {t:"lv"}                 gives the seat back; with the last of them the village is gone
+//   room -> client  {t:"sv", seat, rev, d}   sent once on join, before the presence; d is null when nothing is kept
+//                   {t:"sa", rev}            what is kept now
 
 export interface Env {
 	ROOMS: DurableObjectNamespace<Room>;
@@ -23,6 +30,10 @@ const TOPIC = /^(room|more-games):[A-Za-z0-9_:-]{1,96}$/;
 // A player's invitation inbox: only the owner listens (any of their devices), only an accepted friend sends,
 // over HTTP POST /send/invites:<user id>. Inbox sockets cannot broadcast.
 const INBOX = /^invites:([0-9a-f-]{36})$/;
+/** Seats of a common village. */
+const SEATS = 4;
+const DUO = /^more-games:duo:\d{6}$/;
+const MAX_VILLAGE = 48 * 1024;
 const MAX_INVITE = 4 * 1024;
 const MAX_SOCKETS = 16; // two players plus spectators
 const MAX_FRAME = 64 * 1024;
@@ -32,6 +43,7 @@ const MAX_PER_SECOND = 40;
 const STALE_MS = 45_000;
 const SWEEP_MS = 20_000;
 
+type Kept = { rev: number; d: string };
 type Attachment = { user: string; at: number; key?: string; meta?: unknown };
 
 export class Room extends DurableObject<Env> {
@@ -47,11 +59,58 @@ export class Room extends DurableObject<Env> {
 		const user = request.headers.get("x-room-user") || "";
 		if (this.ctx.getWebSockets().length >= MAX_SOCKETS) return new Response("room full", { status: 429 });
 		const { 0: client, 1: server } = new WebSocketPair();
-		this.ctx.acceptWebSocket(server, [request.headers.get("x-room-kind") === "inbox" ? "inbox" : "room"]);
+		const kind = request.headers.get("x-room-kind") ?? "room";
+		const seat = kind === "duo" ? await this.takeSeat(user) : 0;
+		this.ctx.acceptWebSocket(server, [kind === "inbox" || kind === "duo" ? kind : "room"]);
 		server.serializeAttachment({ user, at: Date.now() } satisfies Attachment);
+		if (seat < 0) {
+			server.close(4003, "full");
+			return new Response(null, { status: 101, webSocket: client });
+		}
+		if (kind === "duo") {
+			const kept = await this.ctx.storage.get<Kept>("village");
+			server.send(JSON.stringify({ t: "sv", seat, rev: kept?.rev ?? 0, d: kept?.d ?? null }));
+		}
 		if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + SWEEP_MS);
 		server.send(JSON.stringify({ t: "ps", s: this.presenceState() }));
 		return new Response(null, { status: 101, webSocket: client });
+	}
+
+	/** A village from the days of two seats has as many as any other. */
+	private async seats(): Promise<(string | null)[]> {
+		const kept = (await this.ctx.storage.get<(string | null)[]>("seats")) ?? [];
+		return Array.from({ length: SEATS }, (_, i) => kept[i] ?? null);
+	}
+
+	/** The seat of a rider in a common village, given to him if one is free; -1 when all are somebody else's. */
+	private async takeSeat(user: string): Promise<number> {
+		const seats = await this.seats();
+		const mine = seats.indexOf(user);
+		if (mine >= 0) return mine;
+		const free = seats.indexOf(null);
+		if (free < 0) return -1;
+		seats[free] = user;
+		await this.ctx.storage.put("seats", seats);
+		return free;
+	}
+
+	private async village(ws: WebSocket, msg: { t?: string; rev?: unknown; d?: unknown }): Promise<void> {
+		const user = (ws.deserializeAttachment() as Attachment | null)?.user;
+		const seats = await this.seats();
+		const seat = user ? seats.indexOf(user) : -1;
+		if (seat < 0) return;
+		if (msg.t === "lv") {
+			seats[seat] = null;
+			if (seats.some(Boolean)) await this.ctx.storage.put("seats", seats);
+			else await this.ctx.storage.deleteAll();
+			ws.close(1000, "left");
+			return;
+		}
+		if (!Number.isSafeInteger(msg.rev) || typeof msg.d !== "string" || msg.d.length > MAX_VILLAGE) return;
+		const kept = await this.ctx.storage.get<Kept>("village");
+		const next = !kept || (msg.rev as number) > kept.rev ? { rev: msg.rev as number, d: msg.d } : kept;
+		if (next !== kept) await this.ctx.storage.put("village", next);
+		ws.send(JSON.stringify({ t: "sa", rev: next.rev }));
 	}
 
 	/** Hands an invitation to every open socket of the inbox; returns how many got it. */
@@ -115,10 +174,14 @@ export class Room extends DurableObject<Env> {
 			}
 			return;
 		}
-		let msg: { t?: string; e?: unknown; p?: unknown; a?: unknown; k?: unknown };
+		let msg: { t?: string; e?: unknown; p?: unknown; a?: unknown; k?: unknown; rev?: unknown; d?: unknown };
 		try {
 			msg = JSON.parse(message);
 		} catch {
+			return;
+		}
+		if (msg.t === "sv" || msg.t === "lv") {
+			if (this.ctx.getTags(ws).includes("duo")) await this.village(ws, msg);
 			return;
 		}
 		if (msg.t === "b" && typeof msg.e === "string") {
@@ -295,7 +358,7 @@ export default {
 		if (inbox && inbox[1] !== user) return new Response("forbidden", { status: 403 });
 		const headers = new Headers(request.headers);
 		headers.set("x-room-user", user);
-		headers.set("x-room-kind", inbox ? "inbox" : "room");
+		headers.set("x-room-kind", inbox ? "inbox" : DUO.test(topic) ? "duo" : "room");
 		return env.ROOMS.getByName(topic).fetch(new Request(request, { headers }));
 	},
 } satisfies ExportedHandler<Env>;
