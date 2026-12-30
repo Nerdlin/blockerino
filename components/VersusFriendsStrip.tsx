@@ -1,3 +1,4 @@
+import { avatarSource } from "@/constants/AvatarUrl";
 import React, { useEffect, useState } from "react";
 import { Image, StyleSheet, Text, View } from "react-native";
 import { supabase } from "@/constants/Supabase";
@@ -92,7 +93,7 @@ export default function VersusFriendsStrip({ userId }: { userId: string }) {
 						<View key={friend.id} style={[styles.card, { borderColor: "rgba(255,255,255,0.18)", opacity: online ? 1 : 0.5 }]}>
 							<View style={styles.avatar}>
 								{friend.avatar && friend.avatar.startsWith("http") ? (
-									<Image source={{ uri: friend.avatar }} style={{ width: "100%", height: "100%", borderRadius: 15 }} />
+									<Image source={avatarSource(friend.avatar)} style={{ width: "100%", height: "100%", borderRadius: 15 }} />
 								) : (
 									<Text style={[styles.avatarText, { color: currentTheme.textPrimary }]}>{friend.avatar || friend.name.trim()[0]?.toUpperCase() || "?"}</Text>
 								)}

@@ -1,3 +1,4 @@
+import { avatarSource } from "@/constants/AvatarUrl";
 import { Chess } from "chess.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LayoutChangeEvent, Pressable, StyleSheet, Text, View, Image } from "react-native";
@@ -301,7 +302,7 @@ export function PlayerBar({
 			{look ? (
 				<BotAvatar look={look} color={color} size={34} />
 			) : avatarUrl && avatarUrl.startsWith("http") ? (
-				<Image source={{ uri: avatarUrl }} style={[local.avatar, local.avatarImage, { borderColor: color }]} />
+				<Image source={avatarSource(avatarUrl)} style={[local.avatar, local.avatarImage, { borderColor: color }]} />
 			) : (
 				<View style={[local.avatar, { backgroundColor: color }]}>
 					<Text style={local.avatarText}>{name.trim()[0]?.toUpperCase() ?? "?"}</Text>

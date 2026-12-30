@@ -1,3 +1,4 @@
+import { avatarSource } from "@/constants/AvatarUrl";
 import ShareRoomButton from "./ShareRoomButton";
 import { useAtom } from "jotai";
 import { versusJoinAtom } from "@/constants/JoinLink";
@@ -779,7 +780,7 @@ export default function MultiplayerMenu({ onStartGame }: MultiplayerMenuProps) {
                             >
                                 <View style={[styles.playerAvatar, { borderColor: getEloBadge(playerElo).color }]}>
                                     {avatarUrl && avatarUrl.startsWith("http") ? (
-                                        <Image source={{ uri: avatarUrl }} style={{ width: "100%", height: "100%" }} />
+                                        <Image source={avatarSource(avatarUrl)} style={{ width: "100%", height: "100%" }} />
                                     ) : (
                                         <Text style={[styles.playerAvatarText, { color: currentTheme.textPrimary, fontFamily: nameFontFamily(playerName, "SilkscreenBold") }]}>
                                             {avatarUrl || (playerName.trim()[0] || "?").toUpperCase()}

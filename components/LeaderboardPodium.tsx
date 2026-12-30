@@ -1,3 +1,4 @@
+import { avatarSource } from "@/constants/AvatarUrl";
 import { useState } from "react";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import UiIcon from "@/components/UiIcon";
@@ -9,7 +10,7 @@ export function LeaderboardAvatar({ name, url, size }: { name: string; url?: str
 	// a picture that does not load (a deleted Discord avatar) falls back to the initial, like an account without one
 	const [broken, setBroken] = useState(false);
 	if (url && url.startsWith("http") && !broken) {
-		return <Image onError={() => setBroken(true)} source={{ uri: url }} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: "rgba(255,255,255,0.08)" }} />;
+		return <Image onError={() => setBroken(true)} source={avatarSource(url)} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: "rgba(255,255,255,0.08)" }} />;
 	}
 	// an emoji avatar (a few characters), or the first letter of the name
 	const emoji = url && url.length <= 8 ? url : null;

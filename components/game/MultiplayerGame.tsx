@@ -1,3 +1,4 @@
+import { avatarSource } from "@/constants/AvatarUrl";
 import { LeaderboardAvatar } from "@/components/LeaderboardPodium";
 import { usePlayerAvatar } from "@/constants/PlayerAvatars";
 import { useDragGain } from "@/constants/DragGain";
@@ -945,7 +946,7 @@ export default function MultiplayerGame({ roomId, myRole, opponentName, gameMode
                     <View style={styles.opponentHeader}>
                         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                             {opponentAvatar && opponentAvatar.startsWith("http") ? (
-                                <Image source={{ uri: opponentAvatar }} style={{ width: 24, height: 24, borderRadius: 12, marginRight: 6, backgroundColor: 'transparent' }} />
+                                <Image source={avatarSource(opponentAvatar)} style={{ width: 24, height: 24, borderRadius: 12, marginRight: 6, backgroundColor: 'transparent' }} />
                             ) : opponentAvatar ? (
                                 <Text style={{ fontSize: 18, marginRight: 6 }}>{opponentAvatar}</Text>
                             ) : (
@@ -1119,7 +1120,7 @@ export default function MultiplayerGame({ roomId, myRole, opponentName, gameMode
 							{isLargeScreen && (
 								<View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 10 }}>
 									{playerAvatar && playerAvatar.startsWith("http") ? (
-										<Image source={{ uri: playerAvatar }} style={{ width: 24, height: 24, borderRadius: 12, marginRight: 6, backgroundColor: 'transparent' }} />
+										<Image source={avatarSource(playerAvatar)} style={{ width: 24, height: 24, borderRadius: 12, marginRight: 6, backgroundColor: 'transparent' }} />
 									) : playerAvatar ? (
 										<Text style={{ fontSize: 18, marginRight: 6 }}>{playerAvatar}</Text>
 									) : (
@@ -1191,7 +1192,7 @@ export default function MultiplayerGame({ roomId, myRole, opponentName, gameMode
 								<View style={styles.opponentHeader}>
 									<View style={{ flexDirection: 'row', alignItems: 'center' }}>
 										{opponentAvatar && opponentAvatar.startsWith("http") ? (
-											<Image source={{ uri: opponentAvatar }} style={{ width: 24, height: 24, borderRadius: 12, marginRight: 6, backgroundColor: 'transparent' }} />
+											<Image source={avatarSource(opponentAvatar)} style={{ width: 24, height: 24, borderRadius: 12, marginRight: 6, backgroundColor: 'transparent' }} />
 										) : opponentAvatar ? (
 											<Text style={{ fontSize: 18, marginRight: 6 }}>{opponentAvatar}</Text>
 										) : (

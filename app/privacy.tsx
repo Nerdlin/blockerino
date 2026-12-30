@@ -10,7 +10,7 @@ export default function PrivacyPolicy() {
                 <LegalParagraph>
                     Blockerino collects only what it needs to run the game. Depending on how you sign in and play, this includes:
                 </LegalParagraph>
-                <LegalBullet>Discord sign-in: your Discord User ID, username, display name and avatar hash.</LegalBullet>
+                <LegalBullet>Discord sign-in: your Discord User ID, username, display name and avatar. Other players do not see the ID: we keep a copy of the picture in our own storage and delete it together with your account.</LegalBullet>
                 <LegalBullet>Email or Google sign-in: your email address, and for Google your name and profile picture. Passwords are handled by our authentication provider and are never visible to us in plain text.</LegalBullet>
                 <LegalBullet>Game data: your player name, scores, Elo rating, match history, season results and rewards, achievements, friends list, shop purchases and equipped cosmetics, and game ratings.</LegalBullet>
                 <LegalBullet>Chat content (if you use chats): the messages and pictures you send, the guilds and groups you belong to, the players you block, the reports you send, and when you accepted the chat rules.</LegalBullet>
