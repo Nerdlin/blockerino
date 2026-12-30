@@ -5,6 +5,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useDerivedValue, useFrameCallback, useSharedValue, withDelay, withRepeat, withTiming, type SharedValue } from "react-native-reanimated";
 import { FoesContext, SweepContext } from "@/constants/CampFoes";
+import { CoopContext } from "@/constants/CoopLink";
 import type { PeopleSheet } from "@/constants/CampPeople";
 import { FLOAT_H, HANG, HOVER_MS, awayAt, fallMs, floatAt, gripAt, type Flight, type Prey } from "@/constants/Floater";
 import { GUST_REACH, MARCH_MS, MONSTER_SIZE, type Flank } from "@/constants/CampWorld";
@@ -39,10 +40,14 @@ const SAFE_CELLS = 30;
 const LIES_MS = 1900, SINKS_MS = 700;
 
 /** A flyer of the raid: over the wall, down on somebody of the camp and away with him, unless an archer brings it down (constants/Floater.ts). */
-export function Floater({ stage, flank, portal, hover, delay, march = MARCH_MS, level, slain, talons, heroX, manual, pickup, scale, quiet }: {
+export function Floater(it: React.ComponentProps<typeof Flyer>) {
+	return React.useContext(CoopContext)?.role === "guest" ? null : <Flyer {...it} />;
+}
+function Flyer({ stage, flank, portal, hover, delay, march = MARCH_MS, level, slain, talons, heroX, manual, pickup, scale, quiet }: {
 	stage: GreedStage; flank: Flank; portal: number; /** before the wall */ hover: number; delay: number; /** ms from the call to the wall */ march?: number; /** how seasoned it is */ level?: number; talons?: Talons; slain?: (kind: "flyer", x?: number) => void;
 	heroX?: SharedValue<number>; manual?: SharedValue<number>; pickup?: () => void; scale: number; quiet: boolean;
 }) {
+	const coop = React.useContext(CoopContext), foeKey = React.useId();
 	const [prey, setPrey] = useState<Prey>();
 	const [holding, setHolding] = useState(false);
 	const [end, setEnd] = useState<{ x: number; h: number; /** how much lower than that it is seen */ sag: number; face: number; flees?: boolean } | "gone">();
@@ -74,6 +79,7 @@ export function Floater({ stage, flank, portal, hover, delay, march = MARCH_MS, 
 		now.current = { ...now.current, end: next, holding: false };
 		setHolding(false);
 		setEnd(next);
+		if (how === "shot" && coop?.role === "host") coop.fell(foeKey);
 		if (how === "shot") { slain?.("flyer", at.x); emitFx({ t: "foeDown", x: at.x, big: false }); }
 	};
 
@@ -135,10 +141,10 @@ export function Floater({ stage, flank, portal, hover, delay, march = MARCH_MS, 
 		if (sweep.kind === "gust" ? Math.abs(at.x - sweep.x) <= (sweep.reach ?? GUST_REACH) : at.h < LOW && (at.x - sweep.x) * (at.x - sweep.to) <= 0) { pulse.hit(); settle.current("shot"); }
 	}, [sweep, stage]);
 	// the archers see it all the way; the sword reaches it only while it is down among the people
-	const foes = React.useContext(FoesContext), foeKey = React.useId();
+	const foes = React.useContext(FoesContext);
 	useEffect(() => {
 		if (!foes || (stage !== "attack" && stage !== "walk") || end) return;
-		foes.set(foeKey, { kind: "flyer", at: () => { const at = place(); return start.value && at.h < LOW ? at.x : null; }, air: () => place(),
+		foes.set(foeKey, { kind: "flyer", look: () => [(start.value ? floatAt(plan.current, campNow() - start.value).face : hover > portal ? 1 : -1) < 0 ? -1 : 1, now.current.holding ? "loot" : now.current.prey ? "dive" : "walk", 0, 0], at: () => { const at = place(); return start.value && at.h < LOW ? at.x : null; }, air: () => place(),
 			urgent: () => now.current.holding, left: () => hpOf("flyer", level) - wounds.current, hurt: n => { if (n > 0) pulse.hit(); if ((wounds.current += n) >= hpOf("flyer", level)) settle.current("shot"); } });
 		return () => { foes.delete(foeKey); };
 	}, [foes, foeKey, stage, end]);

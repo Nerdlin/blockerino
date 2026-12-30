@@ -14,14 +14,15 @@ uniform vec4 uColors[${CAVE_LAMPS}];
 uniform float uCount;
 
 // only what is bright enough leaves a column in the water
-vec3 bright(float x, float y) {
-	vec3 s = at(uScene, vec2(x, max(0.0, y))).rgb;
+vec3 bright(float hx, float hy) {
+	vec3 s = atHi(uScene, vec2(hx, max(0.0, floor(hy)))).rgb;
 	return s * smoothstep(0.30, 0.85, max(s.r, max(s.g, s.b)));
 }
 
 void main() {
-	vec2 p = pixel();
-	if (p.y < uLine) { finalColor = vec4(at(uScene, p).rgb, 1.0); return; }
+	vec2 hp = hiPixel();
+	vec2 p = floor(hp / RES);
+	if (p.y < uLine) { finalColor = vec4(atHi(uScene, hp).rgb, 1.0); return; }
 	float k = p.y - uLine;
 	float depth = clamp(k / max(1.0, uBottom - uLine), 0.0, 1.0);
 	// patterns in sixths of a cell
@@ -29,15 +30,16 @@ void main() {
 	float row = down / (1.0 + depth * 1.5);
 	float wave = sin(row * 0.92 - uTime * 1.1 + x * 0.015) + 0.5 * sin(row * 2.3 + uTime * 0.7 - x * 0.041);
 	float shift = floor((0.5 + 2.6 * depth) * PIX * wave + 0.5);
-	float up = floor(k * 1.4 + k * down * 0.022 + 1.0);
-	float sx = clamp(p.x + shift, 0.0, SIZE.x - 1.0);
-	vec3 mirror = at(uScene, vec2(sx, max(0.0, uLine - up))).rgb;
+	float hk = hp.y - uLine * RES;
+	float hup = floor(hk * 1.4 + hk * down * 0.022 + 1.0);
+	float hsx = clamp(hp.x + shift * RES, 0.0, HIRES.x - 1.0);
+	vec3 mirror = atHi(uScene, vec2(hsx, max(0.0, uLine * RES - hup))).rgb;
 	vec3 deep = mix(vec3(0.030, 0.014, 0.055), vec3(0.012, 0.006, 0.026), depth);
 	vec3 c = mix(mirror, deep, mix(0.28, 0.74, depth));
 
 	// columns of colour, torn across by the ripples
-	float cx = clamp(p.x + shift * 2.0, 0.0, SIZE.x - 1.0);
-	vec3 column = max(max(bright(cx, uLine - 26.0 * PIX), bright(cx, uLine - 54.0 * PIX)), max(bright(cx, uLine - 88.0 * PIX), bright(cx, uLine - 128.0 * PIX)));
+	float hcx = clamp(hp.x + shift * 2.0 * RES, 0.0, HIRES.x - 1.0);
+	vec3 column = max(max(bright(hcx, (uLine - 26.0 * PIX) * RES), bright(hcx, (uLine - 54.0 * PIX) * RES)), max(bright(hcx, (uLine - 88.0 * PIX) * RES), bright(hcx, (uLine - 128.0 * PIX) * RES)));
 	float torn = 0.22 + 0.78 * step(0.46, noise(vec2(x * 0.05, row * 0.9 - uTime * 1.5)));
 	float tall = max(column.r, max(column.g, column.b));
 	if (tall > 0.0) c += column * ((tall * torn * (0.62 - 0.34 * depth)) / tall);

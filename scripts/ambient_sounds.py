@@ -18,9 +18,16 @@ def level(x, rms, peak=-3.0):
     """to `rms` decibels; what sticks out is bent and not cut"""
     y = x * 10 ** (rms / 20) / np.sqrt((x ** 2).mean()); top = 10 ** (peak / 20)
     return np.tanh(y / top) * top
+def even(x, most=2.4):
+    """drops that knock far louder than the rest come back with every turn of a loop and are heard as its seam: they are held down to `most` times the usual"""
+    n = RATE // 200; high = np.abs(np.diff(x, prepend=x[0])); e = np.array([high[i:i + n].max() for i in range(0, len(x) - n, n)])
+    g = np.minimum(1, most * np.median(e) / np.maximum(e, 1e-9)); g = np.minimum(np.minimum(g, np.roll(g, 1)), np.roll(g, -1))
+    return x * np.interp(np.arange(len(x)), np.arange(len(g)) * n + n / 2, g)
 def loop(name, a, b, rms, *filters, blend=1.2):
     """seconds a..b: the end runs over into the beginning"""
-    x = load(name, *filters)[int(a * RATE):int(b * RATE)]; n = int(blend * RATE); u = np.linspace(0, np.pi / 2, n)
+    x = load(name, *filters)[int(a * RATE):int(b * RATE)]
+    if name.startswith("rain"): x = even(x)
+    n = int(blend * RATE); u = np.linspace(0, np.pi / 2, n)
     y = x[:-n].copy(); y[:n] = y[:n] * np.sin(u) + x[-n:] * np.cos(u)
     y = level(y, rms); e = int(EDGE * RATE)
     return np.concatenate([y[-e:], y, y[:e]]), len(y) / RATE
@@ -35,7 +42,7 @@ if __name__ == "__main__":
         raw = mp3(x, kbps); lines.append(f'\t{key}: {{ long: {long:.4f}, raw: "{base64.b64encode(raw).decode()}" }},'); print(key, f"{len(x) / RATE:.1f} s", len(raw) // 1024, "KB")
     for key, args in {
         "birds": ("day1", 0, 22, -24, "highpass=f=250"), "shore": ("shore1", 10.8, 22, -24, "highpass=f=90", "adeclick=w=45:o=75", "lowpass=f=5900"), "crickets": ("night1", 10, 21.8, -30, "highpass=f=300"),
-        "portal": ("portal1", 4.5, 14, -22, "highpass=f=45"), "rainfall": ("rain1", 0, 16, -24, "highpass=f=150"), "hearth": ("fire1", 0, 14, -26, "highpass=f=80"),
+        "portal": ("portal1", 4.5, 14, -22, "highpass=f=45"), "rainfall": ("rain1", 0, 16, -24, "highpass=f=150", "adeclick=w=45:o=75:t=2"), "hearth": ("fire1", 0, 14, -26, "highpass=f=80"),
     }.items(): put(key, *loop(*args))
     put("owl", cry("night1", 5.4, 10, -22, "highpass=f=200", "lowpass=f=1500", fade=.5))
     put("gull", cry("shore1", 1.3, 2.78, -25, "highpass=f=500", "lowpass=f=6200"))

@@ -16,8 +16,9 @@ uniform vec4 uMix;     // lost at the bank, lost at the bottom, length of a dash
 uniform vec4 uTorch;   // the column of the rider's torch and how brightly it burns; red mist and signed wind
 
 void main() {
-	vec2 p = pixel();
-	if (p.y < uLine) { finalColor = vec4(at(uScene, p).rgb, 1.0); return; }
+	vec2 hp = hiPixel();
+	vec2 p = floor(hp / RES);
+	if (p.y < uLine) { finalColor = vec4(atHi(uScene, hp).rgb, 1.0); return; }
 	float k = p.y - uLine;
 	float depth = clamp(k / max(1.0, uBottom - uLine), 0.0, 1.0);
 
@@ -28,8 +29,9 @@ void main() {
 	float swell = sin(k * .32 - uTime * 2.1 + (p.x + uCamera) * .012);
 	shift += floor(.5 + swell * uTorch.w * (0.6 + 1.6 * depth) * (1.0 + .45 * step(p.x, uShore)));
 	// where the water is deeper than the sky is high the picture turns back, or its first row would run down in smears
-	vec2 q = vec2(clamp(p.x + shift, 0.0, SIZE.x - 1.0), abs(uLine - floor(k * uMirror.z) - 1.0));
-	vec3 mirror = at(uScene, q).rgb;
+	float hk = hp.y - uLine * RES;
+	vec2 hq = vec2(clamp(hp.x + shift * RES, 0.0, HIRES.x - 1.0), clamp(abs(uLine * RES - floor(hk * uMirror.z) - 1.0), 0.0, HIRES.y - 1.0));
+	vec3 mirror = atHi(uScene, hq).rgb;
 	// no sky gets down to the water under the roof of the wood
 	float roof = texture(uColumns, vec2((p.x + 0.5) / SIZE.x, 0.25)).r;
 	vec3 c = mix(mirror, uDeep * (1.0 - 0.4 * roof), mix(uMix.x, min(.95, uMix.y + .12), depth * (.7 + .3 * depth)));

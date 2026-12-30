@@ -61,9 +61,12 @@ it("grow heavier with the nights and with every island, but never flood the fiel
 it("make a red moon a raid of its own, and give a quiet night after it", () => {
 	expect([6, 7, 8].map(moonForNight)).toEqual(["ordinary", "blood", "rest"]);
 	const red = night(1, 6, "blood");
-	expect(weight(red)).toBeGreaterThan(weight(night(1, 6)) * 1.8);
+	expect(weight(red)).toBeGreaterThan(weight(night(1, 6)) * 1.5);
 	expect(red.west.length && red.east.length).toBeTruthy();
-	expect(all(red)).toContain("brute");
+	// the first one of a campaign is masks alone, the second brings the great ones
+	expect(all(red)).toContain("mask");
+	for (const kind of ["brute", "flyer", "hunter"]) expect(all(red)).not.toContain(kind);
+	expect(all(night(1, 14, "blood"))).toContain("brute");
 	expect(all(night(1, 7, "rest"))).toEqual([]);
 });
 
@@ -215,4 +218,31 @@ it("is stronger the longer he stays, on the island and in the world", () => {
 	expect(menace(on(1, 0))).toBe(1);
 	expect(menace(on(1, 5))).toBeGreaterThan(menace(on(1, 4)));
 	expect(menace(on(5, 0))).toBeGreaterThan(menace(on(1, 5)));
+});
+
+describe("a common village", () => {
+	/** blows it takes to lay all of them down */
+	const strength = (p: Party) => [...p.west, ...p.east].reduce((sum, kind) => sum + hpOf(kind, p.level), 0);
+	const night = (here: number, riders: number, moon: "ordinary" | "blood" = "ordinary", island = 1) => raidParty({ ...freshFront, island, here, days: here }, moon, riders);
+	it("is as before for one rider", () => {
+		for (const here of [0, 5, 9, 14]) expect(night(here, 1)).toEqual(raidParty({ ...freshFront, here, days: here }, "ordinary"));
+	});
+	it("grows with every rider: a little for two, about twice as much for four", () => {
+		for (const [island, here, moon] of [[1, 5, "ordinary"], [1, 6, "blood"], [1, 9, "ordinary"], [1, 13, "blood"], [2, 8, "ordinary"], [3, 8, "ordinary"], [4, 9, "ordinary"], [5, 12, "blood"]] as const) {
+			const by = [1, 2, 3, 4].map((n) => strength(night(here, n, moon, island))), told = [island, here, moon, ...by].join();
+			for (let i = 1; i < 4; i++) expect([told, by[i] > by[i - 1]]).toEqual([told, true]);
+			expect([told, by[1] / by[0] < 1.7, by[3] / by[0] > 1.45, by[3] / by[0] < 2.6]).toEqual([told, true, true, true]);
+		}
+	});
+	it("they come a little tougher, and never more of them than a phone can draw", () => {
+		expect([1, 2, 3, 4].map((n) => night(9, n).level - night(9, 1).level)).toEqual([0, 1, 2, 3]);
+		for (const island of [1, 3, 5]) for (const here of [6, 13, 25]) for (const moon of ["ordinary", "blood"] as const) {
+			const p = night(here, 4, moon, island);
+			expect(p.west.length + p.east.length).toBeLessThanOrEqual(28);
+		}
+		expect(night(9, 99)).toEqual(night(9, 4));
+	});
+	it("the first nights stay for learning, whoever is there", () => {
+		expect(night(0, 4).west.length + night(0, 4).east.length).toBeLessThanOrEqual(3);
+	});
 });

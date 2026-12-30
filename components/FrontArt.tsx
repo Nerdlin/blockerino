@@ -26,10 +26,10 @@ const art = {
 } as const;
 export type PropName = keyof typeof art;
 /** Grid pixels on the screen, when a man is `height` high: his sheet is drawn as it is and never brought to a size. */
-const pixelOf = (height: number) => height / SIZE.foot / GRID_PPC;
+const pixelOf = (height: number, ppc = GRID_PPC) => height / SIZE.foot / ppc;
 /** A sheet of the grid in a box as high as a man, his feet at its lower edge. */
 function Exact({ sheet, height, flip, children }: { sheet: PeopleSheet; height: number; flip?: boolean; children: React.ReactNode }) {
-	const k = pixelOf(height);
+	const k = pixelOf(height, sheet.ppc);
 	return <View style={{ width: sheet.w * k, height: sheet.h * k, marginTop: height - sheet.h * k, overflow: "hidden", transform: [{ scaleX: flip ? -1 : 1 }] }}>{children}</View>;
 }
 /** how high each was asked for before it was drawn one to one, cells: tells the size of a cell to whoever does not pass it */
@@ -42,7 +42,7 @@ export function FrontArt({ name, height, scale, flip = false }: { name: PropName
 	}
 	const exact = GRID_FOLK["rest-" + name] ?? GRID_FOLK[name];
 	if (exact) {
-		const k = pixelOf(height);
+		const k = pixelOf(height, exact.ppc);
 		return <Exact sheet={exact} height={height} flip={flip}><Image source={exact.src} resizeMode="stretch" style={{ position: "absolute", left: 0, top: 0, width: exact.w * exact.frames * k, height: exact.h * k, imageRendering: "pixelated" } as object} /></Exact>;
 	}
 	const [x, y, w, h] = art[name];
@@ -66,7 +66,7 @@ export function MarchArt(props: March) {
 /** ms of a blow, of a turn of the legs where nobody says how fast he goes, and of a breath */
 const BLOW_MS = 710, TURN_MS = 670, BREATH_MS = 2600;
 function Step({ sheet, height, still = false, thrust = false, run = false, quiet = false, once, travel }: March & { sheet: PeopleSheet }) {
-	const phase = useSharedValue(0), from = useSharedValue<number | undefined>(undefined), k = pixelOf(height);
+	const phase = useSharedValue(0), from = useSharedValue<number | undefined>(undefined), k = pixelOf(height, sheet.ppc);
 	const follows = !!travel && !still && !thrust;
 	React.useEffect(() => {
 		phase.value = 0;

@@ -1,8 +1,8 @@
 import { DAY_MS, GOLDEN_MS, MARCH_MS } from "@/constants/CampClock";
-import { CELL, DENSITY, PIX, px } from "./grid";
+import { CELL, DENSITY, PIX, px, RES } from "./grid";
 import type { SelOut } from "./selout";
 
-export { CELL, DENSITY, PIX, px };
+export { CELL, DENSITY, PIX, px, RES };
 
 // Every number worth tuning in the Siege renderer. Lengths are pixels of the canvas unless a name says "cells";
 // times are seconds; colours are 0xRRGGBB.
@@ -35,13 +35,13 @@ export const SIEGE_CONFIG = {
 	air: {
 		haze: { forest: 0.32, back: 0.085 },
 		/** the haze is thicker or thinner with the fog of the hour: 0 not at all, 1 fully */ withFog: 0.35,
-		rich: { forest: 0.74, back: 0.94, build: 1.06, fire: 1, units: 1.1, hero: 1.12, front: 1.12, bank: 1.04 },
+		rich: { forest: 0.74, back: 0.94, build: 1.06, fire: 1, units: 1.1, hero: 1.12, front: 1.12, bank: 1.04, ui: 1 },
 		/** layers this rich or richer move towards `warmRich` under dusk light */ warmFrom: 1.1, warmRich: 0.88,
 	},
 	/** The deep wood: how much darker the sky and the far trees, the trees by the road, and the road itself; the light that falls through; the mist. */
 	woods: { sky: 0.27, trees: 0.18, road: 0.21, /** over how many pixels round the rider the wood has to stand before it is dark enough for a torch */ gloom: px(90), shafts: 0.24, moonShafts: 0.08, mist: 0.42, /** seconds for the trees of a new glade to go */ fade: 2.4 },
 	/** Things behind the road are a little darker than things on it. */
-	depth: { forest: 1, back: 0.8, build: 1, fire: 1, units: 1, hero: 1, front: 1, bank: 1 },
+	depth: { forest: 1, back: 0.8, build: 1, fire: 1, units: 1, hero: 1, front: 1, bank: 1, ui: 1 },
 	/** Spring camera: cells ahead of the rider at rest and at full gallop. */
 	camera: { /** the camera that watches a place */ stiffness: 26, damping: 10.2, /** the view past the rider */ leadStiffness: 14, leadDamping: 7.5, leadRest: 2.5, leadPerSpeed: 0.62, leadMax: 9, /** of the width in view */ leadShare: 0.22 },
 	/** Multiplies the light and the haze of every hour. */
@@ -263,5 +263,5 @@ export type SkyId = keyof typeof SIEGE_CONFIG.skies.list;
 export type LightKind = keyof typeof SIEGE_CONFIG.light.kinds;
 
 /** Depth order of the scene, back to front. The sky, the mountains and the far forests are one shader behind all of these. */
-export const LAYERS = ["forest", "back", "build", "fire", "units", "hero", "front", "bank"] as const;
+export const LAYERS = ["forest", "back", "build", "fire", "units", "hero", "front", "bank", "ui"] as const;
 export type LayerId = (typeof LAYERS)[number];

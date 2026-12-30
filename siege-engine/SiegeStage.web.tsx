@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { Image, PixelRatio, View, type ImageSourcePropType } from "react-native";
 import { FOREST_ART } from "@/components/camp/Wood";
-import { SIEGE_CONFIG } from "./config";
+import { RES, SIEGE_CONFIG } from "./config";
 import { curtain as raiseCurtain } from "./fx";
 import type { SiegeEngine } from "./engine";
 import type { SiegeStageProps } from "./SiegeStage";
@@ -45,10 +45,19 @@ export function useSiegeEngine(wanted: boolean): boolean {
 
 const uri = (source: ImageSourcePropType) => Image.resolveAssetSource?.(source as number)?.uri ?? (source as { uri?: string }).uri ?? "";
 
-export function SiegeStage({ width, height, zoom, scale, world, children }: SiegeStageProps) {
+export function SiegeStage({ hubHidden = false, width, height, zoom, scale, world, children }: SiegeStageProps) {
 	const host = useRef<View>(null);
 	const frame = useRef<View>(null);
 	const engine = useRef<SiegeEngine | null>(null);
+	// One gate for native visibility, hub tabs and browser intersection. Stopping
+	// the engine releases only world effects. The music seat below stays mounted.
+	const covered = useRef(hubHidden);
+	const seen = useRef(true);
+	useLayoutEffect(() => {
+		covered.current = hubHidden;
+		if (hubHidden) engine.current?.stop();
+		else if (seen.current) engine.current?.start();
+	}, [hubHidden]);
 	const latest = useRef({ world, scale });
 	latest.current = { world, scale };
 
@@ -59,8 +68,8 @@ export function SiegeStage({ width, height, zoom, scale, world, children }: Sieg
 		let curtain: ReturnType<typeof setInterval> | undefined;
 		// a canvas of its own for every engine: a released context cannot be used again
 		const canvas = document.createElement("canvas");
-		canvas.width = SIEGE_CONFIG.view.width;
-		canvas.height = SIEGE_CONFIG.view.height;
+		canvas.width = SIEGE_CONFIG.view.width * RES;
+		canvas.height = SIEGE_CONFIG.view.height * RES;
 		canvas.setAttribute("aria-hidden", "true");
 		canvas.style.cssText = "display:block;width:100%;height:100%;image-rendering:pixelated;pointer-events:none;opacity:0;transition:opacity .35s";
 		(frame.current as unknown as HTMLElement).appendChild(canvas);
@@ -84,7 +93,7 @@ export function SiegeStage({ width, height, zoom, scale, world, children }: Sieg
 				engine.current = ready;
 				// for the console and the browser checks: document.querySelector("canvas").siege.stats
 				Object.assign(canvas, { siege: ready });
-				if (seen) ready.start();
+				if (seen.current && !covered.current) ready.start();
 				const since = Date.now();
 				curtain = setInterval(() => {
 					if (!ready.settled && Date.now() - since < 2500) return;
@@ -95,10 +104,9 @@ export function SiegeStage({ width, height, zoom, scale, world, children }: Sieg
 			})
 			.catch((error) => live && giveUp(error));
 		// a scene scrolled out of sight costs nothing
-		let seen = true;
 		const watcher = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver(([entry]) => {
-			seen = entry.isIntersecting;
-			if (seen) made?.start();
+			seen.current = entry.isIntersecting;
+			if (seen.current && !covered.current) made?.start();
 			else made?.stop();
 		});
 		watcher?.observe(canvas);
@@ -119,7 +127,12 @@ export function SiegeStage({ width, height, zoom, scale, world, children }: Sieg
 	useEffect(() => {
 		if (!heard) return;
 		const seat = {};
-		audio?.stay(seat);
+		audio?.stay(seat, () => {
+			if (!covered.current) return;
+			const { day, season, lost } = latest.current.world;
+			return { stage: day.stage, blood: day.blood || !!day.wrath, night: day.dark ? 1 : 0,
+				season, cave: !!day.cave, chase: 0, lost: !!lost };
+		});
 		return () => audio?.depart(seat);
 	}, [heard]);
 

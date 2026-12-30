@@ -3,6 +3,7 @@ import { campNow, setTimeout, clearTimeout, setInterval, clearInterval } from "@
 import React, { useContext, useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
+import { COMPANY } from "@/constants/Raids";
 import { BOLT_DAMAGE, boltReaches, FoesContext, SpellContext, STONE_REACH, SweepContext, wardPace, WardsContext } from "@/constants/CampFoes";
 import type { Flank } from "@/constants/CampWorld";
 import { COLOSSUS_HP, COLOSSUS_PACE, COLOSSUS_STANDS, FIST, freshGiant, giantPicture, phaseOf, SKILL_BLOW, SKILL_REACH, SKILL_STUN_MS, stepGiant, type Phase } from "@/constants/Colossus";
@@ -38,9 +39,9 @@ const Body = React.memo(function Body({ sheet, frame, phase, scale }: { sheet: S
  * with both fists; half way down his joints catch fire, he calls for help and strikes sooner. Everybody who fights raiders finds
  * him among them. `left` is what he bears as he sets out; what is left of it is told as it falls.
  */
-export function Colossus({ side, portal, gate, down, march, stage, left, blow, call, hurt, fell, contact, heroX, manual, pickup, scale, quiet }: {
+export function Colossus({ side, portal, gate, down, march, stage, left, riders = 1, blow, call, hurt, fell, contact, heroX, manual, pickup, scale, quiet }: {
 	side: Flank; portal: number; /** the wall he goes for, and whether there is none left */ gate: number; down: boolean; /** ms the raid takes to that wall */ march: number; stage: GreedStage;
-	left: number; /** both fists on the wall */ blow: (side: Flank, much: number) => void; /** his guests break out where he stands */ call: (x: number) => void; hurt: (left: number) => void; fell: (x: number) => void;
+	left: number; /** how many riders stand against him: he bears as much more as a raid is stronger for them */ riders?: number; /** both fists on the wall */ blow: (side: Flank, much: number) => void; /** his guests break out where he stands */ call: (x: number) => void; hurt: (left: number) => void; fell: (x: number) => void;
 	contact?: Contact; heroX: SharedValue<number>; manual?: SharedValue<number>; pickup?: () => void; scale: number; quiet: boolean;
 }) {
 	const out = side === "west" ? -1 : 1, way = -out as 1 | -1;
@@ -55,9 +56,14 @@ export function Colossus({ side, portal, gate, down, march, stage, left, blow, c
 	now.current = { gate, down, blow, call, hurt, fell, contact, spell, wards };
 	/** every blow comes through here */
 	const strike = useRef((_n: number) => {});
+	const part = useRef(0);
 	strike.current = (n) => {
 		if (hp.current <= 0 || stage === "away" || stage === "die") return;
-		hp.current = Math.max(0, hp.current - n);
+		// whole blows only: what is left of one waits for the next
+		part.current += n / (1 + COMPANY.strength * (riders - 1));
+		const whole = Math.floor(part.current + 1e-6);
+		part.current -= whole;
+		hp.current = Math.max(0, hp.current - whole);
 		now.current.hurt(hp.current);
 		if (n > 0) pulse.hit();
 		if (hp.current > 0) return;

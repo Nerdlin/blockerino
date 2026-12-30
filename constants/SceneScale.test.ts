@@ -1,5 +1,6 @@
 import {HERO_ITEMS,saddleOffset} from "./CampHero";
 import {STYLE_IDS,BUILDING_IDS} from "./Camp";
+import { GRID_FOLK } from "./GridFolk";
 import {PEOPLE} from "./CampPeople";
 import { FOLK, FOLK_LOOKS, FOLK_ROLES } from "./CampFolk";
 import { H, SIZE, buildingRows, folkHeight, riderPpc, towerFloor } from "./SceneScale";
@@ -50,8 +51,8 @@ function read(file:string){
 function silhouettes(file:string, side:number){
  const {data,width,height}=read(file);
  expect(height).toBe(side);
- expect(width).toBe(side*8);
- return Array.from({length:8},(_,i)=>{
+ const count=width/side;expect(Number.isInteger(count)).toBe(true);
+ return Array.from({length:count},(_,i)=>{
   let top=side,bottom=-1;
   for(let y=0;y<side;y++) for(let x=0;x<side;x++){
    if(data[(width*y+i*side+x)*4+3]<=48)continue;
@@ -76,8 +77,8 @@ it.each(FOLK_LOOKS)("keeps visible %s villagers within the foot scale across all
 it.each(["silver","fire","frost","void","toxic","sun"])("keeps the %s legend at rider height",look=>{
  const base="hero_legend_"+look;
  const frames=silhouettes("people-"+base,PEOPLE[base].h);
- // whole pixels: he is less than one off
- expect(Math.abs(Math.max(...frames.map(f=>f.height))-H*riderPpc(base))).toBeLessThan(1);
+ // a live gait lifts the antlers, the flames and the whole toad by up to three rows; a wrong scale would be twice as far off
+ expect(Math.abs(Math.max(...frames.map(f=>f.height))-H*riderPpc(base))).toBeLessThan(look==="silver"?1:3.5);
 });
 
 it.each(STYLE_IDS)("stands every %s building on its last row and knows how high it is",look=>{
@@ -120,4 +121,58 @@ it("keeps each custom rider layer in contact with every outfit during the gait",
    });
   }
  }
+});
+
+it.each(FOLK_LOOKS)("keeps %s hammer and scythe swings on the ground without sideways jumps", look => {
+	for (const action of ["hammer", "reap"]) {
+		const { width, height, data } = read("grid/" + look + "-" + action);
+		expect([width, height]).toEqual([512, 64]);
+		const centers = Array.from({ length: 8 }, (_, frame) => {
+			let sum = 0, count = 0, bottom = -1;
+			for (let y = 0; y < height; y++) for (let x = 0; x < height; x++) {
+				if (data[4 * (y * width + frame * height + x) + 3] <= 127) continue;
+				sum += x;
+				count++;
+				bottom = y;
+			}
+			expect(bottom).toBe(height - 1);
+			return sum / count;
+		});
+		centers.forEach((x, i) => expect(Math.abs(x - centers[(i + 1) % centers.length])).toBeLessThan(4));
+	}
+});
+
+it.each(["merchant", "knight", "squire", "spear"])("keeps %s on the same four-cell frame across poses", role => {
+	const actions = role === "merchant" ? [role] : [role + "-walk", role + "-run", role === "knight" ? "knight-attack" : role];
+	for (const key of ["rest-" + role, ...actions]) {
+		const sheet = GRID_FOLK[key]!;
+		const ppc = 16;
+		expect(sheet).toMatchObject({ w: 4 * ppc, h: 4 * ppc, frames: 8, ppc });
+		const file = (sheet.src as unknown as { testUri: string }).testUri.split("assets/camp/").pop()!;
+		if (key.endsWith("-run")) expect(file).toBe("grid/" + key + ".png");
+		for (const pose of silhouettes(file.replace(/\.png$/, ""), sheet.h)) {
+			expect(pose.gap).toBeLessThanOrEqual(key.endsWith("-run") ? 6 : 2);
+		}
+	}
+});
+
+it("keeps the dark fleck off the merchant's boot in every idle frame", () => {
+	const { width, data } = read("native-rest-merchant");
+	for (let i = 0; i < 8; i++) {
+		const at = (60 * width + 64 * i + 21) * 4;
+		expect(data[at + 3]).toBe(0);
+		expect(data[at + 7]).toBe(255);
+	}
+});
+
+it("does not hold the same Toxic gallop pose on both sides of the loop", () => {
+	const { w, h, frames } = PEOPLE.hero_legend_toxic_run;
+	const { data, width, height } = read("people-hero_legend_toxic_run");
+	expect([width, height]).toEqual([w * frames, h]);
+	const same = Array.from({ length: h }, (_, y) => {
+		const offset = y * width * 4;
+		const last = offset + (frames - 1) * w * 4;
+		return data.subarray(offset, offset + w * 4).equals(data.subarray(last, last + w * 4));
+	});
+	expect(same.every(Boolean)).toBe(false);
 });

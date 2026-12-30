@@ -1,6 +1,7 @@
-import { FOLK_RUN, FOOT_STRIDE, RUN_STRIDE, RUN_TURNS, TURNS, legPhase, footStride, runs, strideAt, strideOf } from "./Stride";
+import { RUN_LENGTH, FOLK_RUN, FOOT_STRIDE, RUN_STRIDE, RUN_TURNS, TURNS, legPhase, footStride, runs, strideAt, strideOf } from "./Stride";
 import { deerPhase } from "./Deer";
-import { HERO_RUN } from "./CampWorld";
+import { HERO_RUN, HERO_TROT } from "./CampWorld";
+import { PEOPLE } from "./CampPeople";
 
 test("at a walking pace the step is the drawn one, so the feet stand still on the ground", () => {
 	expect(strideAt(FOOT_STRIDE, 1.5, TURNS.foot)).toBe(FOOT_STRIDE);
@@ -43,6 +44,22 @@ test("a deer carries the same phase when it breaks into a run", () => {
 });
 
 test("a legend and a mount have legs of their own", () => {
-	expect(strideOf("hero_legend_silver")).toEqual(strideOf("hero_legend_fire"));
+	expect(strideOf("hero_legend_silver")).toEqual({ walk: 3.05, run: 6.6 });
+	for (const legend of ["fire", "frost", "sun", "void", "toxic"]) {
+		const stride = strideOf("hero_legend_" + legend);
+		// one leap to a sheet: they all gallop at one pace, and at a trot their legs open wider than the Monarch's
+		expect(stride.run).toBe(6.6);
+		expect(stride.walk).toBeGreaterThan(3.05);
+		const pictures = (HERO_TROT / strideAt(stride.walk, HERO_TROT, TURNS.walk)) * PEOPLE["hero_legend_" + legend].frames;
+		expect(pictures).toBeGreaterThan(6);
+		expect(pictures).toBeLessThan(11);
+		for (const suffix of ["_run", "_idle"]) expect(strideOf("hero_legend_" + legend + suffix)).toEqual(stride);
+		expect(strideOf("hero_graze_legend_" + legend)).toEqual(stride);
+	}
+	expect(strideOf("hero_mount_griffin_flap")).toEqual(strideOf("hero_mount_griffin"));
+	for (const length of Object.values(RUN_LENGTH)) {
+		expect(footStride(FOLK_RUN, true, length)).toBeCloseTo(length);
+		expect(footStride(1.5, true, length)).toBe(FOOT_STRIDE);
+	}
 	expect(strideOf("hero_legend_silver").run).toBeGreaterThan(strideOf("hero_mount_wolf").run);
 });

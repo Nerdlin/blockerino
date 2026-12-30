@@ -8,6 +8,8 @@ export const CELL = 8;
  * keeps its size in the world when the grid gets finer, and only gains detail.
  */
 export const PIX = CELL / 6;
+/** Physical-to-logical backing-store multiplier. */
+export const RES = 2;
 /** A length of so many sixths of a cell in whole pixels of the grid. */
 export const px = (sixths: number) => Math.round(sixths * PIX);
 /** Pixels to a cell in the sheets of the forest and its ground (scripts/forest-art.py), which the engine reads for itself. */

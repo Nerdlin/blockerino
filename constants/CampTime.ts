@@ -129,6 +129,14 @@ function set(next: boolean) {
 	listeners.forEach((listener) => listener(next));
 }
 
+/** Sets the clock of the island to another one's: the guest of a camp for two lives by the hour of his host. */
+export function alignCampClock(now: number, slack = 0) {
+	const g = globalThis as Shared, lost = (g.__campStopped ?? Date.now()) - now;
+	if (Math.abs(lost - (g.__campLost ?? 0)) <= slack) return;
+	share(g.__campStopped, lost);
+	if (!stopped) for (const [id, timer] of timers) { globalThis.clearTimeout(timer.handle); arm(id, timer); }
+}
+
 /** Why it stands still: it goes on when none of these is left. */
 const reasons = new Set<string>();
 /** A scene of the camp itself (constants/Cutscene.ts) stops the hour, or slows it, but the sea and the music go on. */
@@ -140,9 +148,18 @@ export function onCampHush(listener: (hushed: boolean) => void): () => void {
 	hushers.add(listener);
 	return () => void hushers.delete(listener);
 }
+/** Somebody rides with him: a click into another window does not stop the camp of the other. */
+let company = false;
+/** The game is put away here, whatever else holds the hour. */
+export const campAway = () => reasons.has("away") || reasons.has("app");
+export function campInCompany(on: boolean) {
+	company = on;
+	settle();
+}
 function settle() {
-	set(scenes > 0 && reasons.size > 0);
-	const next = scenes > 0 && [...reasons].some((reason) => !HEARD.has(reason));
+	const held = [...reasons].filter((reason) => !(company && reason === "blur"));
+	set(scenes > 0 && held.length > 0);
+	const next = scenes > 0 && held.some((reason) => !HEARD.has(reason));
 	if (next === hushed) return;
 	hushed = next;
 	hushers.forEach((listener) => listener(next));

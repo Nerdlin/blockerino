@@ -6,7 +6,7 @@ import React, { useEffect } from "react";
 import { View } from "react-native";
 import { Sage } from "../CampExpedition";
 import Svg, { Rect } from "react-native-svg";
-import Animated, { Easing, cancelAnimation, useAnimatedStyle, useFrameCallback, useSharedValue, withRepeat, withTiming, type SharedValue } from "react-native-reanimated";
+import Animated, { Easing, cancelAnimation, useAnimatedStyle, useDerivedValue, useFrameCallback, useSharedValue, withRepeat, withTiming, type SharedValue } from "react-native-reanimated";
 import { chewDuration, grazingFrame } from "@/constants/Grazing";
 import { saddleOffset } from "@/constants/CampHero";
 import { strideAt, strideOf, TURNS } from "@/constants/Stride";
@@ -21,16 +21,17 @@ import { heroBlink, heroKnock } from "./HeroLoot";
 /** one beat of the griffin's wings */
 const FLAP_MS = 620;
 /** the walking frame lies so many pixels inside the wider one of the beat */
-const FLAP_AT = [8, 13] as const;
-// rows of a legend's sheet that are the crown, and the hair that covers the clipped head: pixels of the king's own sheet, 48 rows high
-const CROWN_ROWS = 10, KING_ROWS = 48;
-const HAIR = [[21, 8, 4, 1, "#2A1620"], [20, 9, 5, 1, "#7A4430"]] as const;
+const FLAP_AT = [12, 20] as const;
+// rows of a legend's sheet that are the crown, and the hair that covers the clipped head: pixels of the king's own sheet, 76 rows high
+const CROWN_ROWS = 16, KING_ROWS = 76;
+const HAIR = [[34, 13, 5, 1, "#2A1620"], [33, 14, 7, 1, "#7A4430"], [32, 15, 9, 1, "#5C3128"]] as const;
 
 /**
  * The monarch riding the camp: his place is `x` (cells), driven from outside so the camera can follow him as it does in Kingdom Two Crowns.
  * He faces the way he goes and his gait follows the ground covered.
  */
-export function Rider({ eating = false, flap = 0, guide, uncrowned, passenger, quiet = false, sprite, scale, x, gallop, fighting }: { /** the mount has its head down in the grass */ eating?: boolean; /** the griffin beats his wings: changes with every beat */ flap?: number; guide?:Guide; uncrowned?: boolean; passenger?: boolean; quiet?: boolean; sprite: string[]; scale: number; x: SharedValue<number>; gallop: SharedValue<number>; fighting: boolean }) {
+export function Rider({ peer = false, eating = false, flap = 0, guide, uncrowned, passenger, quiet = false, sprite, scale, x, gallop, fighting }: { /** the other rider of a camp for two: the renderer's spring and the blows on this one are not his */ peer?: boolean; /** the mount has its head down in the grass */ eating?: boolean; /** the griffin beats his wings: changes with every beat */ flap?: number; guide?:Guide; uncrowned?: boolean; passenger?: boolean; quiet?: boolean; sprite: string[]; scale: number; x: SharedValue<number>; gallop: SharedValue<number>; fighting: boolean }) {
+	const tag: typeof siegeTag = peer ? () => ({}) : siegeTag;
 	const [beating, setBeating] = React.useState(false);
 	useEffect(() => {
 		if (!flap || quiet) return;
@@ -75,15 +76,16 @@ export function Rider({ eating = false, flap = 0, guide, uncrowned, passenger, q
 	const moving = useSharedValue(false);
  const lastMotion=useSharedValue(-100);
 	const idleFrame = useSharedValue(0);
-	const silver = sprite[0] === "hero_legend_silver";
+	const idle = !quiet && PEOPLE[sprite[0] + "_idle"];
 	// a mount with a sheet of its rest breathes and switches its tail; the rider on it keeps still
 	const breathes = GRID_FOLK[sprite[0].replace("hero_mount_", "mount-idle-")];
 	const engine = useSiegeEngineOn();
 	useEffect(() => {
+		idleFrame.value = 0;
 		if (quiet) return;
-		idleFrame.value = withRepeat(withTiming(7.49, { duration: silver ? 1280 : breathes ? 2000 : 2600, easing: Easing.linear }), -1, false);
+		idleFrame.value = withRepeat(withTiming(7.99, { duration: idle ? 1280 : breathes ? 2000 : 2600, easing: Easing.linear }), -1, false);
 		return () => cancelAnimation(idleFrame);
-	}, [idleFrame, silver, breathes, quiet]);
+	}, [idleFrame, idle, breathes, quiet]);
 	useFrameCallback(({timestamp}) => {
 		if (chewing) {
 			if (!lowered.value) lowered.value = timestamp;
@@ -106,17 +108,19 @@ export function Rider({ eating = false, flap = 0, guide, uncrowned, passenger, q
 		if (run) runFrame.value = walking ? Math.floor(turns.value % 1 * run.frames) % run.frames : 0;
 		const facing = fighting && !walking ? (x.value < CORE_X + 32 ? -1 : 1) : dir.value;
 		// struck: thrown a little and blinking while he cannot be struck again
-		return { opacity: heroBlink.value, transform: [{ translateX: (x.value + heroKnock.value - sheet.w / (sheet.ppc ?? 6) / 2) * scale }, { scaleX: facing < 0 ? -1 : 1 }] };
+		return { opacity: peer ? 1 : heroBlink.value, transform: [{ translateX: (x.value + (peer ? 0 : heroKnock.value) - sheet.w / (sheet.ppc ?? 6) / 2) * scale }, { scaleX: facing < 0 ? -1 : 1 }] };
 	});
 	const walkStyle = useAnimatedStyle(() => ({
 		transformOrigin: "50% 100%",
 		// a breath takes one row out of him: nothing of the picture is ever squeezed
-		transform: [{ scaleY: moving.value || silver || breathes || idleFrame.value < 4.2 ? 1 : 1 - 1 / sheet.h }],
-		opacity: wings || ((silver || breathes || meal) && !moving.value) || (run && moving.value && gallop.value > 0) ? 0 : 1 }));
-	const runStyle = useAnimatedStyle(() => ({ opacity: moving.value && gallop.value > 0 ? 1 : 0 }));
-	const idleStyle = useAnimatedStyle(() => ({ opacity: moving.value || meal ? 0 : 1 }));
-	const mealStyle = useAnimatedStyle(() => ({ opacity: moving.value ? 0 : 1 }));
+		transform: [{ scaleY: quiet || moving.value || idle || breathes || idleFrame.value < 4.2 ? 1 : 1 - 1 / sheet.h }],
+		opacity: wings || ((idle || breathes || meal) && !moving.value) || (run && moving.value && gallop.value > 0) ? 0 : 1 }));
+	const runStyle = useAnimatedStyle(() => ({ opacity: !wings && moving.value && gallop.value > 0 ? 1 : 0 }));
+	const idleStyle = useAnimatedStyle(() => ({ opacity: wings || moving.value || meal ? 0 : 1 }));
+	const mealStyle = useAnimatedStyle(() => ({ opacity: wings || moving.value ? 0 : 1 }));
 	const saddle = useSharedValue(0);
+	const flapPose = useDerivedValue(() => Math.floor(flapFrame.value));
+	const idlePose = useDerivedValue(() => Math.floor(idleFrame.value));
 	const ppc = sheet.ppc ?? 6;
 	const w = sheet.w / ppc;
 	const h = sheet.h / ppc;
@@ -129,43 +133,43 @@ export function Rider({ eating = false, flap = 0, guide, uncrowned, passenger, q
 			</View>}
 			<View style={{ height: h * scale - trim, marginTop: trim, overflow: trim ? "hidden" : "visible" }}>
 			<View style={{top: -trim}}>
-			<Animated.View {...siegeTag({ siege: "hero-walk" })} style={walkStyle}>
+			<Animated.View {...tag({ siege: "hero-walk" })} style={walkStyle}>
 				{layers.map((layer, i) => (
 					<View key={i} style={i === 0 ? undefined : [styles.layer,{top: saddleOffset(sprite[0])*scale/ppc}]}>
 						<SheetView full sheet={layer} scale={scale} frame={frame} />
 					</View>
 				))}
 			</Animated.View>
-			{wings && <View testID="hero-flap" {...siegeTag({ siege: "hero-flap" })} style={styles.layer}>
+			{wings && <View testID="hero-flap" {...tag({ siege: "hero-flap" })} style={styles.layer}>
 				{layers.map((layer, i) => (
 					<View key={i} style={i === 0 ? { marginLeft: -FLAP_AT[0] * scale / ppc, marginTop: -FLAP_AT[1] * scale / ppc } : [styles.layer,{top: saddleOffset(sprite[0])*scale/ppc}]}>
-						<SheetView full sheet={!i ? { ...wings, ppc } : layer} scale={scale} frame={i ? saddle : flapFrame} />
+						<SheetView full sheet={!i ? { ...wings, ppc } : layer} scale={scale} frame={i ? saddle : flapPose} />
 					</View>
 				))}
 			</View>}
-			{meal && <Animated.View testID="hero-graze" {...siegeTag({ siege: "hero-graze" })} style={[styles.layer, mealStyle]}>
+			{meal && <Animated.View testID="hero-graze" {...tag({ siege: "hero-graze" })} style={[styles.layer, mealStyle]}>
 				{layers.map((layer, i) => (
 					<View key={i} style={i === 0 ? undefined : [styles.layer,{top: saddleOffset(sprite[0])*scale/ppc}]}>
 						<SheetView full sheet={!i ? { ...meal, ppc } : layer} scale={scale} frame={i ? saddle : bite} />
 					</View>
 				))}
 			</Animated.View>}
-			{run && <Animated.View {...siegeTag({ siege: "hero-run" })} style={[styles.layer, runStyle]}>
+			{run && <Animated.View {...tag({ siege: "hero-run" })} style={[styles.layer, runStyle]}>
 				{gallops.map((layer, i) => (
 					<View key={i} style={i === 0 ? undefined : [styles.layer,{top: saddleOffset(sprite[0])*scale/ppc}]}>
 						<SheetView full sheet={{...layer,ppc}} scale={scale} frame={runFrame} />
 					</View>
 				))}
 			</Animated.View>}
-			{breathes && <Animated.View testID="hero-breathes" {...siegeTag({ siege: "hero-idle" })} style={[styles.layer, idleStyle]}>
+			{breathes && <Animated.View testID="hero-breathes" {...tag({ siege: "hero-idle" })} style={[styles.layer, idleStyle]}>
 				{layers.map((layer, i) => (
 					<View key={i} style={i === 0 ? undefined : [styles.layer,{top: saddleOffset(sprite[0])*scale/ppc}]}>
-						<SheetView full sheet={!i ? { ...breathes, ppc } : layer} scale={scale} frame={i ? saddle : idleFrame} />
+						<SheetView full sheet={!i ? { ...breathes, ppc } : layer} scale={scale} frame={i ? saddle : idlePose} />
 					</View>
 				))}
 			</Animated.View>}
-			{silver && <Animated.View {...siegeTag({ siege: "hero-idle" })} style={[styles.layer, idleStyle]}>
-				<SheetView full sheet={{ ...sheet, src: require("../../assets/camp/people-hero_legend_silver_idle.png") }} scale={scale} frame={idleFrame} />
+			{idle && <Animated.View {...tag({ siege: "hero-idle" })} style={[styles.layer, idleStyle]}>
+				<SheetView full sheet={{ ...idle, ppc }} scale={scale} frame={idlePose} />
 			</Animated.View>}
 			</View>
 			</View>
@@ -174,7 +178,7 @@ export function Rider({ eating = false, flap = 0, guide, uncrowned, passenger, q
 		</>
 	);
 	return (
-		<Animated.View {...siegeTag({ siege: "rider" })} style={[styles.actor, { top: (GROUND - h) * scale, width: w * scale, height: h * scale }, body]}>
+		<Animated.View {...tag({ siege: "rider" })} style={[styles.actor, { top: (GROUND - h) * scale, width: w * scale, height: h * scale }, body]}>
 			{model}
 			{!mirrorScene && !engine && <View style={[styles.layer, { top: (h + 2 * (WATER_TOP - GROUND)) * scale, opacity: 0.26, transform: [{ scaleY: -1 }] }]}>
 				{model}

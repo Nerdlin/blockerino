@@ -116,7 +116,7 @@ vec3 clouds(vec3 c, vec2 p, vec3 row, vec3 bright, vec3 shade, float h, float se
 			vec2 e = vec2(q.x - mid, q.y + up);
 			float far = length(e);
 			// the flat foot cuts them, but for a few tatters
-			float low = 1.5 + 2.5 * step(0.6, r1) * row.y;
+			float low = 1.5 + 2.5 * step(0.6, r1) * row.y - floor(3.4 * row.y * noise(vec2(x / (4.5 * row.y), id * 7.0 + seed)));
 			if (far < r && q.y < low) there = max(there, here), light = max(light, 0.5 - 0.62 * e.y / r - 0.34 * e.x / r - 0.5 * smoothstep(-0.55 * step_, 1.5, q.y));
 		}
 	}

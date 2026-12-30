@@ -16,13 +16,14 @@ uniform vec3 uShaft;  // light that falls through the roof
 uniform sampler2D uColumns; // for every column of the screen: how deep in the wood it is
 float thicket(float x) { return texture(uColumns, vec2((x + 0.5) / SIZE.x, 0.25)).r; }
 
-float body(vec2 p) { vec4 c = at(uWorld, p); return dot(c.rgb, vec3(0.34, 0.5, 0.16)) + c.a * 0.35; }
+float body(vec2 hp) { vec4 c = atHi(uWorld, hp); return dot(c.rgb, vec3(0.34, 0.5, 0.16)) + c.a * 0.35; }
 void main() {
-	vec2 p = pixel();
-	vec4 world = at(uWorld, p);
+	vec2 hp = hiPixel();
+	vec2 p = floor(hp / RES);
+	vec4 world = atHi(uWorld, hp);
 	vec3 sky = at(uSky, p).rgb;
 	// a slope guessed from the picture: bright pixels stand out, the outline falls away
-	vec2 slope = vec2(body(p - vec2(1, 0)) - body(p + vec2(1, 0)), body(p - vec2(0, 1)) - body(p + vec2(0, 1)));
+	vec2 slope = vec2(body(hp - vec2(1, 0)) - body(hp + vec2(1, 0)), body(hp - vec2(0, 1)) - body(hp + vec2(0, 1)));
 	vec3 lamps = vec3(0.0), air = vec3(0.0);
 	int count = int(uCount);
 	for (int i = 0; i < ${N}; i++) {
@@ -43,7 +44,7 @@ void main() {
 	if (strength > 2.0) lamps *= 2.0 / strength;
 	// feet and walls darken the ground right under them
 	float shade = 0.0;
-	if (p.y >= uGround && p.y < uGround + 4.0 * PIX) shade = step(0.9, at(uWorld, vec2(p.x, uGround - floor(5.0 * PIX))).a) * uShadow * (1.0 - (p.y - uGround) / (4.0 * PIX));
+	if (p.y >= uGround && p.y < uGround + 4.0 * PIX) shade = step(0.9, atHi(uWorld, vec2(hp.x, floor((uGround - floor(5.0 * PIX)) * RES))).a) * uShadow * (1.0 - (p.y - uGround) / (4.0 * PIX));
 	float deep = thicket(p.x);
 	// between the trunks the far land is dim; over the crowns the sky is as bright as anywhere
 	sky *= 1.0 - uDusk.x * deep * smoothstep(0.3, 0.85, p.y / uGround);

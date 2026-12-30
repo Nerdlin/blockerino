@@ -6,6 +6,7 @@ export type DeerMode = "graze" | "look" | "walk" | "run";
 export type Deer = {
 	x: number; /** 1: he looks east */ way: 1 | -1; mode: DeerMode; /** ms in this mode */ t: number; /** where his stroll ends */ to: number;
 	/** how many times he has made up his mind: what he does next follows from it */ turn: number; /** cells a second now */ pace: number; /** cells he has gone: his legs go by them */ gone: number;
+	/** ms he has stood before the bows */ held?: number; /** he has been spooked and bounds to here, whoever is in the way */ flee?: number;
 };
 /** he starts away from a rider this near; a faster or a nearer one makes him run for his life */
 export const SCARE = 18, CLOSE = 7, FAST = 6;
@@ -54,6 +55,33 @@ export function stepDeer(d: Deer, ms: number, { rider, speed = 0, lure = false, 
 	if (chance(d.turn, 7) < .35) return { ...d, mode: "look", t: 0, way: d.way === 1 ? -1 : 1, turn: d.turn + 1 };
 	const far = 3 + 5 * chance(d.turn, 11), side = chance(d.turn, 13) < .5 ? -1 : 1, to = at(d.x + side * far) === d.x + side * far ? d.x + side * far : at(d.x - side * far);
 	return { ...d, mode: "walk", t: 0, to, way: to >= d.x ? 1 : -1, turn: d.turn + 1 };
+}
+/** He stands so long before the bows at the most; so long before a rider who has come right up to him can put him to flight; cells he flees. */
+export const MARK_WAIT_MS = 10000, MARK_GRACE_MS = 2500, FLEE_CELLS = 24;
+/**
+ * The deer that may be hunted. `mark` is where the bows reach him: there he stands and looks (`marked`). An archer who has drawn
+ * (`loose`) holds him to the end. Otherwise, after a while or with a rider on top of him, he turns for the wood (`fled`) and can be
+ * driven up again.
+ */
+export function stepHunted(d: Deer, ms: number, o: Parameters<typeof stepDeer>[2] & { mark: number; start: number; loose: boolean }): { deer: Deer; event: "marked" | "fled" | null } {
+	"worklet";
+	const inward = o.start < o.mark ? 1 : -1;
+	if (d.flee !== undefined) {
+		const left = d.flee - d.x, step = Math.min(Math.abs(left), BOLT * ms / 1000), x = d.x + Math.sign(left) * step;
+		if (Math.abs(d.flee - x) < .02) return { deer: { ...d, x: d.flee, to: d.flee, flee: undefined, mode: "look", t: 0, pace: 0, way: inward }, event: null };
+		return { deer: { ...d, x, way: left > 0 ? 1 : -1, mode: "run", t: d.t + ms, pace: BOLT, gone: d.gone + step }, event: null };
+	}
+	if (d.held !== undefined) {
+		const held = d.held + ms, near = o.rider !== null && !o.lure && Math.abs(d.x - o.rider) < CLOSE;
+		if (!o.loose && (held >= MARK_WAIT_MS || (near && held >= MARK_GRACE_MS))) {
+			const flee = Math.max(o.west, Math.min(o.east, o.mark - inward * FLEE_CELLS));
+			return { deer: { ...d, held: undefined, flee, mode: "run", t: 0, pace: BOLT, way: inward === 1 ? -1 : 1 }, event: "fled" };
+		}
+		return { deer: { ...d, held, t: d.t + ms }, event: null };
+	}
+	const next = stepDeer(d, ms, o);
+	if (inward === 1 ? next.x >= o.mark - .01 : next.x <= o.mark + .01) return { deer: { ...next, mode: "look", t: 0, pace: 0, held: 0 }, event: "marked" };
+	return { deer: next, event: null };
 }
 /** ms his head takes to the grass */
 const DOWN_MS = 520;

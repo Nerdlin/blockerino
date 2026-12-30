@@ -1,5 +1,5 @@
 import type { BuildingId } from "./Camp";
-import type { Front } from "./CampFront";
+import { portalX, SHIP_COINS, type Front } from "./CampFront";
 import { SITE } from "./CampLayout";
 import { borders, HEARTH_X, STANDS } from "./CampWorld";
 import { onRack } from "./Racks";
@@ -28,6 +28,21 @@ export function lesson(front: Front, levels: Record<BuildingId, number>, earned:
 	};
 	return LESSONS.find((id) => left[id]) ?? "bye";
 }
+
+/** What the first island is for, said on a morning when the walls stand and nothing else is to be told. */
+export type Goal = "ship" | "portal" | "sail";
+/** Mornings between two reminders, and the first of them. */
+const GOAL_FROM = 4, GOAL_EVERY = 2;
+export function islandGoal(front: Front, levels: Record<BuildingId, number>): Goal | null {
+	const day = front.days ?? 0;
+	if ((front.island ?? 1) > 1 || front.coasts || front.endless || front.defeated || front.sailing || front.launch || !levels.wall) return null;
+	if (day < GOAL_FROM || (day - GOAL_FROM) % GOAL_EVERY) return null;
+	if (front.boat) return "sail";
+	if ((front.ship ?? 0) < SHIP_COINS) return "ship";
+	return front.hp.west ? "portal" : null;
+}
+/** The way to it, cells of the world. */
+export const goalX = (goal: Goal, front: Front) => (goal === "ship" ? SITE.stocks : goal === "portal" ? portalX(front, "west") : SITE.bell);
 
 /** He keeps ahead of the rider on the way, and waits over the place once it is near. */
 export function ghostSpot(rider: number, target: number): { x: number; leads: boolean } {

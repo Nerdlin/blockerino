@@ -279,6 +279,12 @@ describe("music by screen", () => {
 		void manager.setScene("siege");
 		await run(1500);
 		expect(player.playing).toBe(false);
+		// Repeated scene updates from the hub must not restart the main player.
+		for (let i = 0; i < 3; i++) {
+			void manager.setScene("siege");
+			await run(500);
+			expect(player.playing).toBe(false);
+		}
 		// neither the slider nor the way back from the background starts it
 		await manager.playMusic(0.4);
 		await run(1500);

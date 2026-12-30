@@ -2,7 +2,7 @@ import { enterTunnel, raidValid } from "./CaveRaid";
 import { FARM_MASK, PLOT_MASK, plots, RING } from "./Frontier";
 import { campsValid } from "./Camps";
 import { settleWork, worksValid } from "./Builder";
-import { racksValid } from "./Racks";
+import { groundValid, racksValid } from "./Racks";
 import { knownValid } from "./Chronicle";
 import { guestsValid } from "./Guests";
 import { farmersValid } from "./Farmers";
@@ -75,7 +75,7 @@ function sound(front: Front, marching: number | undefined): boolean {
 		if (t !== undefined && !integer(t)) return false;
 	}
 	if (front.chase && (!location(front.chase.x) || !location(front.chase.portal) || !integer(front.chase.start))) return false;
-	if (!chargeValid(front.skill) || (front.supply !== undefined && !SUPPLIES.includes(front.supply))) return false;
+	if (!chargeValid(front.skill) || (front.supply !== undefined && !SUPPLIES.includes(front.supply)) || (front.temper !== undefined && typeof front.temper !== "boolean")) return false;
 	if (!runesValid({ shards: front.shards }) || !cardsValid(front.cards) || !giftsValid(front) || !colossusValid(front.colossus)) return false;
 	if (!lairsValid(front) || (front.wrath !== undefined && front.wrath !== "west" && front.wrath !== "east")) return false;
 	if (!validCoast(front) || !integer(front.credited ?? 0,6) || !validList(front.guides,KEEPERS) ||
@@ -89,7 +89,7 @@ function sound(front: Front, marching: number | undefined): boolean {
 	if (land && (!integer(land.cleared,PLOT_MASK) || !integer(land.built,PLOT_MASK) || (land.built & ~land.cleared) ||
 		(land.job && (!integer(land.job.index,plots.length-1) || !integer(land.job.left ?? 0) || !integer(land.job.due ?? 0))) || (land.axe && (land.job || !integer(land.axe.tree,WOOD.length-1) || !location(land.axe.x) || !integer(land.axe.left ?? 0) || !integer(land.axe.due ?? 0))))) return false;
 	const teams = front.squads ?? [];
-	if (!campsValid(front.camps) || !worksValid(front.works) || !racksValid(front) || (front.tossed !== undefined && (!Array.isArray(front.tossed) || front.tossed.length > VAGRANTS_MOST || !front.tossed.every(location))) ||
+	if (!campsValid(front.camps) || !worksValid(front.works) || !racksValid(front) || !groundValid(front, location) || (front.tossed !== undefined && (!Array.isArray(front.tossed) || front.tossed.length > VAGRANTS_MOST || !front.tossed.every(location))) ||
 		(front.coming !== undefined && (!Array.isArray(front.coming) || !front.coming.every(it => !!it && integer(it.since) && location(it.x))))) return false;
 	const hires = front.recruits ?? [];
 	if (!Array.isArray(hires) || hires.length > 3 || hires.some(t => !integer(t))) return false;

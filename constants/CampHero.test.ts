@@ -2,6 +2,25 @@ import { PEOPLE } from "./CampPeople";
 import { HERO_PRICES, HERO_ITEMS, HERO_SLOTS, defaultHero, heroCost, heroOf, heroSheets, ownedHeroOf } from "./CampHero";
 
 describe("hero of the camp", () => {
+	it.each(HERO_ITEMS.legend.filter(item => item !== "none"))("draws every pose of %s on the same grid", item => {
+		const base = "hero_legend_" + item;
+		for (const [key, counts] of [[base, [6, 8]], [base + "_idle", [8]], [base + "_run", [6, 8, 9, 10]], ["hero_graze_legend_" + item, [8]]] as const) {
+			expect(PEOPLE[key]).toMatchObject({ w: 76, h: 76, ppc: PEOPLE[base].ppc });
+			expect(counts).toContain(PEOPLE[key].frames);
+		}
+	});
+
+	it("keeps every outfit and mount in phase at both speeds", () => {
+		for (const slot of HERO_SLOTS.filter(s => s !== "legend")) {
+			for (const item of HERO_ITEMS[slot]) {
+				const key = "hero_" + slot + "_" + item;
+				expect(PEOPLE[key]).toMatchObject({ w: 80, h: 80, frames: 8, ppc: 12 });
+				expect(PEOPLE[key + "_run"]).toMatchObject({ w: 80, h: 80, frames: 5, ppc: 12 });
+			}
+		}
+		expect(PEOPLE.hero_mount_griffin_flap).toMatchObject({ w: 104, h: 104, frames: 4, ppc: 12 });
+	});
+
 	it("has a baked sheet for every item", () => {
 		for (const slot of HERO_SLOTS) for (const item of HERO_ITEMS[slot]) if (!(slot === "legend" && item === "none")) expect(PEOPLE[`hero_${slot}_${item}`]).toBeDefined();
 	});

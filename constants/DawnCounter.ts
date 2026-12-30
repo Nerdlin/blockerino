@@ -46,8 +46,8 @@ export type DawnDot = { x: number; y: number; w: number; h: number; color: numbe
 /** Rectangles around the middle of the top edge of the number, in whole pixels of the picture. */
 export type DawnFrame = { alpha: number; dots: DawnDot[] };
 
-/** the number is a dark mark on the morning sky, as if inked there; the day that has ended is a shade paler */
-export const INK = 0x15111c, FADED = 0x3a3448;
+/** warm parchment ink for crisp contrast over both morning sky and dark twilight clouds */
+export const INK = 0xf4ecd8, FADED = 0xa99fb8;
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
 const easeOut = (v: number) => 1 - (1 - clamp(v)) ** 3;
 const hash = (x: number, y: number) => { const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return v - Math.floor(v); };

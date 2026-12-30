@@ -1,6 +1,6 @@
 import { frontAtom, ISLANDS, islandNumber, techFor, techOf } from "@/constants/CampFront";
 import { useAtomValue, useSetAtom } from "jotai";
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, type ComponentRef } from "react";
 import { Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import CampScene, { BuildingThumb } from "./CampScene";
 import { BOOTHS, type Booth } from "@/constants/CampWorld";
@@ -27,12 +27,14 @@ import UiIcon from "./UiIcon";
 import { CAMP_GRID_H, CAMP_GRID_W } from "@/constants/CampArt";
 import { usePhoneCamp } from "@/siege-engine/phone/PhoneCamp";
 import { useSiegeEngine } from "@/siege-engine/SiegeStage";
-import { ShopButton, ShopPlate } from "./camp/ShopPlate";
+import { ShopButton, ShopPlate, ShopRow, ShopTabs } from "./camp/ShopPlate";
+import { PixelFrame } from "./camp/PixelHud";
 
 
 /** The camp: what the nights of Siege have built, and what the stones can still build. */
 export default function CampMenu({ sortie, board }: { /** the way to the board, under the way into the camp */ sortie?: React.ReactNode; /** the nights of all the players, in a room of its own */ board?: React.ReactNode } = {}) {
 	const enter = useRef<(() => void) | null>(null);
+	const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
 	const { t } = useLanguage();
 	const { currentTheme } = useTheme();
 	const { playSfx } = useSoundSettings();
@@ -213,55 +215,44 @@ export default function CampMenu({ sortie, board }: { /** the way to the board, 
 		}
 	};
 
+	const ROOMS = [["camp", "flame", "camp.tab.camp"], ["hero", "shield", "camp.tab.hero"], ["chronicle", "star", "chronicle.title"], ["board", "crown", "camp.tab.board"]] as const;
+	const toTop = () => scroller.current?.scrollTo?.({ y: 0, animated: false });
+	const openRoom = (key: typeof tab) => { playSelection(); setTab(key); setGuide(false); setLooks(false); setEndless(false); toTop(); };
+	const sub = tab === "hero" ? (["hero", "looks"] as const) : (["chronicle", "memo"] as const);
+	const second = tab === "hero" ? looks : guide;
 	// what went wrong is said over the page, wherever it is scrolled to, and goes away by itself
 	return (
 		<View style={styles.page}>
-		<View style={styles.nav}>
-			{([["camp", "fire", "camp.tab.camp"], ["hero", "shield", "camp.tab.hero"], ["chronicle", "card", "chronicle.title"], ["board", "crown", "camp.tab.board"]] as const).map(([key, icon, label]) => (
-				<Pressable key={key} testID={`camp-tab-${key}`} accessibilityRole="tab" accessibilityState={{ selected: tab === key }}
-					style={[styles.tab, tab === key && styles.selected]} onPress={() => { playSelection(); setTab(key); setGuide(false); setLooks(false); setEndless(false); }}>
-					<UiIcon name={icon} dimmed={tab !== key} />
-					<Text style={[styles.label, tab === key && styles.gold]}>{t(label)}</Text>
-				</Pressable>
-			))}
-		</View>
-		<ScrollView key={tab} style={styles.wrapper} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-			{tab === "camp" && <>
-			<View style={[styles.scene, { maxHeight: Math.max(84, Math.min(232, height * (phone ? .27 : .22))) }]}>
-				<CampScene levels={camp.levels} earned={camp.earned} styles={camp.styles} width={sceneWidth} rows={sceneRows} hero={hero} wide hub lively={expanded ? false : undefined} shop={shop} />
+		<ShopTabs items={ROOMS.map(([key, icon, label]) => ({ key, icon, label: t(label) }))} value={tab} onChange={openRoom} />
+		<ScrollView ref={scroller} style={styles.wrapper} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+			{/* the scene stays in every room, folded away outside the camp: the music of the Siege lives in it. Not `display: none`, which tears down the sound of an Android page */}
+			<View testID="camp-scene-room" pointerEvents={tab === "camp" ? "auto" : "none"} accessibilityElementsHidden={tab !== "camp"} importantForAccessibility={tab === "camp" ? "auto" : "no-hide-descendants"}
+				style={tab === "camp" ? [styles.scene, { maxHeight: Math.max(84, Math.min(232, height * (phone ? .27 : .22))) }] : styles.folded}>
+				<CampScene levels={camp.levels} earned={camp.earned} styles={camp.styles} width={sceneWidth} rows={sceneRows} hero={hero} wide hub lively={expanded ? false : undefined} hubHidden={tab !== "camp"} shop={shop} />
 				<CampFullscreen opener={enter} shop={shop} onVisibility={setExpanded} levels={camp.levels} earned={camp.earned} styles={camp.styles} hero={hero} />
 			</View>
+			{tab === "camp" && <>
 			<View style={styles.ways}>
 				<ShopButton big testID="camp-enter" tone="gold" text={t("camp.enter")} detail={t("camp.journey", { island: islandNumber(front.island), day: (front.days ?? 0) + 1 })} onPress={() => enter.current?.()} />
 				{sortie}
 			</View>
-			<Pressable testID="fold-endless-head" accessibilityRole="button" accessibilityState={{ expanded: endless }} style={styles.line}
-				onPress={() => { playSelection(); setEndless(!endless); }}>
-				<UiIcon name={endlessOpen(front) ? "crown" : "lock"} />
-				<Text style={styles.main}>{t("endless.title")}</Text>
-				<Text testID="fold-endless-note" style={styles.label}>{endlessOpen(front) ? t("camp.enter") : t("camp.isleFive")} ›</Text>
-			</Pressable>
+			<ShopRow testID="fold-endless-head" expanded={endless} icon={<UiIcon name={endlessOpen(front) ? "crown" : "lock"} />}
+				title={t("endless.title")} noteID="fold-endless-note" note={endlessOpen(front) ? t("camp.enter") : t("camp.isleFive")}
+				onPress={() => { playSelection(); setEndless(!endless); }} />
 			{endless && <View testID="fold-endless" style={styles.ways}>
 				<Text style={styles.label}>{endlessNote(front, t)}</Text>
 				<CampEndless front={front} best={reigned} begin={beginReign} />
 			</View>}
-			<Pressable testID="fold-memo-head" accessibilityRole="button" style={styles.line} onPress={() => { playSelection(); setGuide(true); setTab("chronicle"); }}>
-				<UiIcon name="starGold" />
-				<Text testID="fold-memo-note" style={[styles.main, { color: activeBonus ? "#FFE1A0" : memo.tone }]}>{activeBonus ? `${t(`camp.memo.${activeBonus.id}`)}: +${activeBonus.active}` : memo.text.split(" · ")[0]}</Text>
-				<Text style={styles.gold}>›</Text>
-			</Pressable>
+			<ShopRow testID="fold-memo-head" icon={<UiIcon name="starGold" />} titleID="fold-memo-note" titleColor={activeBonus ? "#FFE1A0" : memo.tone}
+				title={activeBonus ? `${t(`camp.memo.${activeBonus.id}`)}: +${activeBonus.active}` : memo.text.split(" · ")[0]}
+				onPress={() => { playSelection(); setGuide(true); setTab("chronicle"); toTop(); }} />
 			</>}
 			{tab === "board" && board}
-			{(tab === "hero" || tab === "chronicle") && <View style={styles.nav}>
-				{(tab === "hero" ? ["hero", "looks"] : ["chronicle", "memo"]).map((id, i) => {
-					const active = (tab === "hero" ? looks : guide) === !!i;
-					return <Pressable key={id} testID={`fold-${id}-head`} accessibilityRole="tab" accessibilityState={{ selected: active }}
-						style={[styles.tab, active && styles.selected]} onPress={() => { playSelection(); if (tab === "hero") setLooks(!!i); else setGuide(!!i); }}>
-						<Text testID={`fold-${id}-note`} style={[styles.label, active && styles.gold]}>{id === "hero" ? t("camp.tab.hero") + "  " + legends.filter(it => it.open).length + "/" + legends.length
-							: t(id === "looks" ? "camp.tab.looks" : id === "memo" ? "camp.memo.title" : "chronicle.title")}</Text>
-					</Pressable>;
-				})}
-			</View>}
+			{(tab === "hero" || tab === "chronicle") && <ShopTabs
+				items={sub.map((id) => ({ key: id, testID: `fold-${id}-head`, noteID: `fold-${id}-note`, label: id === "hero" ? t("camp.tab.hero") + "  " + legends.filter(it => it.open).length + "/" + legends.length
+					: t(id === "looks" ? "camp.tab.looks" : id === "memo" ? "camp.memo.title" : "chronicle.title") }))}
+				value={sub[second ? 1 : 0]}
+				onChange={(id) => { playSelection(); if (tab === "hero") setLooks(id === "looks"); else setGuide(id === "memo"); }} />}
 			{tab === "chronicle" && (guide ? <View style={styles.ways} testID="fold-memo">
 				<CampBonuses states={bonuses} districts={camp.districts} doctrines={front.doctrines} />
 			</View> : <View testID="fold-chronicle" style={styles.ways}><CampChronicle front={front} /></View>)}
@@ -272,8 +263,10 @@ export default function CampMenu({ sortie, board }: { /** the way to the board, 
 					<View style={styles.levelRow}>
 						<Text style={[styles.levelLabel, { color: currentTheme.textSecondary }]}>{t("camp.previewLevel")}</Text>
 						{Array.from({ length: CAMP_MAX_LEVEL }, (_, i) => i + 1).map((lv) => (
-							<Pressable key={lv} testID={`camp-preview-${lv}`} accessibilityRole="button" accessibilityState={{ selected: previewLevel === lv }} onPress={() => { setPreviewLevel(lv); void playSfx("menuClick"); }} hitSlop={6} style={[styles.levelChip, previewLevel === lv && styles.levelChipOn]}>
-								<Text style={[styles.levelChipText, { color: previewLevel === lv ? "#0B0B14" : currentTheme.textPrimary }]}>{lv}</Text>
+							<Pressable key={lv} testID={`camp-preview-${lv}`} accessibilityRole="button" accessibilityState={{ selected: previewLevel === lv }} onPress={() => { setPreviewLevel(lv); void playSfx("menuClick"); }} hitSlop={6}>
+								<PixelFrame tone={previewLevel === lv ? "gold" : "slate"} w={32} h={32} style={styles.levelChip}>
+									<Text style={[styles.levelChipText, { color: previewLevel === lv ? "#FFE08A" : currentTheme.textPrimary }]}>{lv}</Text>
+								</PixelFrame>
 							</Pressable>
 						))}
 					</View>
@@ -293,8 +286,9 @@ export default function CampMenu({ sortie, board }: { /** the way to the board, 
 											accessibilityLabel={`${t(`camp.building.${id}`)}, ${t(`camp.style.${style}`)}, ${stateText}`}
 											accessibilityState={{ selected: worn }}
 											onPress={() => void chooseLook(id, style)}
-											style={[styles.look, { borderColor: worn ? "#FFD469" : "#5A4636", width: lookWidth }]}
+											style={{ width: lookWidth }}
 										>
+										<PixelFrame tone={worn ? "gold" : "slate"} style={styles.look}>
 											<View style={styles.lookPreview}>
 												<BuildingThumb id={id} level={previewLevel} style={style} size={Math.max(48, lookWidth - 16)} />
 											</View>
@@ -302,6 +296,7 @@ export default function CampMenu({ sortie, board }: { /** the way to the board, 
 											<View style={[styles.lookChip, { backgroundColor: worn ? "#FFD469" : owned ? "#3B3654" : "#8A5A20" }]}>
 												<Text style={[styles.lookState, { color: worn ? "#0B0B14" : "#FFFFFF" }]} numberOfLines={1}>{stateText}</Text>
 											</View>
+											</PixelFrame>
 										</Pressable>
 									);
 								})}
@@ -343,25 +338,22 @@ export default function CampMenu({ sortie, board }: { /** the way to the board, 
 			)}
 			</>}
 		</ScrollView>
-		{note && <View pointerEvents="none" style={styles.toast} testID="camp-note"><Text style={styles.note}>{note}</Text></View>}
+		{note && <View pointerEvents="none" style={styles.toast} testID="camp-note"><PixelFrame tone="short" style={styles.toastPlate}><Text style={styles.note}>{note}</Text></PixelFrame></View>}
 		</View>
 	);
 }
 
 const styles = StyleSheet.create({
-	page: { width: "100%", flex: 1 },
-	toast: { position: "absolute", left: 12, right: 12, bottom: 12, alignItems: "center", borderWidth: 2, borderColor: "#EF9079", backgroundColor: "#2A1420F2", paddingVertical: 9, paddingHorizontal: 12 },
+	page: { width: "100%", flex: 1, gap: 2 },
+	toast: { position: "absolute", left: 12, right: 12, bottom: 12 },
+	toastPlate: { width: "100%", alignItems: "center", paddingVertical: 10, paddingHorizontal: 12 },
 	wrapper: { width: "100%", flexGrow: 1 },
 	content: { alignItems: "center", paddingBottom: 6, paddingTop: 8, gap: 6 },
 	ways: { width: "100%", gap: 8 },
 	scene: { overflow: "hidden", justifyContent: "center" },
-	nav: { width: "100%", flexDirection: "row", backgroundColor: "#1B2330" },
-	tab: { flex: 1, gap: 4, alignItems: "center", justifyContent: "center", paddingVertical: 8, minHeight: 40, borderBottomWidth: 2, borderColor: "transparent" },
-	selected: { backgroundColor: "#38302A", borderColor: "#FFBF56" },
-	label: { color: "#C9CED8", fontSize: 12, fontWeight: "600", textAlign: "center" },
-	gold: { color: "#FFD279", fontWeight: "bold" },
-	main: { flex: 1, color: "#F5E6CA", fontSize: 14, fontWeight: "600" },
-	line: { width: "100%", minHeight: 44, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 10, backgroundColor: "#202836" },
+	// takes back the gap under it, so that the other rooms start at the top
+	folded: { height: 0, overflow: "hidden", opacity: 0, marginBottom: -6 },
+	label: { fontFamily: "Silkscreen", color: "#D9CFE6", fontSize: 11, lineHeight: 15, textAlign: "center" },
 	card: { flexDirection: "row", alignItems: "center", gap: 10 },
 	cardMain: { flex: 1, gap: 3 },
 	cardTitle: { fontFamily: "SilkscreenBold", fontSize: 14 },
@@ -372,10 +364,9 @@ const styles = StyleSheet.create({
 	buildingLooks: { flexDirection: "column", alignItems: "stretch", gap: 6 },
 	levelRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
 	levelLabel: { fontFamily: "Silkscreen", fontSize: 10, marginRight: 4 },
-	levelChip: { width: 28, height: 28, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.12)" },
-	levelChipOn: { backgroundColor: "#FFD469" },
+	levelChip: { alignItems: "center", justifyContent: "center" },
 	levelChipText: { fontFamily: "SilkscreenBold", fontSize: 12 },
-	look: { borderWidth: 2, padding: 4, alignItems: "center", gap: 4, backgroundColor: "#14121F" },
+	look: { width: "100%", padding: 6, alignItems: "center", gap: 4 },
 	lookPreview: { overflow: "hidden", minHeight: 64, justifyContent: "center", alignItems: "center" },
 	lookName: { textAlign: "center", fontFamily: "SilkscreenBold", fontSize: 10 },
 	lookChip: { alignSelf: "stretch", alignItems: "center", paddingVertical: 5 },

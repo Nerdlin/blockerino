@@ -59,7 +59,7 @@ export function Ghost({ step, heroX, scale, quiet, gone }: { step: Lesson | "bye
 			{quiet ? <Sprite name="ghost" frame={pose.leads ? 9 : 0} k={g} flip={pose.dir < 0} />
 				: pose.leads ? <SpriteLoop name="ghost" from={8} count={4} ms={170} k={g} flip={pose.dir < 0} /> : <SpriteLoop name="ghost" count={8} ms={150} k={g} flip={pose.dir < 0} />}
 		</Animated.View>
-		{target !== undefined && <Animated.View testID="ghost-target" pointerEvents="none" {...siegeTag({ siege: "front" })} style={[{ position: "absolute", left: (target - 1.17) * scale, top: 12.4 * scale }, arrow]}>
+		{target !== undefined && <Animated.View testID="ghost-target" pointerEvents="none" {...siegeTag({ siege: "ui" })} style={[{ position: "absolute", left: (target - 1.17) * scale, top: 12.4 * scale }, arrow]}>
 			{/* a golden arrow, dark around the edge */}
 			{ARROW.map(([from, to], row) => <React.Fragment key={row}>
 				<View style={{ position: "absolute", left: from * k, top: row * k, width: (to - from) * k, height: k, backgroundColor: "#3A2130" }} />
@@ -86,11 +86,12 @@ function Word({ text, order, size, clock }: { text: string; order: number; size:
  * What he says stands in the sky itself, over the place he means: thin letters that sway and glimmer, and under them a small
  * sign: a coin where something is to be paid, an arrow where there is a way to go. No box, and nothing behind it is hidden.
  */
-export function GhostWords({ text, big, step, heroX, width, scale, top, quiet, small = false, mirrored = false }: {
+export function GhostWords({ text, big, step, targetX, hushed = 0, heroX, width, scale, top, quiet, small = false, mirrored = false }: {
 	/** a quiet line in small letters */ small?: boolean; /** its picture in the water */ mirrored?: boolean;
-	text: string; big: boolean; step: Lesson | "bye"; heroX: SharedValue<number>; width: number; scale: number; /** from the top of the scene, pixels */ top: number; quiet: boolean;
+	/** he says nothing to a rider so near the target, cells */ hushed?: number;
+	text: string; big: boolean; step: Lesson | "bye"; /** explicit world X to point toward instead of LESSON_X[step] */ targetX?: number; heroX: SharedValue<number>; width: number; scale: number; /** from the top of the scene, pixels */ top: number; quiet: boolean;
 }) {
-	const target = step === "bye" ? undefined : LESSON_X[step];
+	const target = targetX ?? (step === "bye" ? undefined : LESSON_X[step]);
 	const clock = useSharedValue(.25);
 	useEffect(() => {
 		if (!quiet) clock.value = withRepeat(withTiming(1.25, { duration: 3400, easing: Easing.linear }), -1, false);
@@ -98,11 +99,14 @@ export function GhostWords({ text, big, step, heroX, width, scale, top, quiet, s
 	}, [clock, quiet]);
 	const wayTo = () => target === undefined || Math.abs(target - heroX.value) < 14 ? 0 : Math.sign(target - heroX.value);
 	const [way, setWay] = useState(wayTo);
+	const arrived = () => hushed > 0 && target !== undefined && Math.abs(target - heroX.value) < hushed;
+	const [silent, setSilent] = useState(arrived);
 	useEffect(() => {
-		setWay(wayTo());
-		const look = setInterval(() => setWay(wayTo()), 300);
+		const say = () => { setWay(wayTo()); setSilent(arrived()); };
+		say();
+		const look = setInterval(say, 300);
 		return () => clearInterval(look);
-	}, [target]);
+	}, [target, hushed]);
 	// over the target when it is in view, leaning toward it when it is not
 	const maxWidth = big ? Math.min(560, width * .76) : width * .62;
 	const room = Math.max(0, Math.min(width * (big ? .24 : .1), (width - maxWidth) / 2 - 10));
@@ -115,6 +119,7 @@ export function GhostWords({ text, big, step, heroX, width, scale, top, quiet, s
 	}, [text, quiet, seen]);
 	const fade = useAnimatedStyle(() => ({ opacity: seen.value }));
 	const size = small ? (big ? 15 : 11) : big ? 20 : 12, dot = big ? 3 : 2;
+	if (silent) return null;
 	return <Animated.View testID={mirrored ? "ghost-words-water" : "ghost-words"} pointerEvents="none" accessible={!mirrored} accessibilityLabel={mirrored ? undefined : text} style={[{ position: "absolute", top, alignSelf: "center", maxWidth, alignItems: "center" }, mirrored && { opacity: .3 }, over]}>
 		<Animated.View style={[{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", columnGap: size * .5 }, fade]}>
 			{text.split(" ").map((word, i) => <Word key={i + word} text={word} order={i} size={size} clock={clock} />)}

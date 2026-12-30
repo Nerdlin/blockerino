@@ -92,6 +92,20 @@ type Listener =
 	| { type: "presence"; event: string; cb: (payload: any) => void };
 type Status = "SUBSCRIBED" | "CHANNEL_ERROR" | "TIMED_OUT" | "CLOSED";
 
+/** Where a room is, with the pass of whoever enters. The worker only admits a Supabase session; a guest gets the same invisible anonymous one Versus uses. */
+export async function roomAddress(topic: string): Promise<string | null> {
+	let { data } = await supabase.auth.getSession();
+	if (!data.session) {
+		await ensureOnlineIdentity();
+		({ data } = await supabase.auth.getSession());
+	}
+	const token = data.session?.access_token;
+	return token ? `${roomsBase()}/room/${encodeURIComponent(topic)}?token=${encodeURIComponent(token)}` : null;
+}
+let askAddress = roomAddress;
+/** The page of the Siege on a phone has no account of its own: it asks the app around it (siege-engine/phone). */
+export const askRoomAddress = (ask: typeof roomAddress) => { askAddress = ask; };
+
 export class RoomChannel {
 	readonly topic: string;
 	private listeners: Listener[] = [];
@@ -125,6 +139,29 @@ export class RoomChannel {
 		void this.open();
 		return this;
 	}
+
+	/** What the room keeps for a village for two (constants/DuoSession.ts): told on every join, before the status. */
+	onKept: ((kept: { seat: number; rev: number; d: string | null }) => void) | null = null;
+	/** Another account has the seat: the room will not let this one in. */
+	onFull: (() => void) | null = null;
+	keep(rev: number, d: string): boolean { return this.joined && this.raw({ t: "sv", rev, d }); }
+	/** Present under a key that is known only once the room has answered. */
+	trackAs(key: string, meta: Meta = {}): Promise<"ok" | "error"> { this.presenceKey = key; return this.track(meta); }
+	/** A phone that has slept may hold a socket that is long dead and does not know it: a new one takes its place. */
+	renew(): void {
+		if (this.closed) return;
+		const old = this.ws;
+		this.ws = null;
+		this.joined = false;
+		if (this.ping) clearInterval(this.ping);
+		this.ping = null;
+		this.timers.forEach(clearTimeout);
+		this.timers.clear();
+		this.attempt = 0;
+		try { old?.close(); } catch { /* it is gone already */ }
+		void this.open();
+	}
+	giveUp(): boolean { return this.raw({ t: "lv" }); }
 
 	presenceState(): Record<string, Meta[]> {
 		const state: Record<string, Meta[]> = { ...this.presence };
@@ -202,19 +239,13 @@ export class RoomChannel {
 
 	private async open(): Promise<void> {
 		if (this.closed) return;
-		// The worker only admits a Supabase session; a guest gets the same invisible anonymous one Versus uses.
-		let { data } = await supabase.auth.getSession();
-		if (!data.session) {
-			await ensureOnlineIdentity();
-			({ data } = await supabase.auth.getSession());
-		}
-		const token = data.session?.access_token;
+		const url = await askAddress(this.topic).catch(() => null);
 		if (this.closed) return;
-		if (!token) {
+		if (!url) {
 			this.statusCb?.("CHANNEL_ERROR", new Error("not signed in"));
 			return;
 		}
-		const ws = new WebSocket(`${roomsBase()}/room/${encodeURIComponent(this.topic)}?token=${encodeURIComponent(token)}`);
+		const ws = new WebSocket(url);
 		this.ws = ws;
 		this.joined = false;
 		const timeout = setTimeout(() => {
@@ -235,7 +266,8 @@ export class RoomChannel {
 			} catch {
 				return;
 			}
-			if (msg.t === "ps") this.onState(msg.s || {}, timeout);
+			if (msg.t === "sv") this.onKept?.({ seat: Number(msg.seat), rev: Number(msg.rev) || 0, d: typeof msg.d === "string" ? msg.d : null });
+			else if (msg.t === "ps") this.onState(msg.s || {}, timeout);
 			else if (msg.t === "b") {
 				for (const l of this.listeners) {
 					if (l.type === "broadcast" && (l.event === msg.e || l.event === "*")) l.cb({ type: "broadcast", event: msg.e, payload: msg.p });
@@ -268,6 +300,12 @@ export class RoomChannel {
 			if (this.ping) clearInterval(this.ping);
 			this.ping = null;
 			this.ws = null;
+			if (event.code === 4003) {
+				this.closed = true;
+				this.joined = false;
+				this.onFull?.();
+				return;
+			}
 			const wasJoined = this.joined;
 			this.joined = false;
 			this.acks.forEach((done) => done("error"));

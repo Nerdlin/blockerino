@@ -88,7 +88,7 @@ function Window({ scene: { shop, ...scene }, width, height, cover }: { scene: Sc
 	const volume = useAtomValue(effects!.sfxVolumeAtom), sounds = useAtomValue(effects!.sfxEnabledAtom);
 	const musicVolume = useAtomValue(effects!.musicVolumeAtom), music = useAtomValue(effects!.musicEnabledAtom);
 	const [ready, setReady] = useState(false);
-	const [active, setActive] = useState(AppState.currentState !== "background");
+	const [active, setActive] = useState(AppState.currentState === "active");
 	const [onScreen, setOnScreen] = useState(true);
 	const [link, setLink] = useState<FrontLink>();
 	/** the place and the hour this page begins with */
@@ -127,10 +127,10 @@ function Window({ scene: { shop, ...scene }, width, height, cover }: { scene: Sc
 		return () => clearInterval(look);
 	}, [active, screen]);
 	useEffect(() => {
-		if (ready || !active) return;
+		if (ready || !active || scene.hubHidden || !onScreen) return;
 		const late = setTimeout(() => giveUp(TOO_LATE), LIMIT);
 		return () => clearTimeout(late);
-	}, [ready, active]);
+	}, [ready, active, scene.hubHidden, onScreen]);
 
 	const call = useCallback<DomCall>(async (kind, arg) => {
 		if (kind === "front") host.current?.receive(arg as FrontLink);
@@ -138,6 +138,9 @@ function Window({ scene: { shop, ...scene }, width, height, cover }: { scene: Sc
 		else if (kind === "stay") store.set(stayAtom, arg as CampStay);
 		else if (kind === "flushed") farewell.answered(arg as number);
 		else if (kind === "ready") setReady(true);
+		else if (kind === "duo") (require("@/constants/DuoStore") as typeof import("@/constants/DuoStore")).takeDuo(arg);
+		// only the rooms of the Siege, and only for the page of the app itself
+		else if (kind === "room") return /^more-games:duo:\d{6}$/.test(String(arg)) ? (require("@/constants/RoomSocket") as typeof import("@/constants/RoomSocket")).roomAddress(String(arg)) : null;
 		else if (kind === "fail") giveUp(arg);
 		else if (kind === "settled") pendingPurchases.end();
 		else if (kind === "music") void effects!.soundManager.yieldMusic(!!arg);
@@ -151,7 +154,8 @@ function Window({ scene: { shop, ...scene }, width, height, cover }: { scene: Sc
 
 	const env: DomEnv = { language, quiet, folk, buttons, crest, sfx: sounds ? volume : 0, music: music ? musicVolume : 0, awake: active };
 	const data = shop ? serializeShop(shop) : null;
-	const paused = !active || !onScreen;
+	// Only the picture pauses behind another tab. env.awake controls audio suspension.
+	const paused = !active || !onScreen || !!scene.hubHidden;
 	// the page is told only when something differs: every render of the app would otherwise be sent across
 	const message = JSON.stringify([scene, data, link, env, paused, width, height, flush, heard]);
 	const page = React.useMemo(() => {

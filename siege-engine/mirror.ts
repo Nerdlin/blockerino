@@ -1,6 +1,6 @@
 import { EYE, eyeIn, foeSheet } from "./eyes";
 import { ID, around, boxOf, cut, invert, mul, parseColor, parseOrigin, parseTransform, upright, type Box, type M } from "./matrix";
-import { LAYERS, PIX, px, SIEGE_CONFIG, type LightKind } from "./config";
+import { LAYERS, PIX, px, RES, SIEGE_CONFIG, type LightKind } from "./config";
 import { FIELD_STEPS, SWAY, type Baker, type Crop } from "./baker";
 import { EFFECT_POOLS } from "./effects";
 import { grazingFrame } from "@/constants/Grazing";
@@ -51,7 +51,7 @@ export class Mirror {
 	private root: Node;
 	items: Item[] = [];
 	/** masks and eyes that the night does not put out */
-	shines: { texture: Texture; x: number; y: number; flip: boolean; alpha: number }[] = [];
+	shines: { texture: Texture; x: number; y: number; w: number; h: number; flip: boolean; alpha: number }[] = [];
 	lamps: Lamp[] = [];
 	/** tops of the chimneys in view, sixths of a cell on the screen: the first `chimneys` places of the list */
 	readonly smokes = Array.from({ length: EFFECT_POOLS.chimneys }, () => ({ x: 0, y: 0 }));
@@ -446,8 +446,11 @@ export class Mirror {
 		const full = Math.abs(m[0]), squash = !ctx.light && !ctx.forest && full ? m[3] / full : 1, breathes = squash > 0.8 && squash < 0.99;
 		const r = boxOf(breathes ? [m[0], m[1], m[2], full, m[4], m[5] + (m[3] - full) * (part.y + part.h)] : m, part);
 		if (r.x > shot.width + reach || r.x + r.w < -reach || r.y > shot.height) return;
-		const w = Math.max(1, Math.round(r.w)), h = Math.max(1, Math.round(r.h));
-		const x = Math.round(r.x + (r.w - w) / 2), y = Math.round(r.y + r.h) - h;
+		const step = !source.soft && Math.max(crop.w / Math.max(0.5, r.w), crop.h / Math.max(0.5, r.h)) > 1.12 ? RES : 1;
+		const w = Math.max(1 / step, Math.round(r.w * step) / step);
+		const h = Math.max(1 / step, Math.round(r.h * step) / step);
+		const x = Math.round((r.x + (r.w - w) / 2) * step) / step;
+		const y = Math.round((r.y + r.h) * step) / step - h;
 		const field = ctx.wind === "field";
 		let wind = 0;
 		if (ctx.wind && !shot.still) {
@@ -465,7 +468,20 @@ export class Mirror {
 			const pad = texture ? (texture.width - w) / 2 : 0;
 			if (foe && shot.dark > 0.05) {
 				const at = eyeIn(url, crop);
-				if (at) this.shines.push({ texture: this.baker.eye(), x: x + (m[0] < 0 ? w - at[0] - EYE.w : at[0]), y: y + at[1], flip: false, alpha: alpha * shot.dark });
+				if (at) {
+					const kx = w / crop.w, ky = h / crop.h;
+					const ew = EYE.w, eh = EYE.h;
+					const ex = at[0] * kx, ey = at[1] * ky;
+					this.shines.push({
+						texture: this.baker.eye(),
+						x: x + (m[0] < 0 ? w - ex - ew : ex),
+						y: y + ey,
+						w: ew,
+						h: eh,
+						flip: false,
+						alpha: alpha * shot.dark,
+					});
+				}
 			}
 			if (texture) this.items.push({ layer: ctx.layer, texture, x: x - pad, y, w: texture.width, h, flip: m[0] < 0, tilt: null, tint, alpha, foe: foe && !ctx.hit, ...(ctx.hero === "hero-graze" && !shot.still && Math.sin(shot.time * 2.3) > .55 ? { dip: 1 } : breathes || (ctx.hero && shot.heaves) ? { dip: Math.max(1, Math.round(h * (1 - squash))) } : {}) });
 		}

@@ -28,7 +28,7 @@ export const towerMiddle=(level:number,look:string)=>level===2||(look==="jade"&&
 /** How far in from its outer foot a wall of this level reaches, in cells. */
 export const wallDepth=(level:number)=>level?(WALL_FOOT+WALL_WIDE[level])/FORT_CELL:0;
 /** Archer `i` of a wall stands on the ground behind it and shoots over the top: cells in from the outer foot. The pikeman is before him. */
-export const bowmanAt=(level:number,i:number)=>wallDepth(level)+2.8+rankAt(i);
+export const bowmanAt=(level:number,i:number)=>wallDepth(level)+2.8+rankAt(i,7,2.35);
 /**
  * Where man `i` of a crowd stands, cells from its first one: `wide` of them side by side, `step` apart, and every next row in the gaps
  * between those of the rows before it. However many they are, they keep to the same stretch of ground.
@@ -43,14 +43,21 @@ export const mirrorScene = typeof CSS!=="undefined" && CSS.supports("-webkit-box
 const STANDING=86;
 // A sheet of the grid is drawn as it is, a pixel to a pixel: a man there is three cells and a hat.
 export const GRID_PPC=GRID_CELL, GRID_MAN=3*GRID_CELL;
+export const isGridPpc=(ppc?:number)=>ppc===GRID_PPC||ppc===GRID_PPC*2;
 const everybody:PeopleSheet[]=[...FOLK_LOOKS.flatMap(look=>[...FOLK_ROLES.map(role=>FOLK[look][role]),...Object.values(FOLK_POSES[look])]),...Object.values(SQUAD_ART)];
-const heights=new Map<PeopleSheet,number>(everybody.map(sheet=>[sheet,sheet.ppc===GRID_PPC?GRID_MAN:STANDING] as const));
+const heights=new Map<PeopleSheet,number>(everybody.map(sheet=>[sheet,isGridPpc(sheet.ppc)?3*sheet.ppc!:STANDING] as const));
 export function folkHeight(sheet:PeopleSheet){return heights.get(sheet);}
 
 // All layers of one rider share a registration point and pixel pitch.
-// They are drawn to the grid by scripts/rider_grid.py: the king on the chestnut is H from hoof to crown; on a lower back he
+// They are restored natively by scripts/rider_grid.py: the king on the chestnut is H from hoof to crown; on a lower back he
 // sits lower, and nobody changes size.
-export function riderPpc(_base:string){return GRID_PPC}
+export function riderPpc(base:string){
+ const name=base.replace(/^hero_graze_/,"hero_").replace(/_(run|idle)$/,"");
+ if(name==="hero_legend_silver")return 66/H;
+ if(name==="hero_legend_void")return 67/H;
+ if(name.startsWith("hero_legend_"))return 73/H;
+ return 62/H;
+}
 
 /** How many rows of its picture a building stands high. */
 /** Pixels to a cell in the picture of a building: the towers and the walls are drawn for the grid, the hearths and the old banners are not. */

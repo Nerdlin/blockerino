@@ -3,6 +3,7 @@ import TestRenderer, { act } from "react-test-renderer";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { View } from "react-native";
 import CampMenu from "./CampMenu";
+import CampScene from "./CampScene";
 import { loadCamp, saveCamp } from "@/constants/CampStore";
 import { emptyCamp } from "@/constants/Camp";
 import { createStore, Provider } from "jotai";
@@ -60,6 +61,20 @@ describe("camp screen", () => {
 		await act(async () => { pressIn(tree, id)(); });
 		await flush();
 	};
+
+	it("keeps the camp scene mounted in every room, telling it when it is out of sight, so the music goes on", async () => {
+		let tree!: TestRenderer.ReactTestRenderer;
+		await act(async () => { tree = TestRenderer.create(<CampMenu />); });
+		await flush();
+		const scene = () => tree.root.findByType(CampScene);
+		const first = scene().instance ?? scene().children[0];
+		for (const [id, hidden] of [["hero", true], ["chronicle", true], ["board", true], ["camp", false]] as const) {
+			await open(tree, "camp-tab-" + id);
+			expect(scene().props.hubHidden).toBe(hidden);
+			expect(scene().instance ?? scene().children[0]).toBe(first);
+		}
+		await act(async () => tree.unmount());
+	});
 
 	it("opens camp with four tabs and links directly to the bonus memo", async () => {
 		await saveCamp({ ...emptyCamp(), stones: 7, earned: 7 });

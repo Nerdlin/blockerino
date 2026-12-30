@@ -48,7 +48,8 @@ export type SiegeFx =
 	/** a beast crops the grass */ | { t: "graze"; x: number }
 	/** the golden shield goes up */ | { t: "aegis"; x: number }
 	/** a jet of fire along the ground */ | { t: "breath"; x: number; toX: number; ms: number }
-	/** voices without words: the alarm at a breach, archers who answer a volley, builders who are done, the rider himself */ | { t: "shout"; x: number; who: "alarm" | "archers" | "builders" | "rider" }
+	/** voices without words: the alarm at a breach, archers who answer a volley, builders who are done, the rider himself, and quiet village greetings/chatter */ | { t: "shout"; x: number; who: "alarm" | "archers" | "builders" | "rider" | "greet" | "chatter" }
+	/** quiet daytime craft sounds by zone: distant workshop anvil, farm scythe swish, bowstring creak */ | { t: "craft"; x: number; kind: "anvil" | "scythe" | "bow" }
 	/** the skill of the rider: at `x`, the dash as far as `toX`; it goes on for `ms` */ | { t: "skill"; kind: SkillKind; x: number; toX: number; ms: number }
 	/** a rune at work: on whoever it has hit, or `up` cells over the road at the building it is set into; `set` when it has just been put there */ | { t: "rune"; kind: Rune; x: number; up?: number; set?: boolean }
 	/** lightning goes from one to the next along the road */ | { t: "arc"; x: number; toX: number }

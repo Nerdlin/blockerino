@@ -3,7 +3,7 @@ import React, { useEffect } from "react";
 import { View } from "react-native";
 import Animated, { runOnJS, useAnimatedStyle, useDerivedValue, useFrameCallback, useSharedValue, type SharedValue } from "react-native-reanimated";
 import { PEOPLE } from "@/constants/CampPeople";
-import { deerPhase, deerPicture, freshDeer, stepDeer, type Deer as DeerState } from "@/constants/Deer";
+import { deerPhase, deerPicture, freshDeer, stepHunted, type Deer as DeerState } from "@/constants/Deer";
 import { GRID_CELL } from "@/constants/GridArt";
 import { DEER_STRIDE, strideOf } from "@/constants/Stride";
 import { emitFx } from "@/siege-engine/fx";
@@ -21,7 +21,7 @@ const SHEETS = [PEOPLE.hero_mount_stag, PEOPLE.hero_mount_stag_run, PEOPLE.hero_
 const { walk: WALK, run: RUN } = strideOf("hero_mount_stag");
 
 function Layer({ at, picture, scale }: { at: number; picture: SharedValue<ReturnType<typeof deerPicture>>; scale: number }) {
-	const sheet = SHEETS[at], k = scale / GRID_CELL;
+	const sheet = SHEETS[at], k = scale / (sheet.ppc ?? GRID_CELL);
 	const seen = useAnimatedStyle(() => ({ opacity: picture.value.sheet === at ? 1 : 0 }));
 	const roll = useAnimatedStyle(() => ({ transform: [{ translateX: -(picture.value.sheet === at ? picture.value.frame : 0) * sheet.w * k }] }));
 	return <Animated.View style={[{ position: "absolute", left: 0, top: 0, width: sheet.w * k, height: sheet.h * k, overflow: "hidden" }, seen]}>
@@ -29,7 +29,7 @@ function Layer({ at, picture, scale }: { at: number; picture: SharedValue<Return
 	</Animated.View>;
 }
 function Body({ deer, scale, testID }: { deer: SharedValue<Deer>; scale: number; testID: string }) {
-	const { w, h } = SHEETS[0], k = scale / GRID_CELL;
+	const { w, h, ppc } = SHEETS[0], k = scale / (ppc ?? GRID_CELL);
 	const picture = useDerivedValue(() => deerPicture(deer.value, WALK, RUN, deer.value.phase));
 	const place = useAnimatedStyle(() => ({ transform: [{ translateX: deer.value.x * scale - w * k / 2 }, { scaleX: deer.value.way }] }));
 	return <Animated.View testID={testID} {...siegeTag({ siege: "units" })} style={[styles.actor, { top: GROUND * scale - h * k, width: w * k, height: h * k }, place]}>
@@ -52,10 +52,10 @@ function Follower({ lead, gap, start, scale }: { lead: SharedValue<Deer>; gap: n
 const COINS = [-1.5, 0, 1.5], HERD = [-4.5, -3, 3, 4.5];
 /**
  * A deer between `west` and `east`. Driven to `mark` he is before the bows: `onMarked` is told, and with `loose` an arrow comes from
- * `bow` and brings him down.
+ * `bow` and brings him down. Without one he does not wait for ever: he turns for the wood, and `onFled` is told.
  */
-export function ForestDeer({ start = 171, west, east, mark, bow, loose, onMarked, lure = false, prey, ...drops }: Drops & {
-	start?: number; west: number; east: number; mark: number; bow: number; loose: boolean; onMarked: () => void; /** under a wolf: he brings it down himself */ prey?: Prowl; /** the rider sits on a stag: the deer of the wood run after him instead of away */ lure?: boolean;
+export function ForestDeer({ start = 171, west, east, mark, bow, loose, onMarked, onFled, lure = false, prey, ...drops }: Drops & {
+	start?: number; west: number; east: number; mark: number; bow: number; loose: boolean; onMarked: () => void; onFled?: () => void; /** under a wolf: he brings it down himself */ prey?: Prowl; /** the rider sits on a stag: the deer of the wood run after him instead of away */ lure?: boolean;
 }) {
 	const { scale, quiet, heroX, manual } = drops;
 	const deer = useSharedValue<Deer>(freshDeer(start, start < mark ? 1 : -1));
@@ -67,6 +67,11 @@ export function ForestDeer({ start = 171, west, east, mark, bow, loose, onMarked
 	const tell = React.useRef(onMarked);
 	tell.current = onMarked;
 	const told = React.useCallback(() => tell.current(), []);
+	const lose = React.useRef(onFled);
+	lose.current = onFled;
+	const fled = React.useCallback(() => lose.current?.(), []);
+	const drawn = useSharedValue(loose);
+	useEffect(() => { drawn.value = loose; }, [loose, drawn]);
 	const beat = React.useCallback((at: number) => { if (!quiet) emitFx({ t: "bolting", x: at }); }, [quiet]);
 	const hunter = React.useMemo(() => prey && { ...prey, caught: (at: number, key: number) => { marked.value = true; bite(at); prey.caught(at, key); } }, [prey, marked]);
 	useProwl(bitten === undefined ? hunter : undefined, () => deer.value.x, start, 3.6);
@@ -75,11 +80,12 @@ export function ForestDeer({ start = 171, west, east, mark, bow, loose, onMarked
 		const ms = Math.min(64, frame.timeSincePreviousFrame ?? 16), rider = manual?.value && heroX ? heroX.value : null;
 		const speed = rider === null || before.value === undefined ? 0 : Math.abs(rider - before.value) / Math.max(1, ms) * 1000;
 		before.value = rider ?? undefined;
-		const was = deer.value, next = stepDeer(was, ms, { rider, speed, lure, west: Math.min(west, mark), east: Math.max(east, mark) });
+		const was = deer.value, { deer: next, event } = stepHunted(was, ms, { rider, speed, lure, west: Math.min(west, mark), east: Math.max(east, mark), mark, start, loose: drawn.value });
 		deer.value = { ...next, phase: deerPhase(was.phase ?? 0, next.gone - was.gone, next.mode === "run", next.pace, WALK, RUN) };
 		// two beats to a bound, for as long as he runs for his life
 		if (next.mode === "run") { bound.value += next.gone - was.gone; if (bound.value > DEER_STRIDE) { bound.value = 0; runOnJS(beat)(next.x); } }
-		if (start < mark ? next.x >= mark - .01 : next.x <= mark + .01) { marked.value = true; deer.value = { ...next, mode: "look", t: 0, pace: 0 }; runOnJS(told)(); }
+		if (event === "marked") runOnJS(told)();
+		else if (event === "fled") runOnJS(fled)();
 	});
 	useEffect(() => {
 		if (!loose) return;

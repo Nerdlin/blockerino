@@ -8,7 +8,7 @@ import { campSprite } from "@/constants/CampSprites";
 import { FOLK_RUN, footStride } from "@/constants/Stride";
 import { SIZE, buildingCell, buildingRows, towerFloor, towerMiddle } from "@/constants/SceneScale";
 import { siegeTag } from "@/siege-engine/tag";
-import { GROUND, PIXELATED, Perch, RUNNING, SheetView, styles } from "./parts";
+import { GROUND, PIXELATED, Perch, RUNNING, RUN_LENGTHS, SheetView, styles } from "./parts";
 
 /** Down the ladder and up again, ms a cell; at a run from its foot to his place, cells a second. */
 const LADDER_MS = 160, PACE = FOLK_RUN;
@@ -29,14 +29,15 @@ export function TowerTop({ x, level, look, from, scale }: { x: number; level: nu
  * The archer of a tower. While the builders are at it he climbs down and serves from the ground beside it, `spot`; when the
  * scaffold is gone he goes up again, to the new platform. `fresh`: his tower has just been built, so he starts on the ground.
  */
-export function TowerMan({ id, travel, offset, compact, top, rear, x, spot, level, was, look, busy, fresh = false, sheet, scale, delay = 0, alert, faceLeft = false }: {
+export function TowerMan({ id, travel, offset, compact, top, rear, x, spot, from: startAt, level, was, look, busy, fresh = false, sheet, scale, delay = 0, alert, faceLeft = false }: {
 	id: string; travel: (id: string, underway: boolean) => void; offset: number; compact: boolean; top: boolean; rear: boolean;
-	x: number; spot: number; level: number; /** how high it stood before the builders came */ was: number; look: StyleId; busy: boolean; fresh?: boolean;
+	x: number; spot: number; /** where he starts when returning from the bow stall after being dropped */ from?: number; level: number; /** how high it stood before the builders came */ was: number; look: StyleId; busy: boolean; fresh?: boolean;
 	sheet: PeopleSheet; scale: number; delay?: number; alert: boolean; faceLeft?: boolean;
 }) {
-	const [at, setAt] = useState<"up" | "ground" | "down" | "rise">(busy || fresh ? "ground" : "up");
+	const returning = startAt !== undefined;
+	const [at, setAt] = useState<"up" | "ground" | "down" | "rise">(busy || fresh || returning ? "ground" : "up");
 	const middle = x + towerMiddle(level, look) + offset, high = GROUND - towerFloor(level, look), low = was ? GROUND - towerFloor(was, look) : 0;
-	const place = useSharedValue(busy || fresh ? spot : middle), up = useSharedValue(busy || fresh ? 0 : high), step = useSharedValue(0), still = useSharedValue(0);
+	const place = useSharedValue(returning ? startAt : busy || fresh ? spot : middle), up = useSharedValue(busy || fresh || returning ? 0 : high), step = useSharedValue(0), still = useSharedValue(0);
 	const first = useRef(true);
 	useEffect(() => {
 		if (at !== "rise" && at !== "down") return;
@@ -47,7 +48,7 @@ export function TowerMan({ id, travel, offset, compact, top, rear, x, spot, leve
 		const opening = first.current;
 		first.current = false;
 		// whoever looks in while the work is on finds him on the ground already
-		if (opening && (busy ? true : !fresh)) return;
+		if (opening && (busy ? true : !fresh && !returning)) return;
 		// A breach can turn him around halfway down the ladder or along the road.
 		const from = busy ? middle : place.value;
 		const run = Math.max(1, Math.abs(busy ? middle - spot : middle - from) / PACE * 1000);
@@ -68,10 +69,12 @@ export function TowerMan({ id, travel, offset, compact, top, rear, x, spot, leve
 		const there = setTimeout(() => setAt(busy ? "ground" : "up"), run + climb);
 		return () => { clearTimeout(there); cancelAnimation(place); cancelAnimation(up); };
 	}, [busy]);
-	const ppc = sheet.ppc ?? 6, w = sheet.w / ppc, h = sheet.h / ppc;
-	const inward = spot < x ? -1 : 1, away = at === "down" ? inward : -inward;
+	const travelSheet = alert ? sheet : RUNNING.get(sheet) ?? sheet;
+	const ppc = travelSheet.ppc ?? 6, w = travelSheet.w / ppc, h = travelSheet.h / ppc;
+	const stride = footStride(PACE, RUNNING.has(sheet), RUN_LENGTHS.get(sheet));
+	const inward = spot < x ? -1 : 1, runDir = returning && startAt !== middle ? (startAt < middle ? 1 : -1) : -inward, away = at === "down" ? inward : runDir;
 	const body = useAnimatedStyle(() => {
-		step.value = Math.floor((Math.abs(place.value - middle) + up.value) / footStride(PACE) * sheet.frames) % sheet.frames;
+		step.value = Math.floor((Math.abs(place.value - middle) + up.value) / stride * travelSheet.frames) % travelSheet.frames;
 		return { transform: [{ translateX: (place.value - w / 2) * scale }, { translateY: -up.value * scale }, { scaleX: away }] };
 	});
 	if (at === "up" && !busy) return <View testID="tower-archer" pointerEvents="none">
@@ -83,6 +86,6 @@ export function TowerMan({ id, travel, offset, compact, top, rear, x, spot, leve
 		<Perch sheet={sheet} scale={scale} left={spot - 1.5} row={GROUND} delay={delay} alert={alert} faceLeft={faceLeft} />
 	</View>;
 	return <Animated.View testID="tower-archer-climbs" pointerEvents="none" style={[styles.actor, { top: (GROUND - h) * scale, width: w * scale, height: h * scale }, body]}>
-		<SheetView sheet={alert ? sheet : RUNNING.get(sheet) ?? sheet} scale={scale} frame={alert ? still : step} />
+		<SheetView sheet={travelSheet} scale={scale} frame={alert ? still : step} />
 	</Animated.View>;
 }

@@ -2,6 +2,8 @@
 // the picture by so many pixels a frame, and the ground has to go by just as fast, or the feet slide.
 
 export type Stride = { /** cells to one turn of the walk sheet */ walk: number; /** and of the gallop sheet */ run: number };
+// Source pixels of contact vary by costume. Keep cadence limits and world speed shared.
+export const RUN_LENGTH = { poor: 6.4, villager: 6.4, farmer: 5.34, builder: 6.4, archer: 6.4 } as const;
 const MOUNTS: Record<string, Stride> = {
 	chestnut: { walk: 2.2, run: 3.4 },
 	bone: { walk: 2.3, run: 4.2 },
@@ -12,10 +14,22 @@ const MOUNTS: Record<string, Stride> = {
 	stag: { walk: 2.9, run: 3.2 },
 	griffin: { walk: 2.1, run: 4 },
 };
-/** The legends of the hero have a horse of their own, with longer legs and ten frames of gallop. */
-const LEGEND: Stride = { walk: 3.4, run: 6.6 };
-/** Of the sheet a rider is built on: hero_mount_chestnut, hero_legend_silver. */
-export const strideOf = (base: string): Stride => MOUNTS[base.replace("hero_mount_", "")] ?? LEGEND;
+/** Every legend gallops at the cadence of the Monarch: a sheet of a gallop is one leap, whatever the number of its pictures. */
+const GALLOP = 6.6;
+/** Their walks are read off the foot that is down: so many cells pass under it in one turn (scripts/legend_gaits.py). */
+const LEGENDS: Record<string, Stride> = {
+	silver: { walk: 3.05, run: GALLOP },
+	frost: { walk: 4, run: GALLOP },
+	fire: { walk: 4.4, run: GALLOP },
+	sun: { walk: 4.6, run: GALLOP },
+	void: { walk: 4.2, run: GALLOP },
+	toxic: { walk: 4.2, run: GALLOP },
+};
+/** Of the sheet a rider is built on, in any of its poses: hero_mount_chestnut, hero_legend_silver, hero_mount_griffin_flap. */
+export function strideOf(base: string): Stride {
+	const name = base.replace(/^hero_(graze_)?(mount_|legend_)?/, "").replace(/_(run|idle|flap)$/, "");
+	return (base.includes("legend_") ? LEGENDS[name] : MOUNTS[name]) ?? LEGENDS.silver;
+}
 
 /** Cells of one turn of the walk of a man, of a raider, of a deer. */
 export const FOOT_STRIDE = 1.6, GREED_STRIDE = 1.19, DEER_STRIDE = 3.6;
@@ -53,9 +67,9 @@ export function runs(speed: number): boolean {
 	return Math.abs(speed) >= RUNS_AT;
 }
 /** Cells to one turn of the legs of a man on foot. `able`: there is a sheet of his run; without one he can only lengthen his step. */
-export function footStride(speed: number, able = true): number {
+export function footStride(speed: number, able = true, length: number = RUN_STRIDE): number {
 	"worklet";
 	const v = Math.abs(speed);
 	if (!able || !runs(v)) return strideAt(FOOT_STRIDE, v, TURNS.foot);
-	return v / Math.max(RUN_TURNS[0], Math.min(RUN_TURNS[1], v / RUN_STRIDE));
+	return v / Math.max(RUN_TURNS[0], Math.min(RUN_TURNS[1], v / length));
 }

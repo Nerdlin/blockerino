@@ -1,4 +1,4 @@
-import { PIX, SIEGE_CONFIG } from "../config";
+import { PIX, RES, SIEGE_CONFIG } from "../config";
 
 export const VERTEX = `#version 300 es
 in vec2 aPosition;
@@ -22,6 +22,10 @@ const float PIX = ${PIX.toFixed(6)};
 const vec2 SIZE = vec2(${SIEGE_CONFIG.view.width}.0, ${SIEGE_CONFIG.view.height}.0);
 vec2 pixel() { return floor(vUV * SIZE); }
 vec4 at(sampler2D t, vec2 p) { return texture(t, (p + 0.5) / SIZE); }
+const float RES = ${RES}.0;
+const vec2 HIRES = SIZE * RES;
+vec2 hiPixel() { return floor(vUV * HIRES); }
+vec4 atHi(sampler2D t, vec2 hp) { return texture(t, (hp + 0.5) / HIRES); }
 float hash(vec2 p) {
 	vec3 q = fract(vec3(p.xyx) * 0.1031);
 	q += dot(q, q.yzx + 33.33);

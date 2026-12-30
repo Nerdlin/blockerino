@@ -5,7 +5,7 @@ import { BufferImageSource, Container, GlProgram, Matrix, Mesh, MeshGeometry, Re
 import { Baker, textureOf } from "./baker";
 import { Brushes, stands } from "./brushes";
 import { CaveFall } from "./caveFall";
-import { DENSITY, LAYERS, PIX, px, SIEGE_CONFIG, type LayerId } from "./config";
+import { DENSITY, LAYERS, PIX, px, RES, SIEGE_CONFIG, type LayerId } from "./config";
 import { Mirror, type Lamp, type Shot } from "./mirror";
 import { Particles, type Speck } from "./particles";
 import { GRASS_BENDS, GRASS_LEAN, MOUNTAIN_SIZE, Turning, grass, GRASS_KINDS, mountains, veil, type Season } from "./scenery";
@@ -228,7 +228,7 @@ export class SiegeEngine {
 	static async create(canvas: HTMLCanvasElement, host: HTMLElement, state: SiegeWorld): Promise<SiegeEngine> {
 		const renderer = new WebGLRenderer();
 		await renderer.init({
-			canvas, width: VW, height: VH, resolution: 1, autoDensity: false, antialias: false, roundPixels: true,
+			canvas, width: VW, height: VH, resolution: RES, autoDensity: false, antialias: false, roundPixels: true,
 			backgroundAlpha: 1, backgroundColor: 0, clearBeforeRender: true, powerPreference: "low-power", preferWebGLVersion: 2, hello: false,
 			// no accessibility or pointer layers: the canvas is only a picture, touches go to the page
 			skipExtensionImports: true,
@@ -242,8 +242,8 @@ export class SiegeEngine {
 		const { gl } = renderer;
 		(renderer.state as unknown as { blendModesMap: Record<string, number[]> }).blendModesMap[ATOP] = [gl.DST_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE];
 		(renderer.state as unknown as { blendModesMap: Record<string, number[]> }).blendModesMap[BRIGHTER] = [gl.ONE, gl.ONE, gl.ONE, gl.ONE, gl.MAX, gl.MAX];
-		const target = () => RenderTexture.create({ width: VW, height: VH, resolution: 1, antialias: false, scaleMode: "nearest" });
-		this.targets = { sky: target(), world: target(), lit: target(), wet: target() };
+		const target = (resolution: number) => RenderTexture.create({ width: VW, height: VH, resolution, antialias: false, scaleMode: "nearest", autoGenerateMipmaps: false });
+		this.targets = { sky: target(1), world: target(RES), lit: target(RES), wet: target(RES) };
 		const L = SIEGE_CONFIG.light;
 		const island = biomeIndex(state.island);
 		this.turn = { was: state.season, now: state.season, t: 1 };
@@ -261,6 +261,7 @@ export class SiegeEngine {
 		this.layers = Object.fromEntries(LAYERS.map((id) => [id, new Pool()])) as Record<LayerId, Pool>;
 		this.veil.texture = veil();
 		for (const id of LAYERS) {
+			if (id === "ui") continue;
 			this.world.addChild(this.layers[id].box);
 			if (id === "forest" || id === "back") {
 				const sheet = new Sprite(Texture.WHITE);
@@ -800,11 +801,11 @@ export class SiegeEngine {
 		if (this.mirror.shines.length) {
 			// over the night, and only where it is darker than they are: a mask by a fire is no brighter for it
 			this.masks.begin();
-			for (const { texture, x, y, flip, alpha } of this.mirror.shines) {
+			for (const { texture, x, y, w, h, flip, alpha } of this.mirror.shines) {
 				const sprite = this.masks.next(texture);
 				sprite.blendMode = BRIGHTER;
-				sprite.scale.set(flip ? -1 : 1, 1);
-				sprite.position.set(x + (flip ? texture.width : 0), y);
+				sprite.scale.set((flip ? -1 : 1) * (w / texture.width), h / texture.height);
+				sprite.position.set(x + (flip ? w : 0), y);
 				sprite.alpha = alpha;
 			}
 			this.masks.end();
@@ -831,6 +832,7 @@ export class SiegeEngine {
 		if (!s.still) this.specks(this.front, air.front, left);
 		this.front.end();
 		this.renderer.render({ container: this.front.box, target: this.targets.wet, clear: false });
+		this.renderer.render({ container: this.layers.ui.box, target: this.targets.wet, clear: false });
 
 		// 5. fog and one colour for everything, onto the canvas
 		const F = C.fog;
@@ -863,7 +865,10 @@ export class SiegeEngine {
 		let cuts = this.cutUp.get(texture);
 		if (!cuts) this.cutUp.set(texture, (cuts = []));
 		if (cuts[dip]) return cuts[dip];
-		const { x, y, width: w, height: h } = texture.frame, legs = Math.round(h * 0.36), top = Math.max(1, h - legs - dip);
+		const res = texture.source.resolution;
+		const { x, y, width: w, height: h } = texture.frame;
+		const legs = Math.round(h * 0.36 * res) / res;
+		const top = Math.max(1 / res, h - legs - dip);
 		return (cuts[dip] = [new Texture({ source: texture.source, frame: new Rectangle(x, y, w, top) }), new Texture({ source: texture.source, frame: new Rectangle(x, y + h - legs, w, legs) })]);
 	}
 	private cutUp = new WeakMap<Texture, [Texture, Texture][]>();
@@ -1056,7 +1061,10 @@ export class SiegeEngine {
 		const list: { lamp: Lamp; far: number }[] = this.mirror.lamps.map((lamp) => ({ lamp, far: Math.abs(lamp.x - VW / 2) })).filter(({ far }) => far < VW / 2 + px(160));
 		// the torch comes up as the day goes, not at a switch; its light comes from the flame itself
 		const t = this.torch;
-		if (t.lit > 0) list.push({ lamp: { x: t.x, y: t.y - px(3), kind: "rider", color: [1, 0.72, 0.4], seed: 3, size: 1, power: t.lit * Math.max(1, (C.dayPower + (1 - C.dayPower) * Math.max(1 - look.day, this.gloom)) / night) }, far: 0 });
+		// by a fire of the village the torch adds little: two warm lights on one red cloak would leave no colour of its own
+		let beside = 0;
+		for (const { lamp } of list) if (lamp.kind === "fire" || lamp.kind === "torch" || lamp.kind === "window") beside = Math.max(beside, 1 - Math.abs(lamp.x - t.x) / px(70));
+		if (t.lit > 0) list.push({ lamp: { x: t.x, y: t.y - px(3), kind: "rider", color: [1, 0.72, 0.4], seed: 3, size: 1, power: (1 - 0.68 * Math.max(0, beside)) * t.lit * Math.max(1, (C.dayPower + (1 - C.dayPower) * Math.max(1 - look.day, this.gloom)) / night) }, far: 0 });
 		const gold = this.gold;
 		if (gold.on && gold.amount > 0) for (const x of gold.on.lit ?? [gold.on.x]) list.push({ lamp: { x: x * CELL - left, y: s.ground * CELL - px(12), kind: "glow", color: [1, 0.8, 0.36], seed: 1, size: 1, power: gold.amount * (0.55 + 0.45 * look.day) }, far: 1 });
 		list.sort((a, b) => a.far - b.far);

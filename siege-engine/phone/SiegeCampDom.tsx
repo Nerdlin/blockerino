@@ -39,13 +39,15 @@ html,body,#root{margin:0;padding:0;overflow:hidden;background:#141727;overscroll
 *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:none}
 `;
 
-type EngineCanvas = HTMLCanvasElement & { siege?: { start(): void; stop(): void; stats: { items: number } } };
+type EngineCanvas = HTMLCanvasElement & { siege?: { stats: { items: number } } };
 
 export default function SiegeCampDom({ scene, shop: data, link, stay, flush, env, paused, call }: Props) {
 	const calls = useRef(call);
 	calls.current = call;
 	const [store] = useState(() => createStore());
 	const [sync] = useState(() => {
+		(require("@/constants/DuoStore") as typeof import("@/constants/DuoStore")).setDuoWriter((raw) => void calls.current("duo", raw));
+		(require("@/constants/RoomSocket") as typeof import("@/constants/RoomSocket")).askRoomAddress(async (topic) => (await calls.current("room", topic)) as string | null);
 		store.set(languageAtom, env.language);
 		effectsProfileSetting.set(env.quiet ? "light" : "full");
 		buttonsSetting.set(env.buttons);
@@ -93,8 +95,6 @@ export default function SiegeCampDom({ scene, shop: data, link, stay, flush, env
 	}) : undefined, [data]);
 
 	// A held button or payment is let go when the app goes away. Both already listen for the window's blur.
-	const still = useRef(paused);
-	still.current = paused;
 	useEffect(() => {
 		if (!paused) return;
 		window.dispatchEvent(new Event("blur"));
@@ -134,18 +134,10 @@ export default function SiegeCampDom({ scene, shop: data, link, stay, flush, env
 		};
 		window.addEventListener("contextmenu", menu, true);
 		let ready = false;
-		let applied: EngineCanvas | null = null;
-		let stopped = false;
 		const watch = setInterval(() => {
 			const canvas = document.querySelector<EngineCanvas>('[data-testid="siege-canvas"] canvas');
 			const engine = canvas?.siege;
 			if (!canvas || !engine) return;
-			if (canvas !== applied || stopped !== still.current) {
-				applied = canvas;
-				stopped = still.current;
-				if (stopped) engine.stop();
-				else engine.start();
-			}
 			if (!ready && engine.stats.items > 0) {
 				ready = true;
 				// the art is still arriving in the first pictures
@@ -164,7 +156,7 @@ export default function SiegeCampDom({ scene, shop: data, link, stay, flush, env
 		<Provider store={store}>
 			<style>{CSS}</style>
 			<Guard onError={(reason) => void calls.current("fail", reason)}>
-				<CampScene {...scene} shop={shop} />
+				<CampScene {...scene} hubHidden={paused || scene.hubHidden} shop={shop} />
 			</Guard>
 		</Provider>
 	);

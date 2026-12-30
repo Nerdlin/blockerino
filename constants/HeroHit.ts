@@ -54,7 +54,7 @@ export type Chase = {
 };
 
 /** What a raider reports with his blow. */
-export type Attack = { by?: number; kind?: Attacker; land?: number };
+export type Attack = { /** the seat of the other rider of a common village whom he has struck */ peer?: number; by?: number; kind?: Attacker; land?: number };
 
 /** The blow itself: with coins in the purse one of them flies out, with none it is the crown. */
 export function newChase({ now, rider, from, portal, coins, who }: { now: number; rider: number; from: number; portal: number; coins: number; who?: Attack }): Chase {

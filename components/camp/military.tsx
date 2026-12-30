@@ -14,7 +14,7 @@ import type { PeopleSheet } from "@/constants/CampPeople";
 import { RIFT_WEST, RIFT_EAST } from "@/constants/CampWorld";
 import { GRID, GRID_CELL } from "@/constants/GridArt";
 import { GRID_FOLK } from "@/constants/GridFolk";
-import { GROUND, inBox, RUNNING, SheetView, Perch, Guard, SQUAD_ARCHER, styles } from "./parts";
+import { GROUND, inBox, RUN_LENGTHS, RUNNING, SheetView, Perch, Guard, SQUAD_ARCHER, styles } from "./parts";
 import { FOLK_RUN, legPhase, type Leg } from "@/constants/Stride";
 import type { Season } from "@/siege-engine/scenery";
 import { siegeTag } from "@/siege-engine/tag";
@@ -196,7 +196,7 @@ export function BombTrain({ escorts, at, target, heroX, scale, quiet, sheet, sta
 	// where a scene without frames of its own stands still
 	useEffect(() => { if (at > x.value) x.value = at; }, [at, x]);
 	const legs = useAnimatedStyle(() => ({ transform: [{ translateX: x.value * scale }] }));
-	const step = useDerivedValue(() => rolling.value ? frame.value % (sheet.frames - .01) : 0);
+	const step = useDerivedValue(() => rolling.value ? Math.floor(frame.value) % sheet.frames : 0);
 	// the next picture of the wheel, 15 degrees on, for so much of the road
 	const wheel = useDerivedValue(() => Math.floor(Math.max(0, x.value - BOMB_FROM) / WHEEL_STEP) % BOMB.frames);
 	const suspension = useAnimatedStyle(() => ({ transform: [{ translateY: quiet || !rolling.value ? 0 : -scale * .14 * Math.abs(Math.sin(x.value * 1.9)) }] }));
@@ -288,7 +288,7 @@ function Squad({ index, hunter, fresh, post, from, west, knight, gone, armour, a
 	const [joined, setJoined] = React.useState(fresh && !quiet ? 0 : 4);
 	const patrol = day && !alert && forge === undefined && joined >= archers;
 	const pace = horn || Math.abs(post - x.value) > 60 ? Math.max(FOLK_RUN, Math.abs(post - x.value) / HORN_S) : !day ? FOLK_RUN : 6;
-	const { moving, dir: heading, fast, gait } = useWalk(x, { to: post, roam: patrol ? 5 : 0, speed: pace, roamSpeed: 1.5, pause: 4000, quiet });
+	const { moving, dir: heading, fast, gait } = useWalk(x, { to: post, roam: patrol ? 5 : 0, speed: pace, roamSpeed: 1.5, pause: 4000, quiet }, RUNNING.has(sheet), RUN_LENGTHS.get(sheet));
 	const legs = fast && RUNNING.get(sheet) || sheet;
 	const errand = useSharedValue(0);
 	const away = forge === undefined ? 0 : forge - post;
@@ -413,9 +413,10 @@ export function Sortie({ scale, order, quiet }: { scale: number; order: Assault;
 	const firing = !march && !returning;
 	const frame = useSharedValue(0);
 	useEffect(() => {
-		if (!quiet) frame.value = withRepeat(withTiming(sheet.frames - .51, { duration: 760, easing: Easing.linear }), -1, false);
+		if (!quiet) frame.value = withRepeat(withTiming(sheet.frames - .001, { duration: 760, easing: Easing.linear }), -1, false);
 		return () => cancelAnimation(frame);
 	}, [sheet.frames, quiet, frame]);
+	const pose = useDerivedValue(() => quiet ? 0 : Math.floor(frame.value));
 	return <Animated.View testID="camp-sortie" style={[styles.actor, position]}>
 		<Guard walking={!firing} scale={scale} knight={order.squad?.knight ?? true} squire x={0} west={returning ? dir === 1 : dir === -1} attack={firing} quiet={quiet} />
 		{lost > 0 && <LostCoin key={lost} scale={scale} />}
@@ -424,7 +425,7 @@ export function Sortie({ scale, order, quiet }: { scale: number; order: Assault;
 				<Perch scale={scale} row={GROUND} left={-dir * d - 1.5} faceLeft={dir < 0} sheet={sheet} delay={i * 320} alert />
 				<Arrow fromX={-dir * d} target={dir * 6} row={GROUND - 2.3} targetRow={GROUND - 4} dir={dir} scale={scale} delay={950 + i * 320} />
 			</> : <View style={[styles.actor, { top: (GROUND - sheet.h / (sheet.ppc ?? 6)) * scale, left: (-dir * d - sheet.w / (sheet.ppc ?? 6) / 2) * scale, transform: [{ scaleX: returning ? -dir : dir }] }]}>
-				<SheetView sheet={sheet} frame={frame} scale={scale} />
+				<SheetView sheet={sheet} frame={pose} scale={scale} />
 			</View>}
 		</React.Fragment>)}
 	</Animated.View>;

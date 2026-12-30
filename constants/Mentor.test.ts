@@ -4,7 +4,7 @@ import { freshFront, lostFront } from "./CampFront";
 import { STARTER_CHEST } from "./CampWorld";
 import { STREWN } from "./CampLayout";
 import { TOOL_COST } from "./Works";
-import { ghostSpot, lesson, LESSONS } from "./Mentor";
+import { ghostSpot, goalX, islandGoal, lesson, LESSONS } from "./Mentor";
 
 const none = { wall: 0, tower: 0, fire: 0, flag: 0 };
 
@@ -38,6 +38,20 @@ it("gives enough coins for every lesson", () => {
 	expect(STARTER_COINS).toBeGreaterThanOrEqual(8);
 	expect(STARTER_COINS).toBeLessThanOrEqual(10);
 	expect(STARTER_COINS + STREWN.length + STARTER_CHEST).toBeGreaterThan(price);
+});
+
+it("tells what the first island is for once the walls stand: the ship, the portal in her way, the sea", () => {
+	const walls = { ...none, fire: 1, wall: 1 }, front = { ...freshFront, days: 4 };
+	expect(islandGoal(front, walls)).toBe("ship");
+	expect(islandGoal({ ...front, ship: 8 }, walls)).toBe("portal");
+	expect(islandGoal({ ...front, boat: true }, walls)).toBe("sail");
+	expect(goalX("ship", front)).toBeGreaterThan(goalX("portal", front));
+	// not on the first days, not every morning, never to a rider who has sailed
+	expect(islandGoal({ ...front, days: 3 }, walls)).toBeNull();
+	expect(islandGoal({ ...front, days: 5 }, walls)).toBeNull();
+	expect(islandGoal(front, none)).toBeNull();
+	expect(islandGoal({ ...front, coasts: {} }, walls)).toBeNull();
+	expect(islandGoal({ ...front, island: 2 }, walls)).toBeNull();
 });
 
 it("floats ahead of the rider and waits at the place", () => {

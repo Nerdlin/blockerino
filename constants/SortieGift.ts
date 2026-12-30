@@ -69,5 +69,8 @@ export const FIRE_ARROW = 2;
 export const BRACED = .5;
 /** So many barrels are thrown that nobody has paid for. */
 export const FREE_BARRELS = 2;
+/** Cost of ordering the Workshop "Temper for battle" 1-night buff, and incoming wall damage multiplier while tempered. */
+export const TEMPER_COST = 5, TEMPER_BRACED = .78;
 /** It served in the night that is over. A night nobody comes in does not use it up. */
-export const spendSupply = (front: Front, quiet: boolean): Front => front.supply && !quiet ? { ...front, supply: undefined } : front;
+export const spendSupply = (front: Front, quiet: boolean): Front =>
+	!quiet && (front.supply || front.temper) ? { ...front, supply: undefined, temper: undefined } : front;

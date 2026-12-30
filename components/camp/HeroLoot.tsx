@@ -22,6 +22,27 @@ import { ACT, DEATH, FoeArt, HEAD_AT, foeBox } from "./greed";
 export const heroSafe = makeMutable(0);
 export const heroBlink = makeMutable(1);
 export const heroKnock = makeMutable(0);
+/** The other riders of a common village (constants/CoopLink.ts), each at the number of his seat: the cell he is at, far off when there is none, and until when he cannot be struck. */
+export const NOBODY = -9999;
+export const peersAt = makeMutable<number[]>([NOBODY, NOBODY, NOBODY, NOBODY]);
+export const peersSafe = makeMutable<number[]>([0, 0, 0, 0]);
+export function setPeer(of: SharedValue<number[]>, seat: number, value: number) {
+	"worklet";
+	if (of.value[seat] !== value) of.value = of.value.map((was, i) => (i === seat ? value : was));
+}
+/** The seat of the other rider who is nearest to `x`, when he is nearer than this scene's own; -1 for his own. */
+export function nearerPeer(x: number, own: number): number {
+	"worklet";
+	let seat = -1, away = Math.abs(own - x);
+	const at = peersAt.value;
+	for (let i = 0; i < at.length; i++) { const d = Math.abs(at[i] - x); if (d < away) { away = d; seat = i; } }
+	return seat;
+}
+/** The jolt and the blink of a rider who was struck from the other side of `away`. */
+export function jolt(away: 1 | -1) {
+	heroKnock.value = withSequence(withTiming(away * .9, { duration: 70 }), withTiming(-away * .25, { duration: 130 }), withTiming(0, { duration: 160 }));
+	heroBlink.value = withSequence(withRepeat(withSequence(withTiming(.5, { duration: 140 }), withTiming(1, { duration: 140 })), 5), withTiming(1, { duration: 1 }));
+}
 /** the cell the camera looks at instead of the rider while the crown is away from him, or -1 (constants/HeroHit.ts, gazeAt) */
 export const lootGaze = makeMutable(-1);
 /** the next look is a cut and not a pan; the renderer takes it back once it has jumped */

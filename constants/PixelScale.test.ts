@@ -12,7 +12,7 @@ import { GRID_FOLK } from "./GridFolk";
 import { H, SIZE, buildingCell, riderPpc } from "./SceneScale";
 import { HOUSE_SHEET, SPOT_SHEET } from "./SpotArt";
 import { FOREST_SHEET, PLANT_CELL } from "./ForestArt";
-import { CELL } from "@/siege-engine/grid";
+import { CELL, RES } from "@/siege-engine/grid";
 
 // One pixel of a picture is one pixel of the grid of the Siege (CELL of siege-engine/grid.ts to a cell), for every picture of the world. A denser
 // picture is redrawn smaller by the engine (siege-engine/shrink.ts) and turns to mush beside one that was drawn to size.
@@ -62,17 +62,24 @@ const fileOf = (src: unknown) => (src as { testUri: string }).testUri.replace(/^
 /** drawn at `density` art pixels to one of the grid, whatever its frames */
 const dense = (file: string, density: number, dy = density) => { const { width, height } = sizeOf(file); add(file, width / density, height / dy); };
 
-for (const [name, sheet] of Object.entries(PEOPLE)) if (name.startsWith("hero_")) {
-	const legend = /legend_[a-z]+/.exec(name);
-	dense(fileOf(sheet.src), riderPpc(legend ? "hero_" + legend[0] : name) / CELL);
-}
-dense(CAMP + "people-hero_legend_silver_idle.png", riderPpc("hero_legend_silver") / CELL);
+/** Native hi-res riders and units drawn at higher density than CELL = 8, tracked strictly by their own checks below. */
+const HI_RES_RIDERS = new Set<string>();
+const HI_RES_UNITS = new Set<string>();
+for (const [name, sheet] of Object.entries(PEOPLE)) if (name.startsWith("hero_")) HI_RES_RIDERS.add(fileOf(sheet.src));
 
 // the figures: whoever has been drawn to the grid says so himself (scripts/grid_folk.py)
-const figure = ({ src, w, h, frames, ppc = 6 }: PeopleSheet) => add(fileOf(src), w * frames * CELL / ppc, h * CELL / ppc);
+const figure = ({ src, w, h, frames, ppc = 6 }: PeopleSheet) => {
+	const file = fileOf(src);
+	if (ppc === CELL * RES) HI_RES_UNITS.add(file);
+	add(file, w * frames * CELL / ppc, h * CELL / ppc);
+};
 for (const look of FOLK_LOOKS) for (const role of FOLK_ROLES) figure(FOLK[look][role]);
 for (const look of FOLK_LOOKS) Object.values(FOLK_POSES[look]).forEach(figure);
 Object.values(SQUAD_ART).forEach(figure);
+// The two original exports remain alongside the corrected runtime strips.
+add(CAMP + "grid/rest-merchant.png", 8 * 32, 32);
+add(CAMP + "grid/spear-walk.png", 8 * 32, 32);
+HI_RES_UNITS.add(CAMP + "grid/spear-walk.png");
 for (const sheet of Object.values(GRID_FOLK)) if (sheet) figure(sheet);
 for (const look of STYLE_IDS) for (let level = 0; level < 7; level++) for (const id of BUILDING_IDS) {
 	// the walls of the world are cut from ramparts.png; of these only the first is seen, on its card
@@ -169,6 +176,7 @@ function off(file: string): string | null {
 	const { width, height } = sizeOf(file), [w, h] = drawn.get(file)!;
 	const fits = (p: number) => Math.abs(width / p / w - 1) <= .02 && Math.abs(height / p / h - 1) <= .02;
 	if (fits(1)) return null;
+	if (HI_RES_UNITS.has(file) && fits(RES)) return null;
 	// to look inside a file takes time: those on the list are not opened, a new picture of blocks shows once its name is out
 	if (!OFFENDERS.includes(nameOf(file)) && [2, 4].some(p => fits(p) && blocks(PNG.sync.read(fs.readFileSync(file)), p))) return null;
 	return `${(width / w).toFixed(2)} x ${(height / h).toFixed(2)}`;
@@ -187,12 +195,27 @@ it("keeps nobody on the waiting list who has been drawn to size, and nobody who 
 
 it("knows how large every picture of the camp is drawn", () => {
 	const files = [...fs.readdirSync(CAMP), ...["grid"].flatMap(d => fs.existsSync(CAMP + d) ? fs.readdirSync(CAMP + d).map(f => d + "/" + f) : [])].filter(f => f.endsWith(".png"));
-	const strange = files.filter(f => !drawn.has(CAMP + f) && ![AS_DRAWN, OFF_GRID, UNSEEN, CARDS].some(list => list.test(f)));
+	const strange = files.filter(f => !drawn.has(CAMP + f) && !HI_RES_RIDERS.has(CAMP + f) && ![AS_DRAWN, OFF_GRID, UNSEEN, CARDS].some(list => list.test(f)));
 	expect(strange).toEqual([]);
 });
 
-it("draws the rider and all he wears for the grid", () => {
-	// a third of a pixel is lost between the painted king and the drawn one
-	expect(Math.abs(H * CELL - 41)).toBeLessThan(.4);
-	for (const [name, sheet] of Object.entries(PEOPLE)) if (name.startsWith("hero_")) expect([name, sheet.ppc]).toEqual([name, CELL]);
+it("keeps all 97 native hi-res rider, mount and legend sheets exact", () => {
+	expect(HI_RES_RIDERS.size).toBe(97);
+	const expectedRows = (base: string) => {
+		const name = base.replace(/^hero_graze_/, "hero_").replace(/_(run|idle)$/, "");
+		if (name === "hero_legend_silver") return 66;
+		if (name === "hero_legend_void") return 67;
+		if (name.startsWith("hero_legend_")) return 73;
+		return 62;
+	};
+	for (const [name, sheet] of Object.entries(PEOPLE)) if (name.startsWith("hero_")) {
+		const file = fileOf(sheet.src);
+		expect([name, sizeOf(file)]).toEqual([name, { width: sheet.w * sheet.frames, height: sheet.h }]);
+		const isLegend = name.startsWith("hero_legend_") || name.startsWith("hero_graze_legend_");
+		expect([name, sheet.h]).toEqual([name, name === "hero_mount_griffin_flap" ? 104 : isLegend ? 76 : 80]);
+		const ppc = riderPpc(name);
+		expect(ppc).toBeGreaterThanOrEqual(12);
+		expect(Math.abs(H * ppc - expectedRows(name))).toBeLessThan(1e-6);
+	}
+	expect(sizeOf(CAMP + "people-hero_legend_silver_idle.png")).toEqual({ width: 608, height: 76 });
 });

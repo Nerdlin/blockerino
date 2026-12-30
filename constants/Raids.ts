@@ -29,7 +29,7 @@ export const WALL_BLOW: Readonly<Record<Attacker, number>> = { raider: .7, mask:
 /** A stone of the brute on the wall. */
 export const STONE_BLOW = 4;
 /** The nights on which each of them is met for the first time, by `menace`. */
-export const FIRST_SEEN: Readonly<Record<Attacker, number>> = { raider: 1, mask: 5, flyer: 9, brute: 12, hunter: 15, colossus: 99 };
+export const FIRST_SEEN: Readonly<Record<Attacker, number>> = { raider: 1, mask: 5, flyer: 11, brute: 12, hunter: 16, colossus: 99 };
 
 /** An archer: between two arrows, the share of them that hit, and how far beyond his wall he shoots, cells. */
 export const BOW_RELOAD_MS = 1700, BOW_AIM = .62, BOW_REACH = 22;
@@ -80,13 +80,24 @@ export function party(level: number, strength: number, most: number, lead: boole
 
 /** So many of one side are on the field at once. */
 export const MOST = { lead: 10, second: 8 } as const;
-export function raidParty(front: Front, moon: Moon): Party {
+/**
+ * A common village (constants/DuoSession.ts): every rider beyond the first makes the raid a third stronger, lets a few more of them
+ * on the field and makes each of them a little tougher. Two are met by a little more than one, four by about twice as much. Late in
+ * the campaign the field is full as it is, so there it is their toughness that grows, twice as fast.
+ */
+export const COMPANY = { strength: .3, lead: 2, second: 1.5, level: 1, late: 16 } as const;
+const tougher = (level: number, more: number) => level + COMPANY.level * more * (level >= COMPANY.late ? 3 : 1);
+export const RIDERS_MOST = 4;
+export function raidParty(front: Front, moon: Moon, riders = 1): Party {
+	const more = Math.max(0, Math.min(RIDERS_MOST, Math.floor(riders)) - 1), company = 1 + COMPANY.strength * more;
+	const most = { lead: MOST.lead + COMPANY.lead * more, second: MOST.second + Math.floor(COMPANY.second * more) };
 	const out: Party = { west: [], east: [], level: menace(front) };
 	if (moon === "rest") return out;
 	const level = out.level, lead = leadFlank(front), isle = nightShare(front);
 	if (moon === "wrath") {
 		out.level = Math.max(8, level + 4);
-		const elite = party(out.level, 1.3 * isle, MOST.lead, true);
+		const elite = party(out.level, 1.3 * isle * company, most.lead, true);
+		out.level = tougher(out.level, more);
 		// from the second island on a brute always leads them
 		if (islandNumber(front.island) > 1 && !elite.includes("brute")) elite.splice(0, Math.min(3, elite.length), "brute");
 		out[lead] = elite.sort((a, b) => Number(a === "brute") - Number(b === "brute"));
@@ -94,12 +105,20 @@ export function raidParty(front: Front, moon: Moon): Party {
 	}
 	const blood = moon === "blood";
 	if (blood) out.level += 3;
+	// where nobody can get any tougher more of the great ones come
+	const heavy = out.level >= COMPANY.late + 8 ? more * 5 : 0;
 	for (const side of lairs(front)) {
 		if (side !== lead && !blood && nightsHere(front) < quietNights(front.island)) continue;
 		// with its portal gone the cave alone sends fewer
-		const share = (side === lead ? 1 : .7) * (blood ? 1.6 : 1) * (front.hp[side] ? 1 : .6) * isle;
-		out[side] = party(blood ? level + 5 : level, share, side === lead ? MOST.lead : MOST.second, side === lead);
+		const share = (side === lead ? 1 : .7) * (blood ? 1.6 : 1) * (front.hp[side] ? 1 : .6) * isle * company;
+		out[side] = party((blood ? level + 5 : level) + heavy, share, side === lead ? most.lead : most.second, side === lead);
+		// The first red moon of a campaign finds a wooden wall and a handful of archers: more masks come instead of flyers and brutes.
+		// Both are met on the second one, when there are towers.
+		if (blood && islandNumber(front.island) === 1 && nightsHere(front) < 10)
+			out[side] = out[side].flatMap(k => k === "brute" ? ["mask", "mask"] as const : [k === "flyer" ? "mask" as const : k]).slice(-(side === lead ? most.lead : most.second));
 	}
+	// the first red moon stays what it is for one: more of them, not tougher ones
+	if (!(blood && islandNumber(front.island) === 1 && nightsHere(front) < 10)) out.level = tougher(out.level, more);
 	return out;
 }
 /** Coins on the body of raider `i`: most of them carry nothing, a brute has swallowed a few. */

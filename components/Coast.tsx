@@ -1,3 +1,4 @@
+import {CoopContext} from "@/constants/CoopLink";
 import { campNow, setInterval, clearInterval } from "@/constants/CampTime";
 import { GRID_PPC, riderPpc, SIZE } from "@/constants/SceneScale";
 import React,{useEffect,useState} from "react";
@@ -32,7 +33,7 @@ export function CoastArt({id,h,x=0,y=0,flip=false}:{id:number;h:number;x?:number
  const man=GRID_FOLK["hermit-"+guideIds[id]];
  if(man){
   // a hermit is asked for at the height of a man, and his picture is that high already
-  const p=h/SIZE.foot/GRID_PPC;
+  const p=h/SIZE.foot/(man.ppc??GRID_PPC);
   return <View style={{...pos,top:y-man.h*p,left:x-man.w*p/2,width:man.w*p,height:man.h*p,overflow:"hidden",transform:[{scaleX:flip?-1:1}]}}>
    <Image source={man.src} resizeMode="stretch" style={[{...pos,left:0,top:0,width:man.w*man.frames*p,height:man.h*p},{imageRendering:"pixelated"} as object]}/>
   </View>;
@@ -72,7 +73,7 @@ const stabled=(f:Front,owned:string[]=[])=>Array.from(new Set(["chestnut",...(f.
 export const hornAt=(walls:{west:number;east:number},side:"west"|"east")=>side==="west"?walls.west+7.2:walls.east-7.2;
 type ActionProps={/** the merchant stands by the fire and holds out his hand */trader?:boolean;/** the horn has been blown */horn?:(side:"west"|"east")=>void;/** the coin in its slot over the thing at `x`, held like every other payment; null while something else is for sale */offer:(label:string,x:number,pay:()=>void,price:number)=>React.ReactNode;/** a button that costs nothing hangs over the scene */linked?:(on:boolean)=>void;heroX:{value:number};busy:{current:boolean};hire:(coins:number)=>Promise<boolean>;jump:(x:number)=>void;west:number;east:number;owned:string[];farm:boolean};
 export function CoastActions({trader,horn,offer,linked,heroX,busy,hire,jump,west,east,owned,farm}:ActionProps){
- const [f,set]=useAtom(frontAtom);
+ const [f,own]=useAtom(frontAtom),coop=React.useContext(CoopContext),set=coop?.role==="guest"?coop.act:own;
  const [x,move]=useState(0);
  const bar=React.useRef(0);
  const [map,show]=useState(false);

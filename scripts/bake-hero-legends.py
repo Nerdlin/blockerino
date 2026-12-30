@@ -1,7 +1,10 @@
 # The legends of the camp hero (hero_legend_<name> in constants/CampPeople.ts): the painted riders of scripts/art/siege/riders.png,
 # walking in eight frames and galloping in ten. The silver knight is not made here: he is assets/kingdom/monarch-walk.png.
+# These were the first legends. The walks and the gallops in the game are made by scripts/legend_gaits.py now: running this one
+# puts the old ones back.
 # Run: python scripts/bake-hero-legends.py [preview.png]
 import os, sys
+from rider_grid import registered
 from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hero_rig import cut, place, walk, hop, strip, despeck
@@ -41,6 +44,9 @@ if __name__ == "__main__":
 	preview = []
 	for i, name in enumerate(("fire", "frost", "toxic", "void", "sun")):
 		for suffix, img in sheets(name, i):
+			if suffix:
+				# Use the same registered native source as rider_grid.py.
+				img = registered(f"legend_{name}{suffix}", img)
 			img.save(os.path.join(ROOT, "assets", "camp", f"people-hero_legend_{name}{suffix}.png"))
 			preview.append(img)
 	if len(sys.argv) > 1:

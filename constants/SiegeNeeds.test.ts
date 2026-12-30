@@ -30,9 +30,9 @@ describe("what the rider is told he still needs", () => {
 });
 
 describe("the hours and the coins", () => {
-	it("gives a day of a minute and a half to two minutes, with an evening in it", () => {
-		expect(DAY_MS).toBeGreaterThanOrEqual(90000);
-		expect(DAY_MS).toBeLessThanOrEqual(120000);
+	it("gives a day long enough for two rounds of the island, with an evening in it", () => {
+		expect(DAY_MS).toBeGreaterThanOrEqual(130000);
+		expect(DAY_MS).toBeLessThanOrEqual(160000);
 		expect(GOLDEN_MS).toBeGreaterThan(DUSK_MS);
 		expect(MARCH_MS).toBeGreaterThan(20000);
 	});

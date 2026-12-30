@@ -46,7 +46,7 @@ export function foePicture(kind: Attacker, act: FoeAct, n: number, t: number): n
 
 /** A raider in a box of MONSTER_SIZE: his own frame is wider, stands on its lower edge and has the same middle. A pixel of him is a pixel of the grid. */
 export function FoeArt({ kind, act, frame, scale }: { kind: Attacker; act: FoeAct; frame: SharedValue<number>; scale: number }) {
-	const own = FOES[kind][act], { src, w, h, frames } = own ?? FOES[kind].walk, k = scale / GRID_PPC;
+	const own = FOES[kind][act], sheet = own ?? FOES[kind].walk, { src, w, h, frames } = sheet, k = scale / (sheet.ppc ?? GRID_PPC);
 	const fades = act === "die" && !own;
 	// all his sheets are mounted by turns in one place, so a mask that is knocked off changes the sheet and not the picture he is in
 	const strip = useAnimatedStyle(() => ({ transform: [{ translateX: -foePicture(kind, act, frames, frame.value) * w * k }] }));

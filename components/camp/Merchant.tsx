@@ -70,6 +70,10 @@ export function Merchant({ front, day, season, pour, collect, present, ...drops 
 			if (Math.abs(x.value - TRADE_X) > .5 || !meets(heroX.value)) return;
 			clearInterval(look);
 			if (laden) emitFx({ t: "chest", x: TRADE_X + 2, row: 20 });
+			if (!quiet) {
+				emitFx({ t: "shout", x: TRADE_X + 6.6, who: "greet" });
+				emitFx({ t: "snort", x: TRADE_X + 3.3 });
+			}
 			empty.current?.();
 		}, 150);
 		return () => clearInterval(look);
@@ -86,10 +90,12 @@ export function Merchant({ front, day, season, pour, collect, present, ...drops 
 	const place = useAnimatedStyle(() => ({ transform: [{ translateX: x.value * scale }] }));
 	const breath = useSharedValue(0);
 	useEffect(() => {
-		if (!quiet) breath.value = withRepeat(withTiming(7.49, { duration: 2600, easing: Easing.linear }), -1, false);
+		breath.value = 0;
+		if (!quiet) breath.value = withRepeat(withTiming(7.999, { duration: 2600, easing: Easing.linear }), -1, false);
 		return () => cancelAnimation(breath);
 	}, [breath, quiet]);
 	// the way he faces is forward: on the road home neither his legs nor the wheel go backwards
+	const rest = useDerivedValue(() => Math.floor(breath.value));
 	const step = useDerivedValue(() => moving ? (Math.floor(dir * x.value / STEP) % 8 + 8) % 8 : 0, [moving, dir]);
 	if (!here) return null;
 	const parked = !moving && !visiting;
@@ -97,7 +103,7 @@ export function Merchant({ front, day, season, pour, collect, present, ...drops 
 		<Spot name="tradercamp" testID="merchant-camp" x={MERCHANT_X} season={season} scale={scale} ms={quiet ? 0 : 140} tag={siegeTag({ siege: "back", siegeLight: "torch" })} />
 		<Animated.View testID="merchant" pointerEvents="none" style={[styles.actor, { width: 0, height: 0 }, place]}>
 			<View style={{ position: "absolute", left: 0, top: 0, width: 0, transform: [{ scaleX: dir < 0 && !parked ? -1 : 1 }] }}>
-				{TRAIN.map(({ id, at, sheet }) => <View key={id} testID={"merchant-" + id} {...(id === "cart" ? siegeTag({ siegeCold: "yes" }) : {})} style={{ position: "absolute", left: (at - sheet.w / sheet.ppc! / 2) * scale, top: (GROUND - sheet.h / sheet.ppc!) * scale }}>{id === "man" && !moving ? <SheetView key="rest" full sheet={GRID_FOLK["rest-merchant"]!} scale={scale} frame={breath} /> : <SheetView key="walk" full sheet={sheet} scale={scale} frame={step} />}</View>)}
+				{TRAIN.map(({ id, at, sheet }) => <View key={id} testID={"merchant-" + id} {...(id === "cart" ? siegeTag({ siegeCold: "yes" }) : {})} style={{ position: "absolute", left: (at - sheet.w / sheet.ppc! / 2) * scale, top: (GROUND - sheet.h / sheet.ppc!) * scale }}>{id === "man" && !moving ? <SheetView key="rest" full sheet={GRID_FOLK["rest-merchant"]!} scale={scale} frame={rest} /> : <SheetView key="walk" full sheet={sheet} scale={scale} frame={step} />}</View>)}
 			</View>
 		</Animated.View>
 		{Array.from({ length: TRADE_COINS }, (_, i) => (front.cargo ?? 0) & (1 << i) ?

@@ -4,7 +4,7 @@ import { dropWork, handsOff, handsOn, nextTask, orderWork, settleWork, WORK_MS }
 import { advanceExpedition, freshFront, gems, pickCoin, tossCoin, type Front } from "./CampFront";
 import { comesAt, RACK } from "./Farmers";
 import { encodeFront, restoreFront } from "./FrontStorage";
-import { buyTool, disarmed, fetchMs, onRack, settleFolk, settleTools, takeTool, toolNeeds } from "./Racks";
+import { buyTool, disarmed, dropTool, fetchMs, groundTools, onRack, pickUpTool, removeTool, settleFolk, settleTools, takeTool, toolNeeds } from "./Racks";
 import { frontWalls, raiseSite, standsOf, toolsOf } from "./Works";
 
 const L = { wall: 0, tower: 0, fire: 1, flag: 0 }, T = 1e9;
@@ -95,5 +95,27 @@ describe("the work of the builder", () => {
 		expect(nextTask(two, (x) => x > 300)?.key).toBe("tower");
 		expect(nextTask(handsOn(two, T, "tower"))?.key).toBe("tower");
 		expect(dropWork(two, "west").works).toHaveLength(1);
+	});
+});
+
+describe("tools on the ground", () => {
+	it("lies where it fell, is kept with the expedition and shows on its own island only", () => {
+		const front = dropTool(dropTool(on(), "bow", 310.04), "hammer", 290);
+		expect(groundTools(front).map(({ tool, x }) => [tool, x])).toEqual([["bow", 310], ["hammer", 290]]);
+		expect(groundTools(restoreFront(encodeFront(front), 0))).toHaveLength(2);
+		expect(groundTools({ ...front, island: 2 })).toEqual([]);
+		expect(groundTools(removeTool(front, groundTools(front)[0].id))).toHaveLength(1);
+	});
+	it("a free villager picks it up and has that trade; with no free hand it lies on", () => {
+		const front = dropTool(on({ tools: { bow: 1, hammer: 1 } }), "bow", 310), { id } = groundTools(front)[0];
+		expect(pickUpTool(front, L, 0, id, T)).toBe(front);
+		const got = pickUpTool({ ...front, spare: 1 }, L, 0, id, T);
+		expect([held(got), got.spare, groundTools(got)]).toEqual([[2, 1], undefined, []]);
+		expect(pickUpTool(got, L, 0, id, T)).toBe(got);
+	});
+	it("comes before the rack: nobody walks to the stall past a tool on the road", () => {
+		const front = dropTool(on({ rack: { bow: 1 }, spare: 1 }), "hammer", 310);
+		expect(takeTool(front, L, 0, T)).toBe(front);
+		expect(takeTool(removeTool(front, groundTools(front)[0].id), L, 0, T).taking).toEqual([{ tool: "bow", since: T }]);
 	});
 });

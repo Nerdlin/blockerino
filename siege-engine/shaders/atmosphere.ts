@@ -15,8 +15,9 @@ uniform sampler2D uColumns; // for every column of the screen: how deep in the w
 float thicket(float x) { return texture(uColumns, vec2((x + 0.5) / SIZE.x, 0.25)).r; }
 
 void main() {
-	vec2 p = pixel();
-	vec3 c = at(uScene, p).rgb;
+	vec2 hp = hiPixel();
+	vec2 p = floor(hp / RES);
+	vec3 c = atHi(uScene, hp).rgb;
 	float x = p.x + uCamera;
 	vec2 size = vec2(uFogMove.y, uFogMove.y * 0.32);
 	float a = fbm(vec2(x + uTime * uFogMove.x, p.y) / size);

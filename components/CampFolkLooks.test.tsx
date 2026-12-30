@@ -22,7 +22,8 @@ it("shows every figure from head to foot, with room over the head, in whole pixe
 		const sheet = FOLK[look][role], k = folkScale(sheet), box = painted(look, role, sheet.w, sheet.h);
 		const rows = sheet.h - box.top, x = (FOLK_WINDOW.width - sheet.w * k) / 2;
 		tallest = Math.max(tallest, rows);
-		expect(Number.isInteger(k) && Number.isInteger(x)).toBe(true);
+		expect(k).toBe(1);
+		expect(Number.isInteger(x)).toBe(true);
 		expect([look, role, rows * k + 4 <= FOLK_WINDOW.height]).toEqual([look, role, true]);
 		expect([look, role, x + box.left * k >= 0 && x + box.right * k <= FOLK_WINDOW.width]).toEqual([look, role, true]);
 	}

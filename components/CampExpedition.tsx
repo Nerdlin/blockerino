@@ -27,7 +27,8 @@ import type { PeopleSheet } from "@/constants/CampPeople";
 /** the rows of the little gem: from, width, colour */
 const GEM_ROWS = [[1, 2, "#D8FFFF"], [0, 4, "#7FE3E6"], [0, 4, "#4DB6C4"], [1, 2, "#2C7F96"]] as const;
 export function Sage({ scale, guide="watch", breathes = false }: { scale: number; riding?: boolean; guide?:Guide; breathes?: boolean }) {
-	const w = GRID_FOLK["hermit-" + guide]!.w / GRID_CELL * scale * 5 / SIZE.foot;
+	const hsheet = GRID_FOLK["hermit-" + guide]!;
+	const w = hsheet.w / (hsheet.ppc ?? GRID_CELL) * scale * 5 / SIZE.foot;
 	if (breathes) return <View style={{ position: "absolute", left: scale * 1.5 - w / 2, top: 0 }}><Standing name={"hermit-" + guide} height={scale * 5} /></View>;
 	return <CoastArt id={guideIds.indexOf(guide)} x={scale*1.5} y={scale*5} h={scale*5}/>;
 }
@@ -127,7 +128,8 @@ function Keeper({ kept, scale, quiet }: { kept: number; scale: number; quiet: bo
 		const shut = setTimeout(() => setShown(0), SHOW_MS + 60);
 		return () => clearTimeout(shut);
 	}, [kept, quiet]);
-	const w = GRID_FOLK["hermit-gems"]!.w / GRID_CELL;
+	const ksheet = GRID_FOLK["hermit-gems"]!;
+	const w = ksheet.w / (ksheet.ppc ?? GRID_CELL);
 	return <View style={{ position: "absolute", left: (1.5 - w / 2) * scale, top: 0 }}>
 		{/* he goes on breathing out of sight while the chest is shown: mounted anew, he would be missing for a frame */}
 		<View style={{ opacity: shown ? 0 : 1 }}><Standing name="hermit-gems" height={SIZE.foot * scale} quiet={quiet} flip /></View>

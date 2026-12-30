@@ -85,199 +85,227 @@
  },
  "folk-poor": {
   "cell": [
-   32,
-   32
+   64,
+   64
   ],
-  "frames": 8
+  "frames": 8,
+  "ppc": 16
  },
  "folk-villager": {
   "cell": [
-   32,
-   32
+   64,
+   64
   ],
-  "frames": 8
+  "frames": 8,
+  "ppc": 16
  },
  "folk-archer": {
   "cell": [
-   32,
-   32
+   64,
+   64
   ],
-  "frames": 8
+  "frames": 8,
+  "ppc": 16
  },
  "folk-builder": {
   "cell": [
-   32,
-   32
+   64,
+   64
   ],
-  "frames": 8
+  "frames": 8,
+  "ppc": 16
  },
  "folk-farmer": {
   "cell": [
-   32,
-   32
+   64,
+   64
   ],
-  "frames": 8
+  "frames": 8,
+  "ppc": 16
  },
  "merchant": {
   "cell": [
-   32,
-   32
+   64,
+   64
   ],
-  "frames": 8
+  "frames": 8,
+  "ppc": 16
  },
  "spear-walk": {
   "cell": [
-   32,
-   32
+   64,
+   64
   ],
-  "frames": 8
+  "frames": 8,
+  "ppc": 16
  },
  "squire-walk": {
   "cell": [
-   32,
-   32
+   64,
+   64
   ],
-  "frames": 8
+  "frames": 8,
+  "ppc": 16
  },
  "folk-hammer": {
   "cell": [
-   32,
-   32
+   64,
+   64
   ],
-  "frames": 8
+  "frames": 8,
+  "ppc": 16
  },
  "folk-reap": {
   "cell": [
-   32,
-   32
+   64,
+   64
   ],
-  "frames": 8
+  "frames": 8,
+  "ppc": 16
  },
  "folk-shot": {
   "cell": [
-   32,
-   32
+   64,
+   64
   ],
-  "frames": 8
+  "frames": 8,
+  "ppc": 16
  },
  "knight-walk": {
   "cell": [
-   32,
-   32
+   64,
+   64
   ],
-  "frames": 8
+  "frames": 8,
+  "ppc": 16
  },
  "spear": {
   "cell": [
-   32,
-   32
+   64,
+   64
   ],
-  "frames": 8
+  "frames": 8,
+  "ppc": 16
  },
  "squire": {
   "cell": [
-   32,
-   32
+   64,
+   64
   ],
-  "frames": 8
+  "frames": 8,
+  "ppc": 16
  },
  "knight-attack": {
   "cell": [
-   32,
-   32
+   64,
+   64
   ],
-  "frames": 8
+  "frames": 8,
+  "ppc": 16
  },
  "folk-run-poor": {
   "cell": [
-   32,
-   32
+   64,
+   64
   ],
-  "frames": 8
+  "frames": 8,
+  "ppc": 16
  },
  "folk-run-villager": {
   "cell": [
-   32,
-   32
+   64,
+   64
   ],
-  "frames": 8
+  "frames": 8,
+  "ppc": 16
  },
  "folk-run-archer": {
   "cell": [
-   32,
-   32
+   64,
+   64
   ],
-  "frames": 8
+  "frames": 8,
+  "ppc": 16
  },
  "folk-run-builder": {
   "cell": [
-   32,
-   32
+   64,
+   64
   ],
-  "frames": 8
+  "frames": 8,
+  "ppc": 16
  },
  "folk-run-farmer": {
   "cell": [
-   32,
-   32
+   64,
+   64
   ],
-  "frames": 8
+  "frames": 8,
+  "ppc": 16
  },
  "rest-poor": {
   "cell": [
-   32,
-   32
+   64,
+   64
   ],
-  "frames": 8
+  "frames": 8,
+  "ppc": 16
  },
  "rest-villager": {
   "cell": [
-   32,
-   32
+   64,
+   64
   ],
-  "frames": 8
+  "frames": 8,
+  "ppc": 16
  },
  "rest-archer": {
   "cell": [
-   32,
-   32
+   64,
+   64
   ],
-  "frames": 8
+  "frames": 8,
+  "ppc": 16
  },
  "rest-builder": {
   "cell": [
-   32,
-   32
+   64,
+   64
   ],
-  "frames": 8
+  "frames": 8,
+  "ppc": 16
  },
  "rest-farmer": {
   "cell": [
-   32,
-   32
+   64,
+   64
   ],
-  "frames": 8
+  "frames": 8,
+  "ppc": 16
  },
  "rest-spear": {
   "cell": [
-   32,
-   32
+   64,
+   64
   ],
-  "frames": 8
+  "frames": 8,
+  "ppc": 16
  },
  "rest-squire": {
   "cell": [
-   32,
-   32
+   64,
+   64
   ],
-  "frames": 8
+  "frames": 8,
+  "ppc": 16
  },
  "rest-knight": {
   "cell": [
-   32,
-   32
+   64,
+   64
   ],
-  "frames": 8
+  "frames": 8,
+  "ppc": 16
  },
  "rest-merchant": {
   "cell": [
@@ -330,31 +358,35 @@
  },
  "greed-walk": {
   "cell": [
-   32,
-   32
+   64,
+   64
   ],
-  "frames": 8
+  "frames": 8,
+  "ppc": 16
  },
  "greed-attack": {
   "cell": [
-   32,
-   32
+   64,
+   64
   ],
-  "frames": 8
+  "frames": 8,
+  "ppc": 16
  },
  "greed-death": {
   "cell": [
-   32,
-   32
+   64,
+   64
   ],
-  "frames": 8
+  "frames": 8,
+  "ppc": 16
  },
  "greed-coin": {
   "cell": [
-   32,
-   32
+   64,
+   64
   ],
-  "frames": 8
+  "frames": 8,
+  "ppc": 16
  },
  "mask-walk": {
   "cell": [

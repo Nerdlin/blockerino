@@ -106,7 +106,9 @@ export function Caption({ text, detail, keys, big, stay = false }: { text: strin
 	const style = useAnimatedStyle(() => ({ opacity: show.value }));
 	const line = (words: string, size: number, color: string) => <Text numberOfLines={1} style={{ color, fontFamily: "Silkscreen", fontSize: size, lineHeight: Math.round(size * 1.35), textAlign: "center", textShadowColor: "#0B0912", textShadowOffset: { width: 1, height: 1 }, textShadowRadius: 2 }}>{words}</Text>;
 	return <Animated.View testID="camp-caption" pointerEvents="none" style={[{ position: "absolute", left: 24, right: 24, bottom: 14, alignItems: "center" }, style]}>
-		{line(keys ? `[${keys}] ${text}` : text, big ? 15 : 12, "#E9E2D2")}
-		{!!detail && line(detail, big ? 12 : 10, "#A9A4B4")}
+		<View style={{ backgroundColor: "rgba(11, 9, 18, 0.78)", borderRadius: 4, borderWidth: 1, borderColor: "rgba(180, 150, 100, 0.35)", paddingHorizontal: 10, paddingVertical: 4, alignItems: "center" }}>
+			{line(keys ? `[${keys}] ${text}` : text, big ? 15 : 12, "#F2ECE0")}
+			{!!detail && line(detail, big ? 12 : 10, "#C7C0D4")}
+		</View>
 	</Animated.View>;
 }

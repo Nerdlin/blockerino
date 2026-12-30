@@ -43,7 +43,7 @@ function draw(rows: readonly string[]): Texture {
 }
 
 /** How far in front of the middle of the rider the fist is, and how high above the ground on the chestnut's back, pixels. */
-export const TORCH = { reach: px(6), fist: px(22), /** from the fist up to where the flame begins */ wick: px(9) } as const;
+export const TORCH = { reach: px(7), fist: px(15), /** from the fist up to where the flame begins */ wick: px(8) } as const;
 /** `flames` by how far they are blown back, drawn for a rider who goes east; `foot` is the column of a strip its flame stands on. */
 export type TorchArt = { stick: Texture; flames: { frames: Texture[]; foot: number }[] };
 export const torchArt = (): TorchArt => ({ stick: draw(STICK), flames: BLOWN.map((back, i) => {

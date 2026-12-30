@@ -16,10 +16,11 @@ import { type PeopleSheet } from "@/constants/CampPeople";
 import { FIRE_REACH, MONSTER_SIZE, OPEN_MS, RIFT_EAST, RIFT_WEST, SPAWN_GAP_MS, coinHeight } from "@/constants/CampWorld";
 import { SITE } from "@/constants/CampLayout";
 import { pikemanAt } from "@/constants/SceneScale";
+import { raidGate } from "@/constants/CampFoes";
 import { emitFx } from "@/siege-engine/fx";
 import type { Season } from "@/siege-engine/scenery";
 import { siegeTag } from "@/siege-engine/tag";
-import { CoinArt } from "./drops";
+import { CarrierContext, CoinArt } from "./drops";
 import { BombTrain, type Convoy, MilitaryPosts, Pikeman, Sortie } from "./military";
 import { GROUND, styles } from "./parts";
 import { Floater, type Talons } from "./Floater";
@@ -47,7 +48,7 @@ type Props = {
 	scale: number; quiet: boolean; folk: (role: FolkRole) => PeopleSheet;
 	contact?: Contact; clashHit?: (side: "west" | "east") => void;
 	/** where each raider is, for the archers; called without a place when he is gone */ aim: (id: number, at?: number) => void;
-	disarm: (at: number, high: boolean) => boolean | void; /** what the flyers may do to the people */ talons?: Talons; /** the bomb on the road tells where it is */ convoy?: Convoy; /** the top of the wall over the ground */ deck?: number; /** where archer `i` of a side stands */ bowman?: (flank: "west" | "east", i: number) => number;
+	disarm: (at: number, high: boolean, by?: string) => boolean | void; /** the one known as `by` is down at `x`, with whatever he had snatched */ spill?: (by: string, x: number) => void; /** what the flyers may do to the people */ talons?: Talons; /** the bomb on the road tells where it is */ convoy?: Convoy; /** the top of the wall over the ground */ deck?: number; /** where archer `i` of a side stands */ bowman?: (flank: "west" | "east", i: number) => number;
 	/** every archer who may shoot now */ bows: Bow[]; alert: boolean; /** a gilded tower has earned a coin */ bounty?: (x: number) => void;
 };
 const noBlades: Blade[] = [];
@@ -102,7 +103,7 @@ function LostCoin({ x, back, scale, done }: { x: number; back: number; scale: nu
 }
 
 /** The night itself: raiders of both flanks, the men and the arrows that meet them, the sortie, the bomb and the thief. */
-export function Invaders({ cover, season, front, tier, keep, stations, assault, leftWall, rightWall, westDown, eastDown, wallLevel = 4, party, wrath = false, night, burning, daylight, stage, hero, heroX, gallop, manual, pickup, scale, quiet, folk, contact, clashHit, batter, slain, plunder, blades = noBlades, aim, disarm, talons, convoy, deck = 0, bowman, bows, alert, bounty }: Props) {
+export function Invaders({ cover, season, front, tier, keep, stations, assault, leftWall, rightWall, westDown, eastDown, wallLevel = 4, party, wrath = false, night, burning, daylight, stage, hero, heroX, gallop, manual, pickup, scale, quiet, folk, contact, clashHit, batter, slain, plunder, blades = noBlades, aim, disarm, spill, talons, convoy, deck = 0, bowman, bows, alert, bounty }: Props) {
 	/** the bomb that is close to the cave by now */
 	const [closing, setClosing] = React.useState<number>();
 	const drops = { quiet, manual, pickup, heroX, scale };
@@ -131,13 +132,14 @@ export function Invaders({ cover, season, front, tier, keep, stations, assault, 
 		const gap = Math.min(SPAWN_GAP_MS, 9000 / Math.max(1, party[flank].length));
 		const delay = Math.round(OPEN_MS + wakes + i * gap) + (west ? 0 : 300);
 		if (kind === "flyer") return <Floater flank={flank} stage={stage} portal={portalX(front, flank)} hover={west ? held.current.left - 7 : held.current.right + 7} heroX={rider} slain={fell(flank)} {...{ delay, march, level, talons, manual, pickup, scale, quiet }} />;
-		return <Greed combat={{ front, side: flank, hit: clashHit, gate, pikes: !!pikemen, night, down, deck, archer: bowman?.(flank, 0), batter }} galloping={gallop} heroX={rider} loot={lootOf(kind, i)}
+		const by = flank + i, slain = fell(flank);
+		return <CarrierContext.Provider value={by}><Greed combat={{ front, side: flank, hit: clashHit, gate: raidGate(flank, gate, !!down, SITE.keep), pikes: !!pikemen, night, down, deck, archer: bowman?.(flank, 0), batter }} galloping={gallop} heroX={rider} loot={lootOf(kind, i)}
 			burning={west && burning && !westDown && back(kind, i) + MONSTER_SIZE / 2 <= FIRE_REACH} startAt={portalX(front, flank) - MONSTER_SIZE / 2} endAt={west ? westEnd(kind, i) : eastEnd(kind, i)}
-			slain={fell(flank)} {...{ kind, delay, march, level, mount, disarm, aim, contact, quiet, manual, pickup, stage, scale, plunder }} />;
+			slain={(who, x) => { if (x !== undefined) spill?.(by, x); slain(who, x); }} disarm={(at, high) => disarm(at, high, by)} {...{ kind, delay, march, level, mount, aim, contact, quiet, manual, pickup, stage, scale, plunder }} /></CarrierContext.Provider>;
 	};
 	return <>
 		<HeroLoot chase={front.chase} bows={bows} {...drops} />
-		<Volleys {...{ bows, blades, stage, swift, scale, quiet }} fiery={!wrath && front.supply === "arrows"} rhythm={holds(front, "rhythm") ? heroX : undefined} blow={front.dark ? DARK.bows : 1} bounty={bounty} />
+		<Volleys {...{ bows, blades, stage, swift, scale, quiet }} fiery={(!wrath && front.supply === "arrows") || !!front.temper} rhythm={holds(front, "rhythm") ? heroX : undefined} blow={front.dark ? DARK.bows : 1} bounty={bounty} />
 		{assault && !assault.crypt && stage === "away" && <RiftGuards portal={assault.target ?? portalX(front, assault.side)} dir={assault.side === "west" ? 1 : -1} n={riftGuards(front.island)} hits={assault.hits} scale={scale} quiet={quiet} />}
 		{burning && <View testID="camp-fire-line" style={[styles.actor, { width: FIRE_REACH * scale, height: 3.5 * scale, left: (leftWall - FIRE_REACH) * scale, top: (GROUND - 3.5) * scale }]}>
 			{Array.from({ length: 11 }, (_, i) => <BurnPatch key={i} scale={scale} quiet={quiet} index={i} />)}

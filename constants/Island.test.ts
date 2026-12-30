@@ -14,7 +14,9 @@ const front = (over: Partial<Front> = {}): Front => ({ ...freshFront, ...over })
 
 describe("the merchant", () => {
 	it("brings a full cart, asks for a coin and comes back with a heap in the morning", () => {
-		let f = front({ days: 0 });
+		// on the first day he waits for the fire of the camp
+		expect(goodsOf(front({ days: 0 }))).toBe(0);
+		let f = front({ days: 0, tally: { spent: 3 } });
 		expect(TRADE_GIFT).toBe(TRADE_COINS);
 		expect(goodsOf(f)).toBe(TRADE_GIFT);
 		f = pourGoods(f);

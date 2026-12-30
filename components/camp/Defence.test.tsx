@@ -11,6 +11,7 @@ import { CampWorldLife } from "../CampLife";
 import { Catapult } from "./Catapult";
 import { Fence } from "./Fence";
 import { Invaders } from "./Invaders";
+import { Greed } from "./raiders";
 
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
 jest.mock("@/constants/CampStore", () => ({ loadCamp: async () => ({ stones: 0, earned: 0, levels: { wall: 0, tower: 0, fire: 0, flag: 0 }, styles: {}, ownedStyles: [] }) }));
@@ -102,7 +103,7 @@ describe("the people outside the walls", () => {
 it("sends the wave on from a lost wall to the next one, and to the castle once there is none", async () => {
 	const props = { season: "summer" as const, front: { ...freshFront, land: { cleared: 7, built: 7 } } as Front, tier: 4, leftWall: 115, rightWall: 376, night: 7, burning: false, daylight: false, party: { west: ["raider", "mask", "brute"], east: [], level: 12 } as Party,
 		stage: "attack" as const, heroX: { value: 310 } as any, gallop: { value: 0 } as any, scale: 6, quiet: false, folk: () => FOLK.classic.builder as any, aim: () => {}, disarm: () => {}, alert: false, bows: [] };
-	const goals = (tree: Tree) => tree.root.findAll(n => n.props?.combat && n.props.endAt !== undefined).map(n => n.props.endAt as number);
+	const goals = (tree: Tree) => tree.root.findAll(n => n.type === Greed && !!n.props.combat && n.props.endAt !== undefined).map(n => n.props.endAt as number);
 	const tree = await draw(<Invaders {...props} />);
 	expect(goals(tree)).toHaveLength(3);
 	for (const at of goals(tree)) expect(at).toBeLessThan(115);

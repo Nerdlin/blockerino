@@ -120,7 +120,7 @@ export function StallCoins({ offer, target, price, count, paid = false, scale, h
 	const filled = waiting ? 0 : sold ? slots : after ? 0 : slotsFilled(count || job.current.count, cost);
 	if (!showing && after?.kind !== "spilled") return null;
 	return (
-		<View testID="stall-coins" pointerEvents="none" style={{ position: "absolute", left: 0, top: 0 }} {...siegeTag({ siege: "units" })}>
+		<View testID="stall-coins" pointerEvents="none" style={{ position: "absolute", left: 0, top: 0 }} {...siegeTag({ siege: "ui" })}>
 			{showing && Array.from({ length: slots }, (_, i) => <Slot key={i} x={slotX(at, slots, i)} row={slotRow(at, slots, i, gems)} n={i} full={i < filled} gem={gems} scale={scale} heroX={heroX} quiet={quiet} />)}
 			{after?.kind === "spilled" && Array.from({ length: after.n }, (_, i) =>
 				// right to left, from the slots that were full

@@ -58,6 +58,7 @@ export type Front = {
 	/** the loaves on the shelf of the bakery: when each was put there. The smell brings a vagrant to every one of them */ loaves?: number[];
 	/** the wait for the skill of the rider (HeroSkill.ts) */ skill?: import("./HeroSkill").Charge;
 	/** what a strong sortie over the board has sent for the next night (SortieGift.ts) */ supply?: import("./SortieGift").Supply;
+	/** Workshop active buff ("Temper for battle") bought for the next night: fiery arrows + braced walls */ temper?: boolean;
 	/** the cards of a strong sortie that nobody has picked yet */ cards?: import("./SortieGift").Card[];
 	/** shards of the runes in his purse, and the runes that are set into the buildings of this island (Runes.ts) */ shards?: import("./Runes").Shards; runes?: import("./Runes").Settings;
 	/** the ways he has chosen for this island (Doctrines.ts) */ doctrines?: import("./Doctrines").Doctrine[];
@@ -112,6 +113,7 @@ export type Front = {
 	/** the last of them, still on their way from the coin they were given: since when, and from where */ coming?: { since: number; x: number }[];
 	/** coins thrown down before the vagrants, where each lies until one of them has picked it up */ tossed?: number[];
 	/** bows and hammers that hang on the racks, and who is on his way to one (Racks.ts); the people of an old camp have been counted */ rack?: { bow?: number; hammer?: number }; taking?: import("./Racks").Taking[]; folk?: 1;
+	/** tools knocked loose that lie on the ground until a villager or a Greed picks them up (Racks.ts) */ ground?: import("./Racks").GroundTool[];
 	/** what is paid for and waits for a builder, or is being raised by him (Builder.ts) */ works?: import("./Builder").Work[];
 	hermit?: "riding" | "tower";
 	/** a hermit who was set down on the way: he waits right there for a coin */ resting?: { guide: Guide; x: number };
@@ -366,7 +368,10 @@ export const PIER_COINS = 2;
 export const TRADE_COINS = 5, TRADE_GIFT = TRADE_COINS;
 export const merchantHere = (front: Pick<Front, "island" | "land">) => islandNumber(front.island) <= 2 && !merchantGone(front.land);
 /** The road is under snow: in winter he stays in his camp, and a coin given to him before it waits for the spring. */
-export const merchantTravels = (front: Pick<Front, "island" | "land" | "days" | "endless">) => merchantHere(front) && !snowy(front);
+/** On the first morning he waits until the fire burns: his cart would stand right before the hearth the king is led to. */
+const FIRST_FIRE = 3;
+export const merchantTravels = (front: Pick<Front, "island" | "land" | "days" | "endless" | "tally" | "coasts" | "chests">) =>
+	merchantHere(front) && !snowy(front) && ((front.days ?? 0) > 0 || !!front.coasts || !!front.chests || (front.tally?.spent ?? 0) >= FIRST_FIRE);
 /** What he has in his cart this morning. */
 export function goodsOf(front: Front): number {
 	const today = front.days ?? 0;

@@ -41,4 +41,21 @@ describe("voices without words", () => {
 		audio.hear(cry("alarm", 200));
 		expect(audio.stats.heard.shout).toBe(1);
 	});
+	it("wordless villager greet, chatter, and craft sounds play and respect cooldowns", () => {
+		const { audio, ctx } = setup();
+		audio.hear(cry("greet"));
+		audio.hear(cry("greet"));
+		expect(audio.stats.heard.shout).toBe(1);
+		audio.hear(cry("chatter"));
+		expect(audio.stats.heard.shout).toBe(2);
+		ctx.currentTime += 4;
+		audio.hear(cry("greet"));
+		expect(audio.stats.heard.shout).toBe(3);
+		audio.hear({ t: "craft", x: 0, kind: "anvil" });
+		ctx.currentTime += 1.2;
+		audio.hear({ t: "craft", x: 0, kind: "scythe" });
+		ctx.currentTime += 1.2;
+		audio.hear({ t: "craft", x: 0, kind: "bow" });
+		expect(audio.stats.heard.craft).toBe(3);
+	});
 });

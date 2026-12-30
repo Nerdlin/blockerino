@@ -10,6 +10,7 @@ of a frame first, and put back in whole pixels. Below the hip the legs give, and
 Writes the sizes into constants/CampPeople.ts as well.
 """
 import re
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -220,17 +221,79 @@ def close(made):
     print("closed", given)
 
 
+def ppc_of(name):
+    """Native pixels per cell: 12 for custom layers/mounts, 13 for silver/void legends, 14 for the other four legends."""
+    bare = name.removeprefix("graze_")
+    if bare.startswith(("legend_silver", "legend_void")):
+        return 13
+    if bare.startswith("legend_"):
+        return 14
+    return 12
+
+
+def registered(name, source=None):
+    """Keep the native painted pixels. Move the torso as a unit, taking up
+    the difference in the legs, with the contact row fixed at the bottom."""
+    idle = name.endswith("_idle")
+    if source is None:
+        cells = frames_of(name.removesuffix("_idle"))
+    else:
+        cells = np.split(np.asarray(source), source.width // source.height, axis=1)
+    if idle:
+        cells = [cells[0]] * 8
+        offsets = (0, 0, -1, -1, -2, -1, -1, 0)
+    elif name == "graze_legend_frost":
+        # The graze source has the whole rider four rows lower.
+        offsets = (-4,) * 8
+    elif name == "legend_toxic_run":
+        # The original tenth pose repeats the first. Split the steep landing
+        # instead and keep the crest clear of the upper edge at the apex.
+        cells = cells[:6] + [cells[6]] + cells[6:9]
+        offsets = (0, 0, 0, 0, 1, 1, -1, 0, 0, 0)
+    else:
+        # A gallop has one suspension per stride. The original two identical
+        # walk bobs fought the paired legs, especially on the stag.
+        offsets = (0, 1, 2, 1, 0, -1, -1, -1, 0, 0)
+    result = []
+    for a, dy in zip(cells, offsets):
+        size = a.shape[0]
+        rows = np.arange(size)
+        knee = 54 if size == 76 else 60
+        weight = np.clip((size - 1 - rows) / (size - 1 - knee), 0, 1)
+        source = rows - np.rint(weight * dy).astype(int)
+        frame = a[np.clip(source, 0, size - 1)]
+        frame[source < 0] = 0
+        result.append(frame)
+    return Image.fromarray(np.concatenate(result, axis=1))
+
+
 def main():
     names = sorted(p.stem for p in SRC.glob("*.png"))
-    made = {name: sheet(name) for name in names}
-    close(made)
+    # the walks and the gallops of these are made by scripts/legend_gaits.py
+    drawn = {f"legend_{item}{gait}" for item in ("fire", "frost", "sun", "void", "toxic") for gait in ("", "_run")}
+    names = [name for name in names if name not in drawn]
+    legends = ["legend_" + item for item in ("fire", "frost", "sun", "void", "toxic")]
+    adjusted = {"graze_legend_frost"}
+    for item in legends:
+        names.append(item + "_idle")
+        adjusted.add(item + "_idle")
     table = ROOT / "constants/CampPeople.ts"
     text = table.read_bytes().decode("utf8")
     for name in names:
-        cells = made[name]
-        side = cells[0].shape[0]
-        Image.fromarray(np.concatenate(cells, 1)).save(OUT / f"people-hero_{name}.png", optimize=True)
-        text = re.sub(rf"(\thero_{name}: .*?)w: \d+, h: \d+, ppc: \d+", rf"\g<1>w: {cells[0].shape[1]}, h: {side}, ppc: {CELL}", text)
+        src = SRC / f"{name}.png"
+        target = OUT / f"people-hero_{name}.png"
+        if name in adjusted:
+            registered(name).save(target)
+        else:
+            shutil.copyfile(src, target)
+        with Image.open(target) as im:
+            side = im.height
+            count = im.width // side
+        text = re.sub(
+            rf"(\thero_{name}: .*?)frames: \d+, w: \d+, h: \d+, ppc: \d+",
+            rf"\g<1>frames: {count}, w: {side}, h: {side}, ppc: {ppc_of(name)}",
+            text,
+        )
     table.write_bytes(text.replace("../assets/kingdom/monarch-run.png", "../assets/camp/people-hero_legend_silver_run.png").encode("utf8"))
 
 

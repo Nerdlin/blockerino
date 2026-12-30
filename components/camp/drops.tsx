@@ -4,10 +4,12 @@ import { Image, View } from "react-native";
 import Animated, { Easing, cancelAnimation, runOnJS, useAnimatedStyle, useFrameCallback, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
 import { offered, onRein } from "@/constants/Reins";
 import { STREWN } from "@/constants/CampLayout";
-import { coinHeight, canCollectDrop, DROP_MS } from "@/constants/CampWorld";
+import { coinHeight, canCollectDrop, DROP_MS, type Stand } from "@/constants/CampWorld";
 import { emitFx } from "@/siege-engine/fx";
 import { GRID_CELL } from "@/constants/GridArt";
 import { siegeTag } from "@/siege-engine/tag";
+import { CoopContext, type CoopHost } from "@/constants/CoopLink";
+import { NOBODY, peersAt } from "./HeroLoot";
 import { GROUND, PIXELATED, styles } from "./parts";
 
 /** The hare stops to graze before the archer looses a single shot. */
@@ -105,9 +107,11 @@ const TOSS_MS = 563;
 export const COIN_BOUNCES: readonly (readonly [number, number])[] = [[450, 1], [675, .55], [788, .3]];
 
 type Carrier = { position: () => number; purse: number; squad?: number };
-type Loose = { x: number; take: () => boolean; publicOnly?: boolean };
+type Loose = { x: number; /** `by`: the raider who snatched it */ take: (by?: string) => boolean; publicOnly?: boolean; /** a tool on the ground: for Greeds only, nobody is hired by it */ tool?: Stand | boolean };
 type Seeker = { position: () => number; aim: (x?: number) => void; hired: (x: number) => void; target?: Loose };
-type Thief = { position: () => number; flee: () => void };
+type Thief = { position: () => number; flee: (tool?: Stand) => void; by?: string };
+/** Which raider this is, for whoever must know what he carries off. */
+export const CarrierContext = React.createContext<string | undefined>(undefined);
 export class CoinRelay {
 	people = new Set<Carrier>();
 	seekers = new Set<Seeker>();
@@ -131,9 +135,10 @@ export class CoinRelay {
 			}
 			if (thief) {
 				this.coins.delete(coin);
-				if (coin.take()) { laden.add(thief); thief.flee(); }
+				if (coin.take(thief.by)) { laden.add(thief); thief.flee(typeof coin.tool === "string" ? coin.tool : undefined); }
 				continue;
 			}
+			if (coin.tool) continue;
 			let runner: Seeker | undefined, distance = 24;
 			for (const s of this.seekers) {
 				if (paid.has(s) || (s.target && s.target !== coin) || (busy.has(coin) && s.target !== coin)) continue;
@@ -205,16 +210,28 @@ export function useSeeker(x: SharedValue<number>, hired?: (x: number) => void) {
 	return hired ? target : undefined;
 }
 
-export function useLoot(active: boolean, position: () => number, flee: () => void) {
-	const relay = React.useContext(Relay);
+export function useLoot(active: boolean, position: () => number, flee: (tool?: Stand) => void) {
+	const relay = React.useContext(Relay), by = React.useContext(CarrierContext);
 	const thief = useRef({ position, flee });
 	thief.current = { position, flee };
 	useEffect(() => {
 		if (!relay || !active) return;
-		const t = { position: () => thief.current.position(), flee: () => thief.current.flee() };
+		const t = { by, position: () => thief.current.position(), flee: (tool?: Stand) => thief.current.flee(tool) };
 		relay.thieves.add(t);
 		return () => { relay.thieves.delete(t); };
 	}, [relay, active]);
+}
+
+/** A tool that lies at `x`: a Greed who comes by takes it (`take`). */
+export function useLooseTool(x: number, take: (by?: string) => boolean, tool: Stand = "bow") {
+	const relay = React.useContext(Relay), latest = useRef(take);
+	latest.current = take;
+	useEffect(() => {
+		if (!relay) return;
+		const loot: Loose = { x, tool, publicOnly: true, take: by => latest.current(by) };
+		relay.coins.add(loot);
+		return () => { relay.coins.delete(loot); };
+	}, [relay, x, tool]);
 }
 
 export function FreeGold({ spend, ...drops }: Drops & { spend: () => Promise<boolean> }) {
@@ -222,13 +239,22 @@ export function FreeGold({ spend, ...drops }: Drops & { spend: () => Promise<boo
 	const serial = useRef(0), latest = useRef(spend);
 	latest.current = spend;
 	const { heroX, manual } = drops;
+	// in a camp for two every coin lies on the host's road: what the guest throws goes there
+	const coop = React.useContext(CoopContext);
+	useEffect(() => {
+		if (coop?.role !== "host") return;
+		coop.onToss = x => setCoins(prev => [...prev, { id: ++serial.current, x }]);
+		return () => { coop.onToss = null; };
+	}, [coop]);
 	useEffect(() => onRein(rein => {
 		if (!(rein.t === "tap" || (rein.t === "pull" && rein.on)) || offered() || !heroX || !manual?.value) return;
 		const x = heroX.value, id = ++serial.current;
 		void latest.current().then(ok => {
-			if (ok) setCoins(prev => [...prev, { id, x }]);
+			if (!ok) return;
+			if (coop?.role === "guest") coop.toss(x);
+			else setCoins(prev => [...prev, { id, x }]);
 		});
-	}), [heroX, manual]);
+	}), [heroX, manual, coop]);
 	return <>{coins.map(({ id, x }) => <CoinDrop key={id} {...drops} thrown x={x} from={x}
 		onLost={() => setCoins(prev => prev.filter(c => c.id !== id))} />)}</>;
 }
@@ -255,7 +281,7 @@ export function CoinCarriers({ children, gallop, shield, ...drops }: Drops & {
 	const [gifts, setGifts] = React.useState<{ id: number; from: number; x: number }[]>([]);
 	const next = useRef(0), refill = useRef(shield);
 	refill.current = shield;
-	const { manual, heroX, pickup } = drops;
+	const { manual, heroX, pickup } = drops, coop = React.useContext(CoopContext);
 	useEffect(() => {
 		if (!manual || !heroX || !pickup) return;
 		const look = setInterval(() => {
@@ -265,9 +291,14 @@ export function CoinCarriers({ children, gallop, shield, ...drops }: Drops & {
 				const add = Array.from({ length: n }, (_, i) => ({ id: ++next.current, from, x: king! + (i % 5 - 2) * .4 }));
 				setGifts(prev => [...prev, ...add]);
 			});
+			// each of the other riders collects for his own purse
+			peersAt.value.forEach((at, seat) => at !== NOBODY && relay.step(at, refill.current, (from, n) => {
+				emitFx({ t: "coinPick", x: from });
+				for (let i = 0; i < n; i++) if (coop?.role === "host") coop.asRider(seat, pickup); else pickup();
+			}));
 		}, 180);
 		return () => clearInterval(look);
-	}, [relay, manual, heroX, gallop, !!pickup]);
+	}, [relay, manual, heroX, gallop, !!pickup, coop]);
 	return <Relay.Provider value={relay}>{children}
 		{gifts.map(({ id, x, from }) => <CoinDrop key={id} {...drops} gift x={x} from={from}
 			life={1200} onLost={() => setGifts(prev => prev.filter(g => g.id !== id))} />)}
@@ -283,7 +314,23 @@ export function Litter(drop: Drops & { x: number }) {
 }
 
 /** Only a player steering in the foreground hub can collect a drop. */
-export function CoinDrop({ gift, loose, thrown, claimed, life = DROP_MS, quiet, scale, x, from, onLost, heroX, manual, pickup }: { gift?: boolean; loose?: boolean; thrown?: boolean; claimed?: () => void; /** ms until it is gone */ life?: number; quiet: boolean; scale: number; x: number; /** who throws it, when it does not fall straight down */ from?: number; /** nobody took it */ onLost?: () => void; heroX?: SharedValue<number>; manual?: SharedValue<number>; pickup?: () => void }) {
+export function CoinDrop({ mine, ...drop }: React.ComponentProps<typeof RoadCoin> & { /** poured out for this rider alone */ mine?: boolean }) {
+	const coop = React.useContext(CoopContext);
+	// the guest of a camp for two sees the coins of the host's road (CoopRiders.tsx), or each would be there twice
+	if (coop?.role === "guest" && !mine) return <Elsewhere life={drop.life} onLost={drop.onLost} />;
+	return <RoadCoin {...drop} host={coop?.role === "host" ? coop : undefined} />;
+}
+function Elsewhere({ life = DROP_MS, onLost }: { life?: number; onLost?: () => void }) {
+	const lost = useRef(onLost);
+	lost.current = onLost;
+	useEffect(() => {
+		const late = setTimeout(() => lost.current?.(), life);
+		return () => clearTimeout(late);
+	}, [life]);
+	return null;
+}
+let lastCoin = 0;
+function RoadCoin({ host, gift, loose, thrown, claimed, life = DROP_MS, quiet, scale, x, from, onLost, heroX, manual, pickup }: { /** the guest of this camp sees it too, and may be first */ host?: CoopHost; gift?: boolean; loose?: boolean; thrown?: boolean; claimed?: () => void; /** ms until it is gone */ life?: number; quiet: boolean; scale: number; x: number; /** who throws it, when it does not fall straight down */ from?: number; /** nobody took it */ onLost?: () => void; heroX?: SharedValue<number>; manual?: SharedValue<number>; pickup?: () => void }) {
 	const elapsed = useSharedValue(0);
 	const taken = useSharedValue(false);
 	const fly = useSharedValue(0);
@@ -331,6 +378,19 @@ export function CoinDrop({ gift, loose, thrown, claimed, life = DROP_MS, quiet, 
 		pickup?.();
 		if (!gift && lost.current) setTimeout(() => lost.current?.(), 240);
 	};
+	const collected = useRef(collect);
+	collected.current = collect;
+	useEffect(() => {
+		if (!host || gift || !pickup) return;
+		const id = ++lastCoin, since = campNow();
+		host.drops.set(id, { id, x, ripe: () => campNow() - since > (thrown ? 1900 : 450), take: () => {
+			if (gone.current || taken.value) return;
+			taken.value = true;
+			fly.value = 1;
+			collected.current();
+		}, lies: () => !gone.current });
+		return () => { host.drops.delete(id); };
+	}, [host, gift, thrown, !!pickup, x, taken, fly]);
 	// the flag given to useFrameCallback counts only on the first render: a drop that lay there before he took the reins must wake
 	const reach = useFrameCallback(() => {
 		if (!taken.value && pickup && manual && heroX && (gift ? elapsed.value >= 450 : (!thrown || elapsed.value >= 1900) && canCollectDrop(manual.value, heroX.value, x, elapsed.value, life))) {

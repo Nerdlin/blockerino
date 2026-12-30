@@ -47,6 +47,38 @@ for (const slot of HERO_SLOTS)
 const walkers = [...sheets.filter((s) => /_(mount|legend)_/.test(s)), "kingdom/monarch-walk.png", "kingdom/monarch-run.png"];
 
 describe("the hero's sheets", () => {
+	it.each(["fire", "frost", "sun", "void", "toxic"])("registers the %s idle and graze to the walk", item => {
+		const poses = (name: string) => framesOf("camp/people-hero_" + name + ".png");
+		const base = "legend_" + item;
+		const bounds = (f: Frame) => {
+			const rows = pieces(f).flat().map(([, y]) => y);
+			return [Math.min(...rows), Math.max(...rows)];
+		};
+		const [top, ground] = bounds(poses(base)[0]);
+		const idle = poses(base + "_idle").map(bounds);
+		expect(idle[0]).toEqual([top, ground]);
+		expect(new Set(idle.map(([y]) => y)).size).toBeGreaterThan(1);
+		idle.forEach(([y, foot], i) => {
+			expect(foot).toBe(ground);
+			expect(Math.abs(y - idle[(i + 1) % idle.length][0])).toBeLessThanOrEqual(1);
+		});
+		expect(bounds(poses("graze_" + base)[0])).toEqual([top, ground]);
+	});
+
+	it.each(["silver", "fire", "frost", "sun", "void", "toxic"])("holds one leap of the %s legend in a gallop, not two", item => {
+		const frames = framesOf(`camp/people-hero_legend_${item}_run.png`);
+		const n = frames.length;
+		// how much the lower part of two pictures differs
+		const apart = (a: Frame, b: Frame) => {
+			let count = 0;
+			for (let y = 52; y < 76; y++) for (let x = 0; x < 76; x++) if (a.on(x, y) !== b.on(x, y)) count++;
+			return count;
+		};
+		const mean = (step: number) => frames.reduce((sum, frame, k) => sum + apart(frame, frames[(k + step) % n]), 0) / n;
+		// half a turn later the legs are as far from where they were as they get; two strides in a sheet would be back there
+		expect([item, mean(Math.floor(n / 2)) > mean(1)]).toEqual([item, true]);
+	});
+
 	it.each(sheets)("has no stray pixels: %s", (file) => {
 		// a race is a head and two hands: they hold on to the sleeves of whatever he wears
 		const clothes = file.includes("hero_body_") ? HERO_ITEMS.outfit.map((outfit) => framesOf(`camp/people-hero_outfit_${outfit}.png`)) : [];

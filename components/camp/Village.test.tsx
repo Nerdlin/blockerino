@@ -250,7 +250,7 @@ it("an archer robbed of his bow comes home a villager, and struck again on the w
 		const hit = (x: number) => act(async () => { tree.root.findAll(n => typeof n.props?.disarm === "function")[0].props.disarm(x, false); });
 		const at = tree.root.findAll(n => n.props?.who?.key === "west" && n.props.x)[0].props.x.value as number;
 		await hit(at);
-		expect(count(tree, "dropped-bow")).toBe(1);
+		expect(count(tree, "ground-tool-bow")).toBe(1);
 		expect(unarm).not.toHaveBeenCalled();
 		if (twice) { await step(1000); await hit(at + FOLK_RUN); }
 		else await step(Math.abs(STANDS.bow.x - at) * 1000 / FOLK_RUN + 1300);
@@ -268,7 +268,7 @@ describe("a farmer who meets a raider", () => {
 		const at = tree.root.findAll(n => n.props?.testID === "camp-plot-farmer-0" && n.props.to !== undefined)[0].props.x.value as number;
 		await hit(at);
 		expect(count(tree, "camp-plot-farmer-0")).toBe(0);
-		expect(count(tree, "dropped-scythe")).toBe(1);
+		expect(count(tree, "ground-tool-scythe")).toBe(1);
 		return { tree, unscythe, rob, hit, at };
 	};
 	it("runs home without his scythe, and is a villager there", async () => {

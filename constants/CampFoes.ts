@@ -5,12 +5,19 @@ import type { Spell } from "./HeroSkill";
 import type { Flank } from "./CampWorld";
 import { chillPace, rimePace } from "./Runes";
 
+/**
+ * The wall that the hunt of a raider goes by (components/camp/raiders.tsx lets him no farther than 30 cells behind it). A broken wall
+ * no longer keeps anybody: its line moves to the doors of the hall, or he would be fenced off beside it, far from the keep.
+ */
+export const raidGate = (flank: Flank, wall: number, down: boolean, keep: number) => (!down ? wall : flank === "west" ? keep - 7 : keep + 7);
+
 /** A raider on the field, for everybody who fights him: the sword, the archers, the wall. */
 export type Foe = {
 	kind: Attacker;
 	/** where he stands; null when he is not on the field, or too high in the air for a sword */ at: () => number | null;
 	/** a flyer: where he is and how high, whatever his height */ air?: () => { x: number; h: number } | null;
 	/** he has somebody in his claws, or runs home with what he took: he is shot at first */ urgent?: () => boolean;
+	/** how he looks now, for the other rider's scene: way, what he does, the tool he carries */ look?: () => [way: 1 | -1, act: string, tool: string | 0, lift: number];
 	/** blows he still bears */ left: () => number;
 	hurt: (damage: number) => void;
 	/** he has the cold in him, by an arrow or by the rime before a wall */ cold?: () => boolean;

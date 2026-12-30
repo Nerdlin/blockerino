@@ -1,7 +1,7 @@
 import { seekers, VAGRANTS_MOST, type Front } from "./CampFront";
 import type { BuildingId } from "./Camp";
 import { freeHands, IDLE_X, RACK, spendHand, TAKES_MS, takeScythe, walkMs } from "./Farmers";
-import { STANDS } from "./CampWorld";
+import { STANDS, type Stand } from "./CampWorld";
 import { toolsOf, type Tool } from "./Works";
 
 // The stalls of the bows and the hammers, as in Kingdom Two Crowns: a coin makes a tool and not a man. It hangs on the rack until a villager
@@ -19,14 +19,43 @@ export const toolNeeds = (front: Front, tool: Tool): "rack" | null => (onRack(fr
 export const buyTool = (front: Front, tool: Tool): Front =>
 	toolNeeds(front, tool) ? front : { ...front, rack: { ...front.rack, [tool]: onRack(front, tool) + 1 } };
 
+// ---- tools that lie on the ground ----------------------------------------------------------------------------------------------
+// Struck out of somebody's hands, or out of the arms of a Greed who had one. It lies there until a villager picks it up or a Greed
+// does. It is kept with the expedition; an island never shows what lies on another one.
+
+export type GroundTool = { id: number; tool: Stand; x: number; island: number };
+export type Grounded = Front & { ground?: GroundTool[] };
+/** More than the village can ever hold at once is nobody's loss: the oldest goes. */
+export const GROUND_MOST = 24;
+export const groundTools = (front: Front): GroundTool[] => (front as Grounded).ground?.filter((it) => it.island === (front.island ?? 1)) ?? [];
+export function dropTool(front: Front, tool: Stand, x: number): Front {
+	const was = (front as Grounded).ground ?? [], id = was.reduce((most, it) => Math.max(most, it.id), 0) + 1;
+	return { ...front, ground: [...was, { id, tool, x: Math.round(x * 10) / 10, island: front.island ?? 1 }].slice(-GROUND_MOST) } as Front;
+}
+export function removeTool(front: Front, id: number): Front {
+	const was = (front as Grounded).ground;
+	if (!was?.some((it) => it.id === id)) return front;
+	const left = was.filter((it) => it.id !== id);
+	return { ...front, ground: left.length ? left : undefined } as Front;
+}
+/** A villager without a trade has reached it: he is an archer or a builder again, or sets out as a farmer. */
+export function pickUpTool(front: Front, levels: Levels, mill: number, id: number, now: number): Front {
+	const it = groundTools(front).find((t) => t.id === id);
+	if (!it || !freeHands(front, now)) return front;
+	const next = removeTool(front, id);
+	if (it.tool === "scythe") return takeScythe({ ...next, scythes: Math.min(RACK, (next.scythes ?? 0) + 1) }, mill, now);
+	return { ...spendHand(next, now), tools: { bow: toolsOf(front, levels, "bow"), hammer: toolsOf(front, levels, "hammer"), [it.tool]: toolsOf(front, levels, it.tool) + 1 } };
+}
+
 /** From the door of the hall until the tool is in his hands. */
 export const fetchMs = (tool: Tool) => walkMs(IDLE_X, STANDS[tool].x) + TAKES_MS;
-/** One villager without a trade sets out for a tool: a hammer when there is no builder at all, then a bow, a hammer, a scythe. */
-export function takeTool(front: Front, levels: Levels, mill: number, now: number): Front {
-	if (!freeHands(front, now)) return front;
+/** One villager without a trade sets out for a tool: a hammer when there is no builder at all, then a bow, a hammer, or (by day) a scythe. */
+export function takeTool(front: Front, levels: Levels, mill: number, now: number, day = true): Front {
+	// what lies on the ground comes first: nobody walks to the rack past it (components/CampLife.tsx sends him there)
+	if (!freeHands(front, now) || groundTools(front).length) return front;
 	const none = !toolsOf(front, levels, "hammer") && !front.taking?.some((it) => it.tool === "hammer");
 	const tool = (none ? ["hammer", "bow"] as const : ["bow", "hammer"] as const).find((it) => loose(front, it) > 0);
-	return tool ? { ...spendHand(front, now), taking: [...(front.taking ?? []), { tool, since: now }] } : takeScythe(front, mill, now);
+	return tool ? { ...spendHand(front, now), taking: [...(front.taking ?? []), { tool, since: now }] } : day ? takeScythe(front, mill, now) : front;
 }
 /** Whoever has reached the rack by now has the tool off it, and is an archer or a builder. */
 export function settleTools(front: Front, levels: Levels, now: number): Front {
@@ -68,3 +97,10 @@ const whole = (n: unknown, most = Number.MAX_SAFE_INTEGER) => Number.isSafeInteg
 export const racksValid = (front: Pick<Front, "rack" | "taking" | "folk">) => (front.folk === undefined || front.folk === 1)
 	&& (front.rack === undefined || (!!front.rack && whole(front.rack.bow ?? 0, RACK) && whole(front.rack.hammer ?? 0, RACK)))
 	&& (front.taking === undefined || (Array.isArray(front.taking) && front.taking.length <= 2 * RACK && front.taking.every((it) => !!it && (it.tool === "bow" || it.tool === "hammer") && whole(it.since))));
+export const groundValid = (front: Pick<Grounded, "ground">, at: (x: number) => boolean) => {
+	const items = front.ground;
+	if (items === undefined) return true;
+	return Array.isArray(items) && items.length <= GROUND_MOST
+		&& new Set(items.map((it) => it?.id)).size === items.length
+		&& items.every((it) => !!it && whole(it.id) && it.id > 0 && (it.tool === "bow" || it.tool === "hammer" || it.tool === "scythe") && at(it.x) && whole(it.island, 5) && it.island >= 1);
+};

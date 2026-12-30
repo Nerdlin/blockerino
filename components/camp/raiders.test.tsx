@@ -1,7 +1,7 @@
 import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
 import { freshFront } from "@/constants/CampFront";
-import { heroSafe } from "./HeroLoot";
+import { heroSafe, NOBODY, peersAt, peersSafe } from "./HeroLoot";
 import { SAFE_MS } from "@/constants/HeroHit";
 import { Invaders } from "./Invaders";
 import { watchFx } from "@/siege-engine/fx";
@@ -13,7 +13,7 @@ jest.setTimeout(20000);
 // one fake clock for the whole file: a new one would leave the frame loop waiting on the old
 beforeAll(async () => { await new Promise(done => setTimeout(done, 100)); jest.useFakeTimers(); });
 afterAll(() => jest.useRealTimers());
-beforeEach(() => { heroSafe.value = 0; });
+beforeEach(() => { heroSafe.value = 0; peersSafe.value = [0, 0, 0, 0]; peersAt.value = [NOBODY, NOBODY, NOBODY, NOBODY]; });
 
 const count = (tree: TestRenderer.ReactTestRenderer, testID: string) => tree.root.findAll(n => n.props?.testID === testID && typeof n.type === "string").length;
 const step = async (ms: number) => { await act(async () => { jest.advanceTimersByTime(ms); }); };
@@ -82,4 +82,15 @@ it("leaves a rider behind the wall alone", async () => {
 	} finally {
 		await act(async () => tree.unmount());
 	}
+});
+
+it("goes for the nearest of all the riders, and says whom he has struck", async () => {
+	peersAt.value = [NOBODY, 400, 190, NOBODY];
+	const { contact } = await raid(300);
+	await step(9000);
+	expect(contact).toHaveBeenCalled();
+	expect(contact.mock.calls.every(([, , who]) => who.peer === 2)).toBe(true);
+	expect(peersSafe.value[2]).toBeGreaterThan(0);
+	expect(peersSafe.value[1]).toBe(0);
+	expect(heroSafe.value).toBe(0);
 });

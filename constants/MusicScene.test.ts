@@ -12,5 +12,6 @@ it("follows the game under the screens opened on top of it", () => {
 	expect(musicSceneOf(stack(MENU, GameModeType.Chaos, OPTIONS))).toBe("action");
 	expect(musicSceneOf(stack(MENU, MULTIPLAYER, MULTIPLAYER_GAME))).toBe("action");
 	expect(musicSceneOf(stack(MENU, SIEGE_CAMP))).toBe("siege");
+	expect(musicSceneOf(stack(MENU, SIEGE_CAMP, PROFILE, OPTIONS))).toBe("siege");
 	expect(musicSceneOf(stack(MENU, SIEGE_CAMP, GameModeType.Siege))).toBe("siege");
 });

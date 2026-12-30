@@ -2,7 +2,7 @@ import { frost } from "./frost";
 import { Image as Picture } from "react-native";
 import { CanvasSource, Texture } from "pixi.js";
 import { crestOf, crestSetting } from "@/constants/Crest";
-import { PIX, px, SIEGE_CONFIG, selOutFor } from "./config";
+import { PIX, px, RES, SIEGE_CONFIG, selOutFor } from "./config";
 import { bears, charge, clothName, dye, type Pixels } from "./crest";
 import { EYE } from "./eyes";
 import { stackBox, stackKey, type Box } from "./matrix";
@@ -31,8 +31,8 @@ const canvasOf = (w: number, h: number) => {
 	canvas.height = Math.max(1, h);
 	return canvas;
 };
-export function textureOf(canvas: HTMLCanvasElement, repeat = false): Texture {
-	return new Texture({ source: new CanvasSource({ resource: canvas, scaleMode: "nearest", addressMode: repeat ? "repeat" : "clamp-to-edge" }) });
+export function textureOf(canvas: HTMLCanvasElement, repeat = false, resolution = 1): Texture {
+	return new Texture({ source: new CanvasSource({ resource: canvas, resolution, scaleMode: "nearest", addressMode: repeat ? "repeat" : "clamp-to-edge", autoGenerateMipmaps: false }) });
 }
 
 export class Baker {
@@ -225,32 +225,36 @@ export class Baker {
 	get(url: string, crop: Crop, w: number, h: number, wind = 0, field = false, lift = 1, rim = 0, rich = 1, rimColor: number = SIEGE_CONFIG.moonlit.rim, /** depth of the snow on it, 0..3 */ snow = 0, hit = false): Texture | undefined {
 		const s = this.source(url);
 		if (!s) return undefined;
-		const key = `${hit ? "hit:" : ""}${url}|${crop.x.toFixed(1)},${crop.y.toFixed(1)},${crop.w.toFixed(1)},${crop.h.toFixed(1)}|${w}x${h}|${field ? "f" : ""}${wind}|${lift}${rim ? "r" + rim + "," + rimColor : ""}|${rich}${snow ? "s" + snow : ""}${s.cloth ? "c" + this.own + Object.values(this.crest).join() : ""}`;
+		const srcRatio = Math.max(crop.w / w, crop.h / h);
+		const density = !s.soft && srcRatio > 1.12 ? RES : 1;
+		const bw = Math.max(1, Math.round(w * density));
+		const bh = Math.max(1, Math.round(h * density));
+		const key = `${hit ? "hit:" : ""}${url}|${crop.x.toFixed(1)},${crop.y.toFixed(1)},${crop.w.toFixed(1)},${crop.h.toFixed(1)}|${bw}x${bh}@${density}|${field ? "f" : ""}${wind}|${lift}${rim ? "r" + rim + "," + rimColor : ""}|${rich}${snow ? "s" + snow : ""}${s.cloth ? "c" + this.own + Object.values(this.crest).join() : ""}`;
 		const known = this.baked.get(key);
 		if (known) {
 			known.used = this.frame;
 			return known.texture;
 		}
 		const pad = field ? px(2) : wind ? SWAY + 1 : 0;
-		let canvas = this.resample(s, crop, w, h);
+		let canvas = this.resample(s, crop, bw, bh);
 		if (this.crested(s)) {
 			const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
-			const picture = ctx.getImageData(0, 0, w, h);
+			const picture = ctx.getImageData(0, 0, bw, bh);
 			charge(picture, s.cloth!, this.cloth!, this.crest, crop);
 			ctx.putImageData(picture, 0, 0);
 		}
-		if (snow) whiten(canvas, snow);
+		if (snow) whiten(canvas, snow, density);
 		if (lift !== 1 || rim || rich !== 1) brighten(canvas, lift, rim, rich, rimColor);
 		if (hit) {
 			const ctx = canvas.getContext("2d")!;
 			ctx.save();
 			ctx.globalCompositeOperation = "source-atop";
 			ctx.fillStyle = "rgba(255,237,202,.78)";
-			ctx.fillRect(0, 0, w, h);
+			ctx.fillRect(0, 0, bw, bh);
 			ctx.restore();
 		}
-		if (pad) canvas = bend(canvas, wind, field, pad);
-		const texture = textureOf(canvas);
+		if (pad) canvas = bend(canvas, wind, field, pad, density);
+		const texture = textureOf(canvas, false, density);
 		this.baked.set(key, { texture, used: this.frame });
 		return texture;
 	}
@@ -314,26 +318,29 @@ export class Baker {
 }
 
 /** Each row moves by whole pixels, the foot stays where it is. A field moves in a wave that runs along it. */
-function bend(from: HTMLCanvasElement, wind: number, field: boolean, pad: number): HTMLCanvasElement {
+function bend(from: HTMLCanvasElement, wind: number, field: boolean, pad: number, density = 1): HTMLCanvasElement {
 	const { width: w, height: h } = from;
-	const canvas = canvasOf(w + pad * 2, h);
+	const padPx = pad * density;
+	const canvas = canvasOf(w + padPx * 2, h);
 	const ctx = canvas.getContext("2d")!;
 	ctx.imageSmoothingEnabled = false;
+	const step = px(3) * density;
+	const unit = PIX * density;
 	for (let y = 0; y < h; y++) {
 		const lift = 1 - y / h;
-		if (!field) ctx.drawImage(from, 0, y, w, 1, pad + Math.round(wind * lift ** 1.5), y, w, 1);
-		else for (let x = 0; x < w; x += px(3))
-			ctx.drawImage(from, x, y, px(3), 1, pad + x + Math.round(1.7 * PIX * lift * Math.sin((wind / FIELD_STEPS) * Math.PI * 2 - x / PIX * 0.13)), y, px(3), 1);
+		if (!field) ctx.drawImage(from, 0, y, w, 1, padPx + Math.round(wind * density * lift ** 1.5), y, w, 1);
+		else for (let x = 0; x < w; x += step)
+			ctx.drawImage(from, x, y, step, 1, padPx + x + Math.round(1.7 * unit * lift * Math.sin((wind / FIELD_STEPS) * Math.PI * 2 - x / unit * 0.13)), y, step, 1);
 	}
 	return canvas;
 }
 
 export const CELL = SIEGE_CONFIG.view.cell;
 
-function whiten(canvas: HTMLCanvasElement, depth: number) {
+function whiten(canvas: HTMLCanvasElement, depth: number, density = 1) {
 	const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
 	const picture = ctx.getImageData(0, 0, canvas.width, canvas.height);
-	frost(picture.data, canvas.width, canvas.height, depth);
+	frost(picture.data, canvas.width, canvas.height, depth, density);
 	ctx.putImageData(picture, 0, 0);
 }
 

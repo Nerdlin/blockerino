@@ -10,6 +10,9 @@ import { PauseMenu } from "./camp/PauseMenu";
 import { phoneCampBusy, phoneCampIdle, settleCamp } from "@/siege-engine/phone/PhoneCamp";
 import { useLanguage } from "@/constants/Localization";
 import type { BuildingId, CampStyles } from "@/constants/Camp";
+import type { DuoSave } from "@/constants/DuoSession";
+import { finishLeaving, leaveDuo, loadDuo } from "@/constants/DuoStore";
+import type { DuoEntry } from "./camp/CoopScene";
 import { defaultHero, type HeroWear } from "@/constants/CampHero";
 import { COVER_MS, screenCoveredAtom } from "@/constants/ScreenCover";
 import { stagePlan } from "@/constants/StagePlan";
@@ -42,6 +45,11 @@ export default function CampFullscreen({ levels, earned, styles: looks, hero, sh
 	const { t } = useLanguage();
 	const [open, show] = useState(false);
 	const [paused, pause] = useState(false);
+	const [coop, ride] = useState<DuoEntry>();
+	/** the village for two this device knows; the scene writes it, so it is read again with every menu */
+	const [duo, setDuo] = useState<DuoSave | null>(null);
+	useEffect(() => { if (paused) void loadDuo().then(setDuo); }, [paused]);
+	useEffect(() => { if (open) finishLeaving(); }, [open]);
 	// from the hub the shield leads straight to the coat of arms: the camp opens paused behind it
 	const [arms, setArms] = useState(false);
 	const cover = useSetAtom(screenCoveredAtom);
@@ -51,7 +59,7 @@ export default function CampFullscreen({ levels, earned, styles: looks, hero, sh
 		return () => { clearTimeout(timer); cover(false); };
 	}, [open, cover]);
 	const insets = React.useContext(SafeAreaInsetsContext) ?? NO_INSETS;
-	const apply = (value: boolean, crest: boolean) => { setArms(crest); pause(crest); show(value); browserFullscreen(value); onVisibility?.(value); };
+	const apply = (value: boolean, crest: boolean) => { setArms(crest); pause(crest); show(value); ride(undefined); browserFullscreen(value); onVisibility?.(value); };
 	// The small window and this one are two scenes, on a phone even two pages. Whichever goes tells all it knows first, and the
 	// other opens the very same camp. A purchase that is still on its way is waited for as well.
 	const moving = useRef(false);
@@ -110,8 +118,9 @@ export default function CampFullscreen({ levels, earned, styles: looks, hero, sh
 			<Modal visible={open} transparent={false} animationType="fade" onRequestClose={() => { setArms(false); pause(value => !value); }} statusBarTranslucent navigationBarTranslucent>
 				<View style={styles.stage} testID="camp-fullscreen" onLayout={measure}>
 					{shown && <View style={[styles.middle, plan.turned ? { position: "absolute", width: plan.w, height: plan.h, left: (width - plan.w) / 2, top: (height - plan.h) / 2, transform: [{ rotate: "90deg" }] } : StyleSheet.absoluteFill]}>
-						<CampScene levels={levels} earned={earned} styles={looks} width={plan.width} worldScale={plan.scale} rows={plan.h / plan.scale} hero={hero ?? defaultHero()} wide shop={shop} pad={pad} held={paused} />
-						{paused ? <PauseMenu arms={arms} resume={() => { setArms(false); pause(false); }} leave={() => void setOpen(false)} />
+						<CampScene levels={levels} earned={earned} styles={looks} width={plan.width} worldScale={plan.scale} rows={plan.h / plan.scale} hero={hero ?? defaultHero()} wide shop={shop} pad={pad} held={paused} coop={coop} />
+						{paused ? <PauseMenu arms={arms} coop={coop} duo={duo} ride={shop ? (entry) => { void settleCamp().then(() => { ride(entry); pause(false); }); } : undefined}
+							abandon={() => { ride(undefined); void leaveDuo().then(() => setDuo(null)); }} resume={() => { setArms(false); pause(false); }} leave={() => void setOpen(false)} />
 							: <Pressable testID="camp-fullscreen-close" accessibilityRole="button" accessibilityLabel={t("camp.fullscreenClose")} hitSlop={10} onPress={() => pause(true)} style={[styles.close, edge]}>
 								{({ pressed }) => <View style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center", opacity: pressed ? 1 : .42 }}><PixelIcon name="close" size={27} /></View>}
 							</Pressable>}

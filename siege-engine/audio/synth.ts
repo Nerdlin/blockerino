@@ -656,8 +656,78 @@ export function rustle(k: Kit, t: number) {
 	for (let i = 0; i < 3; i++) hiss(k, { t: t + i * (.08 + k.random() * .055), attack: .015, dur: .13, peak: .037 / (i + 1), filters: [["bandpass", 1700 + k.random() * 900, .74]] });
 }
 
+/** Warm, wordless villager acknowledgement ("mhm!", "oh!") on recruitment or meeting the merchant. */
+export function greet(k: Kit, t: number) {
+	const pitch = (118 + k.random() * 76) * vary(k, .04);
+	const rise = k.random() < .58;
+	hiss(k, { t, peak: .018, attack: .01, dur: .05, filters: [["bandpass", 1100, .9]] });
+	throat(k, t + .018, {
+		pitch,
+		to: pitch * (rise ? 1.18 : .9),
+		dur: .14 + k.random() * .07,
+		peak: .16,
+		from: rise ? UH : OH,
+		into: rise ? EH : AH,
+	});
+	if (k.random() < .42) {
+		const at = t + .18 + k.random() * .05;
+		throat(k, at, {
+			pitch: pitch * (rise ? 1.12 : .96),
+			to: pitch * (rise ? 1.02 : 1.08),
+			dur: .11 + k.random() * .05,
+			peak: .11,
+			from: OH,
+			into: UH,
+		});
+	}
+}
+
+/** Soft, wordless two-voice camp murmur or chuckle around the village and evening hearth. */
+export function chatter(k: Kit, t: number) {
+	const first = 112 + k.random() * 54;
+	const second = first * (k.random() < .5 ? 1.24 : .84);
+	const lead = k.random() < .5 ? OH : UH;
+	throat(k, t, { pitch: first, to: first * (1.06 + k.random() * .08), dur: .13 + k.random() * .06, peak: .085, from: lead, into: EH });
+	const gap = .16 + k.random() * .11;
+	throat(k, t + gap, { pitch: first * 1.04, to: first * .92, dur: .11 + k.random() * .05, peak: .065, from: EH, into: UH });
+	// gentle answer from a nearby villager
+	const reply = gap + .19 + k.random() * .14;
+	throat(k, t + reply, { pitch: second, to: second * (k.random() < .5 ? 1.1 : .91), dur: .14 + k.random() * .07, peak: .075, from: UH, into: AH });
+	if (k.random() < .35) {
+		// quiet chuckle
+		for (let i = 0; i < 2; i++) {
+			throat(k, t + reply + .17 + i * .1, { pitch: second * (1.05 - i * .06), to: second * .95, dur: .07, peak: .055, from: AH, into: UH });
+		}
+	}
+}
+
+/** Subtle spatialized daytime craft foley: workshop anvil, farm scythe swish, or bowstring check. */
+export function craft(k: Kit, t: number, kind: "anvil" | "scythe" | "bow") {
+	if (kind === "anvil") {
+		const hits = k.random() < .45 ? 2 : 1;
+		for (let i = 0; i < hits; i++) {
+			const at = t + i * (.28 + k.random() * .08);
+			const f = (1280 + k.random() * 240) * vary(k, .05);
+			tone(k, { t: at, freq: f, type: "sine", peak: .032 / (1 + i * .35), attack: .002, release: .22 });
+			tone(k, { t: at, freq: f * 2.42, type: "sine", peak: .014 / (1 + i * .35), attack: .002, release: .12 });
+			hiss(k, { t: at, peak: .022, dur: .025, filters: [["bandpass", 2600, 1.4]] });
+		}
+		return;
+	}
+	if (kind === "scythe") {
+		// crisp grass/wheat swish + faint blade whisper
+		hiss(k, { t, attack: .03, dur: .22 + k.random() * .08, peak: .048, filters: [["bandpass", 1850 + k.random() * 450, .85]] });
+		hiss(k, { t: t + .04, attack: .015, dur: .14, peak: .02, filters: [["bandpass", 3600, 1.6]] });
+		return;
+	}
+	// bow: taut wood creak / string check
+	if (sample(k, t, "leather", .045, 1.05)) return;
+	tone(k, { t, freq: 185 * vary(k, .1), to: 162, glide: .09, type: "triangle", peak: .03, attack: .004, release: .09 });
+	hiss(k, { t: t + .02, attack: .01, dur: .08, peak: .024, filters: [["bandpass", 1200, 1.2]] });
+}
+
 /** Voices without words. */
-export function shout(k: Kit, t: number, who: "alarm" | "archers" | "builders" | "rider") {
+export function shout(k: Kit, t: number, who: "alarm" | "archers" | "builders" | "rider" | "greet" | "chatter") {
 	switch (who) {
 		// "hey-ah!", twice, the second higher
 		case "alarm": for (const [at, up] of [[0, 1], [0.36, 1.14]] as const) throat(k, t + at, { pitch: 176 * up * vary(k, 0.03), to: 214 * up, dur: 0.3, peak: 0.34, from: EH, into: AH }); break;
@@ -665,7 +735,9 @@ export function shout(k: Kit, t: number, who: "alarm" | "archers" | "builders" |
 		case "archers": for (let i = 0; i < 3; i++) throat(k, t + k.random() * 0.07, { pitch: [122, 141, 158][i] * vary(k, 0.05), to: [112, 128, 142][i], dur: 0.2, peak: 0.13, from: UH, into: AH }); break;
 		// "oh-hoh", content
 		case "builders": for (const [at, pitch] of [[0, 128], [0.24, 150]] as const) throat(k, t + at, { pitch: pitch * vary(k, 0.04), to: pitch * 0.94, dur: 0.19, peak: 0.2, from: OH, into: OH }); break;
-		case "rider": throat(k, t, { pitch: 150 * vary(k, .09), to: 196 * vary(k, .06), dur: .34 + .14 * k.random(), peak: .31, from: OH, into: AH });
+		case "rider": throat(k, t, { pitch: 150 * vary(k, .09), to: 196 * vary(k, .06), dur: .34 + .14 * k.random(), peak: .31, from: OH, into: AH }); break;
+		case "greet": greet(k, t); break;
+		case "chatter": chatter(k, t); break;
 	}
 }
 

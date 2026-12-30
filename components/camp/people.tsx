@@ -23,17 +23,17 @@ import { emitFx, watchFx } from "@/siege-engine/fx";
 import { FOLK_RUN, DEER_STRIDE, footStride, runs, legPhase, type Leg } from "@/constants/Stride";
 import { GRID, GRID_CELL } from "@/constants/GridArt";
 import { GridArt, GridThing } from "./GridArt";
-import { BOW_DOWN, BREATH, GROUND, HAMMERING, SHOOTING, inBox, PIXELATED, REAPING, RESTING, RUNNING, SheetView, Perch, seeded, styles } from "./parts";
+import { BOW_DOWN, BREATH, GROUND, HAMMERING, SHOOTING, inBox, PIXELATED, REAPING, RESTING, RUN_LENGTHS, RUNNING, SheetView, Perch, seeded, styles } from "./parts";
 import { Arrow } from "./arrow";
 import { type GreedStage, BurnPatch } from "./raiders";
-import { type Drops, CoinArt, CoinDrop, Litter, useCollector, useSeeker } from "./drops";
+import { type Drops, CoinArt, CoinDrop, Litter, useCollector, useLooseTool, useSeeker } from "./drops";
 
 // ---- One way to walk --------------------------------------------------------------------------------------------
 // Everybody who goes somewhere uses this: he sets out from where he stands, so nobody blinks or jumps when the day turns.
 
 type Walk = { to: number; /** how far to each side of `to` he strolls once there */ roam?: number; speed: number; roamSpeed?: number; pause?: number; quiet?: boolean; onArrive?: () => void };
 
-export function useWalk(x: SharedValue<number>, { to, roam = 0, speed, roamSpeed = 1.5, pause = 1500, quiet = false, onArrive }: Walk, /** there is a sheet of his run */ able = true) {
+export function useWalk(x: SharedValue<number>, { to, roam = 0, speed, roamSpeed = 1.5, pause = 1500, quiet = false, onArrive }: Walk, /** there is a sheet of his run */ able = true, runLength?: number) {
 	const [moving, setMoving] = React.useState(false);
 	const facing = useSharedValue(1);
 	const gait = useSharedValue<Leg>({ start: to, phase: seeded(to, 17), speed: 0, previous: 0, stride: 1 });
@@ -61,7 +61,7 @@ export function useWalk(x: SharedValue<number>, { to, roam = 0, speed, roamSpeed
 			facing.value = dest < start ? -1 : 1;
 			setDir(dest < start ? -1 : 1);
 			setFast(runs(v));
-			gait.value = { start, phase, speed: v, previous: last.speed / last.stride, stride: footStride(v, able) };
+			gait.value = { start, phase, speed: v, previous: last.speed / last.stride, stride: footStride(v, able, runLength) };
 			setMoving(true);
 			x.value = withTiming(dest, { duration: ms, easing: Easing.linear });
 			timer = setTimeout(() => { setMoving(false); then(); }, ms);
@@ -72,7 +72,7 @@ export function useWalk(x: SharedValue<number>, { to, roam = 0, speed, roamSpeed
 		};
 		leg(to, speed, () => { arrived.current?.(); stroll(); });
 		return () => { clearTimeout(timer); cancelAnimation(x); };
-	}, [to, roam, speed, roamSpeed, pause, quiet, x, facing, gait, able]);
+	}, [to, roam, speed, roamSpeed, pause, quiet, x, facing, gait, able, runLength]);
 	return { moving, facing, gait, dir, fast };
 }
 
@@ -101,7 +101,7 @@ export function Walker({ hire, hiddenAtHome, routine, who, sheet, scale, x: shar
 	const gold = useSeeker(x, hire);
 	const { moving, facing, gait, fast } = useWalk(x, gold === undefined ? walk : {
 		...walk, to: gold, speed: FOLK_RUN, roam: 0, onArrive: undefined,
-	}, RUNNING.has(sheet));
+	}, RUNNING.has(sheet), RUN_LENGTHS.get(sheet));
 	const legs = fast && RUNNING.get(sheet) || sheet;
 	const frames = legs.frames;
 	const step = useSharedValue(0);
@@ -146,11 +146,11 @@ export function Walker({ hire, hiddenAtHome, routine, who, sheet, scale, x: shar
 		return () => { cancelAnimation(cheer); cheer.value = 0; };
 	}, [stage, quiet, order, cheer]);
 	useEffect(() => {
-		clock.value = 0;
+		clock.value = work && !checking ? -.49 : 0;
 		if (checking) clock.value = withSequence(withTiming(task === "bow" ? 4 : 2, { duration: 390 }), withDelay(250, withTiming(0, { duration: 380 })));
 		else if (!quiet && !moving) clock.value = withRepeat(withTiming(pose.frames - .51, { duration: rest ? pose.frames * 150 : bend ? 1500 : 2600, easing: Easing.linear }), -1, false);
 		return () => cancelAnimation(clock);
-	}, [clock, pose.frames, quiet, !!rest, bend, checking, task, moving]);
+	}, [clock, pose.frames, quiet, !!rest, work, bend, checking, task, moving]);
 	useEffect(() => {
 		change.value = morph ? withTiming(1, { duration: 600 }) : 0;
 		return () => cancelAnimation(change);
@@ -287,9 +287,9 @@ export function Knocker({ sheet, scale, x, phase, kind = "build", silent = false
 	}, [at, kind, phase, silent]);
 	const swing = HAMMERING.get(sheet), baked = !!swing;
 	const body = useAnimatedStyle(() => {
-		// the sixth picture is the hammer on the wood: it comes with the sound of it, 360 ms into the swing
+		// the seventh picture is the hammer on the wood: it comes with the sound of it, 360 ms into the swing
 		const ms = t.value, down = ms / 360;
-		frame.value = !baked ? 0 : ms < 360 ? Math.floor(down * down * 5) : ms < 480 ? 5 : ms < 620 ? 6 : ms < 760 ? 7 : 0;
+		frame.value = !baked ? 0 : ms < 360 ? Math.floor(down * down * 6) : ms < 620 ? 6 : ms < 760 ? 7 : 0;
 		return { transform: [{ scaleX: flip ? -1 : 1 }, { scaleY: !baked && ms > 250 && ms < 520 ? BOW_DOWN : 1 }] };
 	});
 	return (
@@ -370,7 +370,7 @@ export function Neglect({ x, w, h, scale, amount, torn = false }: { x: number; w
 }
 
 /** A worker whose tool was struck out of his hands: a plain villager, who runs for another one. */
-export type Loss={x:number;tool:Stand;since:number};
+export type Loss={x:number;tool:Stand;since:number;/** the tool is not drawn with him: a Greed has it, or it lies on the ground by itself */bare?:boolean};
 const FLEE_MS=1000/FOLK_RUN; // to a cell
 /** Where he is by now. */
 export function refugeeX({x,tool,since}:Loss,now:number){
@@ -378,7 +378,7 @@ export function refugeeX({x,tool,since}:Loss,now:number){
  return x+(end-x)*Math.min(1,Math.max(0,now-since)/Math.max(1,Math.abs(end-x)*FLEE_MS));
 }
 /** What is knocked out of a resident's hands flies in a short arc and lies there. */
-export function Refugee({x,tool,sheet,quiet,scale,returned}:{x:number;tool:Stand;sheet:PeopleSheet;quiet:boolean;scale:number;returned:()=>void}){
+export function Refugee({x,tool,sheet,quiet,scale,returned,bare}:{x:number;tool:Stand;sheet:PeopleSheet;quiet:boolean;scale:number;returned:()=>void;bare?:boolean}){
  const end=STANDS[tool].x;
  const pos=useSharedValue(x);
  const frame=useSharedValue(0);
@@ -391,13 +391,13 @@ export function Refugee({x,tool,sheet,quiet,scale,returned}:{x:number;tool:Stand
   drop.value=quiet?1:withTiming(1,{duration:450,easing:Easing.linear});
   // every picture for as long as the next: they are rounded to the nearest
   frame.value=quiet?0:-.49;
-  if(!quiet)frame.value=withRepeat(withTiming(sheet.frames-.51,{duration:footStride(1000/FLEE_MS)*FLEE_MS,easing:Easing.linear}),-1,false);
+  if(!quiet)frame.value=withRepeat(withTiming(sheet.frames-.51,{duration:footStride(1000/FLEE_MS, RUNNING.has(sheet), RUN_LENGTHS.get(sheet))*FLEE_MS,easing:Easing.linear}),-1,false);
   const spark=setTimeout(()=>emitFx({t:"spark",x:end}),duration+500);
   // it strikes the road at the end of its arc
   const clack=quiet?undefined:setTimeout(()=>emitFx({t:"toolFall",x}),430);
   const timer=setTimeout(()=>callback.current(),duration+1100);
   return ()=>{clearTimeout(timer);clearTimeout(spark);clearTimeout(clack);cancelAnimation(pos);cancelAnimation(frame);cancelAnimation(drop);};
- },[x,end,sheet.frames,pos,frame,drop,quiet]);
+ },[x,end,sheet,pos,frame,drop,quiet]);
  const run=useAnimatedStyle(()=>({left:(pos.value-2.5+inBox(sheet))*scale,transform:[{scaleX:end<x?-1:1}]}));
  const name="drop-"+tool,{w:side}=GRID[name]!,k=scale/GRID_CELL;
  // it is turned over once, on the way down: a drawing is never tilted off the grid
@@ -405,13 +405,22 @@ export function Refugee({x,tool,sheet,quiet,scale,returned}:{x:number;tool:Stand
  const upright=useAnimatedStyle(()=>({opacity:drop.value<.5?1:0})),lying=useAnimatedStyle(()=>({opacity:drop.value<.5?0:1}));
  const legs=RUNNING.get(sheet)??sheet;
  return <>
-  <Animated.View testID={"dropped-"+tool} style={[styles.actor,{left:x*scale-side*k/2,top:GROUND*scale-side*k,width:side*k,height:side*k},fall]}>
+  {!bare&&<Animated.View testID={"dropped-"+tool} style={[styles.actor,{left:x*scale-side*k/2,top:GROUND*scale-side*k,width:side*k,height:side*k},fall]}>
    {[upright,lying].map((seen,i)=><Animated.View key={i} style={[styles.layer,seen]}><GridArt name={name} frame={i} k={k}/></Animated.View>)}
-  </Animated.View>
+  </Animated.View>}
   <Animated.View testID="unarmed-resident" style={[styles.actor,{top:(24-sheet.h/(sheet.ppc??6))*scale},run]}>
    <SheetView sheet={legs} frame={frame} scale={scale}/>
   </Animated.View>
  </>;
+}
+
+/** A tool that lies where it fell, until a villager picks it up (CampLife) or a Greed does (`take`). */
+export function ToolOnGround({ x, tool, scale, take }: { x: number; tool: Stand; scale: number; take: (by?: string) => boolean }) {
+	useLooseTool(x, take, tool);
+	const name = "drop-" + tool, side = GRID[name]!.w, k = scale / GRID_CELL;
+	return <View testID={"ground-tool-" + tool} pointerEvents="none" {...siegeTag({ siege: "units" })} style={[styles.actor, { left: x * scale - side * k / 2, top: GROUND * scale - side * k, width: side * k, height: side * k }]}>
+		<GridArt name={name} frame={1} k={k} />
+	</View>;
 }
 
 /** He runs to his work. */
@@ -479,18 +488,23 @@ export function WorkCrew({ x, island, season, logging, stage, side, dusk, cover,
 		{working ?
 			<View testID={"camp-work-" + job} style={StyleSheet.absoluteFill}><Knocker sheet={sheet} scale={scale} x={target - 2} flip={job === "repair" && broken === "west"} phase={0} kind={job === "fell" || (job === "plot" && marked!.tree) ? "chop" : "build"} /></View> :
 			<Walker testID="camp-foreman" x={x} sheet={sheet} scale={scale} quiet={quiet} to={target} speed={CREW_SPEED}
-				roam={job === "shelter" && !dusk ? 4 : 0} roamSpeed={2} pause={3000} onArrive={() => setAt(target)} />}
+				roam={job === "shelter" ? (dusk ? 2 : 6) : 0} roamSpeed={1.8} pause={2200} onArrive={() => setAt(target)} />}
 	</>;
 }
 
 /** Another builder of the village: he helps the foreman at `at`, and waits at `rest` while there is nothing to raise. */
-export function Mate({ who, sheet, scale, at, rest, from, quiet }: { who?: React.ComponentProps<typeof Walker>["who"]; sheet: PeopleSheet; scale: number; at?: number; rest: number; from?: number; quiet: boolean }) {
+export function Mate({ who, sheet, scale, at, rest, from, quiet, repairSide, repairWall, flip = false }: { who?: React.ComponentProps<typeof Walker>["who"]; sheet: PeopleSheet; scale: number; at?: number; rest: number; from?: number; quiet: boolean; repairSide?: "west" | "east"; repairWall?: (side: "west" | "east") => void; flip?: boolean }) {
 	const to = at ?? rest, x = useSharedValue(from ?? to);
 	useCollector(x);
 	const [there, setThere] = React.useState<number>();
 	if (there !== undefined && there !== at) setThere(undefined);
-	return at !== undefined && there === at ? <View testID="camp-mate" style={StyleSheet.absoluteFill}><Knocker sheet={sheet} scale={scale} x={at - 2} phase={.45} /></View>
-		: <Walker testID="camp-mate" who={who} x={x} sheet={sheet} scale={scale} quiet={quiet} to={to} speed={CREW_SPEED} roam={at === undefined ? 1.2 : 0} roamSpeed={1.4} pause={2600} onArrive={() => { if (at !== undefined) setThere(at); }} />;
+	useEffect(() => {
+		if (!repairSide || !repairWall || at === undefined || there !== at) return;
+		const hammer = setInterval(() => repairWall(repairSide), 1100);
+		return () => clearInterval(hammer);
+	}, [repairSide, repairWall, at, there]);
+	return at !== undefined && there === at ? <View testID="camp-mate" style={StyleSheet.absoluteFill}><Knocker sheet={sheet} scale={scale} x={at - 2} flip={flip} phase={.45} /></View>
+		: <Walker testID="camp-mate" who={who} x={x} sheet={sheet} scale={scale} quiet={quiet} to={to} speed={CREW_SPEED} roam={at === undefined ? 5 : 0} roamSpeed={1.5} pause={1900} onArrive={() => { if (at !== undefined) setThere(at); }} />;
 }
 
 /** The wolf is out hunting: `caught` is told where he brought it down. */
@@ -630,7 +644,7 @@ export function Wildlife({eating,front,day,stage,dusk=false,side,winter,gate,mou
  <Animated.Image source={DOG.src} resizeMode="stretch" style={[styles.actor,{width:DOG.w*DOG.frames*unit,height:DOG.h*unit},PIXELATED,dogFrame]}/>
  </View></Animated.View>}
   {mount==="fire"&&<Animated.View style={[styles.actor,{top:24*scale},flame]}>{[0,1,2,3].map(i=><BurnPatch key={i} scale={scale*.61} quiet={quiet} index={i}/>)}</Animated.View>}
-  {front.dog&&!front.sailing&&warning&&<Animated.View testID="dog-bark" pointerEvents="none" style={[styles.actor,mark]}><SpotArt name="barkmark" k={scale/6} ms={quiet?0:160}/></Animated.View>}
+  {front.dog&&!front.sailing&&warning&&<Animated.View testID="dog-bark" pointerEvents="none" {...siegeTag({ siege: "ui" })} style={[styles.actor,mark]}><SpotArt name="barkmark" k={scale/6} ms={quiet?0:160}/></Animated.View>}
   {grazing!==undefined&&[-2.4,0,2.4].map((dx,i)=><CoinDrop key={"unicorn"+dx} {...drops} from={grazing-3} x={grazing-3+dx-(i===1?.6:0)}/>)}
   {eating&&winter&&mount==="griffin"&&heroX&&<Mice heroX={heroX} scale={scale} quiet={quiet}/>}
   {winter&&front.boarDay!==today&&<GridThing name="prop-boar" testID="winter-boar" x={boar} scale={scale} flip={boarWest.current} frame={charging&&!dead?gallopOf(boar,boarWest.current):0}/>}

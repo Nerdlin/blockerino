@@ -419,6 +419,36 @@ test("every blow and beast of the scene has its sound", () => {
 	warn.mockRestore();
 });
 
+test("hub tabs stop world effects without giving up the song, including a background round trip", () => {
+	const { audio, ctx, owner } = setup();
+	const claims: boolean[] = [], seat = {};
+	audio.onClaim(on => claims.push(on));
+	audio.setMusicVolume(0.6);
+	audio.stay(seat, () => ({ stage: "away", season: "winter", night: 0, cave: false, chase: 0, lost: false, blood: false }));
+	const original = ctx();
+	for (const tab of ["hero", "chronicle", "ranking"]) {
+		audio.release(owner);
+		jest.advanceTimersByTime(1500);
+		const count = sources(ctx().nodes).length;
+		emitFx(hoof());
+		expect(sources(ctx().nodes)).toHaveLength(count);
+		if (tab === "chronicle") {
+			audio.suspend();
+			expect(ctx().state).toBe("suspended");
+			audio.resume();
+		}
+		expect(audio.stats.theme).toBe("winter");
+		expect(ctx()).toBe(original);
+		expect(ctx().state).toBe("running");
+		expect(claims).toEqual([true]);
+		audio.start(owner);
+	}
+	audio.release(owner);
+	audio.depart(seat);
+	jest.advanceTimersByTime(2500);
+	expect(claims).toEqual([true, false]);
+});
+
 describe("behind another app", () => {
 	const bells: SiegeFx[] = [{ t: "duskBell" }, { t: "bell", x: 0 }, { t: "nightFalls", night: 3, blood: true }, { t: "coinPick", x: 0 }, hoof()];
 	test("no bell, no coin and no step is heard, nothing wakes the sound up, and it sleeps at once", () => {
@@ -466,7 +496,7 @@ const EVERY: Record<SiegeFx["t"], SiegeFx> = {
 	wallBlow: { t: "wallBlow", x: 0, breach: false }, shake: { t: "shake", px: 2 }, rumble: { t: "rumble", level: 0.2 }, hammer: { t: "hammer", x: 0, kind: "build" }, spark: { t: "spark", x: 0 }, raise: { t: "raise", x: 0, w: 6 }, treeFall: { t: "treeFall", x: 0, h: 12, way: 1 }, chest: { t: "chest", x: 0, row: 20 },
 	nightFalls: { t: "nightFalls", night: 3, blood: false }, duskBell: { t: "duskBell" }, wrath: { t: "wrath" }, caveOpen: { t: "caveOpen", x: 0 }, caveBreak: { t: "caveBreak", x: 0 }, ooze: { t: "ooze", x: 0 }, stoneThrow: { t: "stoneThrow", x: 0, toX: 5, flightMs: 500 }, stoneHit: { t: "stoneHit", x: 0 },
 	spit: { t: "spit", x: 0 }, grab: { t: "grab", x: 0, row: 12 }, wingBeat: { t: "wingBeat", x: 0, dir: 1 }, horn: { t: "horn", x: 0 }, splash: { t: "splash", x: 0 }, flush: { t: "flush", x: 0 }, spearBreak: { t: "spearBreak", x: 0 }, bolt: { t: "bolt", x: 0, toX: 5, flightMs: 400 }, caveBlast: { t: "caveBlast", x: 0, dir: 1 }, collapse: { t: "collapse", x: 0, w: 9 },
-	graze: { t: "graze", x: 0 }, sailFalls: { t: "sailFalls", x: 0 }, aegis: { t: "aegis", x: 0 }, breath: { t: "breath", x: 0, toX: 9, ms: 500 }, skill: { t: "skill", kind: "cry", x: 0, toX: 0, ms: 5000 }, shout: { t: "shout", x: 0, who: "alarm" }, pounce: { t: "pounce", x: 0, dir: 1 }, hoofFire: { t: "hoofFire", x: 0, dir: 1 }, bell: { t: "bell", x: 0 }, castOff: { t: "castOff", x: 0 }, catapult: { t: "catapult", x: 0, toX: 5, flightMs: 800 }, fireBurst: { t: "fireBurst", x: 0 },
+	graze: { t: "graze", x: 0 }, sailFalls: { t: "sailFalls", x: 0 }, aegis: { t: "aegis", x: 0 }, breath: { t: "breath", x: 0, toX: 9, ms: 500 }, skill: { t: "skill", kind: "cry", x: 0, toX: 0, ms: 5000 }, shout: { t: "shout", x: 0, who: "alarm" }, craft: { t: "craft", x: 0, kind: "anvil" }, pounce: { t: "pounce", x: 0, dir: 1 }, hoofFire: { t: "hoofFire", x: 0, dir: 1 }, bell: { t: "bell", x: 0 }, castOff: { t: "castOff", x: 0 }, catapult: { t: "catapult", x: 0, toX: 5, flightMs: 800 }, fireBurst: { t: "fireBurst", x: 0 },
 	snort: { t: "snort", x: 0 }, neigh: { t: "neigh", x: 0 }, growl: { t: "growl", x: 0 }, built: { t: "built", x: 0 }, crownFall: { t: "crownFall", x: 0 }, crownUp: { t: "crownUp", x: 0 }, crownSpark: { t: "crownSpark", x: 0, h: 6 }, seat: { t: "seat", x: 0 }, fuse: { t: "fuse", x: 0 }, wheels: { t: "wheels", x: 0 }, riftHit: { t: "riftHit", x: 0 }, denied: { t: "denied", x: 0 },
 	foeDown: { t: "foeDown", x: 0, big: true }, teleport: { t: "teleport", x: 0 }, bless: { t: "bless", x: 0 }, clash: { t: "clash", x: 0, by: "blade" }, snarl: { t: "snarl", x: 0 }, bolting: { t: "bolting", x: 0 }, toolFall: { t: "toolFall", x: 0 }, victory: { t: "victory" }, defeat: { t: "defeat" },
 };
