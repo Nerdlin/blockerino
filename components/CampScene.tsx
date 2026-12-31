@@ -44,11 +44,11 @@ import { CARD_ART } from "@/constants/CardArt";
 import { ChoiceCards, giftChoices } from "./camp/ChoiceCards";
 import { RuneDress, RuneOffer, ShardPurse } from "./camp/RuneArt";
 import {Shore,Disc,Water} from "./Shore";
-import { BUILD_MS, CUT_MS, RING, fallWall, frontier, sheltered as behindWalls, squadPosition, plots, overlapsPlot, plotAt, plotCost, orderPlot, emptyLand, houseStands, takeBlow, treeOf, type Clearing } from "@/constants/Frontier";
+import { BUILD_MS, CUT_MS, marksOf, RING, fallWall, frontier, sheltered as behindWalls, squadPosition, plots, overlapsPlot, plotAt, plotCost, orderPlot, emptyLand, houseStands, takeBlow, treeOf, type Clearing } from "@/constants/Frontier";
 import { campsOf } from "@/constants/Camps";
 import { yardThings } from "@/constants/YardArt";
 import { campGone, lastGuard } from "@/constants/Edge";
-import { bareGround, clearOfThings, edgeTrees, enclosedTrees, goneGrowth, openPlots, orderAxe, roadOf, TREE_REACH, yardGlades } from "@/constants/Axe";
+import { afterAxe, bareGround, clearOfThings, edgeTrees, enclosedTrees, goneGrowth, openPlots, orderAxe, roadOf, TREE_REACH, yardGlades } from "@/constants/Axe";
 import { glowTargets } from "@/constants/Glow";
 import { activeLevels, atHall, FARM_TIER, farmed as anyFarm, frontWalls, heightsOf, innerWalls, kindOf, MANOR_TIER, nextStep, pinHeights, plotOf, raiseSite, SITE_REACH, siteX, SITES, TOOL_COST, standsOf as standingOf, toolsOf, towerX, type Site, type Tool } from "@/constants/Works";
 import type { Outline } from "@/constants/RaiseArt";
@@ -736,12 +736,12 @@ function SurfaceScene({
 	// nobody has been at it while the camp was closed
 	useEffect(() => { if (own && interactive) setFront(prev => handsOff(prev, campNow())); }, [own, interactive, setFront]);
 	// the trees at the edge of the wood that may be marked now (constants/Axe.ts), and the one he has stopped at
-	const brink = React.useMemo(() => own && !!shop ? edgeTrees(front, boundary) : [], [own, !!shop, front.island, front.hp, front.deep, front.dock, front.beacon, front.boat, land.cleared, land.felled, boundary.west, boundary.east]);
+	const brink = React.useMemo(() => own && !!shop ? edgeTrees(front, boundary) : [], [own, !!shop, front.island, front.hp, front.deep, front.dock, front.beacon, front.boat, land.cleared, land.felled, land.axe, land.queue, boundary.west, boundary.east]);
 	const [trunk, setTrunk] = React.useState(-1);
 	const lastTrunk = useSharedValue(-1);
 	const plotPrice = plot>=0 ? plotCost(land,plot,own ? front.heights?.[("p"+plot) as Site] : 1) : 1;
 	/** the plot before him wants something, and what is missing for it */
-	const plotOpen = own && plot>=0 && !job && !axe && (!(land.built & (1<<plot)) || farmGrows(land,plot)) && !front.sailing && !front.assault && !front.bomb;
+	const plotOpen = own && plot>=0 && !job && (!(land.built & (1<<plot)) || farmGrows(land,plot)) && !front.sailing && !front.assault && !front.bomb;
 	const plotNeeds = !plotOpen ? null
 		: land.cleared & (1<<plot) && plots[plot].type==="farm" && tier<(land.built & (1<<plot) ? MANOR_TIER : FARM_TIER) ? (land.built & (1<<plot) ? "manor" as const : "farm" as const)
 		: land.cleared & (1<<plot) && plots[plot].type==="wall" && !inner[plots[plot].x<SITE.keep ? "west" : "east"] ? "inner" as const : null;
@@ -834,7 +834,7 @@ function SurfaceScene({
 			}
 		} finally {spending.current=false;}
 	};
-	const marked = trunk >= 0 && plot < 0 && !lot && !job && !axe && !front.sailing && !front.assault && !front.bomb ? brink.find(it => it.tree === trunk) : undefined;
+	const marked = trunk >= 0 && plot < 0 && !lot && !front.sailing && !front.assault && !front.bomb ? brink.find(it => it.tree === trunk) : undefined;
 	const fellable = !!marked && !!shop?.hire;
 	const markTree = async () => {
 		if (!marked || !fellable || spending.current || dir.value || Math.abs(heroX.value - marked.x) > TREE_REACH) return;
@@ -2588,7 +2588,7 @@ function SurfaceScene({
 			{interactive && !fighting && plotAvailable && !seating && !!shop?.hire && <CampPayment {...stall(plots[plot].x, plotPrice)} key={"plot"+plot+land.cleared+":"+plotPrice}
 				label={t("camp.plot." + (farmGrows(land,plot) ? "manor" : land.cleared & (1<<plot) ? plots[plot].type : merchantHere(front) && lastShelter(land,plot) ? "merchant" : "cut"))} price={plotPrice} big={roomy} affordable={shop.coins>=plotPrice}
 				sound={shop.sound} width={width} destination={(skyRows+19)*scale} animate={animate} pay={()=>void develop()}/>}
-			{felling && marked && shop && <CampPayment {...stall(marked.x, 1)} key={"tree" + marked.tree} label={t(lastGuard(land, marked.tree) ? "camp.plot.last" : "camp.plot.cut")} price={1} big={roomy} affordable={shop.coins >= 1}
+			{felling && marked && shop && <CampPayment {...stall(marked.x, 1)} key={"tree" + marked.tree} label={t(lastGuard(afterAxe(land), marked.tree) ? "camp.plot.last" : "camp.plot.cut")} price={1} big={roomy} affordable={shop.coins >= 1}
 				sound={shop.sound} width={width} destination={(skyRows + 17) * scale} animate={animate} pay={() => void markTree()} />}
 			{ready && power && <PowerButton testID={power === "gust" ? "camp-wings" : "camp-power"} icon={POWER_ICON[power]} label={t("camp.act." + POWER_NAME[power])} onPress={usePower}
 				style={pad ? { right: 33 + edge, bottom: clean ? 112 : 190 } : { right: 6, bottom: 54 }} />}
@@ -3070,7 +3070,7 @@ const WorldSides = React.memo(function WorldSides({ resting = false, bowsLeft, h
 			})}
 			{/* what the axe has left at the edge of the wood, and the mark on the tree that is next */}
 			{land.felled?.filter(tree => WOOD[tree].x < road.west || WOOD[tree].x > road.east).map(tree => <Spot key={"stump" + tree} name="stump" testID="edge-stump" season={season} x={WOOD[tree].x} scale={scale} tag={siegeTag({ siege: "back" })} />)}
-			{land.axe && <Spot name="cross" testID="edge-cross" x={land.axe.x} floor={GROUND_Y - 2.4} scale={scale} tag={siegeTag({ siege: "back" })} />}
+			{marksOf(land).map(({ tree, x }) => <Spot key={"cross" + tree} name="cross" testID="edge-cross" x={x} floor={GROUND_Y - 2.4} scale={scale} tag={siegeTag({ siege: "back" })} />)}
 			{island === 5 && BLOSSOMS.filter(b => !portals.some(r => Math.abs(b.x - r.x) <= 12)).map(b => <GridThing key={"blossom" + b.x} testID="camp-blossom" name={"prop-blossom-" + b.look} flip={b.flip} x={b.x} scale={scale} tag={siegeTag({ siege: "back" })} />)}
 			{/* the renderer grows the grass, the bushes and the reeds itself (engine.ts); the plain picture has every other one */}
 			{!engine && UNDERGROWTH.map((g, i) => i % 2 || gone.includes(i) || (!g.shore && g.x > roadWest - 3 && g.x < roadEast + 3) || (g.shore && g.x > roadWest && g.x < roadEast) || g.x < pier + 22 ? null

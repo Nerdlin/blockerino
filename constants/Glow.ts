@@ -28,12 +28,12 @@ export function glowTargets({ front, stands, lots = [], stations, tier, tower, c
 	if (scythe) list.push({ x: STANDS.scythe.x, reach: 5 });
 	for (const { x } of lots) list.push({ x, reach: 6 });
 	const land = front.land ?? emptyLand;
-	if (!land.job && !land.axe && !front.assault && !front.bomb) plots.forEach(({ x }, i) => {
+	if (!land.job && !front.assault && !front.bomb) plots.forEach(({ x }, i) => {
 		if (land.built & (1 << i)) return;
 		if (land.cleared & (1 << i) && plots[i].type === "farm" && tier < FARM_TIER) return;
 		list.push(land.cleared & (1 << i) ? { x, reach: 6 } : { x, reach: 6, lit: [treeOf(i)] });
 	});
-	if (!land.job && !land.axe && !front.assault && !front.bomb) for (const { x } of trees) list.push({ x, reach: 5 });
+	if (!front.assault && !front.bomb) for (const { x } of trees) list.push({ x, reach: 5 });
 	for (const slot of MARKED) if (canPayAt(front, slot, tier)) list.push({ x: stations[slot], reach: 5, mark: true });
 	for (const [spot, x] of Object.entries(SPOTS) as [Landmark, number][]) if (expeditionAction(front, spot, tower, ready)) list.push({ x, reach: 7, mark: spot !== "tower" });
 	if (expeditionAction(front, "bell", tower, ready)) list.push({ x: SITE.bell + inset, reach: 6, mark: true });

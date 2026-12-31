@@ -1,5 +1,5 @@
 import { enterTunnel, raidValid } from "./CaveRaid";
-import { FARM_MASK, PLOT_MASK, plots, RING } from "./Frontier";
+import { FARM_MASK, MARKS_MOST, marksOf, PLOT_MASK, plots, RING } from "./Frontier";
 import { campsValid } from "./Camps";
 import { settleWork, worksValid } from "./Builder";
 import { groundValid, racksValid } from "./Racks";
@@ -40,6 +40,9 @@ const validList = (items: string[] | undefined, allowed: string[]) => items === 
 /** only an outer wall can lie in rubble, on its own mound, and not while a new one stands there */
 const ringsValid = ({fallen = 0, manor = 0, built, cleared}: NonNullable<Front["land"]>) => integer(manor,PLOT_MASK) && !(manor & ~FARM_MASK) && !(manor & ~built) && integer(fallen,PLOT_MASK) && !(fallen & ~(RING.west | RING.east)) && !(fallen & built) && !(fallen & ~cleared);
 /** the trees of the edge that are gone, each once */
+/** the trees that are marked: each once, none of them gone, and somebody at work before them */
+const queueValid = (land: NonNullable<Front["land"]>) => Array.isArray(land.queue) && land.queue.length > 0 && !!(land.axe || land.job) && marksOf(land).length <= MARKS_MOST
+	&& land.queue.every((it) => !!it && integer(it.tree, WOOD.length - 1) && location(it.x) && integer(it.left ?? 0) && !land.felled?.includes(it.tree)) && new Set(marksOf(land).map((it) => it.tree)).size === marksOf(land).length;
 const felledValid = ({ felled }: NonNullable<Front["land"]>) => felled === undefined || (Array.isArray(felled) && new Set(felled).size === felled.length && felled.every(tree => integer(tree, WOOD.length - 1)));
 const heightsValid = (h: Front["heights"]) => !h || (typeof h === "object" && Object.entries(h).every(([site, n]) => (SITES as readonly string[]).includes(site) && integer(n as number, 6)));
 const validCoast = (c: Pick<Front,"land"|"heights"|"beacon"|"chests"|"gates"|"regrowth"|"mine"|"barrels"|"runes"|"doctrines"|"monolith"|"altar"|"crypt"|"dock">) => integer(c.dock ?? 0, DOCK_HP) && heightsValid(c.heights) && runesValid({ runes: c.runes }) && doctrinesValid(c.doctrines) && isleValid(c) &&
@@ -61,7 +64,7 @@ type SavedCoast = NonNullable<Front["coasts"]>[number];
 /** a portal behind another one, the nights on an island and its book: from a save that has them */
 const lairsValid = (c: Pick<Front, "deep" | "here" | "tally">) => integer(c.here ?? 0) && [c.deep?.west ?? 0, c.deep?.east ?? 0].every(n => integer(n, 1))
 	&& Object.values(c.tally ?? {}).every(n => integer(n as number));
-const coastValid = ([id, c]: [string, SavedCoast]) => /^[1-5]$/.test(id) && integer(c.day) && lairsValid(c) && farmersValid(c) && validCoast(c) && (!c.hp || (integer(c.hp.west, RIFT_HP) && integer(c.hp.east, RIFT_HP))) && !c.land?.job && !c.land?.axe;
+const coastValid = ([id, c]: [string, SavedCoast]) => /^[1-5]$/.test(id) && integer(c.day) && lairsValid(c) && farmersValid(c) && validCoast(c) && (!c.hp || (integer(c.hp.west, RIFT_HP) && integer(c.hp.east, RIFT_HP))) && !c.land?.job && !c.land?.axe && !c.land?.queue;
 /** Can the game go on from this? */
 function sound(front: Front, marching: number | undefined): boolean {
 	if (!integer(front.hp.west, RIFT_HP) || !integer(front.hp.east, RIFT_HP) || !front.fallen) return false;
@@ -87,7 +90,8 @@ function sound(front: Front, marching: number | undefined): boolean {
 		!Object.entries(front.coasts ?? {}).every(coastValid)) return false;
 	const land = front.land;
 	if (land && (!integer(land.cleared,PLOT_MASK) || !integer(land.built,PLOT_MASK) || (land.built & ~land.cleared) ||
-		(land.job && (!integer(land.job.index,plots.length-1) || !integer(land.job.left ?? 0) || !integer(land.job.due ?? 0))) || (land.axe && (land.job || !integer(land.axe.tree,WOOD.length-1) || !location(land.axe.x) || !integer(land.axe.left ?? 0) || !integer(land.axe.due ?? 0))))) return false;
+		(land.job && (!integer(land.job.index,plots.length-1) || !integer(land.job.left ?? 0) || !integer(land.job.due ?? 0))) || (land.axe && (land.job || !integer(land.axe.tree,WOOD.length-1) || !location(land.axe.x) || !integer(land.axe.left ?? 0) || !integer(land.axe.due ?? 0))) ||
+		(land.queue && !queueValid(land)))) return false;
 	const teams = front.squads ?? [];
 	if (!campsValid(front.camps) || !worksValid(front.works) || !racksValid(front) || !groundValid(front, location) || (front.tossed !== undefined && (!Array.isArray(front.tossed) || front.tossed.length > VAGRANTS_MOST || !front.tossed.every(location))) ||
 		(front.coming !== undefined && (!Array.isArray(front.coming) || !front.coming.every(it => !!it && integer(it.since) && location(it.x))))) return false;

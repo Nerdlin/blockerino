@@ -9,7 +9,7 @@ import { encodeFront, restoreFront } from "./FrontStorage";
 import { GRID } from "./GridArt";
 import { DOCK_FRAMES, isTorn, CONTACT, SWEEP, LASH, lashPose, squadPose, SQUAD_BEAT, thrownTo, within } from "./Lash";
 import { handsOn, nextTask } from "./Builder";
-import { CUT_MS, sheltered, frontier, orderPlot, plots, settlePlot } from "./Frontier";
+import { CUT_MS, MARKS_MOST, marksOf, sheltered, frontier, orderPlot, plots, settlePlot } from "./Frontier";
 import { lairs, leadFlank, raidParty } from "./Raids";
 import { WOOD } from "./Wildwood";
 
@@ -220,9 +220,8 @@ describe("the axe at the edge of the wood", () => {
 			expect(seen.has(next.tree)).toBe(false);
 			seen.add(next.tree);
 			expect(ordered.land!.axe).toMatchObject({ tree: next.tree, left: CUT_MS });
-			// one job at a time
-			expect(orderAxe(ordered, next.tree + 1, 0)).toBe(ordered);
-			expect(orderPlot(ordered, 0)).toBe(ordered);
+			// nobody pays twice for the same tree
+			expect(orderAxe(ordered, next.tree, next.x)).toBe(ordered);
 			front = settlePlot(handsOn(ordered, 0), CUT_MS);
 			expect(front.land!.axe).toBeUndefined();
 			expect(front.land!.felled).toHaveLength(i + 1);
@@ -231,6 +230,51 @@ describe("the axe at the edge of the wood", () => {
 		expect(settlePlot(handsOn(orderPlot(front, 1), 0), CUT_MS).land!.felled).toHaveLength(6);
 		expect(restoreFront(encodeFront({ ...front, days: 2 }), 5).land!.felled).toEqual([...seen]);
 		expect(restoreFront(encodeFront({ ...front, days: 2, land: { ...front.land!, felled: [1, 1] } }), 5).land).toBeUndefined();
+	});
+	const mark = (front: Front, n: number) => { for (let i = 0; i < n; i++) { const next = edgeTrees(front, wall).filter((it) => it.x < wall.west)[0]; front = orderAxe(front, next.tree, next.x); } return front; };
+	const chop = (front: Front, now = 0) => settlePlot(handsOn(front, now), now + CUT_MS);
+	it("takes up to six marked trees, and they fall in the order they were paid for", () => {
+		let front = mark(on(1), MARKS_MOST);
+		const order = marksOf(front.land).map((it) => it.tree);
+		expect(new Set(order).size).toBe(MARKS_MOST);
+		// that is enough: nothing more is offered, and nobody can pay for a seventh
+		expect(edgeTrees(front, wall)).toEqual([]);
+		const seventh = standing(front, wall).find((it) => !order.includes(it.tree))!;
+		expect(orderAxe(front, seventh.tree, seventh.x)).toBe(front);
+		expect(marksOf(restoreFront(encodeFront({ ...front, days: 2 }), 5).land).map((it) => it.tree)).toEqual(order);
+		for (let i = 1; i <= MARKS_MOST; i++) {
+			front = chop(front, i * 10000);
+			expect(front.land!.felled).toEqual(order.slice(0, i));
+			// there is room for one more at once
+			expect(edgeTrees(front, wall).length).toBeGreaterThan(0);
+		}
+		expect(front.land!.axe ?? front.land!.queue).toBeUndefined();
+	});
+	it("lets a building go first, and comes back to the trees", () => {
+		let front = orderPlot(mark(on(1, { land: { cleared: 0, built: 0 } }), 3), 0);
+		const order = marksOf(front.land).map((it) => it.tree);
+		expect(front.land).toMatchObject({ job: { index: 0 } });
+		expect(front.land!.axe).toBeUndefined();
+		expect(order).toHaveLength(3);
+		expect(nextTask(front)!.key).toBe("plot0t");
+		// a tree can be marked while they are at it
+		front = mark(front, 1);
+		expect(marksOf(front.land)).toHaveLength(4);
+		front = chop(front);
+		expect(front.land!.job).toBeUndefined();
+		expect(front.land!.axe!.tree).toBe(marksOf(front.land)[0].tree);
+		expect(restoreFront(encodeFront({ ...front, days: 2 }), 5).land).toEqual(front.land);
+	});
+	it("forgets the trees that go down with a new outer wall", () => {
+		const bare = on(1, { land: { cleared: 4, built: 0 } }), line = frontier(3, 0), inside = standing(bare, line).filter((it) => it.x > plots[2].x && it.x < line.west);
+		expect(inside.length).toBeGreaterThan(0);
+		const front = orderAxe(orderPlot(bare, 2), inside[0].tree, inside[0].x), done = settlePlot(handsOn(front, 0), 99999);
+		expect(done.land!.built).toBe(4);
+		expect(marksOf(done.land)).toEqual([]);
+	});
+	it("does not trust a save with a tree marked twice or with nobody to cut it", () => {
+		const front = mark(on(1), 3), land = front.land!;
+		for (const bad of [{ ...land, queue: [land.queue![0], land.queue![0]] }, { ...land, axe: undefined }, { ...land, queue: [{ tree: 9999, x: 100 }] }, { ...land, felled: [land.queue![0].tree] }]) expect(restoreFront(encodeFront({ ...front, days: 2, land: bad }), 5).land).toBeUndefined();
 	});
 	it("waits for the morning beyond the walls", () => {
 		const it = edgeTrees(on(), wall).find((t) => t.x < wall.west)!, front = orderAxe(on(), it.tree, it.x);

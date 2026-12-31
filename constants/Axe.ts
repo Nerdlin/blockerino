@@ -3,7 +3,7 @@ import { SITE } from "./CampLayout";
 import { FARM_X, KEEP_X, VILLAGE, WORLD_PROPS, type WorldProp } from "./CampWorld";
 import { campTree } from "./Camps";
 import { lastGuard } from "./Edge";
-import { CUT_MS, emptyLand, frontier, overlapsPlot, plots, treeOf, type Clearing } from "./Frontier";
+import { CUT_MS, emptyLand, frontier, MARKS_MOST, marksOf, overlapsPlot, plots, treeOf, type Clearing } from "./Frontier";
 import { hidesPlace } from "./Isles";
 import { WOOD } from "./Wildwood";
 import { UNDERGROWTH } from "./Undergrowth";
@@ -104,9 +104,12 @@ export function warrensOf(front: Isle & Pick<Front, "land">, line: Road, worksho
 	return homes;
 }
 
-/** Those the axe may go to now. `line`: the outermost whole walls. */
+/** The wood as it will be when every marked tree is down. */
+export const afterAxe = (land: Clearing = emptyLand): Clearing => (land.axe || land.queue ? { ...land, felled: [...(land.felled ?? []), ...marksOf(land).map(({ tree }) => tree)] } : land);
+/** Those that may be marked now: the ones that are marked already open the way to the next. `line`: the outermost whole walls. */
 export function edgeTrees(front: Isle & Pick<Front, "land">, line: Road): EdgeTree[] {
-	const all = standing(front, line), out: EdgeTree[] = [];
+	if (marksOf(front.land).length >= MARKS_MOST) return [];
+	const all = standing({ ...front, land: afterAxe(front.land) }, line), out: EdgeTree[] = [];
 	for (const way of [-1, 1]) {
 		const side = all.filter((it) => (it.x - KEEP_X) * way > 0).sort((a, b) => (a.x - b.x) * way);
 		const wall = way < 0 ? line.west : line.east;
@@ -117,10 +120,10 @@ export function edgeTrees(front: Isle & Pick<Front, "land">, line: Road): EdgeTr
 /** The nearest of them the rider means. */
 export const TREE_REACH = 2.8;
 
-/** A coin has been paid: the tree is marked for the first builder who is free (Builder.ts). */
+/** A coin has been paid: the tree is marked, and the builders come to the marked ones in their turn (Builder.ts). */
 export function orderAxe(front: Front, tree: number, x: number): Front {
-	const land = front.land ?? emptyLand;
-	if (land.job || land.axe || land.felled?.includes(tree) || front.bomb || front.sailing || front.assault) return front;
-	return { ...front, land: { ...land, axe: { tree, x, left: CUT_MS } } };
+	const land = front.land ?? emptyLand, marks = marksOf(land), mark = { tree, x, left: CUT_MS };
+	if (marks.length >= MARKS_MOST || marks.some((it) => it.tree === tree) || land.felled?.includes(tree) || front.bomb || front.sailing || front.assault) return front;
+	return { ...front, land: land.job || land.axe ? { ...land, queue: [...(land.queue ?? []), mark] } : { ...land, axe: mark } };
 }
 export { lastGuard };

@@ -4,7 +4,7 @@ import { hidesCamp } from "./Camps";
 import { campGone, GUARDS } from "./Edge";
 import { dropRune } from "./Runes";
 import { hireable, hurtSquad, spentSquad, type Front, type Assault, type Attacker } from "./CampFront";
-import { BANNER_X, borders, type Flank, type WorldProp } from "./CampWorld";
+import { BANNER_X, borders, WORLD_PROPS, type Flank, type WorldProp } from "./CampWorld";
 
 export const plots = [
 	{x:175, type:"farm"}, {x:148, type:"tower"}, {x:119, type:"wall"},
@@ -21,7 +21,18 @@ export const treeOf = (index: number) => plots[index].x + (plots[index].x < SITE
 /** the axe and the hammer: how long a plot takes once the builder is there */
 export const CUT_MS = 3500, BUILD_MS = 5200;
 /** `fallen` are the outer walls that stood and were lost: their rubble lies on the mound until somebody pays for a new one */
-export type Clearing = {cleared: number; built: number; fallen?: number; /** farms with a stone house: their farmers sleep there */ manor?: number; /** what the builder is paid for (Builder.ts): ms of work that are left, and while somebody is at it the hour it will be done */ job?: {index:number; left?:number; due?:number; pace?:number}; /** trees of the edge that are gone (Wildwood.WOOD), and the one the builder is on his way to (Axe.ts) */ felled?: number[]; axe?: {tree:number; x:number; left?:number; due?:number; pace?:number}};
+export type Clearing = {cleared: number; built: number; fallen?: number; /** farms with a stone house: their farmers sleep there */ manor?: number; /** what the builder is paid for (Builder.ts): ms of work that are left, and while somebody is at it the hour it will be done */ job?: {index:number; left?:number; due?:number; pace?:number}; /** trees of the edge that are gone (Wildwood.WOOD), and the one the builder is on his way to (Axe.ts) */ felled?: number[]; axe?: Marked & {due?:number; pace?:number}; /** the trees marked after that one, in the order they were paid for; there are some only while `axe` or `job` is there */ queue?: Marked[]};
+/** A tree with a cross on it. */
+export type Marked = {tree:number; x:number; left?:number};
+/** So many trees can wait for the axe at once. */
+export const MARKS_MOST = 6;
+export const marksOf = (land?:Clearing): Marked[] => [...(land?.axe ? [land.axe] : []), ...(land?.queue ?? [])];
+/** The builder has his hands free: the first of the marked trees is next. */
+const nextTree = (land:Clearing): Clearing => {
+	const {queue=[],...rest}=land;
+	if(rest.axe || rest.job || !queue.length) return queue.length ? land : rest;
+	return {...rest,axe:queue[0],...(queue.length>1?{queue:queue.slice(1)}:{})};
+};
 /** What the work on the plot still wants, ms. */
 export const leftOf = (land:Clearing) => land.job?.left ?? (land.cleared & (1<<(land.job?.index??0)) ? BUILD_MS : CUT_MS);
 /** All plot walls of each side */
@@ -64,17 +75,18 @@ export function plotAt(x:number) {
 }
 /** A farm with its water wheel can be given a stone house, once. */
 export const farmGrows = (land:Clearing, i:number) => plots[i]?.type==="farm" && !!(land.built & (1<<i)) && !((land.manor??0) & (1<<i));
-/** Paid for: it is marked out, and waits for a builder. */
+/** Paid for: it is marked out, and waits for a builder. The trees that are marked wait until it is done. */
 export function orderPlot(front:Front, i:number):Front {
 	const land=front.land ?? emptyLand;
-	if (!plots[i] || land.job || land.axe || ((land.built & (1<<i)) && !farmGrows(land,i)) || front.bomb || front.sailing || front.assault) return front;
-	return {...front,land:{...land,job:{index:i,left:land.cleared & (1<<i)?BUILD_MS:CUT_MS}}};
+	if (!plots[i] || land.job || ((land.built & (1<<i)) && !farmGrows(land,i)) || front.bomb || front.sailing || front.assault) return front;
+	const {axe,queue,...rest}=land, marks=[...(axe?[{tree:axe.tree,x:axe.x,...(axe.left!==undefined?{left:axe.left}:{})}]:[]),...(queue??[])];
+	return {...front,land:{...rest,job:{index:i,left:land.cleared & (1<<i)?BUILD_MS:CUT_MS},...(marks.length?{queue:marks}:{})}};
 }
 export function settlePlot(front:Front, now:number): Front {
 	const land=front.land;
 	if(land?.axe?.due !== undefined && land.axe.due<=now) {
 		const {axe,...rest}=land;
-		return {...front,land:{...rest,felled:[...(land.felled??[]),axe.tree]}};
+		return {...front,land:nextTree({...rest,felled:[...(land.felled??[]),axe.tree]})};
 	}
 	if(land?.job?.due === undefined || land.job.due>now) return front;
 	const bit=1<<land.job.index;
@@ -84,7 +96,10 @@ export function settlePlot(front:Front, now:number): Front {
  const manor=(land.manor??0)|(farmGrows(land,land.job.index)?bit:0);
  // whatever goes up on bare ground is of the first level; a wall out of its ruins is as high as it was
  const raised=(built & ~land.built & ~(land.fallen??0)) && plots[land.job.index].type!=="farm" ? {heights:{...front.heights,["p"+land.job.index]:1}} : {};
- return {...front,...raised,regrowth,land:{cleared:land.cleared|bit,built,...(land.felled?{felled:land.felled}:{}),...(fallen?{fallen}:{}),...(manor?{manor}:{})}};
+ // the trees a new outer wall has closed in go down with it, and so do those round a plot that is cleared: nobody has to go there any more
+ const road=frontier(0,built|fallen), gone=(tree:number)=>WORLD_PROPS.some(prop=>prop.tree===tree&&overlapsPlot(prop,land.cleared|bit));
+ const queue=land.queue?.filter(({tree,x})=>(x<=road.west-5||x>=road.east+5)&&!gone(tree));
+ return {...front,...raised,regrowth,land:nextTree({cleared:land.cleared|bit,built,...(land.felled?{felled:land.felled}:{}),...(fallen?{fallen}:{}),...(manor?{manor}:{}),...(queue?.length?{queue}:{})})};
 }
 /** `level`: of the inner walls, one number for both or each side by itself. */
 export const outerPlot = (built:number, side:Flank) => side==="west" ? (built & (1<<8) ? 8 : 2) : (built & (1<<12) ? 12 : 5);
