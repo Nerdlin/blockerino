@@ -1,3 +1,4 @@
+import { YEAR_BACKGROUNDS, YEAR_PIECES } from "./SeasonYear";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { atom, useAtom, useSetAtom } from "jotai";
 import { useCallback, useEffect } from "react";
@@ -9,7 +10,7 @@ import { getAccountSession } from './AccountSession';
 import { isOnline } from './NetworkStatus';
 
 export type ShopCategory = "piece_skin" | "background" | "music" | "sfx" | "chess_piece" | "chess_board" | "sea_skin" | "card_skin" | "sudoku_theme" | "mahjong_theme" | "checkers_skin" | "backgammon_skin";
-export type BackgroundScene = "classic" | "ender" | "sunset" | "ice" | "cyber";
+export type BackgroundScene = "classic" | "ender" | "sunset" | "ice" | "cyber" | "petals" | "rain" | "bubbles";
 
 export interface ShopItem {
 	id: string;
@@ -26,6 +27,8 @@ export interface ShopItem {
 	chestOnly?: boolean;
 	/** Only the premium season pass gives it (server catalog kind 'server_only', price 0); shown in the shop, never sold. */
 	seasonOnly?: boolean;
+	/** The season (YYYY-MM) of a pass skin: the shop shows it from that month on. */
+	season?: string;
 }
 
 export interface EquippedCosmetics {
@@ -873,6 +876,24 @@ const SEASON_PASS_BACKGROUNDS: ShopItem[] = [
 	secret: true,
 }));
 
+// The pass skins of 2027 (constants/SeasonYear.ts): the free track's are secret, the premium track's are shown from their month on.
+const SEASON_YEAR_ITEMS: ShopItem[] = [
+	...YEAR_PIECES.map((piece): ShopItem => ({
+		id: piece.id, category: "piece_skin", title: piece.en[0], description: piece.en[1], price: 0, accent: piece.palette[0],
+		previewColors: piece.palette.slice(0, 3), season: piece.season, ...(piece.id.startsWith("piece_season_") ? { secret: true } : { seasonOnly: true }),
+	})),
+	...YEAR_BACKGROUNDS.map((background): ShopItem => ({
+		id: background.id, category: "background", title: background.en[0], description: background.en[1], price: 0, accent: background.colors[2],
+		previewColors: background.colors, gradient: background.colors.map(hexToRgb) as [string, string, string], scene: background.scene, season: background.season,
+		...(background.id.startsWith("background_season_") ? { secret: true } : { seasonOnly: true }),
+	})),
+];
+
+function hexToRgb(hex: string): string {
+	const n = parseInt(hex.slice(1), 16);
+	return `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})`;
+}
+
 function dedupeShopItems(items: ShopItem[]): ShopItem[] {
 	const itemMap = new Map<string, ShopItem>();
 	for (const item of items) {
@@ -899,6 +920,7 @@ export const SHOP_ITEMS: ShopItem[] = dedupeShopItems([
 	...SEASON_PASS_BACKGROUNDS,
 	...SEASON_PREMIUM_PIECES,
 	...SEASON_PREMIUM_BACKGROUNDS,
+	...SEASON_YEAR_ITEMS,
 ]);
 
 const SHOP_ITEM_MAP = new Map(SHOP_ITEMS.map((item) => [item.id, item]));
@@ -928,10 +950,11 @@ export function getShopItemsByCategory(category: ShopCategory): ShopItem[] {
 	return SHOP_ITEMS.filter((item) => item.category === category);
 }
 
-export function getVisibleShopItemsByCategory(category: ShopCategory, ownedItemIds: string[] = []): ShopItem[] {
+export function getVisibleShopItemsByCategory(category: ShopCategory, ownedItemIds: string[] = [], now = new Date()): ShopItem[] {
 	const ownedSet = new Set(ownedItemIds);
+	const month = now.toISOString().slice(0, 7);
 	return getShopItemsByCategory(category)
-		.filter((item) => !item.secret || ownedSet.has(item.id))
+		.filter((item) => ownedSet.has(item.id) || (!item.secret && (!item.season || item.season <= month)))
 		.sort((a, b) => Number(b.id.endsWith("_custom")) - Number(a.id.endsWith("_custom")));
 }
 

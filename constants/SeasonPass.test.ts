@@ -53,7 +53,7 @@ import {
 	claimablePremiumTiers,
 } from "./SeasonPass";
 import { recordGameOutcome } from "./GameStats";
-import { SHOP_ITEMS, getShopItem } from "./Shop";
+import { SHOP_ITEMS, getShopItem, getVisibleShopItemsByCategory } from "./Shop";
 import { GameModeType } from "@/hooks/useAppState";
 
 const SQL = fs.readFileSync(path.join(__dirname, "..", "supabase", "migrations", "20261118130000_season_pass.sql"), "utf8").replace(/\r\n/g, "\n");
@@ -66,6 +66,8 @@ function sqlFunction(name: string): string {
 	return SQL.slice(start, end);
 }
 
+const YEAR_SQL = fs.readFileSync(path.join(__dirname, "..", "supabase", "migrations", "20270102090000_season_pass_2027.sql"), "utf8").replace(/\r\n/g, "\n");
+const ALL_MONTHS = ["2026-11", "2026-12", ...Array.from({ length: 12 }, (_, month) => `2027-${String(month + 1).padStart(2, "0")}`)];
 const ALL_SOURCES = Object.keys(SOURCE_RULES) as XpSource[];
 const SEASONS = Object.keys(SEASON_COSMETICS);
 const COSMETIC_IDS = SEASONS.flatMap((season) => Object.values(SEASON_COSMETICS[season]));
@@ -308,10 +310,10 @@ describe("rewards", () => {
 		expect(cosmeticsForSeason("2030-01")).toEqual({});
 	});
 
-	it("rotates: four distinct new skins for each of 2026-11, 2026-12, 2027-01 and 2027-02, sold nowhere", () => {
-		expect(SEASONS).toEqual(["2026-11", "2026-12", "2027-01", "2027-02"]);
-		expect(COSMETIC_IDS).toHaveLength(16);
-		expect(new Set(COSMETIC_IDS).size).toBe(16);
+	it("rotates: four distinct new skins for every month from November 2026 to December 2027, sold nowhere", () => {
+		expect(SEASONS).toEqual(ALL_MONTHS);
+		expect(COSMETIC_IDS).toHaveLength(ALL_MONTHS.length * 4);
+		expect(new Set(COSMETIC_IDS).size).toBe(ALL_MONTHS.length * 4);
 		for (const season of SEASONS) {
 			expect(Object.keys(SEASON_COSMETICS[season]).map(Number)).toEqual([10, 18, 25, 30]);
 			// blocks at 10 and 25, backgrounds at 18 and 30
@@ -332,7 +334,26 @@ describe("rewards", () => {
 
 	it("gives each new background its own colours", () => {
 		const gradients = COSMETIC_IDS.filter((id) => id.startsWith("background_")).map((id) => getShopItem(id)!.gradient!.join("|"));
-		expect(new Set(gradients).size).toBe(8);
+		expect(new Set(gradients).size).toBe(ALL_MONTHS.length * 2);
+	});
+
+	it("has a premium track in every one of these months: blocks at 8 and 24, backgrounds at 16 and 30", () => {
+		expect(Object.keys(SEASON_PREMIUM_COSMETICS)).toEqual(ALL_MONTHS);
+		const ids = Object.values(SEASON_PREMIUM_COSMETICS).flatMap((set) => Object.values(set));
+		expect(new Set(ids).size).toBe(ALL_MONTHS.length * 4);
+		for (const set of Object.values(SEASON_PREMIUM_COSMETICS)) {
+			expect(Object.keys(set).map(Number)).toEqual([8, 16, 24, 30]);
+			for (const tier of [8, 24]) expect(set[tier]).toMatch(/^piece_premium_/);
+			for (const tier of [16, 30]) expect(set[tier]).toMatch(/^background_premium_/);
+		}
+	});
+
+	it("keeps a premium skin out of the shop until its month", () => {
+		const shown = (day: string, owned: string[] = []) => getVisibleShopItemsByCategory("piece_skin", owned, new Date(day)).map((item) => item.id);
+		expect(shown("2027-03-31T23:59:59Z")).not.toContain("piece_premium_frog");
+		expect(shown("2027-04-01T00:00:00Z")).toContain("piece_premium_frog");
+		expect(shown("2027-01-01T00:00:00Z", ["piece_premium_frog"])).toContain("piece_premium_frog");
+		expect(shown("2027-12-31T00:00:00Z")).not.toContain("piece_season_raindrop");
 	});
 
 	it("is the table of the migration", () => {
@@ -358,8 +379,8 @@ describe("rewards", () => {
 		expect(premiumSql).toContain(`AS $$ SELECT ${PREMIUM_PRICE}; $$;`);
 		for (const [season, set] of Object.entries(SEASON_PREMIUM_COSMETICS)) {
 			for (const [tier, id] of Object.entries(set)) {
-				expect(premiumSql).toContain(`('${season}', ${tier}, '${id}')`);
-				expect(premiumSql).toContain(`('${id}', 0, 'server_only')`);
+				expect(premiumSql + YEAR_SQL).toContain(`('${season}', ${tier}, '${id}')`);
+				expect(premiumSql + YEAR_SQL).toContain(`('${id}', 0, 'server_only')`);
 				expect(getShopItem(id)?.seasonOnly).toBe(true);
 			}
 		}
@@ -367,15 +388,17 @@ describe("rewards", () => {
 	});
 
 	it("has the seasons' skins and the replacement coins of the migration", () => {
-		const block = SQL.slice(SQL.indexOf("INSERT INTO public.season_pass_cosmetics"));
-		const rows = [...block.slice(0, block.indexOf(";")).matchAll(/\('(\d{4}-\d{2})', (\d+), '([a-z0-9_]+)'\)/g)];
+		const rows = [SQL, YEAR_SQL].flatMap((sql) => {
+			const block = sql.slice(sql.indexOf("INSERT INTO public.season_pass_cosmetics"));
+			return [...block.slice(0, block.indexOf(";")).matchAll(/\('(\d{4}-\d{2})', (\d+), '([a-z0-9_]+)'\)/g)];
+		});
 		const fromSql: Record<string, Record<number, string>> = {};
 		for (const [, season, tier, id] of rows) (fromSql[season] ??= {})[Number(tier)] = id;
 		expect(fromSql).toEqual(SEASON_COSMETICS);
 		for (const [tier, coins] of Object.entries(COSMETIC_FALLBACK_COINS)) {
 			expect(sqlFunction("season_pass_cosmetic_coins")).toContain(`WHEN ${tier} THEN ${coins}\n`);
 		}
-		for (const id of COSMETIC_IDS) expect(SQL).toContain(`('${id}', 0, 'server_only')`);
+		for (const id of COSMETIC_IDS) expect(SQL + YEAR_SQL).toContain(`('${id}', 0, 'server_only')`);
 	});
 });
 

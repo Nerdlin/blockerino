@@ -1,5 +1,6 @@
 import { SHOP_ITEMS } from "./Shop";
 import { textureShape } from "./SkinTextures";
+import { YEAR_PIECES } from "./SeasonYear";
 
 // How a piece skin looks and moves beyond its colors: the block's surface, how a placed block appears and how a
 // cleared block goes. Runs in worklets too (plain values only).
@@ -77,6 +78,7 @@ const EXTRA: Record<string, SkinKind> = {
 	piece_circuit_candy: "candy",
 	piece_monochrome: "metal",
 	piece_circuit_terminal: "pixel",
+	...Object.fromEntries(YEAR_PIECES.map((piece) => [piece.id, piece.kind])),
 };
 
 export function getSkinKind(pieceSkinId: string = "piece_classic"): SkinKind {
