@@ -30,11 +30,19 @@ class MainActivity : ReactActivity() {
     SplashScreenManager.registerOnActivity(this)
     // @generated end expo-splashscreen
     super.onCreate(null)
+    val seen = getSharedPreferences("blockerino_window", Context.MODE_PRIVATE)
+    fullScreen = seen.getBoolean("launched", false)
+    if (!fullScreen) seen.edit().putBoolean("launched", true).apply()
     hideNavigationBar()
   }
 
+  // Android covers the first screen that hides the button bar with a notice of its own ("Viewing full screen"). On the very first
+  // launch that would be the first thing a new player sees, over the lesson, so the bar stays until the second one.
+  private var fullScreen = false
+
   // Games run edge to edge without the bottom button bar; a swipe from the bottom edge brings it back for a moment.
   private fun hideNavigationBar() {
+    if (!fullScreen) return
     val controller = WindowCompat.getInsetsController(window, window.decorView)
     controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
     controller.hide(WindowInsetsCompat.Type.navigationBars())

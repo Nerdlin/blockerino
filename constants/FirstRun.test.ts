@@ -12,7 +12,7 @@ jest.mock("@react-native-async-storage/async-storage", () => ({
 }));
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { isNewcomer, markFirstRunDone, markGameFinished, shouldRunFirstRun } from "./FirstRun";
+import { isNewcomer, lessonWaits, markFirstRunDone, markGameFinished, shouldRunFirstRun } from "./FirstRun";
 
 beforeEach(() => {
 	mockStore.clear();
@@ -37,6 +37,14 @@ describe("first run", () => {
 		mockStore.clear();
 		mockStore.set("PLAYER_NAME", "Nerdlin");
 		expect(await shouldRunFirstRun()).toBe(false);
+	});
+
+	it("keeps the lesson for a player who got a nickname from the sign-in before the first game", async () => {
+		mockStore.set("PLAYER_NAME", "Nerdlin");
+		expect(await shouldRunFirstRun()).toBe(false);
+		expect(await lessonWaits()).toBe(true);
+		mockStore.set("HIGH_SCORES", "[]");
+		expect(await lessonWaits()).toBe(false);
 	});
 
 	it("does not trap the player when storage fails", async () => {

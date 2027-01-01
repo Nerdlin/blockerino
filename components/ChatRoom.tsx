@@ -5,6 +5,7 @@ import { ChatButton, DayPlate, EmptyCard } from "@/components/ChatParts";
 import { CHAT_LOOK as L } from "@/constants/ChatLook";
 import { LeaderboardAvatar } from "@/components/LeaderboardPodium";
 import { useLanguage } from "@/constants/Localization";
+import { useIsAdmin } from "@/constants/Admin";
 import { useSetAtom } from "jotai";
 import { readRoomAtom, openChatRoomAtom } from "@/constants/ChatInbox";
 import { useOpenPlayerProfile } from "@/constants/PlayerProfile";
@@ -24,6 +25,7 @@ import {
 	insertAt,
 	markChatRead,
 	mergeMessages,
+	refreshMessages,
 	reportChatMessage,
 	sendChatMessage,
 	watchRoom,
@@ -64,6 +66,8 @@ export default function ChatRoom({ roomId, canModerate = false, readMarks = true
 	const box = useRef<TextInput>(null);
 	const lastId = useRef(0);
 	const firstId = useRef(0);
+	const lastRoom = useRef(roomId);
+	const isAdmin = useIsAdmin();
 
 	useEffect(() => {
 		const list = messages;
@@ -98,8 +102,16 @@ export default function ChatRoom({ roomId, canModerate = false, readMarks = true
 		if (lastId.current === 0) setHasOlder(rows.length >= 40);
 	}, [roomId, readMarks]);
 
+	const refresh = useCallback(async () => {
+		const room = lastRoom.current, before = lastId.current, rows = await fetchChatHistory(room, { limit: 40 });
+		if (rows === null || room !== lastRoom.current) return;
+		setMessages((current) => refreshMessages(current, rows, 40, before));
+		if (readMarks && rows.length > 0 && rows[rows.length - 1].id > before) void markChatRead(room);
+	}, [readMarks]);
+
 	useEffect(() => {
 		let active = true;
+		lastRoom.current = roomId;
 		setMessages([]);
 		setLoaded(false);
 		setFailed(false);
@@ -116,9 +128,11 @@ export default function ChatRoom({ roomId, canModerate = false, readMarks = true
 			if (readMarks) void markChatRead(roomId);
 		})();
 		const stop = watchRoom(roomId, () => { if (active) void loadNew(); });
-		const timer = setInterval(() => { if (!active) return; setToday(dayNumber(Date.now())!); void loadNew(); }, POLL_MS);
+		// realtime tells of what is new, not of what has been taken down: every third time the newest ones are read again
+		let turn = 0;
+		const timer = setInterval(() => { if (!active) return; setToday(dayNumber(Date.now())!); void (++turn % 3 ? loadNew() : refresh()); }, POLL_MS);
 		return () => { active = false; stop(); clearInterval(timer); };
-	}, [roomId, loadNew, readMarks]);
+	}, [roomId, loadNew, refresh, readMarks]);
 
 	const loadOlder = useCallback(async () => {
 		if (!hasOlder || firstId.current === 0) return;
@@ -208,7 +222,7 @@ export default function ChatRoom({ roomId, canModerate = false, readMarks = true
 		setSelected(null);
 		if (await deleteChatMessage(message.id)) {
 			setMessages((current) => current.filter((row) => row.id !== message.id));
-			if (message.mine && message.image) void removeChatPicture(message.image);
+			if ((message.mine || isAdmin) && message.image) void removeChatPicture(message.image);
 		} else showNotice(t("chat.sendFailed"));
 	};
 
@@ -262,7 +276,7 @@ export default function ChatRoom({ roomId, canModerate = false, readMarks = true
 								<MessageRow
 									message={item}
 									open={selected === item.id}
-									canDelete={item.mine || canModerate}
+									canDelete={item.mine || canModerate || isAdmin}
 									onToggle={() => setSelected((current) => (current === item.id ? null : item.id))}
 									onProfile={() => openProfile(item.name)}
 									onDelete={() => void remove(item)}

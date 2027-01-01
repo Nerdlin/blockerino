@@ -4,6 +4,7 @@ import { createStore, getDefaultStore, Provider } from "jotai";
 import ChatMenu from "./ChatMenu";
 import { chatRoomsAtom } from "@/constants/ChatInbox";
 
+jest.mock("@/constants/Admin", () => ({ useIsAdmin: () => false }));
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
 jest.mock("@/constants/Sound", () => ({ useSoundSettings: () => ({ playSfx: jest.fn() }) }));
 jest.mock("@/constants/Haptic", () => ({ buzz: jest.fn() }));

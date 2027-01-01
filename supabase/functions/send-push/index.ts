@@ -10,6 +10,7 @@ const BATCH = 100;
 const MAX_AGE_MS = 2 * 60 * 60 * 1000;
 // A match invite is only worth a push for a few minutes (the room is gone after that).
 const INVITE_MAX_AGE_MS = 3 * 60 * 1000;
+const CHAT_MAX_AGE_MS = 30 * 60 * 1000;
 
 interface PendingNotification {
 	id: number;
@@ -23,6 +24,8 @@ interface TokenRow {
 	token: string;
 	profile_id: string;
 	language: string;
+	/** the switch "New messages" of this device */
+	chat: boolean;
 }
 
 interface ExpoTicket {
@@ -53,7 +56,7 @@ Deno.serve(async (req) => {
 	const profileIds = [...new Set(notifications.map((n) => n.profile_id))];
 	const { data: tokenRows, error: tokenError } = await supabase
 		.from("push_tokens")
-		.select("token, profile_id, language")
+		.select("token, profile_id, language, chat")
 		.in("profile_id", profileIds);
 	if (tokenError) return json({ error: tokenError.message }, 500);
 	const tokensByProfile = new Map<string, TokenRow[]>();
@@ -64,9 +67,10 @@ Deno.serve(async (req) => {
 	const now = Date.now();
 	const messages: Record<string, unknown>[] = [];
 	for (const notification of notifications) {
-		const maxAge = notification.kind === "invite" ? INVITE_MAX_AGE_MS : MAX_AGE_MS;
+		const maxAge = notification.kind === "invite" ? INVITE_MAX_AGE_MS : notification.kind === "chat" ? CHAT_MAX_AGE_MS : MAX_AGE_MS;
 		if (now - Date.parse(notification.created_at) > maxAge) continue;
 		for (const token of tokensByProfile.get(notification.profile_id) ?? []) {
+			if (notification.kind === "chat" && !token.chat) continue;
 			const text = buildMessage(notification.kind, notification.payload ?? {}, (token.language === "ru" ? "ru" : "en") as Lang);
 			if (!text) continue;
 			messages.push({
@@ -77,7 +81,7 @@ Deno.serve(async (req) => {
 				sound: "notification.wav",
 				priority: "high",
 				channelId: "game",
-				data: { notificationId: notification.id, kind: notification.kind },
+				data: { notificationId: notification.id, kind: notification.kind, room: notification.payload?.room, guild: notification.payload?.guild },
 				ttl: notification.kind === "invite" ? 180 : undefined,
 			});
 		}

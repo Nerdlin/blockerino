@@ -1,15 +1,4 @@
-# DRAFT, not applied: push notifications for private and guild messages
-
-Status 2026-12-24: the app already has the switch (Settings, "New messages"), shows nothing twice while it is open and opens
-the right chat on a tap. Nothing is sent until the three parts below are applied. Until then `set_push_chat` does not exist
-and the app ignores the error.
-
-**Do not put the SQL into `supabase/migrations/` until the owner says so: a migration file on `main` lands on production by
-itself.**
-
-## 1. SQL (becomes a migration)
-
-```sql
+-- Push notifications for private and guild messages: the switch "New messages" of the settings starts to work.
 -- per device, like the token itself
 ALTER TABLE public.push_tokens ADD COLUMN IF NOT EXISTS chat boolean NOT NULL DEFAULT true;
 
@@ -54,57 +43,16 @@ BEGIN
      AND EXISTS (SELECT 1 FROM public.push_tokens t WHERE t.profile_id = p.id AND t.chat)
   ON CONFLICT DO NOTHING;
   RETURN NEW;
+EXCEPTION WHEN OTHERS THEN
+  -- a notification is never worth a lost message
+  RAISE WARNING 'chat_queue_push: %', SQLERRM;
+  RETURN NEW;
 END;
 $$;
 REVOKE ALL ON FUNCTION public.chat_queue_push() FROM PUBLIC, anon, authenticated;
 DROP TRIGGER IF EXISTS chat_queue_push ON public.chat_messages;
 CREATE TRIGGER chat_queue_push AFTER INSERT ON public.chat_messages
   FOR EACH ROW EXECUTE FUNCTION public.chat_queue_push();
-```
 
-The unique index on `(profile_id, dedupe_key)` is partial (`WHERE dedupe_key IS NOT NULL`); a bare `ON CONFLICT DO NOTHING`
-works with it (naming the columns would not).
-
-## 2. supabase/functions/send-push/messages.ts
-
-Add `"chat"` to `NotificationKind`, and before the `overtaken` branch:
-
-```ts
-	if (kind === "chat") {
-		const from = str(payload.from, lang === "ru" ? "Игрок" : "A player");
-		const guild = typeof payload.title === "string" && payload.title ? str(payload.title, "") : "";
-		const text = typeof payload.body === "string" && payload.body ? payload.body : payload.image === true ? "📷" : "";
-		return { title: guild ? `${from} · ${guild}` : from, body: text || (lang === "ru" ? "Новое сообщение" : "New message") };
-	}
-```
-
-## 3. supabase/functions/send-push/index.ts
-
-```diff
--	.select("token, profile_id, language")
-+	.select("token, profile_id, language, chat")
-```
-`TokenRow` gets `chat: boolean`. Inside the token loop, first line:
-```ts
-			if (notification.kind === "chat" && !token.chat) continue;
-```
-Stale chat pushes are worthless sooner than the rest:
-```diff
--		const maxAge = notification.kind === "invite" ? INVITE_MAX_AGE_MS : MAX_AGE_MS;
-+		const maxAge = notification.kind === "invite" ? INVITE_MAX_AGE_MS : notification.kind === "chat" ? 30 * 60 * 1000 : MAX_AGE_MS;
-```
-and the app needs to know which room to open:
-```diff
--				data: { notificationId: notification.id, kind: notification.kind },
-+				data: { notificationId: notification.id, kind: notification.kind, room: notification.payload?.room, guild: notification.payload?.guild },
-```
-
-## How to apply (only on the owner's word)
-
-1. Dry run the SQL against production inside `BEGIN; ... ROLLBACK;` (`supabase db query --linked -f draft.sql`).
-2. Save it as `supabase/migrations/<timestamp>_chat_push.sql` with a timestamp newer than the last applied one.
-3. Deploy `send-push` with the two changes, then let the migration reach `main`.
-4. Check on two phones: message, one push, tap opens the chat; switch off, no push; blocked sender, no push.
-
-Note: the push text carries the first 80 characters of the message to Expo and Google. If that is not wanted, send only
-the name.
+-- The row carries the first words of a message: it goes as soon as the push cannot be sent any more, not after 30 days.
+SELECT cron.schedule('purge-chat-push', '*/30 * * * *', $$DELETE FROM public.user_notifications WHERE kind = 'chat' AND created_at < now() - interval '1 hour'$$);

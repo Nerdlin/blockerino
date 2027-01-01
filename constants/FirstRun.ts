@@ -1,14 +1,14 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { atom } from "jotai";
 
-// The very first launch skips the menu: it drops the player straight into Classic with a short hint that
-// goes away with the first placed block. Anyone who has played before is not a new player, whatever the
+// The very first launch skips the menu: it drops the player straight into Classic, whose board
+// shows the first move itself. Anyone who has played before is not a new player, whatever the
 // app version: finished games or a saved nickname mean "already seen it".
 
 const DONE_KEY = "FIRST_RUN_DONE";
 const EXISTING_PLAYER_KEYS = ["HIGH_SCORES", "PLAYER_NAME"];
 
-/** True while the hint is on screen in the first game. */
+/** True from the launch until the first figure is put down: the game that starts then begins with the lesson (FirstLesson.ts). */
 export const firstRunCoachAtom = atom(false);
 
 export async function shouldRunFirstRun(): Promise<boolean> {
@@ -23,6 +23,18 @@ export async function shouldRunFirstRun(): Promise<boolean> {
 		return true;
 	} catch {
 		// If storage is unreadable do not trap the player in a first-run flow.
+		return false;
+	}
+}
+
+/**
+ * Who has a nickname but no game behind him opens the menu as anybody else (a sign-in by Discord gives the name before the first
+ * game, and an invitation leads straight to a duel). The lesson waits for him in the first Classic he starts.
+ */
+export async function lessonWaits(): Promise<boolean> {
+	try {
+		return !(await AsyncStorage.getItem("HIGH_SCORES"));
+	} catch {
 		return false;
 	}
 }
@@ -46,6 +58,15 @@ export async function markGameFinished(): Promise<void> {
 		await AsyncStorage.setItem(FINISHED_KEY, "true");
 	} catch {
 		// the mark in the menu stays a little longer
+	}
+}
+
+/** Has the player put down a figure at least once on this device? */
+export async function hasPlayed(): Promise<boolean> {
+	try {
+		return Boolean(await AsyncStorage.getItem(DONE_KEY));
+	} catch {
+		return false;
 	}
 }
 

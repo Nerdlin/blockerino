@@ -40,7 +40,7 @@ export default function ShopPreviewModal({
 	const giftable = onGift && !free && !item.chestOnly && !item.seasonOnly && !item.secret;
 
 	return (
-		<Modal transparent animationType="fade" visible onRequestClose={onClose}>
+		<Modal transparent statusBarTranslucent animationType="fade" visible onRequestClose={onClose}>
 			<Pressable style={styles.backdrop} onPress={onClose}>
 				<Pressable style={[styles.card, { borderColor: item.accent, backgroundColor: currentTheme.menuBackground }]} onPress={() => undefined}>
 					<Text style={[styles.title, { color: currentTheme.textPrimary }]} numberOfLines={2}>{shopItemText(item, language).title}</Text>

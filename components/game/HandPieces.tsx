@@ -41,7 +41,7 @@ function pieceCells(hand: Hand): (PieceCells | null)[] {
 }
 
 /** A slot is a square of so many blocks, the longest figure fits into it. */
-const SLOT_BLOCKS = 5;
+export const SLOT_BLOCKS = 5;
 
 function HandBlock({ cells, initialPiece, slot, index, size, pieceSkinId }: {
 	cells: SharedValue<(PieceCells | null)[]>;
@@ -174,7 +174,7 @@ function HandSlot({ hand, cells, index, initialPiece, initialCells, sizes, skinI
 }
 
 /** The air between the board and the hand where the sizes of the game do not name it. */
-function defaultGap(width: number, height: number): number {
+export function defaultGap(width: number, height: number): number {
 	if (height < 700) return 36;
 	return width < 600 ? 30 : 45;
 }

@@ -70,7 +70,7 @@ export default function WinterEventCard() {
 				<Text style={[styles.bannerText, { marginLeft: 6, flexShrink: 1 }]} numberOfLines={1}>{t("winter.banner", { days, stars })}</Text>
 				{ready && <View style={styles.dot} />}
 			</Pressable>
-			<Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+			<Modal visible={open} transparent statusBarTranslucent animationType="fade" onRequestClose={() => setOpen(false)}>
 				<View style={styles.backdrop}>
 					<View style={styles.sheet}>
 						<Text style={styles.title}>❄ {t("winter.title")}</Text>

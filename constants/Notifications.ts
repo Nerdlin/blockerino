@@ -5,6 +5,7 @@ import { Platform } from "react-native";
 import { loadStoredLanguage } from "./Localization";
 import { supabase } from "./Supabase";
 import { track } from "./Analytics";
+import { hasPlayed } from "./FirstRun";
 import { getAccountSession } from './AccountSession';
 
 // Notifications, two ways to see the same thing (the server creates them, see the notifications migration):
@@ -17,7 +18,7 @@ const ENABLED_KEY = "PUSH_ENABLED";
 const PROMPTED_KEY = "PUSH_PROMPTED";
 const CHAT_KEY = "PUSH_CHAT";
 
-export type PushStatus = "enabled" | "denied" | "needs_account" | "unsupported" | "error";
+export type PushStatus = "enabled" | "denied" | "unsupported" | "error";
 export type PushPermission = "granted" | "denied" | "undetermined" | "unsupported";
 
 export type NotificationKind = "overtaken" | "streak_risk" | "season_ending" | "camp_ready" | "siege_event";
@@ -98,8 +99,6 @@ export async function isPushEnabled(): Promise<boolean> {
 
 async function registerToken(requestPermission: boolean): Promise<PushStatus> {
 	if (!isPushSupported()) return "unsupported";
-	if (!(await hasSession())) return "needs_account";
-
 	try {
 		let { granted, canAskAgain } = await Notifications.getPermissionsAsync();
 		if (!granted) {
@@ -107,6 +106,11 @@ async function registerToken(requestPermission: boolean): Promise<PushStatus> {
 			granted = (await Notifications.requestPermissionsAsync()).granted;
 		}
 		if (!granted) return "denied";
+		// a guest has no address on the server: the reminders of the phone itself are on (Reminders.ts), the rest waits for an account
+		if (!(await hasSession())) {
+			await AsyncStorage.setItem(ENABLED_KEY, "true");
+			return "enabled";
+		}
 
 		const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
 		if (!projectId) return "error";
@@ -177,16 +181,16 @@ export async function markPushOffered(): Promise<void> {
 	}
 }
 
-/** Should the game suggest push now: supported, signed in, not enabled, never asked before. */
+/** Should the game suggest push now: supported, not enabled, never asked before, and the player has an account or has played. */
 export async function shouldOfferPush(): Promise<boolean> {
 	if (!isPushSupported()) return false;
 	if (await isPushEnabled()) return false;
 	if (await wasPushOffered()) return false;
-	return hasSession();
+	return (await hasSession()) || (await hasPlayed());
 }
 
 /**
- * Shortly after launch, once, for a signed-in player who has not been asked: the system's own permission dialog (Android 13+,
+ * Once, in the menu, for a player who has not been asked: the system's own permission dialog (Android 13+,
  * iOS) and, if allowed, the registration of this device. Returns the status, or null when nothing was asked.
  */
 export async function askPushAtLaunch(): Promise<PushStatus | null> {
@@ -196,7 +200,7 @@ export async function askPushAtLaunch(): Promise<PushStatus | null> {
 }
 
 // ---- messages ---------------------------------------------------------------------------------
-// The server half is a draft (docs/chat-push-draft.md). Until it is applied the choice is only kept on the device.
+// The choice belongs to the device: the server keeps it beside the token (set_push_chat) and sends nothing where it is off.
 
 /** On by default wherever push itself is on; only an explicit "off" turns it off. */
 export async function isChatPushOn(): Promise<boolean> {

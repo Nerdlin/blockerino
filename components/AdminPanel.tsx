@@ -51,6 +51,7 @@ const ACTION_LABELS: Record<string, string> = {
 	reset_record: "Сброс рекорда",
 	set_android_version: "Версия Android",
 	chat_report: "Жалоба разобрана",
+	chat_delete: "Сообщение удалено",
 	chat_unmute: "Снят запрет писать",
 };
 

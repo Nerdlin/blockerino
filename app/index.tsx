@@ -12,7 +12,7 @@ import Animated, {
 	FadeIn,
 import { track } from '@/constants/Analytics';
 import { setCrashScreen } from '@/constants/CrashReports';
-import { firstRunCoachAtom, shouldRunFirstRun } from '@/constants/FirstRun';
+import { firstRunCoachAtom, lessonWaits, shouldRunFirstRun } from '@/constants/FirstRun';
 import { musicSceneOf } from '@/constants/MusicScene';
 import React, { Suspense, useState, useEffect } from "react";
 import BackgroundSceneLayer from "@/components/BackgroundScene";
@@ -222,7 +222,11 @@ function AppContent({ bootLanguage }: { bootLanguage: Language }) {
 	useEffect(() => {
 		let active = true;
 		void (async () => {
-			if (!(await shouldRunFirstRun()) || !active) return;
+			if (!(await shouldRunFirstRun())) {
+				if ((await lessonWaits()) && active) setFirstRunCoach(true);
+				return;
+			}
+			if (!active) return;
 			if (appState.current !== MenuStateType.MENU) return;
 			track("first_run_start");
 			setFirstRunCoach(true);

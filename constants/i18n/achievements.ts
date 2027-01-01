@@ -149,7 +149,7 @@ export const achievements: ScreenDictionary = {
 		"ach.refresh": "Refresh",
 		"ach.back": "Back",
 		"ach.unlocked": "Achievement unlocked",
-		"ach.havePct": "{pct}% of players have this",
+		"ach.havePct": "{pct}% have this",
 		"ach.rarity.common": "Common",
 		"ach.rarity.uncommon": "Uncommon",
 		"ach.rarity.rare": "Rare",

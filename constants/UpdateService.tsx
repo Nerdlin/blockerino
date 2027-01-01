@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Linking, Platform } from 'react-native';
 import * as Application from 'expo-application';
 import { loadStoredLanguage, translate } from './Localization';
+import { isNewcomer } from './FirstRun';
 import { getInstallerPackageName, getPlayUpdate, GOOGLE_PLAY_INSTALLER, startPlayUpdate } from '@/modules/install-source';
 
 // Automatic checks (launch, coming back to the app, a timer) are throttled; a manual
@@ -43,6 +44,8 @@ class UpdateService {
         if (__DEV__) return;
         try {
             if (await AsyncStorage.getItem(PLAY_SUGGESTED_KEY)) return;
+            // not over the first game: whoever has not played yet has nothing to move
+            if (await isNewcomer()) return;
             await AsyncStorage.setItem(PLAY_SUGGESTED_KEY, "true");
         } catch {
             return;

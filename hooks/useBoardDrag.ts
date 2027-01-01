@@ -29,10 +29,12 @@ interface BoardDragOptions {
 	onDrop: (place: number, cell: XYPoint | null) => void;
 	/** The figure hovers over another cell now (null: over none it fits in), or is not dragged any more. A worklet. */
 	onHover?: (place: number | null, cell: XYPoint | null) => void;
+	/** Another cell for the one under the figure (the first lesson draws it to its place). A worklet. */
+	steer?: (place: number, cell: XYPoint | null) => XYPoint | null;
 }
 
 /** Dragging a figure from the hand to the board, the same in a solo game and in a duel. */
-export function useBoardDrag({ board, hand, boardLength, onDrop, onHover }: BoardDragOptions) {
+export function useBoardDrag({ board, hand, boardLength, onDrop, onHover, steer }: BoardDragOptions) {
 	const { GRID_BLOCK_SIZE, HITBOX_SIZE, DRAG_JUMP_LENGTH } = useGameSizes(boardLength);
 	/** The place in the hand of the figure under the finger. */
 	const draggingPiece = useSharedValue<number | null>(null);
@@ -74,7 +76,7 @@ export function useBoardDrag({ board, hand, boardLength, onDrop, onHover }: Boar
 		target.value = id;
 
 		const piece = hand.value[place];
-		const cell = cellOf(id);
+		const cell = steer ? steer(place, cellOf(id)) : cellOf(id);
 		const fits = piece && cell && possibleBoardDropSpots.value[cell.y]?.[cell.x] === 1;
 		placementPreview.value = fits ? getPlacementPreview(board.value, piece, cell.x, cell.y) : null;
 		onHover?.(place, fits ? cell : null);
@@ -84,8 +86,8 @@ export function useBoardDrag({ board, hand, boardLength, onDrop, onHover }: Boar
 		"worklet";
 		const place = draggingPiece.value;
 		if (place === null) return;
-		const cell = over ? cellOf(over.id) : null;
-		if (cell || !over) onDrop(place, cell);
+		const under = over ? cellOf(over.id) : null;
+		if (under || !over) onDrop(place, steer ? steer(place, under) : under);
 		release();
 	};
 

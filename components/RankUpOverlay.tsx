@@ -45,7 +45,7 @@ export default function RankUpOverlay({ tier, elo, onClose }: { tier: RankUpTier
 
 	const tierName = t(`mp.tierName.${tier.tier}`);
 	return (
-		<Modal transparent animationType="none" visible onRequestClose={onClose}>
+		<Modal transparent statusBarTranslucent animationType="none" visible onRequestClose={onClose}>
 			<Animated.View style={[styles.backdrop, { opacity: backdrop }]}>
 				<Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
 				<View style={styles.stage} pointerEvents="none">

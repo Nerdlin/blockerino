@@ -46,7 +46,7 @@ export default function ChatPictureView({ path, onLongPress }: { path: string; o
 					onError={() => setFailed(true)}
 				/>
 			</Pressable>
-			<Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+			<Modal visible={open} transparent statusBarTranslucent animationType="fade" onRequestClose={() => setOpen(false)}>
 				<Pressable style={styles.full} onPress={() => setOpen(false)} accessibilityRole="button" accessibilityLabel={t("chat.pictureClose")}>
 					<Image source={{ uri: url }} style={styles.fullImage} resizeMode="contain" />
 				</Pressable>

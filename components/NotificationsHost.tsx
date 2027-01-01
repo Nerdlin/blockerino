@@ -18,6 +18,7 @@ import {
 	refreshPushRegistration,
 	type AppNotification,
 } from "@/constants/Notifications";
+import { clearReminders, setReminders } from "@/constants/Reminders";
 import { describeNotification, notificationStyle, pointsToRankings } from "@/constants/NotificationText";
 
 const MAX_CARDS = 3;
@@ -33,6 +34,10 @@ export default function NotificationsHost() {
 	const dailyOpen = useAtomValue(dailyRewardOpenAtom);
 	const [items, setItems] = useState<AppNotification[]>([]);
 	const running = useRef(false);
+	const inMenu = appState.current === MenuStateType.MENU;
+	const inMenuRef = useRef(inMenu);
+	inMenuRef.current = inMenu;
+	const played = useRef(false);
 
 	const check = useCallback(async () => {
 		if (running.current) return;
@@ -53,10 +58,15 @@ export default function NotificationsHost() {
 		const startTimer = setTimeout(() => {
 			void check();
 			void refreshPushRegistration();
-			void askPushAtLaunch();
+			void clearReminders();
+			// never in the middle of a game
+			if (inMenuRef.current) void askPushAtLaunch();
 		}, 7000);
 		const appStateSub = AppState.addEventListener("change", (next) => {
-			if (next === "active") void check();
+			if (next === "active") {
+				void check();
+				void clearReminders();
+			} else if (next === "background") void setReminders();
 		});
 		const { data: authSub } = supabase.auth.onAuthStateChange((event) => {
 			if (event === "SIGNED_IN") {
@@ -73,6 +83,14 @@ export default function NotificationsHost() {
 			authSub.subscription.unsubscribe();
 		};
 	}, [check]);
+
+	// back in the menu after a game: a guest is asked about reminders here, once
+	useEffect(() => {
+		if (!inMenu) played.current = true;
+		if (!inMenu || !played.current) return;
+		const timer = setTimeout(() => void askPushAtLaunch(), 2500);
+		return () => clearTimeout(timer);
+	}, [inMenu]);
 
 	if (items.length === 0 || appState.current !== MenuStateType.MENU || dailyOpen) return null;
 

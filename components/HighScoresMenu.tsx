@@ -233,7 +233,7 @@ export default function HighScores() {
 
     return <SimplePopupView style={[{justifyContent: 'flex-start', backgroundColor: currentTheme.menuBackground}]}>
         <View style={styles.topBar}>
-            <StylizedButton text={t("hs.back")} onClick={handleBack} backgroundColor={cssColors.spaceGray} style={styles.backButton}></StylizedButton>
+            <StylizedButton text={t("hs.back")} onClick={handleBack} backgroundColor={cssColors.spaceGray} style={styles.backButton} textStyle={{ fontSize: 12 }}></StylizedButton>
             <Text style={[styles.topTitle, { color: currentTheme.textPrimary }]}>{t("hs.title")}</Text>
             <Pressable
                 onPress={() => refreshScores(true)}
@@ -394,7 +394,8 @@ const styles = StyleSheet.create({
         marginBottom: 14,
     },
     backButton: {
-        minWidth: 100,
+        width: 80,
+        minWidth: 80,
     },
     refreshIcon: {
         width: 44,

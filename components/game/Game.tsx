@@ -43,7 +43,8 @@ import { useSoundSettings } from '@/constants/Sound';
 import GameOverModal from '../GameOverModal';
 import { ScorePopup } from './ScorePopup';
 import { useAtom, useSetAtom, useStore } from 'jotai';
-import FirstRunCoach from './FirstRunCoach';
+import FirstLesson from './FirstLesson';
+import { lessonCell, lessonOpening } from '@/constants/FirstLesson';
 import { firstRunCoachAtom, markFirstRunDone, markGameFinished } from '@/constants/FirstRun';
 import { track } from '@/constants/Analytics';
 import { useDiscordGamePresence } from '@/hooks/useDiscordGamePresence';
@@ -126,7 +127,11 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 		(!isDaily || initialState.dailyKey === dailyKey)
 	);
 	const validInitialState = canUseInitialState ? initialState! : null;
+	// First launch only (constants/FirstLesson.ts): the board itself shows the first move.
+	const [coachActive, setCoachActive] = useAtom(firstRunCoachAtom);
+	const [lesson, setLesson] = useState<"show" | "praise" | null>(() => (coachActive && gameMode === GameModeType.Classic && !validInitialState ? "show" : null));
 	const [opening] = useState(() => {
+		if (lesson) return { ...lessonOpening(boardLength), handCount: 0, danger: false };
 		const board = validInitialState ? clearHoverBlocks(cloneBoard(validInitialState.board))
 			: level ? createLevelBoard(level)
 			: isDaily ? createSeededBoard(boardLength, dailySeed)
@@ -363,8 +368,6 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 		// once, when the run starts
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
-	// First launch only: the hint stays until the first block is placed (or the game is left).
-	const [coachActive, setCoachActive] = useAtom(firstRunCoachAtom);
 	const coachActiveRef = useRef(coachActive);
 	coachActiveRef.current = coachActive;
 	const dismissCoach = () => {
@@ -372,7 +375,7 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 		coachActiveRef.current = false;
 		setCoachActive(false);
 		void markFirstRunDone();
-		track("first_run_coach_done");
+		track("first_run_coach_done", { seconds: Math.round((Date.now() - gameStartedAtRef.current) / 1000) });
 	};
 	useEffect(() => {
 		return () => {
@@ -403,10 +406,16 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 	// whether this is the new player's very first game, and how many lines it has cleared (statistics only)
 	const firstRunGameRef = useRef(coachActive);
 	const clearedLinesRef = useRef(0);
+	useEffect(() => {
+		if (lesson !== "praise") return;
+		const timer = setTimeout(() => setLesson(null), 3200);
+		return () => clearTimeout(timer);
+	}, [lesson]);
 	const onLinesCleared = (lines: number) => {
 		if (!isMountedRef.current) return;
 		clearedLinesRef.current += lines;
 		if (firstRunGameRef.current && clearedLinesRef.current === lines) {
+			setLesson((now) => (now ? "praise" : now));
 			track("first_run_first_clear", { seconds: Math.round((Date.now() - gameStartedAtRef.current) / 1000) });
 		}
 	};
@@ -761,7 +770,11 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 		else if (stuck) runOnJS(startSecondChanceOrFinish)("moves");
 	};
 
-	const { draggingPiece, possibleBoardDropSpots, placementPreview, release, dnd } = useBoardDrag({ board, hand, boardLength, onDrop: handleDrop });
+	const steerLesson = (place: number, cell: { x: number; y: number } | null) => {
+		"worklet";
+		return lessonCell(board.value, hand.value, place, cell);
+	};
+	const { draggingPiece, possibleBoardDropSpots, placementPreview, release, dnd } = useBoardDrag({ board, hand, boardLength, onDrop: handleDrop, steer: lesson === "show" ? steerLesson : undefined });
 	useReportDragging(draggingPiece);
 
 	const shareMoment = momentOffer && !isGameOver && !secondChanceReason && !momentOpen && (
@@ -792,6 +805,7 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 						<View style={{ position: 'relative', alignSelf: 'center' }}>
 							<BlockGrid board={board} placementPreview={placementPreview} lineClear={lineClear} possibleBoardDropSpots={possibleBoardDropSpots} hand={hand} draggingPiece={draggingPiece} combo={combo} runes={isSiege}></BlockGrid>
 							<DangerFrame active={dangerOn && !isGameOver} />
+							{lesson && !isGameOver && <FirstLesson board={board} hand={hand} dragging={draggingPiece} dragGain={dragGain} boardLength={boardLength} praise={lesson === "praise"} />}
 							{!isSiege && shareMoment}
 							<View style={[StyleSheet.absoluteFill, { pointerEvents: 'none', zIndex: 9999 }]}>
 								{scorePopups.map(popup => (
@@ -813,8 +827,6 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 							boardSize={boardLength}
 						/>
 					</DndProvider>
-
-					{coachActive && !isGameOver && <FirstRunCoach onDismiss={dismissCoach} />}
 
 					{secondChanceReason && (
 						<SecondChanceModal

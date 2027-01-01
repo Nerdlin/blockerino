@@ -38,7 +38,7 @@ export default function AccountDeleteHost() {
 		setFailed(false);
 		setOpen(false);
 	};
-	useEscapeKey(close);
+	useEscapeKey(close, open);
 
 	if (!open) return null;
 
