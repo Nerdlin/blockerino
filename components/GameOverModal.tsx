@@ -5,7 +5,7 @@ import FadeInView from "./FadeInView";
 import { StyleSheet, Text, View, Platform, TextInput } from "react-native";
 import SimplePopupView from "./SimplePopupView";
 import StylizedButton from "./StylizedButton";
-import { GameModeType, MenuStateType, useSetAppState } from "@/hooks/useAppState";
+import { GameModeType, MenuStateType, useAppStateValue, useSetAppState } from "@/hooks/useAppState";
 
 import { setProfileAuthIntent } from "@/constants/ProfileIntent";
 import { useSoundSettings } from "@/constants/Sound";
@@ -60,6 +60,7 @@ export default function GameOverModal({ score, gameMode, reason, nights, newReco
     const { playSfx } = useSoundSettings();
     const { currentTheme } = useTheme();
     const { t } = useLanguage();
+    const screen = useAppStateValue().current;
     // a Siege run has loaded its panels before it began
     const [SiegeCampStrip] = useState(() => siegeParts()?.SiegeCampStrip);
     const [playerName, setPlayerName] = useState('');
@@ -75,11 +76,15 @@ export default function GameOverModal({ score, gameMode, reason, nights, newReco
     const [momentLog] = useState(() => getMomentSnapshot());
     const [momentOpen, setMomentOpen] = useState(false);
 
+    // what the request for a rating looks at when its time comes: is it a record, and is nothing else open over the result
+    const moment = useRef({ record: false, free: true });
+
     useEffect(() => {
         void reportWinterGame();
         void markGameFinished();
-        const timer = setTimeout(() => void noteFinishedGame((key) => t(key)), 1800);
-        return () => clearTimeout(timer);
+        let here = true;
+        const timer = setTimeout(() => void noteFinishedGame((key) => t(key), moment.current.record, () => here && moment.current.free), 1800);
+        return () => { here = false; clearTimeout(timer); };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
@@ -221,6 +226,10 @@ export default function GameOverModal({ score, gameMode, reason, nights, newReco
     const medal = getMedalForScore(gameMode, score);
     const nextMedal = getNextMedal(gameMode, score);
     const isRecord = bestScore !== null && score > 0 && score >= bestScore;
+    const inFront = screen === gameMode;
+    useEffect(() => {
+        moment.current = { record: nights !== undefined ? !!newRecord : isRecord, free: inFront && !sharing && !momentOpen };
+    }, [nights, newRecord, isRecord, inFront, sharing, momentOpen]);
     const handleShare = async () => {
         if (sharing) return;
         playSfx('menuClick');
