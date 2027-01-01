@@ -1,3 +1,4 @@
+import { PORTAL } from "@/constants/Portal";
 import { useFrontStorage } from "@/hooks/useFrontStorage";
 import { Stack } from "expo-router";
 import Head from "expo-router/head";
@@ -95,7 +96,7 @@ export default function RootLayout() {
 		void setupNotifications();
 
 		// Register service worker on web platform
-		if (Platform.OS === 'web' && typeof window !== 'undefined' && navigator && 'serviceWorker' in navigator) {
+		if (!PORTAL && Platform.OS === 'web' && typeof window !== 'undefined' && navigator && 'serviceWorker' in navigator) {
 			window.addEventListener('online', syncPendingScores);
 			// This effect runs after the page's "load" event has already fired, so waiting for "load" never registered
 			// the worker: register now, and remember what the page loaded so the next visit can work offline.

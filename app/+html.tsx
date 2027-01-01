@@ -1,3 +1,4 @@
+import { PORTAL, PORTAL_BOOT } from "@/constants/Portal";
 import { ScrollViewStyleReset } from 'expo-router/html';
 import type { PropsWithChildren } from 'react';
 import { FRAME_GUARD_SCRIPT } from '../constants/FrameGuard';
@@ -48,10 +49,10 @@ const siteData = {
 
 export default function Root({ children }: PropsWithChildren) {
 	return (
-		<html lang="en">
+		<html lang="en" translate="no">
 			<head>
 				<meta charSet="utf-8" />
-				<script dangerouslySetInnerHTML={{ __html: FRAME_GUARD_SCRIPT }} />
+				<script dangerouslySetInnerHTML={{ __html: PORTAL ? PORTAL_BOOT : FRAME_GUARD_SCRIPT }} />
 				<meta httpEquiv="X-UA-Compatible" content="IE=edge" />
 				<ScrollViewStyleReset />
 				<script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }} />

@@ -4,6 +4,7 @@ import * as Crypto from "expo-crypto";
 import { AppState as NativeAppState, Platform } from "react-native";
 import { supabase } from "./Supabase";
 import { isDiscordActivityRuntime } from "./DiscordEnvironment";
+import { PORTAL } from "./Portal";
 import { visitSource } from "./VisitSource";
 
 // First-party usage statistics. Events go to our own Supabase table (see the analytics_events migration),
@@ -135,6 +136,7 @@ function currentSessionId(now: number): string {
 /** Properties every event carries by itself: the Discord Activity is told apart from the plain web game, so a funnel
  *  (opened the Activity -> started a game -> finished it) can be cut by where it was played. */
 function baseProps(): EventProps {
+	if (PORTAL) return { via: PORTAL };
 	return isDiscordActivityRuntime() ? { via: "discord" } : {};
 }
 

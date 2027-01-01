@@ -1,3 +1,4 @@
+import { PORTAL } from "@/constants/Portal";
 import React, { useEffect, useRef, useState } from "react";
 import AnimatedNumber from "./AnimatedNumber";
 import FadeInView from "./FadeInView";
@@ -102,7 +103,7 @@ export default function GameOverModal({ score, gameMode, reason, nights, newReco
     useEffect(() => {
         let active = true;
         getAccountSession()
-            .then(({ data }) => { if (active) setSignedIn(Boolean(data.session)); })
+            .then(({ data }) => { if (active) setSignedIn(Boolean(PORTAL || data.session)); })
             .catch(() => { if (active) setSignedIn(true); });
         return () => { active = false; };
     }, []);
@@ -327,7 +328,7 @@ export default function GameOverModal({ score, gameMode, reason, nights, newReco
                         style={styles.secondaryButton}
                         textStyle={styles.secondaryText}
                     />
-                    {score > 0 && (
+                    {!PORTAL && score > 0 && (
                         <StylizedButton
                             text={t("share.button")}
                             // one Share button: the GIF of the finishing moment when the game recorded one, the score card otherwise

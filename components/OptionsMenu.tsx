@@ -3,6 +3,7 @@ import { MenuStateType, useAppState } from "@/hooks/useAppState";
 import { Linking, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions, Platform } from "react-native";
 import SimplePopupView from "./SimplePopupView";
 import AboutCard from "./AboutCard";
+import { PORTAL } from "@/constants/Portal";
 import StylizedButton from "./StylizedButton";
 import SegmentedControl from "./SegmentedControl";
 import { useCallback, useEffect, useState } from "react";
@@ -446,7 +447,7 @@ export default function OptionsMenu() {
 
 				<View style={[styles.settingSection, { borderWidth: 0, backgroundColor: 'transparent', paddingHorizontal: 0 }]}>
 					<Text style={[styles.sectionLabel, { color: currentTheme.accent }]}>{t("settings.about")}</Text>
-					<AboutCard playSfx={playSfx} />
+					{!PORTAL && <AboutCard playSfx={playSfx} />}
 					{isAdmin && (
 						<StylizedButton text="Админ-панель" onClick={() => appendAppState(MenuStateType.ADMIN)} backgroundColor="#7C3AED" style={{ minWidth: isMobile ? 200 : 240, marginTop: 10 }} />
 					)}

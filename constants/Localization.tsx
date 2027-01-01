@@ -1,3 +1,4 @@
+import { reloadPage } from "./Portal";
 import { atom, useAtom } from "jotai";
 import { useCallback } from "react";
 import { Platform } from "react-native";
@@ -257,7 +258,7 @@ function reloadAppForFont() {
 		// same frame ("connection timed out"), so the player would lose the account. The strings switch at once and the font
 		// follows the next time the Activity is opened.
 		if (typeof window !== "undefined" && window.location && !isDiscordActivityRuntime()) {
-			window.location.reload();
+			reloadPage();
 		}
 		return;
 	}

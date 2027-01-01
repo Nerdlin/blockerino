@@ -1,3 +1,4 @@
+import { PORTAL } from "@/constants/Portal";
 import { useEffect, useState } from "react";
 import { chatRoomsAtom, unreadCounts, unreadLabel } from "@/constants/ChatInbox";
 import FadeInView from "./FadeInView";
@@ -130,7 +131,7 @@ export default function MainMenu() {
 			<Text style={styles.shopBalanceText}>{shopBalance}{boosted ? "  ×2" : ""}</Text>
 		</Pressable>
 
-		<Pressable
+		{!PORTAL && <Pressable
 			onPress={() => open(MenuStateType.CHAT)}
 			style={({ pressed }) => [styles.chatButton, chatInTopRow && styles.chatButtonShort, pressed && styles.chipPressed]}
 			accessibilityRole="button"
@@ -139,7 +140,7 @@ export default function MainMenu() {
 			{chatUnread > 0 ? <PixelAnim name="chatSignal" size={20} /> : <UiIcon name="chat" size={18} />}
 			{!chatInTopRow && <Text style={styles.chatButtonText}>{t("chat.menuButton")}</Text>}
 			{chatUnread > 0 && <View style={styles.countBadge}><Text style={styles.countText}>{unreadLabel(chatUnread)}</Text></View>}
-		</Pressable>
+		</Pressable>}
 
 		{streakStatus ? (
 			<Pressable onPress={openReward} style={({ pressed }) => [styles.streakButton, pressed && styles.chipPressed]}>
@@ -161,6 +162,7 @@ export default function MainMenu() {
 			</View>
 		)}
 
+		{!PORTAL && <>
 		<Pressable
 			onPress={() => open(MenuStateType.PROFILE)}
 			style={({ pressed }) => [styles.profileButton, pressed && styles.chipPressed]}
@@ -185,6 +187,7 @@ export default function MainMenu() {
 		{/* a tap on the word opens the screen as well */}
 		<Text onPress={() => appendAppState(MenuStateType.PROFILE)} numberOfLines={1} style={[styles.iconCaption, { right: 70 }]}>{t("mainmenu.profileCaption")}</Text>
 		<Text onPress={() => appendAppState(MenuStateType.ACHIEVEMENTS)} numberOfLines={1} style={[styles.iconCaption, { right: 16 }]}>{t("mainmenu.awardsCaption")}</Text>
+		</>}
 		</View>
 
 		{isWinterEventActive() && <SnowOverlay />}
@@ -247,11 +250,11 @@ export default function MainMenu() {
 		<FadeInView index={5} delay={250} style={{ width: "100%", alignItems: "center" }}>
 		<View style={[styles.rowWrap, styles.quietRow]}>
 			<QuietButton title={t("mainmenu.highScoresTitle")} size={quietSize} short={isShortScreen} onClick={() => appendAppState(MenuStateType.HIGH_SCORES)} />
-			<QuietButton title={t("pass.menuButton")} size={quietSize} short={isShortScreen} onClick={() => appendAppState(MenuStateType.SEASON_PASS)} dot={passReady} />
+			{!PORTAL && <QuietButton title={t("pass.menuButton")} size={quietSize} short={isShortScreen} onClick={() => appendAppState(MenuStateType.SEASON_PASS)} dot={passReady} />}
 			<QuietButton title={t("mainmenu.optionsTitle")} size={quietSize} short={isShortScreen} onClick={() => appendAppState(MenuStateType.OPTIONS)} />
 		</View>
-		<WinterEventCard />
-		<AndroidPlayBanner />
+		{!PORTAL && <WinterEventCard />}
+		{!PORTAL && <AndroidPlayBanner />}
 		</FadeInView>
 		</View>
 	</View>

@@ -64,6 +64,16 @@ export function normalizeError(error: unknown): { message: string; stack: string
 	}
 }
 
+/**
+ * What is not a fault of the game: a browser that refuses or breaks off a sound (expo-audio does not catch the answer of play(); the
+ * music is started again by Sound.tsx), an extension of the browser, and our own trial runs on this computer.
+ */
+export function isNoise(message: string, stack: string | null, host?: string): boolean {
+	if (host === "localhost" || host === "127.0.0.1") return true;
+	if (/play\(\) (request was interrupted|failed because the user)|no supported source|not allowed by the user agent/i.test(message)) return true;
+	return /(chrome|moz|safari-web)-extension:\/\//.test(stack ?? "");
+}
+
 async function loadQueue(): Promise<void> {
 	if (!queueLoaded) {
 		queueLoaded = (async () => {
@@ -104,6 +114,7 @@ export async function reportError(error: unknown, fatal = false): Promise<void> 
 	try {
 		if (!(await isAnalyticsEnabled())) return;
 		const { message, stack } = normalizeError(error);
+		if (Platform.OS === "web" && isNoise(message, stack, typeof window === "undefined" ? undefined : window.location?.hostname)) return;
 		const fingerprint = fingerprintOf(message, stack);
 		// The same error in a render loop would otherwise fill the queue; fatal ones are always kept.
 		if (!fatal && (recentFingerprints.has(fingerprint) || sentThisSession >= MAX_PER_SESSION)) return;

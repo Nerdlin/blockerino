@@ -1,3 +1,4 @@
+import { PORTAL } from "@/constants/Portal";
 import { Platform, Pressable, UIManager, useWindowDimensions, ScrollView, View, Text } from "react-native";
 import PixelIcon from "@/components/PixelIcon";
 import FadeInView from "./FadeInView";
@@ -250,7 +251,7 @@ export default function MoreGamesMenu() {
 			) : !activeGame ? (
 				<ScrollView style={styles.moreList} contentContainerStyle={styles.moreListContent}>
 					<View style={styles.moreTopPanel}>
-						{authChecked && !signedIn && (
+						{!PORTAL && authChecked && !signedIn && (
 						<View style={styles.guestRow}>
 							<View style={[styles.guestAvatar, { borderColor: currentTheme.accent }]}>
 								<Text style={[styles.guestAvatarText, { color: currentTheme.textPrimary }]}>{(draftPlayerName.trim()[0] || "?").toUpperCase()}</Text>

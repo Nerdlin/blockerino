@@ -1,3 +1,4 @@
+import { PORTAL } from "@/constants/Portal";
 import { getHighScores, HighScore } from "@/constants/Storage";
 import PixelAnim from "@/components/PixelAnim";
 import Bob from "@/components/Bob";
@@ -276,7 +277,7 @@ export default function HighScores() {
             </View>
         )}
 
-        {authChecked && !signedIn && (
+        {!PORTAL && authChecked && !signedIn && (
             // Guests easily take the local record for an account: say plainly that it does not reach the board.
             <Pressable
                 onPress={() => { setProfileAuthIntent("login"); appendAppState(MenuStateType.PROFILE); }}

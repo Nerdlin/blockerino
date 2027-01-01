@@ -44,6 +44,7 @@ import GameOverModal from '../GameOverModal';
 import { ScorePopup } from './ScorePopup';
 import { useAtom, useSetAtom, useStore } from 'jotai';
 import FirstLesson from './FirstLesson';
+import { PORTAL } from '@/constants/Portal';
 import { lessonCell, lessonOpening } from '@/constants/FirstLesson';
 import { firstRunCoachAtom, markFirstRunDone, markGameFinished } from '@/constants/FirstRun';
 import { track } from '@/constants/Analytics';
@@ -777,7 +778,7 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 	const { draggingPiece, possibleBoardDropSpots, placementPreview, release, dnd } = useBoardDrag({ board, hand, boardLength, onDrop: handleDrop, steer: lesson === "show" ? steerLesson : undefined });
 	useReportDragging(draggingPiece);
 
-	const shareMoment = momentOffer && !isGameOver && !secondChanceReason && !momentOpen && (
+	const shareMoment = !PORTAL && momentOffer && !isGameOver && !secondChanceReason && !momentOpen && (
 		<MomentToast compact={isSiege}
 			offerId={momentOffer.id}
 			onPress={() => {

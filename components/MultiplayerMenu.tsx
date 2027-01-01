@@ -1,3 +1,4 @@
+import { PORTAL } from "@/constants/Portal";
 import { avatarSource } from "@/constants/AvatarUrl";
 import ShareRoomButton from "./ShareRoomButton";
 import { useAtom } from "jotai";
@@ -821,7 +822,7 @@ export default function MultiplayerMenu({ onStartGame }: MultiplayerMenuProps) {
                                     style={styles.playerCardButton}
                                     textStyle={{ fontSize: 11 }}
                                 />
-                            ) : (
+                            ) : PORTAL ? null : (
                                 <StylizedButton
                                     text={t("mp.signIn")}
                                     onClick={() => openAccountScreen('login')}

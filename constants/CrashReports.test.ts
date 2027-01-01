@@ -26,7 +26,7 @@ jest.mock("./Supabase", () => ({
 }));
 
 import { resetAnalyticsForTests, setAnalyticsEnabled } from "./Analytics";
-import { fingerprintOf, flushCrashReports, normalizeError, reportError, resetCrashReportsForTests, setCrashScreen } from "./CrashReports";
+import { fingerprintOf, flushCrashReports, normalizeError, reportError, resetCrashReportsForTests, setCrashScreen, isNoise } from "./CrashReports";
 
 beforeEach(() => {
 	mockStore.clear();
@@ -108,4 +108,12 @@ describe("reportError and flushCrashReports", () => {
 		await reportError(new Error("another"));
 		expect(mockStore.has("CRASH_REPORT_QUEUE")).toBe(false);
 	});
+});
+
+test("a refused sound, an extension and a trial run are not reported, a real fault is", () => {
+	expect(isNoise("The play() request was interrupted by a call to pause().", null, "blockerino.aionerdlin.me")).toBe(true);
+	expect(isNoise("Failed to load because no supported source was found.", null)).toBe(true);
+	expect(isNoise("Cannot redefine property: ethereum", "at t.inject (chrome-extension://abc/evmAsk.js:76:5259)")).toBe(true);
+	expect(isNoise("x is not a function", null, "localhost")).toBe(true);
+	expect(isNoise("x is not a function", "at Game (https://blockerino.aionerdlin.me/index.js:1:1)", "blockerino.aionerdlin.me")).toBe(false);
 });
