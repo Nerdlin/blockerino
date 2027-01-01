@@ -6,6 +6,8 @@
 // All effects are pixel art: square pixels of the skin's own pixel size, snapped to a grid, no blur. Plain values only
 // (they are read from worklets).
 
+import { YEAR_PIECES, type SeasonPiece } from "./SeasonYear";
+
 // ---- motions (how a particle moves)
 export const M_BURST = 0; // flies out and slows down
 export const M_RISE = 1; // floats up, swaying
@@ -90,7 +92,35 @@ const BU = M_BURST, RI = M_RISE, FA = M_FALL, OR = M_ORBIT, TR = M_TRACE, SP = M
 const SH = M_SHOOT, BO = M_BOUNCE, FO = M_FOUNTAIN, PU = M_PULSE, ZZ = M_ZIGZAG, CR = M_CRUMBLE, TW = M_TWINKLE, BB = M_BUBBLE;
 const DO = S_DOT, BA = S_BAR, TA = S_TALL, PL = S_PLUS, XX = S_X, RG = S_RING, GM = S_GEM, ST = S_STREAK;
 
+const MOTIONS: Record<string, number> = { BU, RI, FA, OR, TR, SP, DR, BL, SH, BO, FO, PU, ZZ, CR, TW, BB };
+const SHAPES: Record<string, number> = { DO, BA, TA, PL, XX, RG, GM, ST };
+const BEAMS = [BM_SWEEP, BM_FLASH, BM_SPLIT, BM_SWELL, BM_DASH, BM_WIPE];
+/** Where the combo effect of a motion starts. */
+const PATTERNS: Record<string, number> = { FA: CP_RAIN, DR: CP_RAIN, CR: CP_RAIN, RI: CP_BOTTOM, BB: CP_BOTTOM, FO: CP_BOTTOM, BO: CP_BOTTOM, SH: CP_SIDES, TR: CP_SIDES, ZZ: CP_SIDES, TW: CP_SCATTER, BL: CP_SCATTER };
+
+/** The animation of a pass skin of 2027: its own motions (SeasonYear.ts) in the colours of its picture. */
+function seasonAnim(piece: SeasonPiece, index: number): SkinAnim {
+	const [clear, trail, combo] = piece.fx.map((code) => code.split(" "));
+	const bright = [...Object.values(piece.keys), ...piece.palette].filter((hex) => parseInt(hex.slice(1, 3), 16) + parseInt(hex.slice(3, 5), 16) + parseInt(hex.slice(5, 7), 16) > 300);
+	const c = [...new Set(bright)].slice(0, 4);
+	const slow = ["FA", "DR", "RI", "BB", "TW", "OR"].includes(clear[0]);
+	const pull = (motion: string) => (motion === "FA" ? { g: 0.6 } : motion === "FO" ? { g: 1.3 } : {});
+	return {
+		trail: f(MOTIONS[trail[0]], SHAPES[trail[1]], c.slice(0, 2), 2, 1, 620, 0.8, pull(trail[0])),
+		place: f(slow ? TW : BU, SHAPES[clear[1]], c.slice(0, 3), 3, 1, slow ? 560 : 420, 1),
+		clear: f(MOTIONS[clear[0]], SHAPES[clear[1]], c, 3, 1, slow ? 1050 : 820, 1.6, pull(clear[0])),
+		beam: bm(BEAMS[index % BEAMS.length], [c[0], c[1]], 3, 480 + (index % 5) * 40, index % 3),
+		idle: idle(f(TW, SHAPES[trail[1]], [c[0], "#FFFFFF"], 1, 1, 900, 0), 2200 + index * 37, 4),
+		ex: {
+			place: f(PU, SHAPES[combo[1]], c.slice(0, 2), 2, 1, 600, 1),
+			clear: f(MOTIONS[combo[0]], SHAPES[clear[1]], ["#FFFFFF", ...c.slice(0, 2)], 2, 1, 1000, 1.8, pull(combo[0])),
+		},
+		combo: { fx: f(MOTIONS[combo[0]], SHAPES[combo[1]], c.slice(0, 3), 1, slow ? 2 : 1, 1150, 2.9, pull(combo[0])), pat: PATTERNS[combo[0]] ?? CP_CENTER, base: 6, per: 2, max: 22 },
+	};
+}
+
 export const SKIN_ANIMATIONS: Record<string, SkinAnim> = {
+	...Object.fromEntries(YEAR_PIECES.map((piece, index) => [piece.id, seasonAnim(piece, index)])),
 	// ---------------------------------------------------------------- mine and stone: dust, chips, nuggets
 	piece_minecraft: {
 		trail: f(FA, DO, ["#8B5A2B", "#6B7280", "#4B5563"], 1, 1, 520, 0.6, { g: 0.8 }),

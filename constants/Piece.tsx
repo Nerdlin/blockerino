@@ -1,6 +1,7 @@
 import { Platform } from "react-native";
 import { clampChannel, Color, colorToHex } from "./Color";
 import { countBlocks, isEasyShape, isHardShape, pickByWeight, Shape, SHAPES } from "./Shapes";
+import { YEAR_PIECES } from "./SeasonYear";
 
 /** A figure in the hand: a shape that got its colour. */
 export interface PieceData extends Shape {
@@ -88,8 +89,16 @@ function getPieceSkinFamily(pieceSkinId: string): string {
 	return "piece_classic";
 }
 
+/** The block colours of the pass skins of 2027. It stands before the worklet that reads it. */
+const YEAR_PALETTES: Record<string, Color[]> = Object.fromEntries(YEAR_PIECES.map((piece) => [piece.id, piece.palette.map((hex) => {
+	const n = parseInt(hex.slice(1), 16);
+	return { r: n >> 16, g: (n >> 8) & 255, b: n & 255 };
+})]));
+
 function getExactPieceSkinPalette(pieceSkinId: string): Color[] | null {
 	"worklet";
+	const ofYear = YEAR_PALETTES[pieceSkinId];
+	if (ofYear) return ofYear;
 	switch (pieceSkinId) {
 		// the variants of the four skin families keep the family's block shape but have their own colors
 		case "piece_minecraft_moss":

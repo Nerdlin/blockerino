@@ -3,6 +3,8 @@
 // a ringed planet...), never thin lines or noise, so every skin still reads as a Blockerino block on the dark board.
 // No two skins share a picture (SkinFx.test.ts).
 
+import { YEAR_PIECES } from "./SeasonYear";
+
 export const TEX = 16;
 
 // Block shapes (SkinFx applies them): 1 sharp. Every themed skin keeps the square block of the game.
@@ -204,6 +206,8 @@ export const SKIN_SPRITES: Record<string, Sprite> = {
 		rows: ["WW......", "Ww.qq...", "w.qQQq..", "..qQQq.k", "...qq..k", "......kk", "k.....K.", "kk..KKKK"],
 		keys: { q: C("#F9A8D4"), Q: C("#FBCFE8") },
 	},
+	// season pass of 2027
+	...Object.fromEntries(YEAR_PIECES.map((piece): [string, Sprite] => [piece.id, { rows: piece.rows, keys: Object.fromEntries(Object.entries(piece.keys).map(([key, hex]) => [key, C(hex)])) }])),
 	piece_aurora_glass: { rows: ["w.w.w.w.", "wWw.wWw.", "wWwWwWwW", ".WwWwWw.", ".w.WwW..", "...w.w..", "........", "........"] },
 
 	// ---------------------------------------------------------------- toxic and dark

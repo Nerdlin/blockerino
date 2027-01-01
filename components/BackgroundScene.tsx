@@ -61,6 +61,42 @@ function Flake({ i, w, h, speed, dim }: { i: number; w: number; h: number; speed
 	return <Animated.View style={[styles.dot, { width: size, height: size, borderRadius: size, backgroundColor: "#F0F9FF" }, style]} />;
 }
 
+function Petal({ i, w, h, color, speed, dim }: { i: number; w: number; h: number; color: string; speed: number; dim: number }) {
+	// petals: square petals and leaves turning in the wind
+	const t = useLoop(9000 + seeded(i, 13) * 7000, seeded(i, 14) * 8000, speed);
+	const x0 = seeded(i, 15) * w;
+	const size = 4 + Math.round(seeded(i, 16) * 2) * 2;
+	const style = useAnimatedStyle(() => ({
+		transform: [{ translateX: x0 + Math.sin(t.value * Math.PI * 3 + i) * 34 }, { translateY: -20 + t.value * (h + 40) }, { rotate: `${t.value * 540 + i * 40}deg` }],
+		opacity: dim * 0.75,
+	}));
+	return <Animated.View style={[styles.dot, { width: size, height: size, backgroundColor: color }, style]} />;
+}
+
+function Drop({ i, w, h, color, speed, dim }: { i: number; w: number; h: number; color: string; speed: number; dim: number }) {
+	// rain: thin streaks falling fast at a slant
+	const t = useLoop(1500 + seeded(i, 17) * 1300, seeded(i, 18) * 2500, speed);
+	const x0 = seeded(i, 19) * (w + 60);
+	const length = 12 + seeded(i, 20) * 16;
+	const style = useAnimatedStyle(() => ({
+		transform: [{ translateX: x0 - t.value * 60 }, { translateY: -40 + t.value * (h + 80) }, { rotate: "6deg" }],
+		opacity: dim * 0.45,
+	}));
+	return <Animated.View style={[styles.dot, { width: 2, height: length, backgroundColor: color }, style]} />;
+}
+
+function Bubble({ i, w, h, color, speed, dim }: { i: number; w: number; h: number; color: string; speed: number; dim: number }) {
+	// bubbles: hollow rings swaying up to the surface
+	const t = useLoop(8000 + seeded(i, 21) * 7000, seeded(i, 22) * 7000, speed);
+	const x0 = seeded(i, 23) * w;
+	const size = 6 + seeded(i, 24) * 12;
+	const style = useAnimatedStyle(() => ({
+		transform: [{ translateX: x0 + Math.sin(t.value * Math.PI * 4 + i) * 16 }, { translateY: h + 20 - t.value * (h + 60) }, { scale: 0.7 + t.value * 0.5 }],
+		opacity: dim * 0.55,
+	}));
+	return <Animated.View style={[styles.dot, { width: size, height: size, borderRadius: size, borderWidth: 2, borderColor: color }, style]} />;
+}
+
 function SunGlow({ w, h, accent, speed, dim }: { w: number; h: number; accent: string; speed: number; dim: number }) {
 	const t = useLoop(7000, 0, speed);
 	const size = Math.min(w, h) * 0.75;
@@ -118,6 +154,9 @@ export default function BackgroundSceneLayer({ backgroundId, accent, isGameplayA
 			{scene === "sunset" && ids.map((i) => <Ember key={i} i={i} w={w} h={h} speed={speed} dim={dim} />)}
 			{scene === "ice" && <Aurora w={w} h={h} accent={accent} speed={speed} dim={dim} />}
 			{scene === "ice" && ids.map((i) => <Flake key={i} i={i} w={w} h={h} speed={speed} dim={dim} />)}
+			{scene === "petals" && ids.map((i) => <Petal key={i} i={i} w={w} h={h} color={accent} speed={speed} dim={dim} />)}
+			{scene === "rain" && ids.map((i) => <Drop key={i} i={i} w={w} h={h} color={accent} speed={speed} dim={dim} />)}
+			{scene === "bubbles" && ids.map((i) => <Bubble key={i} i={i} w={w} h={h} color={accent} speed={speed} dim={dim} />)}
 			{scene === "cyber" && <CyberGrid w={w} h={h} accent={accent} speed={speed} dim={dim} />}
 		</View>
 	);

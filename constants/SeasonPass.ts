@@ -10,6 +10,7 @@ import { subscribeToOutcomes, type GameOutcome } from "./GameStats";
 import { onQuestsClaimed } from "./DailyQuests";
 import { isOnline } from "./NetworkStatus";
 import { loadLastKnown, saveLastKnown } from "./LastKnown";
+import { yearCosmetics } from "./SeasonYear";
 
 /** The pass as last saved for this player (shown, marked with its age, while there is no network). */
 export async function loadSavedSeasonPass(): Promise<{ state: SeasonPassState; savedAt: number } | null> {
@@ -296,6 +297,7 @@ export type SeasonCosmetics = Record<number, string>;
 export const SEASON_PREMIUM_COSMETICS: Record<string, SeasonCosmetics> = {
 	"2026-11": { 8: "piece_premium_emberleaf", 16: "background_premium_leaffall", 24: "piece_premium_harvestmoon", 30: "background_premium_harvestnight" },
 	"2026-12": { 8: "piece_premium_snowglass", 16: "background_premium_northern", 24: "piece_premium_goldholly", 30: "background_premium_starfall" },
+	...yearCosmetics("premium"),
 };
 
 /**
@@ -307,6 +309,7 @@ export const SEASON_COSMETICS: Record<string, SeasonCosmetics> = {
 	"2026-12": { 10: "piece_season_snowfall", 18: "background_season_frostlake", 25: "piece_season_garland", 30: "background_season_midwinter" },
 	"2027-01": { 10: "piece_season_confetti", 18: "background_season_countdown", 25: "piece_season_sparkler", 30: "background_season_newyear" },
 	"2027-02": { 10: "piece_season_heartbeat", 18: "background_season_rosedusk", 25: "piece_season_quartz", 30: "background_season_blizzard" },
+	...yearCosmetics("season"),
 };
 
 /** The server's list for the season when it has answered, else the device's own copy. */

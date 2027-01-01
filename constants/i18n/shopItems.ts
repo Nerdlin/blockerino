@@ -1,10 +1,12 @@
 import type { ShopItem } from "../Shop";
 import type { Language } from "../Localization";
+import { YEAR_BACKGROUNDS, YEAR_PIECES } from "../SeasonYear";
 
 // Russian names and descriptions of the shop items. The English ones live on the items themselves (constants/Shop.ts);
 // an item missing here falls back to English.
 
 const RU: Record<string, [string, string]> = {
+	...Object.fromEntries([...YEAR_PIECES, ...YEAR_BACKGROUNDS].map((item) => [item.id, item.ru])),
 	chess_piece_classic: ["Классика", "Обычные шахматные фигуры."],
 	chess_piece_royal: ["Королевские", "Резные фигуры, достойные короля."],
 	chess_piece_club: ["Клубные", "Тяжёлые фигуры турнирного стиля."],
