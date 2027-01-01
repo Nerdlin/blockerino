@@ -113,7 +113,7 @@ export default function InviteModeHost() {
 		} else if (outgoingRef.current) cancelOutgoing();
 		else setRequest(null);
 	};
-	useEscapeKey(close);
+	useEscapeKey(close, !!(incoming || outgoing || request));
 
 	if (incoming) {
 		const modeName = incoming.mode === GameModeType.Chaos ? t("friends.modeChaos") : t("friends.modeClassic");

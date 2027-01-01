@@ -129,6 +129,12 @@ export class Room extends DurableObject<Env> {
 		}
 		if (msg.t === "tr" && typeof msg.k === "string" && msg.k.length <= 96) {
 			const a = (ws.deserializeAttachment() as Attachment | null) || { user: "", at: Date.now() };
+			// A key belongs to the account that took it: with it somebody else could throw a player out of his own match.
+			const held = this.ctx.getWebSockets().some((other) => {
+				const o = other === ws ? null : (other.deserializeAttachment() as Attachment | null);
+				return o?.key === msg.k && o.user !== a.user;
+			});
+			if (held) return;
 			if (a.key && a.key !== msg.k) this.others(ws, JSON.stringify({ t: "pl", k: a.key, p: a.meta ?? {} }));
 			// One socket per presence key: a player who reconnects before the room noticed the old socket dropping
 			// takes the key over. The old socket goes quietly, so a late "leave" never follows the new "join".

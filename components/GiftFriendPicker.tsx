@@ -74,7 +74,7 @@ export default function GiftFriendPicker({ gift, onClose, friend }: { gift: Gift
 	if (!gift || friend) return null;
 
 	return (
-		<Modal transparent animationType="fade" visible onRequestClose={onClose}>
+		<Modal transparent statusBarTranslucent animationType="fade" visible onRequestClose={onClose}>
 			<Pressable style={styles.backdrop} onPress={onClose}>
 				<Pressable style={[styles.card, { backgroundColor: opaqueColor(currentTheme.menuBackground) }]} onPress={() => undefined}>
 					<Text style={[styles.title, { color: currentTheme.textPrimary }]}>{t("gift.pickFriend")}</Text>

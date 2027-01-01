@@ -164,7 +164,6 @@ export default function OptionsMenu() {
 		const status = await enablePush();
 		setPushOn(status === "enabled");
 		if (status === "denied") setPushNote(t("notif.pushDenied"));
-		else if (status === "needs_account") setPushNote(t("notif.pushNeedsAccount"));
 		else if (status === "error") setPushNote(t("notif.pushError"));
 	};
 

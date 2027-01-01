@@ -3,7 +3,7 @@ jest.mock("./AccountSession", () => ({ getAccountSession: jest.fn() }));
 import { isBigEmoji } from "./PixelEmoji";
 import fs from "fs";
 import path from "path";
-import { CHAT_EMOJI, CHAT_TERMS_VERSION, canModerate, emblemEmoji, globalRoomFor, caretAfterEdit, insertAt, mergeMessages, parseGuildDetails, parseMessages, parseRooms, previewText, type ChatMessage } from "./Chat";
+import { CHAT_EMOJI, CHAT_TERMS_VERSION, canModerate, emblemEmoji, globalRoomFor, caretAfterEdit, insertAt, mergeMessages, refreshMessages, parseGuildDetails, parseMessages, parseRooms, previewText, type ChatMessage } from "./Chat";
 
 const msg = (id: number): ChatMessage => ({ id, sender: "u", name: "A", avatar: null, body: `m${id}`, image: null, at: "", mine: false });
 
@@ -37,6 +37,18 @@ describe("chat helpers", () => {
 		expect(mergeMessages([msg(1), msg(3)], [msg(2), msg(3)]).map((m) => m.id)).toEqual([1, 2, 3]);
 		const same = [msg(1)];
 		expect(mergeMessages(same, [msg(1)])).toBe(same);
+	});
+	it("takes off the screen what has been taken down, and nothing else", () => {
+		const ids = (list: ChatMessage[]) => list.map((m) => m.id), all = [1, 2, 3, 4, 5].map(msg);
+		// two were asked for, so nothing is known of those before the fourth
+		expect(ids(refreshMessages(all, [msg(3), msg(5)], 2, 5))).toEqual([1, 2, 3, 5]);
+		// fewer came than were asked for: that is the whole conversation
+		expect(ids(refreshMessages(all, [msg(2), msg(5)], 40, 5))).toEqual([2, 5]);
+		expect(ids(refreshMessages(all, [], 40, 5))).toEqual([]);
+		// one that came while the answer was on its way stays
+		expect(ids(refreshMessages([...all, msg(6)], [1, 2, 3, 4].map(msg), 40, 5))).toEqual([1, 2, 3, 4, 6]);
+		expect(ids(refreshMessages(all, [...all, msg(7)], 40, 5))).toEqual([1, 2, 3, 4, 5, 7]);
+		expect(refreshMessages(all, all, 40, 5)).toBe(all);
 	});
 	it("cuts long previews", () => {
 		expect(previewText("a".repeat(60), 10)).toHaveLength(10);

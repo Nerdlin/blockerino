@@ -205,6 +205,17 @@ export function mergeMessages(current: ChatMessage[], incoming: ChatMessage[]): 
 	return [...current, ...added].sort((a, b) => a.id - b.id);
 }
 
+/**
+ * The newest messages as the server has them now (`limit` were asked for). Whatever is missing among them has been taken down
+ * since, and leaves the screen; what is older than they are stays as it is, and so does what came after the question (`asked`:
+ * the last message there was then).
+ */
+export function refreshMessages(current: ChatMessage[], newest: ChatMessage[], limit: number, asked: number): ChatMessage[] {
+	const here = new Set(newest.map((message) => message.id)), from = newest.length < limit ? 0 : newest[0].id;
+	const kept = current.filter((message) => message.id < from || message.id > asked || here.has(message.id));
+	return mergeMessages(kept.length === current.length ? current : kept, newest);
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 
 /** The server's answer, or null when it could not be reached or refused. `callResult` tells that from an empty answer. */

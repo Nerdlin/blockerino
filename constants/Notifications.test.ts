@@ -101,9 +101,10 @@ describe("enablePush", () => {
 		expect(mockRequestPermissions).not.toHaveBeenCalled();
 	});
 
-	it("needs an account", async () => {
+	it("turns on the reminders of the phone for a guest, without the server", async () => {
 		mockGetSession.mockResolvedValue({ data: { session: null } });
-		expect(await enablePush()).toBe("needs_account");
+		expect(await enablePush()).toBe("enabled");
+		expect(mockStore.get("PUSH_ENABLED")).toBe("true");
 		expect(mockRpc).not.toHaveBeenCalled();
 	});
 
@@ -151,9 +152,11 @@ describe("shouldOfferPush", () => {
 		expect(await shouldOfferPush()).toBe(false);
 	});
 
-	it("never offers to guests, on the web or when already on", async () => {
+	it("offers to a guest who has played, never on the web or when already on", async () => {
 		mockGetSession.mockResolvedValue({ data: { session: null } });
 		expect(await shouldOfferPush()).toBe(false);
+		mockStore.set("FIRST_RUN_DONE", "true");
+		expect(await shouldOfferPush()).toBe(true);
 		mockGetSession.mockResolvedValue({ data: { session: { user: { id: "u1" } } } });
 		mockStore.set("PUSH_ENABLED", "true");
 		expect(await shouldOfferPush()).toBe(false);

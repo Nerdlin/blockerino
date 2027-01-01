@@ -5,7 +5,6 @@ type EscapeHandler = () => void;
 
 interface EscapeHandlerEntry {
 	handlerRef: MutableRefObject<EscapeHandler>;
-	enabledRef: MutableRefObject<boolean>;
 }
 
 const escapeHandlers: EscapeHandlerEntry[] = [];
@@ -29,30 +28,18 @@ function handleEscapeKey(event: KeyboardEvent) {
 		(event.target as HTMLElement).blur();
 	}
 
-	for (let i = escapeHandlers.length - 1; i >= 0; i--) {
-		const entry = escapeHandlers[i];
-		if (!entry.enabledRef.current) {
-			continue;
-		}
-
-		event.preventDefault();
-		event.stopPropagation();
-		entry.handlerRef.current();
-		return;
-	}
+	const top = escapeHandlers[escapeHandlers.length - 1];
+	if (!top) return;
+	event.preventDefault();
+	event.stopPropagation();
+	top.handlerRef.current();
 }
 
 function handleBackPress() {
-	for (let i = escapeHandlers.length - 1; i >= 0; i--) {
-		const entry = escapeHandlers[i];
-		if (!entry.enabledRef.current) {
-			continue;
-		}
-
-		entry.handlerRef.current();
-		return true; // prevent default (app exit)
-	}
-	return false; // no handler caught it, allow default
+	const top = escapeHandlers[escapeHandlers.length - 1];
+	if (!top) return false; // nobody wants it: Android leaves the app
+	top.handlerRef.current();
+	return true;
 }
 
 function ensureListeners() {
@@ -69,16 +56,18 @@ function ensureListeners() {
 	isListening = true;
 }
 
+/**
+ * The Android back key and Escape go to whoever asked for them last. A window that is always mounted passes `enabled` while it is
+ * open: it takes its place on top at that moment, and swallows nothing while it is closed.
+ */
 export function useEscapeKey(handler: EscapeHandler, enabled: boolean = true) {
 	const handlerRef = useRef(handler);
-	const enabledRef = useRef(enabled);
-
 	handlerRef.current = handler;
-	enabledRef.current = enabled;
 
 	useEffect(() => {
+		if (!enabled) return;
 		ensureListeners();
-		const entry = { handlerRef, enabledRef };
+		const entry = { handlerRef };
 		escapeHandlers.push(entry);
 
 		return () => {
@@ -87,5 +76,5 @@ export function useEscapeKey(handler: EscapeHandler, enabled: boolean = true) {
 				escapeHandlers.splice(index, 1);
 			}
 		};
-	}, []);
+	}, [enabled]);
 }

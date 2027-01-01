@@ -4,6 +4,7 @@ import * as Crypto from "expo-crypto";
 import { AppState as NativeAppState, Platform } from "react-native";
 import { supabase } from "./Supabase";
 import { isDiscordActivityRuntime } from "./DiscordEnvironment";
+import { visitSource } from "./VisitSource";
 
 // First-party usage statistics. Events go to our own Supabase table (see the analytics_events migration),
 // never to a third party. Nothing personal is sent: a random device id the app makes for itself, screens,
@@ -188,7 +189,8 @@ export function startAnalytics(): () => void {
 	if (started) return () => undefined;
 	started = true;
 
-	track("app_open");
+	const from = Platform.OS === "web" && typeof document !== "undefined" ? visitSource(window.location.search, document.referrer, window.location.hostname) : null;
+	track("app_open", from ? { from } : undefined);
 	const timer = setInterval(() => void flushAnalytics(), FLUSH_INTERVAL_MS);
 	const appStateSub = NativeAppState.addEventListener("change", (state) => {
 		if (state !== "active") void flushAnalytics();

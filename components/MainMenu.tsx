@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { chatRoomsAtom, unreadCounts, unreadLabel } from "@/constants/ChatInbox";
 import FadeInView from "./FadeInView";
 import { Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { BounceInUp, ZoomIn } from "react-native-reanimated";
 import { GameModeType, MenuStateType, useSetAppState } from "@/hooks/useAppState";
 import { cssColors } from "@/constants/Color";
@@ -50,7 +51,9 @@ export default function MainMenu() {
 	// The longest labels in Pixelify Sans and Silkscreen take about 6 and 8 em respectively.
 	const quietSize = Math.max(10, Math.min(isRussian ? 14 : 13, Math.floor(quietLabelWidth / (isRussian ? 6 : 8))));
 	const [columnHeight, setColumnHeight] = useState(0);
-	const menuScale = fitMainMenu(getMainMenuScale(width, height), width, height, columnHeight);
+	// the corners stay below the status bar: on a phone with a cut-out it covers them and takes their taps
+	const lowered = Math.max(0, useSafeAreaInsets().top + 4 - CORNER_TOP);
+	const menuScale = fitMainMenu(getMainMenuScale(width, height), width, height - lowered, columnHeight);
 	const isShortScreen = height < 700;
 	const chatInTopRow = isShortScreen && width < 700;
 	const shopBalance = useAtomValue(shopStateAtom).balance;
@@ -118,7 +121,7 @@ export default function MainMenu() {
 	};
 
 	return <View style={styles.container}>
-
+		<View pointerEvents="box-none" style={[styles.corners, { top: lowered }]}>
 		<Pressable
 			onPress={() => open(MenuStateType.SHOP)}
 			style={({ pressed }) => [styles.shopButton, pressed && styles.chipPressed]}
@@ -179,8 +182,10 @@ export default function MainMenu() {
 			<PixelIcon name="medal" size={27} color="#F0AF0C" secondaryColor="#FFFFFF" />
 			{questReady && signedIn && <View style={styles.badgeDot} />}
 		</Pressable>
-		<Text pointerEvents="none" numberOfLines={1} style={[styles.iconCaption, { right: 70 }]}>{t("mainmenu.profileCaption")}</Text>
-		<Text pointerEvents="none" numberOfLines={1} style={[styles.iconCaption, { right: 16 }]}>{t("mainmenu.awardsCaption")}</Text>
+		{/* a tap on the word opens the screen as well */}
+		<Text onPress={() => appendAppState(MenuStateType.PROFILE)} numberOfLines={1} style={[styles.iconCaption, { right: 70 }]}>{t("mainmenu.profileCaption")}</Text>
+		<Text onPress={() => appendAppState(MenuStateType.ACHIEVEMENTS)} numberOfLines={1} style={[styles.iconCaption, { right: 16 }]}>{t("mainmenu.awardsCaption")}</Text>
+		</View>
 
 		{isWinterEventActive() && <SnowOverlay />}
 		<Image source={require("../assets/images/icon.png")} style={styles.cornerLogo} accessibilityLabel="Blockerino" />
@@ -286,7 +291,14 @@ function QuietButton({ title, onClick, dot, size, short }: { title: string; onCl
 	);
 }
 
+/** How far from the top of the screen the corner buttons stand. */
+const CORNER_TOP = 24;
+
 const styles = StyleSheet.create({
+	corners: {
+		...StyleSheet.absoluteFillObject,
+		zIndex: 20,
+	},
 	container: {
 		flex: 1,
 		alignItems: "center",

@@ -5,6 +5,8 @@ const mockOpenURL = jest.fn(() => Promise.resolve());
 const mockAlert = jest.fn();
 const mockStorage = new Map<string, string>();
 
+const mockNew = { comer: false };
+jest.mock("./FirstRun", () => ({ isNewcomer: async () => mockNew.comer }));
 jest.mock("react-native", () => ({
 	Platform: { OS: "android" },
 	Alert: { alert: (...a: unknown[]) => mockAlert(...a) },
