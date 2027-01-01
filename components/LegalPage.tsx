@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import Head from "expo-router/head";
@@ -19,7 +19,7 @@ export const LegalMono = ({ children }: { children: React.ReactNode }) => <Text 
 
 // Shared frame for text pages (licenses, terms, privacy), dressed like the game menus: dark card, pixel font for
 // titles, a plain readable font for the long text.
-export default function LegalPage({ title: english, russian, children }: { title: string; /** the page in Russian, for a player whose game is in Russian */ russian?: LegalText; children: React.ReactNode }) {
+export default function LegalPage({ title: english, russian, children }: { title: string; /** the page in Russian, for a player whose game is in Russian */ russian?: () => Promise<LegalText>; children: React.ReactNode }) {
 	const router = useRouter();
 	const { width } = useWindowDimensions();
 	const compact = width < 600;
@@ -32,7 +32,12 @@ export default function LegalPage({ title: english, russian, children }: { title
 			.then((stored) => loadAsync({ Silkscreen: stored === "ru" ? require("../assets/fonts/PixelifySans-Ru.ttf") : require("../assets/fonts/Silkscreen-Regular.ttf") }))
 			.catch(() => {}); // the text is readable in the system font
 	}, [loadLanguage]);
-	const translated = language === "ru" ? russian : undefined;
+	// its text comes only to who reads it
+	const [inRussian, setInRussian] = useState<LegalText>();
+	useEffect(() => {
+		if (language === "ru") void russian?.().then(setInRussian, () => undefined);
+	}, [language, russian]);
+	const translated = language === "ru" ? inRussian : undefined;
 	const title = translated?.title ?? english;
 
 	return (

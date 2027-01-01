@@ -1,10 +1,11 @@
 import React from 'react';
 import LegalPage, { LegalBullet, LegalHeading, LegalParagraph } from '@/components/LegalPage';
-import { PRIVACY_RU } from '@/constants/LegalRu';
+
+const russian = () => import('@/constants/LegalRu').then((texts) => texts.PRIVACY_RU);
 
 export default function PrivacyPolicy() {
     return (
-        <LegalPage title="Privacy Policy" russian={PRIVACY_RU}>
+        <LegalPage title="Privacy Policy" russian={russian}>
                 <LegalParagraph>Effective Date: January 1, 2027</LegalParagraph>
                 <LegalHeading>1. Information We Collect</LegalHeading>
                 <LegalParagraph>
