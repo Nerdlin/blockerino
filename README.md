@@ -4,13 +4,13 @@
 
 <br />
 
-[![Release](https://img.shields.io/badge/Release-v2.0.9-22c55e?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Nerdlin/blockerino/releases/tag/v2.0.9)
-[![Platforms](https://img.shields.io/badge/Web_·_Android_·_iOS-1f2937?style=for-the-badge&logo=googlechrome&logoColor=white)](https://blockerino.aionerdlin.me)
+[![Release](https://img.shields.io/badge/Release-v2.0.9-22c55e?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Nerdlin/blockerino/releases/latest)
+[![Platforms](https://img.shields.io/badge/Web_·_Android_·_Windows-1f2937?style=for-the-badge&logo=googlechrome&logoColor=white)](https://blockerino.aionerdlin.me)
 [![Discord](https://img.shields.io/badge/Discord_Activity-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.com/discovery/applications/1529076492775194836)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-FF5E5B?style=for-the-badge&logo=kofi&logoColor=white)](https://ko-fi.com/nerdlin)
 [![Boosty](https://img.shields.io/badge/Boosty-F15F2C?style=for-the-badge&logo=boosty&logoColor=white)](https://boosty.to/nerdlin_souls)
 
-### [▶ Играть в браузере](https://blockerino.aionerdlin.me) &nbsp;·&nbsp; [🤖 Google Play](https://play.google.com/store/apps/details?id=com.nerdlin.blockerino) &nbsp;·&nbsp; [📥 APK без Google Play](https://github.com/Nerdlin/blockerino/releases/download/v2.0.9/blockerino-2.0.9.apk) &nbsp;·&nbsp; [🪟 Windows](https://github.com/Nerdlin/blockerino/releases/download/v2.0.9/blockerino-2.0.9-windows-setup.exe) &nbsp;·&nbsp; [📖 Что нового](./docs/release-2.0.9.md)
+### [▶ Играть в браузере](https://blockerino.aionerdlin.me) &nbsp;·&nbsp; [🤖 Google Play](https://play.google.com/store/apps/details?id=com.nerdlin.blockerino) &nbsp;·&nbsp; [📥 APK без Google Play](https://github.com/Nerdlin/blockerino/releases/download/v2.0.9-build24/blockerino-2.0.9.apk) &nbsp;·&nbsp; [🪟 Windows](https://github.com/Nerdlin/blockerino/releases/download/v2.0.9-build24/blockerino-2.0.9-windows-setup.exe) &nbsp;·&nbsp; [📖 Что нового](./docs/release-2.0.9.md)
 
 [Как играть](#-как-играть) · [Сундуки](#-сундуки-ключи-и-коллекция) · [Что внутри](#-что-внутри) · [Скачать](#-скачать-android) · [Быстрый старт](#-быстрый-старт) · [Технологии](#-технологии)
 
@@ -69,11 +69,15 @@
 
 <br />
 
+- 👋 **Первая партия учит сама**, напоминания о заданиях дня и серии на телефоне
+- 💬 **Чаты и гильдии:** общий чат, личная переписка, группы, смайлики в стиле игры, реакции зрителей
+- 🎫 **Сезонный пропуск:** 30 уровней каждый месяц, премиум-дорожка за игровые монеты
+- 🎲 **Длинные нарды** с ботом и другом онлайн
+- 🗓️ **Задание месяца** с медалью, заморозка серии, стрелки мест в таблицах
+- 📴 **Игра без сети:** результаты отправляются, когда сеть вернётся
 - 🎁 **Сундуки с рулеткой, ключи, подарки друзьям и коллекция с наградами за наборы**
 - 🏅 **Достижимые ранги в дуэлях:** победа даёт +25, поражение отнимает 15
 - 🔤 **Более читаемый русский шрифт** и окна сообщений в стиле игры
-<br />
-
 - 👤 **Профили игроков:** рекорды, записи против людей и ботов, самые редкие достижения; вы решаете, кто видит ваш профиль
 - ⚔️ **Новый Versus:** карточка игрока, друзья онлайн, приглашение в 1v1 одним нажатием (с пушем, даже если приложение закрыто)
 - 🧩 **Челленджи Rescue и Combo Trial** с собственными таблицами лидеров
@@ -104,19 +108,19 @@
 
 ## 📲 Скачать (Android)
 
-> **Последний релиз: [v2.0.9](https://github.com/Nerdlin/blockerino/releases/tag/v2.0.9)**, сборка 22.
-> Карта из 50 уровней с кристаллами, звёздами и сундуками за главы, медали и растущая сложность в Классике и Хаосе, календарь входа на 28 дней с сундуками разной редкости, шесть видов скинов, живые фоны, плейлисты настоящей музыки, свой звук уведомлений и окно обновления из Google Play (2.0.9). Раньше: вход через Discord в Android-приложении, честные рейтинги мини-игр и ставки в Дураке, дуэль с другом начинается после его ответа, игра для Windows, обновления по воздуху снова доходят до телефона (2.0.8). Раньше: звёзды в испытаниях, таблица головоломки дня и монеты за три звезды, честные режимы Дурака с ботами, крупные доски Морского боя и крестиков-ноликов, 12 новых достижений, анимация нового ранга (2.0.7). Раньше: звуки, вибрация и анимации в мини-играх, игры на весь экран, новые таблицы лидеров (2.0.6), шашки, новая таблица лидеров «Ещё игр», Google Play Игры, перенос рейтинга с chess.com, исправленная веб-версия (2.0.5), партия без фризов, тень фигуры, Stockfish, задачи и разбор партий (2.0.4), анимации карт в Дураке и новый Маджонг (2.0.3), фото в аватарке и жалобы на фото, приглашения друзей в Durak, Sea Battle и Tic-Tac-Toe, исправление шахматных вызовов, шахматы с часами, Elo и ботами (2.0.1), исправления удаления аккаунта и заданий дня.
+> **Последний релиз: [v2.0.9, сборка 24](https://github.com/Nerdlin/blockerino/releases/tag/v2.0.9-build24)** от 1 января 2027.
+> Первая партия учит сама: доска показывает ход и прощает небольшой промах. Телефон напоминает о заданиях дня, серии и новых сообщениях. Раньше в 2.0.9: общий чат, личная переписка, группы и гильдии, сезонный пропуск, задание месяца, нарды, игра без сети, карта из 50 уровней.
 
 > 🤖 **Android: основной способ установки это [Google Play](https://play.google.com/store/apps/details?id=com.nerdlin.blockerino)**, оттуда игра обновляется сама. APK ниже нужен только тем, у кого нет Google Play: он подписан другим ключом и **не ставится поверх версии из Google Play** (сначала удалите одну из них; прогресс аккаунта сохраняется).
 
 | Файл | Размер | Для чего |
 | --- | --- | --- |
-| 📥 [**blockerino-2.0.9.apk**](https://github.com/Nerdlin/blockerino/releases/download/v2.0.9/blockerino-2.0.9.apk) | 61,3 МиБ | Телефон без Google Play (запасной вариант) |
-| 📦 [**blockerino-2.0.9.aab**](https://github.com/Nerdlin/blockerino/releases/download/v2.0.9/blockerino-2.0.9.aab) | 78,7 МиБ | Google Play Console |
-| 🪟 [**blockerino-2.0.9-windows-setup.exe**](https://github.com/Nerdlin/blockerino/releases/download/v2.0.9/blockerino-2.0.9-windows-setup.exe) | 183,4 МиБ | Windows, установщик |
-| 🪟 [**blockerino-2.0.9-windows-portable.exe**](https://github.com/Nerdlin/blockerino/releases/download/v2.0.9/blockerino-2.0.9-windows-portable.exe) | 172,7 МиБ | Windows, без установки |
+| 📥 [**blockerino-2.0.9.apk**](https://github.com/Nerdlin/blockerino/releases/download/v2.0.9-build24/blockerino-2.0.9.apk) | 67,0 МиБ | Телефон без Google Play (запасной вариант) |
+| 🪟 [**blockerino-2.0.9-windows-setup.exe**](https://github.com/Nerdlin/blockerino/releases/download/v2.0.9-build24/blockerino-2.0.9-windows-setup.exe) | 137,0 МиБ | Windows, установщик |
+| 🪟 [**blockerino-2.0.9-windows-portable.exe**](https://github.com/Nerdlin/blockerino/releases/download/v2.0.9-build24/blockerino-2.0.9-windows-portable.exe) | 126,3 МиБ | Windows, без установки |
+| 🕹️ [**itch.io**](https://nerdlin.itch.io/blockerino-pixel-duels) | | Играть в браузере как гость или скачать для Windows и Android |
 
-Подробности и история: [описание 2.0.8](./docs/release-2.0.8.md) · [все релизы](./docs)
+Подробности и история: [описание 2.0.9](./docs/release-2.0.9.md) · [все релизы](https://github.com/Nerdlin/blockerino/releases)
 
 > 💡 **Веб-версию** можно установить как приложение: в Chrome выберите «Установить» или «Добавить на главный экран».
 
@@ -131,8 +135,9 @@
 ### 🎮 Режимы
 - **Classic 8×8**: классический сбор линий.
 - **Chaos 10×10**: поле больше, в руке 5 фигур.
-- **Challenges**: ежедневный, Speed и Move Limit.
+- **Испытания**: 50 уровней, головоломка дня, Speed, Move Limit, Rescue и Combo Trial.
 - **Versus 1v1**: дуэли в реальном времени с рейтингом Elo, поиск случайного соперника (Quick Match).
+- **Сезонный пропуск**, задания дня и задание месяца.
 
 </td>
     <td width="50%" valign="top">
@@ -153,7 +158,7 @@
 - **Durak**: 2–6 игроков, переводной, шулеры, 24/36/52 карты.
 - **Приглашение друга** в Durak, Sea Battle и Tic‑Tac‑Toe прямо из экрана комнаты.
 - **Chess**: часы, рейтинг Elo по классам (пуля, блиц, рапид), боты, вызов друга и подбор соперника.
-- **Tic‑Tac‑Toe**: онлайн.
+- **Нарды**, **шашки** и **Tic‑Tac‑Toe**: с ботом или другом онлайн.
 - **Sudoku** и **Mahjong**: соло.
 - **Магазин**: фигуры, доски, скины, рубашки, темы.
 
@@ -161,8 +166,9 @@
     <td width="50%" valign="top">
 
 ### 🌐 Везде и всегда
-- **Web, Android, iOS** на одной кодовой базе (Expo).
+- **Web, Android, Windows** на одной кодовой базе (Expo). На iPhone играйте в браузере.
 - **Discord Activities**: играйте прямо в голосовом канале.
+- **Чаты, группы и гильдии**, приглашения друзей с уведомлением.
 - **Офлайн и PWA**: результаты синхронизируются, когда появится сеть.
 - **RU / EN** интерфейс.
 
@@ -183,14 +189,14 @@ npm install
 | Команда | Что делает |
 | --- | --- |
 | `npm run web` | Веб-версия на `localhost:8081` |
-| `npm start` | Expo для Android / iOS (эмулятор или Expo Go) |
+| `npm start` | Expo для телефона или эмулятора |
 | `npm test` | Юнит-тесты (Jest) |
 | `npm run lint` | Проверка кода |
 | `npm run db:check` | Все миграции на чистой локальной базе плюс SQL-тесты (нужен Docker) |
 | `npm run e2e:chess-rpc` · `npm run e2e:avatar-storage` | Серверные проверки шахмат и хранилища аватарок на локальной базе |
 | `npm run tunnel` | Проброс порта через cloudflared (для Discord) |
 
-> Требуется [Node.js](https://nodejs.org/) v18+.
+> Требуется [Node.js](https://nodejs.org/) 22 (на нём собирается сайт).
 
 <details>
 <summary><b>👾 Запуск как Discord Activity</b></summary>
@@ -231,7 +237,8 @@ npm install
 | --- | --- |
 | **Клиент** | [React Native](https://reactnative.dev/) · [Expo](https://expo.dev/) · [Expo Router](https://docs.expo.dev/router/introduction/) · TypeScript |
 | **Состояние** | [Jotai](https://jotai.org/) |
-| **Backend** | [Supabase](https://supabase.com/): PostgreSQL, Auth, Realtime, Edge Functions |
+| **Backend** | [Supabase](https://supabase.com/): PostgreSQL, Auth, Storage, Edge Functions |
+| **Онлайн-комнаты** | [Cloudflare Workers и Durable Objects](https://developers.cloudflare.com/durable-objects/) |
 | **Интеграции** | [Discord Embedded App SDK](https://github.com/discord/embedded-app-sdk) |
 | **Тесты** | Jest (`jest-expo`) |
 
@@ -251,6 +258,6 @@ npm install
 
 Создано с ❤️ пользователем [Nerdlin](https://github.com/Nerdlin)
 
-© 2025 Nerdlin. Все права защищены. См. [LICENSE](./LICENSE).
+© 2025–2027 Nerdlin. Все права защищены. См. [LICENSE](./LICENSE).
 
 </div>

@@ -1,36 +1,32 @@
 # Security Policy
 
-## Independent Project Status
+## Reporting a vulnerability
 
-Blockerino is an independent, non-commercial personal project developed by a single creator. It is provided "as is" primarily for educational, portfolio, and recreational purposes.
+Please do not open a public issue or discussion for a security problem. Write to the contact address on the
+[privacy page](https://blockerino.aionerdlin.me/privacy) with "Security" in the subject.
 
-You may review the source code, study its structure, and use it to understand how the project works.
+Please include:
 
-Any other use is not permitted, including but not limited to:
-
-- commercial or enterprise use;
-- unauthorized production deployment;
-- redistribution or reselling as your own work;
-- use that may violate laws, platform rules, or third-party rights.
-
-By accessing this repository or playing the game, you agree that you do so at your own risk. As an independent developer, the author is not responsible for any misuse, data loss, legal consequences, or other issues related to this project.
-
-## Reporting a Security Issue
-
-If you discover a security issue or vulnerability in this project, please report it responsibly by opening an issue in this repository or contacting the repository owner directly. 
-
-When reporting a security issue, please include:
-
-- a clear description of the issue;
+- what the problem is and which part it affects (web, Android, Windows, Discord Activity, server);
 - steps to reproduce it;
-- the affected part of the project;
-- possible impact;
-- suggested fixes, if available.
+- what an attacker could do with it;
+- a suggested fix, if you have one.
 
-## Supported Versions
+Blockerino is made by one person, so an answer can take a few days. Please give the fix time to reach players before you
+publish details. There is no paid bug bounty.
 
-Only the latest main branch version of this project is supported.
+## Rules for testing
 
-## Disclaimer
+- Use only your own accounts, and do not read, change or delete the data of other players.
+- No denial of service, spam or social engineering.
+- Cheating in leaderboards and duels is not a research method: describe the way instead of using it.
 
-This project is not intended for real-world, commercial, or enterprise production use. The developer cannot guarantee enterprise-grade security, uptime, or dedicated support. It is an independent development effort made available for the community and portfolio purposes.
+## Supported versions
+
+Only the latest release is supported: the website, the Google Play version and the
+[latest GitHub release](https://github.com/Nerdlin/blockerino/releases/latest). Older versions are asked to update.
+
+## About the project
+
+Blockerino is an independent game provided "as is", without warranty. What you may do with the source code is written in
+[LICENSE](./LICENSE).

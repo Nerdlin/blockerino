@@ -6,7 +6,7 @@ export default function Licenses() {
 	return (
 		<LegalPage title="Licenses & credits">
 			<LegalHeading>Blockerino</LegalHeading>
-			<LegalParagraph>© 2025–2026 Nerdlin. All rights reserved.</LegalParagraph>
+			<LegalParagraph>© 2025–2027 Nerdlin. All rights reserved.</LegalParagraph>
 
 			<LegalHeading>Fonts</LegalHeading>
 			<LegalParagraph>All fonts are used under the SIL Open Font License 1.1 (openfontlicense.org). They are unmodified, except Pixelify Sans: the digit 5 is redrawn, the missing Cyrillic О and П use its Latin O and Greek Pi, and in the Russian face the lowercase в, д, е, ё, т, ъ, ы, ь are redrawn and letters and lines are spaced a little wider.</LegalParagraph>
