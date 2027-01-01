@@ -78,19 +78,19 @@ function SiegeGame({ initialState }: { initialState?: SavedGameState }) {
 
 // Screens that open on demand are not in the first download. They share one file (components/Screens.ts), which comes right after
 // the first screen; the rare panel of the admin and the mini games have files of their own.
-const MultiplayerGame = lazyScreen(async () => ({ default: (await import("@/components/Screens")).MultiplayerGame }));
-const HighScores = lazyScreen(async () => ({ default: (await import("@/components/Screens")).HighScores }));
-const OptionsMenu = lazyScreen(async () => ({ default: (await import("@/components/Screens")).OptionsMenu }));
-const MultiplayerMenu = lazyScreen(async () => ({ default: (await import("@/components/Screens")).MultiplayerMenu }));
-const DailyChallengesMenu = lazyScreen(async () => ({ default: (await import("@/components/Screens")).DailyChallengesMenu }));
-const MultiplayerConnectionGate = lazyScreen(async () => ({ default: (await import("@/components/Screens")).MultiplayerConnectionGate }));
-const AchievementsMenu = lazyScreen(async () => ({ default: (await import("@/components/Screens")).AchievementsMenu }));
-const ShopMenu = lazyScreen(async () => ({ default: (await import("@/components/Screens")).ShopMenu }));
-const ChatMenu = lazyScreen(async () => ({ default: (await import("@/components/Screens")).ChatMenu }));
-const SeasonResultsMenu = lazyScreen(async () => ({ default: (await import("@/components/Screens")).SeasonResultsMenu }));
-const SeasonPassMenu = lazyScreen(async () => ({ default: (await import("@/components/Screens")).SeasonPassMenu }));
+const MultiplayerGame = lazyScreen(async () => ({ default: (await import("@/components/Screens")).screens.MultiplayerGame() }));
+const HighScores = lazyScreen(async () => ({ default: (await import("@/components/Screens")).screens.HighScores() }));
+const OptionsMenu = lazyScreen(async () => ({ default: (await import("@/components/Screens")).screens.OptionsMenu() }));
+const MultiplayerMenu = lazyScreen(async () => ({ default: (await import("@/components/Screens")).screens.MultiplayerMenu() }));
+const DailyChallengesMenu = lazyScreen(async () => ({ default: (await import("@/components/Screens")).screens.DailyChallengesMenu() }));
+const MultiplayerConnectionGate = lazyScreen(async () => ({ default: (await import("@/components/Screens")).screens.MultiplayerConnectionGate() }));
+const AchievementsMenu = lazyScreen(async () => ({ default: (await import("@/components/Screens")).screens.AchievementsMenu() }));
+const ShopMenu = lazyScreen(async () => ({ default: (await import("@/components/Screens")).screens.ShopMenu() }));
+const ChatMenu = lazyScreen(async () => ({ default: (await import("@/components/Screens")).screens.ChatMenu() }));
+const SeasonResultsMenu = lazyScreen(async () => ({ default: (await import("@/components/Screens")).screens.SeasonResultsMenu() }));
+const SeasonPassMenu = lazyScreen(async () => ({ default: (await import("@/components/Screens")).screens.SeasonPassMenu() }));
 const AdminPanel = lazyScreen(() => import("@/components/AdminPanel"));
-const ProfileMenu = lazyScreen(async () => ({ default: (await import("@/components/Screens")).ProfileMenu }));
+const ProfileMenu = lazyScreen(async () => ({ default: (await import("@/components/Screens")).screens.ProfileMenu() }));
 const MoreGamesMenu = lazyScreen(() => import("@/components/MoreGamesMenu"));
 
 // Suppress noisy library-specific deprecation warnings in developer tools
