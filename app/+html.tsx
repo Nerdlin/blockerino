@@ -48,7 +48,7 @@ const siteData = {
 
 export default function Root({ children }: PropsWithChildren) {
 	return (
-		<html lang="en">
+		<html lang="en" translate="no">
 			<head>
 				<meta charSet="utf-8" />
 				<script dangerouslySetInnerHTML={{ __html: FRAME_GUARD_SCRIPT }} />
