@@ -43,10 +43,11 @@
 <div align="center">
 <table>
   <tr>
-    <td align="center"><img src="./docs/screenshots/menu.png" width="205" alt="Главное меню" /><br /><sub><b>Главное меню</b></sub></td>
-    <td align="center"><img src="./docs/screenshots/versus.png" width="205" alt="Versus 1v1" /><br /><sub><b>Versus 1v1</b></sub></td>
-    <td align="center"><img src="./docs/screenshots/challenges.png" width="205" alt="Челленджи" /><br /><sub><b>Испытания</b></sub></td>
-    <td align="center"><img src="./docs/screenshots/more-games.png" width="205" alt="More Games" /><br /><sub><b>Ещё игры</b></sub></td>
+    <td align="center"><img src="./docs/screenshots/menu.png" width="165" alt="Главное меню" /><br /><sub><b>Главное меню</b></sub></td>
+    <td align="center"><img src="./docs/screenshots/game.png" width="165" alt="Партия" /><br /><sub><b>Партия</b></sub></td>
+    <td align="center"><img src="./docs/screenshots/versus.png" width="165" alt="Дуэль" /><br /><sub><b>Дуэль</b></sub></td>
+    <td align="center"><img src="./docs/screenshots/challenges.png" width="165" alt="Испытания" /><br /><sub><b>Испытания</b></sub></td>
+    <td align="center"><img src="./docs/screenshots/more-games.png" width="165" alt="Ещё игры" /><br /><sub><b>Ещё игры</b></sub></td>
   </tr>
 </table>
 </div>
