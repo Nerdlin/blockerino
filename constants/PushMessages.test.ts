@@ -34,6 +34,12 @@ describe("push message texts", () => {
 		expect(buildMessage("invite", { mode: "classic" }, "ru")?.body).toContain("Друг");
 	});
 
+	it("shows who wrote and what, with the guild, and a picture without words", () => {
+		expect(buildMessage("chat", { from: "Nina", body: "hi there" }, "en")).toEqual({ title: "Nina", body: "hi there" });
+		expect(buildMessage("chat", { from: "Nina", title: "Foxes", body: "", image: true }, "ru")).toEqual({ title: "Nina · Foxes", body: "📷" });
+		expect(buildMessage("chat", {}, "ru")).toEqual({ title: "Игрок", body: "Новое сообщение" });
+	});
+
 	it("survives missing or hostile payload values and unknown kinds", () => {
 		expect(buildMessage("overtaken", {}, "en")?.body).toContain("A player");
 		expect(buildMessage("overtaken", { by: "x".repeat(500), by_score: "NaN" }, "en")?.body.length).toBeLessThan(160);

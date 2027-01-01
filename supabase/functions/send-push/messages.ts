@@ -2,7 +2,7 @@
 // Edge Function and the Jest tests can both load it.
 
 export type Lang = "en" | "ru";
-export type NotificationKind = "overtaken" | "streak_risk" | "season_ending" | "invite" | "camp_ready" | "siege_event";
+export type NotificationKind = "overtaken" | "streak_risk" | "season_ending" | "invite" | "camp_ready" | "siege_event" | "chat";
 
 export interface PushMessage {
 	title: string;
@@ -51,6 +51,13 @@ export function buildMessage(kind: string, payload: Record<string, unknown>, lan
 		return lang === "ru"
 			? { title: "Новая неделя Осады", body: `Правило недели: ${text}.` }
 			: { title: "A new Siege week", body: `This week: ${text}.` };
+	}
+
+	if (kind === "chat") {
+		const from = str(payload.from, lang === "ru" ? "Игрок" : "A player");
+		const guild = str(payload.title, "");
+		const text = typeof payload.body === "string" && payload.body.trim() ? payload.body.trim().slice(0, 80) : payload.image === true ? "📷" : "";
+		return { title: guild ? `${from} · ${guild}` : from, body: text || (lang === "ru" ? "Новое сообщение" : "New message") };
 	}
 
 	if (kind === "overtaken") {
