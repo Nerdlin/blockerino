@@ -46,7 +46,7 @@ import { soundManager, useSoundSettings } from '@/constants/Sound';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { shopStateAtom } from '@/constants/Shop';
 import { remotePieceSkin } from '@/constants/RemoteSkin';
-import { getEloBadge } from '@/components/MultiplayerMenu';
+import { getEloBadge } from '@/constants/EloBadge';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getGameModeConfig } from '@/constants/GameModes';
 import { MomentRecorder, packBoardCells, packColor } from '@/constants/MomentRecorder';

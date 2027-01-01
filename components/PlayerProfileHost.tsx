@@ -6,7 +6,7 @@ import SimplePopupView from "./SimplePopupView";
 import StylizedButton from "./StylizedButton";
 import PerkBadge from "./PerkBadge";
 import UiIcon from "./UiIcon";
-import { getEloBadge } from "./MultiplayerMenu";
+import { getEloBadge } from "@/constants/EloBadge";
 import PixelLoader from "./PixelLoader";
 import SegmentedControl from "./SegmentedControl";
 import { AchievementMedal, GameRow, ProfileBanner, ScoreBadge, Section, StatCell } from "./ProfileDesign";

@@ -16,6 +16,7 @@ import Animated, {
 } from "react-native-reanimated";
 import Game from "@/components/game/Game";
 import { GameModeType } from '@/hooks/useAppState';
+import { hideBootScreen } from "@/constants/BootScreen";
 import { track } from '@/constants/Analytics';
 import { setCrashScreen } from '@/constants/CrashReports';
 import { firstRunCoachAtom, lessonWaits, shouldRunFirstRun } from '@/constants/FirstRun';
@@ -47,22 +48,13 @@ import { getActiveGame, clearActiveGame, SavedGameState } from "@/constants/Stor
 import ContinueGameModal from "@/components/ContinueGameModal";
 import { shouldPauseMusicForAppState, soundManager, useSoundSettings } from "@/constants/Sound";
 import AchievementToastHost from "@/components/AchievementToast";
-import ChatToastHost from "@/components/ChatToastHost";
 import CelebrationHost from "@/components/CelebrationHost";
-import SeasonPassHost from "@/components/SeasonPassHost";
-import SeasonRewardsHost from "@/components/SeasonRewardsHost";
-import DailyRewardHost from "@/components/DailyRewardHost";
-import NotificationsHost from "@/components/NotificationsHost";
-import PlayerProfileHost from "@/components/PlayerProfileHost";
-import InviteModeHost from "@/components/InviteModeHost";
-import AccountDeleteHost from "@/components/AccountDeleteHost";
 import GameDialogHost from "@/components/GameDialogHost";
 import OtaUpdateHost from "@/components/OtaUpdateHost";
-import GiftHost from "@/components/GiftHost";
-import ReferralHost from "@/components/ReferralHost";
 import ScreenLayer from "@/components/ScreenLayer";
 import EmailConfirmHost from "@/components/EmailConfirmHost";
 import PasswordRecoveryHost from "@/components/PasswordRecoveryHost";
+import LateHostsLayer from "@/components/LateHostsLayer";
 import JoinLinkHost from "@/components/JoinLinkHost";
 import { getBackgroundParticleConfig, getShopItem, shopStateAtom, useShopBootstrap } from "@/constants/Shop";
 import { useInviteListener } from "@/hooks/useInviteListener";
@@ -84,20 +76,21 @@ function SiegeGame({ initialState }: { initialState?: SavedGameState }) {
 	return <LazySiegeGame gameMode={GameModeType.Siege} initialState={saved} />;
 }
 
-// Screens that open on demand are loaded when first needed, so the first page does not carry all of them.
-const MultiplayerGame = lazyScreen(() => import("@/components/game/MultiplayerGame"));
-const HighScores = lazyScreen(() => import("@/components/HighScoresMenu"));
-const OptionsMenu = lazyScreen(() => import("@/components/OptionsMenu"));
-const MultiplayerMenu = lazyScreen(() => import("@/components/MultiplayerMenu"));
-const DailyChallengesMenu = lazyScreen(() => import("@/components/DailyChallengesMenu"));
-const MultiplayerConnectionGate = lazyScreen(() => import("@/components/MultiplayerConnectionGate"));
-const AchievementsMenu = lazyScreen(() => import("@/components/AchievementsMenu"));
-const ShopMenu = lazyScreen(() => import("@/components/ShopMenu"));
-const ChatMenu = lazyScreen(() => import("@/components/ChatMenu"));
-const SeasonResultsMenu = lazyScreen(() => import("@/components/SeasonResultsMenu"));
-const SeasonPassMenu = lazyScreen(() => import("@/components/SeasonPassMenu"));
+// Screens that open on demand are not in the first download. They share one file (components/Screens.ts), which comes right after
+// the first screen; the rare panel of the admin and the mini games have files of their own.
+const MultiplayerGame = lazyScreen(async () => ({ default: (await import("@/components/Screens")).MultiplayerGame }));
+const HighScores = lazyScreen(async () => ({ default: (await import("@/components/Screens")).HighScores }));
+const OptionsMenu = lazyScreen(async () => ({ default: (await import("@/components/Screens")).OptionsMenu }));
+const MultiplayerMenu = lazyScreen(async () => ({ default: (await import("@/components/Screens")).MultiplayerMenu }));
+const DailyChallengesMenu = lazyScreen(async () => ({ default: (await import("@/components/Screens")).DailyChallengesMenu }));
+const MultiplayerConnectionGate = lazyScreen(async () => ({ default: (await import("@/components/Screens")).MultiplayerConnectionGate }));
+const AchievementsMenu = lazyScreen(async () => ({ default: (await import("@/components/Screens")).AchievementsMenu }));
+const ShopMenu = lazyScreen(async () => ({ default: (await import("@/components/Screens")).ShopMenu }));
+const ChatMenu = lazyScreen(async () => ({ default: (await import("@/components/Screens")).ChatMenu }));
+const SeasonResultsMenu = lazyScreen(async () => ({ default: (await import("@/components/Screens")).SeasonResultsMenu }));
+const SeasonPassMenu = lazyScreen(async () => ({ default: (await import("@/components/Screens")).SeasonPassMenu }));
 const AdminPanel = lazyScreen(() => import("@/components/AdminPanel"));
-const ProfileMenu = lazyScreen(() => import("@/components/ProfileMenu"));
+const ProfileMenu = lazyScreen(async () => ({ default: (await import("@/components/Screens")).ProfileMenu }));
 const MoreGamesMenu = lazyScreen(() => import("@/components/MoreGamesMenu"));
 
 // Suppress noisy library-specific deprecation warnings in developer tools
@@ -136,6 +129,7 @@ export default function App() {
 const swapOnWeb = (module: number) => (Platform.OS === "web" ? { uri: module, display: FontDisplay.SWAP } : module);
 
 function AppContent({ bootLanguage }: { bootLanguage: Language }) {
+	useEffect(() => { hideBootScreen(); }, []);
 	const { initialize: initSounds } = useSoundSettings({ manageMusicPlayback: true });
 	useShopBootstrap();
 	const reducedMotion = useStillMotion();
@@ -388,19 +382,12 @@ function AppContent({ bootLanguage }: { bootLanguage: Language }) {
 			)}
 
 			{ CaveRewardsHost && <CaveRewardsHost />}
-			<SeasonRewardsHost />
-			<SeasonPassHost />
-			<DailyRewardHost />
-			<NotificationsHost />
+			<LateHostsLayer part="under" />
 			<AchievementToastHost />
-			<ChatToastHost />
+			<LateHostsLayer part="toast" />
 			<CelebrationHost />
-			<PlayerProfileHost />
-			<InviteModeHost />
-			<AccountDeleteHost />
+			<LateHostsLayer part="over" />
 			<OtaUpdateHost />
-			<GiftHost />
-			<ReferralHost />
 			<EmailConfirmHost />
 			<PasswordRecoveryHost />
 			<JoinLinkHost />

@@ -1,7 +1,11 @@
 import { PORTAL, PORTAL_BOOT } from "@/constants/Portal";
 import { ScrollViewStyleReset } from 'expo-router/html';
 import type { PropsWithChildren } from 'react';
+import { Asset } from 'expo-asset';
+import { BOOT_SCRIPT, bootStyle } from '../constants/BootScreen';
 import { FRAME_GUARD_SCRIPT } from '../constants/FrameGuard';
+
+const NAME_FONT = Asset.fromModule(require('../assets/fonts/Silkscreen-Regular.ttf')).uri;
 
 // Static HTML shell for the web build. Search engines and AI crawlers do not run the game's JavaScript,
 // so the structured data and a plain-text summary live here, in the HTML they actually read.
@@ -55,10 +59,13 @@ export default function Root({ children }: PropsWithChildren) {
 				<script dangerouslySetInnerHTML={{ __html: PORTAL ? PORTAL_BOOT : FRAME_GUARD_SCRIPT }} />
 				<meta httpEquiv="X-UA-Compatible" content="IE=edge" />
 				<ScrollViewStyleReset />
+				<link rel="preload" as="font" type="font/ttf" href={NAME_FONT} crossOrigin="anonymous" />
+				<style dangerouslySetInnerHTML={{ __html: bootStyle(NAME_FONT) }} />
 				<script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }} />
 				<script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(siteData) }} />
 			</head>
 			<body>
+				<script dangerouslySetInnerHTML={{ __html: BOOT_SCRIPT }} />
 				{children}
 				<noscript>
 					<h1>Blockerino: Pixel Duels, a pixel block puzzle with 1v1 duels</h1>

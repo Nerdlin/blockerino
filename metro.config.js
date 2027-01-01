@@ -40,12 +40,14 @@ const PIXI_UNUSED = [
 ];
 config.resolver.resolveRequest = (context, moduleName, platform) => {
 	if (process.env.EXPO_PUBLIC_SIEGE !== "1" && moduleName === "./SiegeCampDom") return { type: "empty" };
+	// push and reminders exist only on phones: every caller asks isPushSupported() first
+	if (platform === "web" && moduleName === "expo-notifications") return { type: "empty" };
 	if (PIXI_UNUSED.some(([from, name]) => name === moduleName && context.originModulePath.replace(/\\/g, "/").endsWith(`/pixi.js/lib/${from}`))) return { type: "empty" };
 	return (resolve ?? context.resolveRequest)(context, moduleName, platform);
 };
 
 // The bundler writes the value of the switch into the files it keeps in its cache. With one cache for both kinds of build
 // a release exported after a Siege build would get the Siege: each kind has a cache of its own.
-config.cacheVersion = `${config.cacheVersion ?? ""}-siege-${process.env.EXPO_PUBLIC_SIEGE === "1" ? 1 : 0}-2`;
+config.cacheVersion = `${config.cacheVersion ?? ""}-siege-${process.env.EXPO_PUBLIC_SIEGE === "1" ? 1 : 0}-3`;
 
 module.exports = config;

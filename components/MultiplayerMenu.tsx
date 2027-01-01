@@ -1,3 +1,4 @@
+import { getEloBadge } from "@/constants/EloBadge";
 import { PORTAL } from "@/constants/Portal";
 import { avatarSource } from "@/constants/AvatarUrl";
 import ShareRoomButton from "./ShareRoomButton";
@@ -41,15 +42,6 @@ interface MultiplayerMenuProps {
 // Sentinel identifiers used for equality checks; displayed via t("mp.nameRequired") / t("mp.nameReady").
 const NAME_REQUIRED_MESSAGE = "mp.nameRequired";
 const NAME_READY_MESSAGE = "mp.nameReady";
-
-export function getEloBadge(elo: number): { tier: string; color: string; icon: UiGlyphName } {
-    if (elo < 200) return { tier: "Bronze", color: "#CD7F32", icon: "medalBronze" as const };
-    if (elo < 500) return { tier: "Silver", color: "#C0C0C0", icon: "medalSilver" as const };
-    if (elo < 900) return { tier: "Gold", color: "#FFD700", icon: "medalGold" as const };
-    if (elo < 1400) return { tier: "Diamond", color: "#00BFFF", icon: "diamond" as const };
-    if (elo < 2000) return { tier: "Master", color: "#DA70D6", icon: "star" as const };
-    return { tier: "Legend", color: "#FF4500", icon: "crown" as const };
-}
 
 const ELO_TIERS = [
     { tier: "Bronze", color: "#CD7F32", icon: "medalBronze" as const, min: 0, max: 200 },
