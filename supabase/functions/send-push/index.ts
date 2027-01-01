@@ -5,6 +5,9 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { buildMessage, type Lang } from "./messages.ts";
 
 const EXPO_PUSH_URL = Deno.env.get("EXPO_PUSH_URL") ?? "https://exp.host/--/api/v2/push/send";
+const EXPO_RECEIPTS_URL = "https://exp.host/--/api/v2/push/getReceipts";
+// Expo takes a push for a phone that is long gone and says so only in the receipt, some seconds later.
+const RECEIPT_WAIT_MS = 15_000;
 const BATCH = 100;
 // A notification that could not be pushed within this window is stale; it stays in the in-app inbox only.
 const MAX_AGE_MS = 2 * 60 * 60 * 1000;
@@ -30,6 +33,7 @@ interface TokenRow {
 
 interface ExpoTicket {
 	status: "ok" | "error";
+	id?: string;
 	details?: { error?: string };
 }
 
@@ -89,6 +93,7 @@ Deno.serve(async (req) => {
 
 	let sent = 0;
 	const deadTokens: string[] = [];
+	const sentTo = new Map<string, string>();
 	// Notifications in a batch Expo did not take (network error or 5xx): left unmarked, so the next run (every minute)
 	// tries again until they are delivered or too old (MAX_AGE_MS / INVITE_MAX_AGE_MS above).
 	const retry = new Set<number>();
@@ -111,17 +116,16 @@ Deno.serve(async (req) => {
 			const body = await response.json();
 			const tickets = (body?.data ?? []) as ExpoTicket[];
 			tickets.forEach((ticket, index) => {
-				if (ticket.status === "ok") sent += 1;
+				if (ticket.status === "ok") {
+					sent += 1;
+					if (ticket.id) sentTo.set(ticket.id, String(batch[index].to));
+				}
 				else if (ticket.details?.error === "DeviceNotRegistered") deadTokens.push(String(batch[index].to));
 			});
 		} catch (err) {
 			console.error("Expo push request error:", err);
 			keepForRetry(batch);
 		}
-	}
-
-	if (deadTokens.length > 0) {
-		await supabase.from("push_tokens").delete().in("token", deadTokens);
 	}
 
 	// Marked handled: delivered, too old, or without a token (the player may have push switched off; the in-app inbox
@@ -134,8 +138,34 @@ Deno.serve(async (req) => {
 			.in("id", handled);
 	}
 
+	// after the marking, so that the next run does not send the same again while this one waits
+	if (sentTo.size > 0) deadTokens.push(...(await deadByReceipts(sentTo)));
+	if (deadTokens.length > 0) {
+		await supabase.from("push_tokens").delete().in("token", deadTokens);
+	}
+
 	return json({ pending: notifications.length, sent, removedTokens: deadTokens.length, retry: retry.size });
 });
+
+/** Addresses of phones where the game is gone, by the receipts of what was just sent. */
+async function deadByReceipts(sentTo: Map<string, string>): Promise<string[]> {
+	try {
+		await new Promise((resolve) => setTimeout(resolve, RECEIPT_WAIT_MS));
+		const response = await fetch(EXPO_RECEIPTS_URL, {
+			method: "POST",
+			headers: { Accept: "application/json", "Content-Type": "application/json" },
+			body: JSON.stringify({ ids: [...sentTo.keys()].slice(0, 300) }),
+		});
+		if (!response.ok) return [];
+		const receipts = ((await response.json())?.data ?? {}) as Record<string, ExpoTicket>;
+		const failed = Object.entries(receipts).filter(([, receipt]) => receipt.status === "error");
+		if (failed.length > 0) console.error("Expo push receipts:", failed.map(([, receipt]) => receipt.details?.error ?? "unknown").join(", "));
+		return failed.filter(([, receipt]) => receipt.details?.error === "DeviceNotRegistered").map(([id]) => sentTo.get(id)!).filter(Boolean);
+	} catch (err) {
+		console.error("Expo receipts error:", err);
+		return [];
+	}
+}
 
 function json(body: unknown, status = 200): Response {
 	return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });

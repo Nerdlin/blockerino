@@ -5,6 +5,9 @@ apply plugin: "com.facebook.react"
 // Firebase (FCM push). The file is git-ignored; without it the app still builds, it just cannot receive push.
 if (file("google-services.json").exists()) {
     apply plugin: "com.google.gms.google-services"
+} else if (gradle.startParameter.taskNames.any { it.toLowerCase().contains("bundlerelease") }) {
+    // build 23 went to Google Play like this: no player of it ever got a notification
+    throw new GradleException("android/app/google-services.json is missing: a bundle for Google Play without it has no push")
 }
 
 def projectRoot = rootDir.getAbsoluteFile().getParentFile().getAbsolutePath()
