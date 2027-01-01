@@ -332,6 +332,15 @@ function BackgroundPreview({ item, u }: { item: ShopItem; u: number }) {
 					{Array.from({ length: 12 }, (_, i) => dot(i, (1.5 + seeded(i, 8) * 2) * u, "#F0F9FF", 0.85))}
 				</>
 			)}
+			{scene === "petals" && Array.from({ length: 14 }, (_, i) => (
+				<View key={i} style={{ position: "absolute", left: at(i, 1), top: at(i, 2), width: (2.5 + seeded(i, 9) * 2) * u, aspectRatio: 1, backgroundColor: accent, opacity: 0.85, transform: [{ rotate: `${Math.round(seeded(i, 10) * 90)}deg` }] }} />
+			))}
+			{scene === "rain" && Array.from({ length: 16 }, (_, i) => (
+				<View key={i} style={{ position: "absolute", left: at(i, 1), top: at(i, 2), width: Math.max(1, u), height: (6 + seeded(i, 11) * 7) * u, backgroundColor: accent, opacity: 0.6, transform: [{ rotate: "6deg" }] }} />
+			))}
+			{scene === "bubbles" && Array.from({ length: 11 }, (_, i) => (
+				<View key={i} style={{ position: "absolute", left: at(i, 1), top: at(i, 2), width: (4 + seeded(i, 12) * 6) * u, aspectRatio: 1, borderRadius: 999, borderWidth: Math.max(1, u), borderColor: accent, opacity: 0.7 }} />
+			))}
 			{scene === "cyber" && (
 				<>
 					{[0, 1, 2, 3].map((r) => <View key={`r${r}`} style={{ position: "absolute", left: 0, right: 0, top: `${18 + r * 22}%`, height: 1, backgroundColor: accent, opacity: 0.3 }} />)}
