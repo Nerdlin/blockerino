@@ -22,7 +22,7 @@
     },
     "android": {
       "package": "com.nerdlin.blockerino",
-      "versionCode": 24,
+      "versionCode": 25,
       "blockedPermissions": [
         "android.permission.CAMERA",
         "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",

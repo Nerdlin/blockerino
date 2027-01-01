@@ -130,15 +130,15 @@ const styles = StyleSheet.create({
 		minHeight: 38,
 		paddingVertical: 6,
 		paddingHorizontal: 16,
+		margin: 4,
 		borderRadius: 10,
-		justifyContent: 'center',
-		alignItems: 'center',
-		margin: 4
+		alignItems: "center",
+		justifyContent: "center",
 	},
 	stylizedButtonText: {
+		color: "white",
+		textAlign: "center",
+		fontFamily: "Silkscreen",
 		fontSize: 18,
-		color: 'white',
-		fontFamily: 'Silkscreen',
-        textAlign: 'center'
 	}
 });

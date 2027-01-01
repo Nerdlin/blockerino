@@ -5,7 +5,7 @@ import { Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { BounceInUp, ZoomIn } from "react-native-reanimated";
 import { GameModeType, MenuStateType, useSetAppState } from "@/hooks/useAppState";
-import { cssColors } from "@/constants/Color";
+import { uiColors } from "@/constants/Color";
 import { buzz } from "@/constants/Haptic";
 import { loadCamp, viewAtom } from "@/constants/CampStore";
 import { shopStateAtom } from "@/constants/Shop";
@@ -200,7 +200,7 @@ export default function MainMenu() {
 		<MenuButton
 			title={t("mainmenu.classicTitle")}
 			note={t("mainmenu.classicFlavor")}
-			fill={cssColors.brightNiceRed}
+			fill={uiColors.red}
 			tag={newcomer ? t("mainmenu.startHere") : undefined}
 			idle="hop"
 			onPress={() => startSoloMode(GameModeType.Classic)}
@@ -217,7 +217,7 @@ export default function MainMenu() {
 		<MenuButton
 			title={t("mainmenu.versusTitle")}
 			note={t("mainmenu.versusFlavor")}
-			fill={cssColors.versusBlue}
+			fill={uiColors.blue}
 			onPress={() => appendAppState(MenuStateType.MULTIPLAYER)}
 		/>
 		{SIEGE_ENABLED && <MenuButton
@@ -300,12 +300,12 @@ const styles = StyleSheet.create({
 		zIndex: 20,
 	},
 	container: {
+		zIndex: 1,
 		flex: 1,
+		width: "100%",
+		height: "100%",
 		alignItems: "center",
 		justifyContent: "center",
-		width: '100%',
-		height: '100%',
-		zIndex: 1,
 	},
 	cornerLogo: {
 		position: "absolute",

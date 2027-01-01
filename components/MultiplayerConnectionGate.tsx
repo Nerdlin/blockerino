@@ -5,7 +5,7 @@ import { checkSupabaseConnectionDetails } from "@/constants/Connectivity";
 import type { SupabaseConnectionResult } from "@/constants/Connectivity";
 import { useTheme } from "@/constants/Theme";
 import { useLanguage } from "@/constants/Localization";
-import { cssColors } from "@/constants/Color";
+import { uiColors } from "@/constants/Color";
 import SimplePopupView from "./SimplePopupView";
 import StylizedButton from "./StylizedButton";
 
@@ -80,7 +80,7 @@ export default function MultiplayerConnectionGate({
 				<StylizedButton
 					text={t("common.back")}
 					onClick={onBack}
-					backgroundColor={cssColors.spaceGray}
+					backgroundColor={uiColors.quiet}
 					style={styles.button}
 					textStyle={styles.buttonText}
 				/>

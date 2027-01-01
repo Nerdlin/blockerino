@@ -1,7 +1,7 @@
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import CosmeticPreview from "./CosmeticPreview";
 import StylizedButton from "./StylizedButton";
-import { cssColors } from "@/constants/Color";
+import { uiColors } from "@/constants/Color";
 import { useTheme } from "@/constants/Theme";
 import { useLanguage } from "@/constants/Localization";
 import type { ShopItem } from "@/constants/Shop";
@@ -77,7 +77,7 @@ export default function ShopPreviewModal({
 						<StylizedButton
 							text={t("shop.close")}
 							onClick={onClose}
-							backgroundColor={cssColors.spaceGray}
+							backgroundColor={uiColors.quiet}
 							style={styles.button}
 							textStyle={styles.buttonText}
 						/>

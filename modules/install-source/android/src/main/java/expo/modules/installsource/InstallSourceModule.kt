@@ -7,11 +7,16 @@ import com.google.android.play.core.appupdate.AppUpdateOptions
 import com.google.android.play.core.install.model.ActivityResult
 import com.google.android.play.core.install.model.AppUpdateType
 import com.google.android.play.core.install.model.UpdateAvailability
+import com.google.android.play.core.review.ReviewInfo
+import com.google.android.play.core.review.ReviewManagerFactory
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
 class InstallSourceModule : Module() {
+  // the rating card that Play has prepared; good for one showing
+  private var review: ReviewInfo? = null
+
   override fun definition() = ModuleDefinition {
     Name("InstallSource")
 
@@ -53,6 +58,44 @@ class InstallSourceModule : Module() {
           .addOnFailureListener { promise.resolve(mapOf("status" to "error", "versionCode" to 0)) }
       } catch (e: Exception) {
         promise.resolve(mapOf("status" to "error", "versionCode" to 0))
+      }
+    }
+
+    // Google Play in-app review, step one: asks Play to prepare its rating card. True when it is ready.
+    AsyncFunction("prepareReview") { promise: Promise ->
+      val context = appContext.reactContext
+      if (context == null) {
+        promise.resolve(false)
+        return@AsyncFunction
+      }
+      try {
+        ReviewManagerFactory.create(context).requestReviewFlow()
+          .addOnSuccessListener { info ->
+            review = info
+            promise.resolve(true)
+          }
+          .addOnFailureListener { promise.resolve(false) }
+      } catch (e: Exception) {
+        promise.resolve(false)
+      }
+    }
+
+    // Step two: shows the prepared card. Play decides by itself whether the player sees it and never tells what was
+    // chosen, so true means only that the flow has ended.
+    AsyncFunction("showReview") { promise: Promise ->
+      val activity = appContext.currentActivity
+      val info = review
+      review = null
+      if (activity == null || info == null) {
+        promise.resolve(false)
+        return@AsyncFunction
+      }
+      try {
+        ReviewManagerFactory.create(activity).launchReviewFlow(activity, info)
+          .addOnSuccessListener { promise.resolve(true) }
+          .addOnFailureListener { promise.resolve(false) }
+      } catch (e: Exception) {
+        promise.resolve(false)
       }
     }
 

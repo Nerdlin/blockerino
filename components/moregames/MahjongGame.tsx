@@ -7,7 +7,7 @@ import { submitMoreGameSoloResult } from "@/constants/Supabase";
 import { useReducedFx } from "../SkinFx";
 import { Animated, View, Text, Pressable } from "react-native";
 import StylizedButton from "../StylizedButton";
-import { cssColors } from "@/constants/Color";
+import { uiColors } from "@/constants/Color";
 import { MahjongTile } from "./types";
 import { shuffleInPlace } from "./SudokuGame";
 import { ExtraGameCosmetics, MAHJONG_THEMES, pixelTile } from "./cosmetics";
@@ -307,7 +307,7 @@ export function MahjongGame({ cosmetics, playerName, onRatingChange }: { cosmeti
 					setHistory((current) => current.slice(0, -1));
 					setSelectedId(null);
 					clearHint();
-				}} backgroundColor={cssColors.spaceGray} style={styles.resetButton} textStyle={styles.smallButtonText} />
+				}} backgroundColor={uiColors.quiet} style={styles.resetButton} textStyle={styles.smallButtonText} />
 				<StylizedButton text={t("mahjong.hint")} onClick={showHint} backgroundColor="#0E7490" style={styles.resetButton} textStyle={styles.smallButtonText} />
 				<StylizedButton text={t("mahjong.shuffle")} onClick={() => {
 					setHistory((current) => [...current, tiles]);

@@ -10,6 +10,12 @@ import { FontDisplay, useFonts } from "expo-font";
 import { setRussianTypography } from "@/constants/RuTypography";
 import Animated, {
 	FadeIn,
+	FadeOut,
+	configureReanimatedLogger,
+	ReanimatedLogLevel,
+} from "react-native-reanimated";
+import Game from "@/components/game/Game";
+import { GameModeType } from '@/hooks/useAppState';
 import { track } from '@/constants/Analytics';
 import { setCrashScreen } from '@/constants/CrashReports';
 import { firstRunCoachAtom, lessonWaits, shouldRunFirstRun } from '@/constants/FirstRun';
@@ -95,7 +101,10 @@ LogBox.ignoreLogs([
 	"pointerEvents is deprecated"
 ]);
 
+// reading a shared value while drawing is meant here, so only real warnings are shown
+configureReanimatedLogger({ strict: false, level: ReanimatedLogLevel.warn });
 
+export default function App() {
 	const setLanguage = useSetAtom(languageAtom);
 	const [bootLanguage, setBootLanguage] = useState<Language | null>(null);
 
@@ -401,6 +410,11 @@ const styles = StyleSheet.create({
 		overflow: "hidden",
 	},
 	container: {
-		height: '100%'
+		flex: 1,
+		width: "100%",
+		height: "100%",
+		alignItems: "center",
+		justifyContent: "center",
+		backgroundColor: "black",
 	}
 });

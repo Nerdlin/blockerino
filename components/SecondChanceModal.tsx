@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from "react-native";
 import SimplePopupView from "./SimplePopupView";
 import StylizedButton from "./StylizedButton";
 import {useTheme, opaqueColor } from "@/constants/Theme";
-import { cssColors } from "@/constants/Color";
+import { uiColors } from "@/constants/Color";
 import { SECOND_CHANCE_DECISION_SECONDS } from "@/constants/SecondChance";
 import { useLanguage } from "@/constants/Localization";
 
@@ -51,9 +51,9 @@ export default function SecondChanceModal({
 			<Text style={[styles.message, { color: currentTheme.textSecondary }]}>
 				{reason === "time" ? t("over.timeRanOut") : t("over.noMovesLeft")}
 			</Text>
-			<Text style={[styles.cost, { color: notEnoughPoints ? cssColors.brightNiceRed : currentTheme.textSecondary }]}>{t("over.costPoints", { cost })}</Text>
+			<Text style={[styles.cost, { color: notEnoughPoints ? uiColors.red : currentTheme.textSecondary }]}>{t("over.costPoints", { cost })}</Text>
 			{notEnoughPoints && (
-				<Text style={[styles.message, { color: cssColors.brightNiceRed, marginTop: 4 }]}>
+				<Text style={[styles.message, { color: uiColors.red, marginTop: 4 }]}>
 					{t("over.notEnoughPoints")}
 				</Text>
 			)}

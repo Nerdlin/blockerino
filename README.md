@@ -10,7 +10,7 @@
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-FF5E5B?style=for-the-badge&logo=kofi&logoColor=white)](https://ko-fi.com/nerdlin)
 [![Boosty](https://img.shields.io/badge/Boosty-F15F2C?style=for-the-badge&logo=boosty&logoColor=white)](https://boosty.to/nerdlin_souls)
 
-### [▶ Играть в браузере](https://blockerino.aionerdlin.me) &nbsp;·&nbsp; [🤖 Google Play](https://play.google.com/store/apps/details?id=com.nerdlin.blockerino) &nbsp;·&nbsp; [📥 APK без Google Play](https://github.com/Nerdlin/blockerino/releases/download/v2.0.9-build24/blockerino-2.0.9.apk) &nbsp;·&nbsp; [🪟 Windows](https://github.com/Nerdlin/blockerino/releases/download/v2.0.9-build24/blockerino-2.0.9-windows-setup.exe) &nbsp;·&nbsp; [📖 Что нового](./docs/release-2.0.9.md)
+### [▶ Играть в браузере](https://blockerino.aionerdlin.me) &nbsp;·&nbsp; [🤖 Google Play](https://play.google.com/store/apps/details?id=com.nerdlin.blockerino) &nbsp;·&nbsp; [📥 APK без Google Play](https://github.com/Nerdlin/blockerino/releases/download/v2.0.9-build25/blockerino-2.0.9.apk) &nbsp;·&nbsp; [🪟 Windows](https://github.com/Nerdlin/blockerino/releases/download/v2.0.9-build25/blockerino-2.0.9-windows-setup.exe) &nbsp;·&nbsp; [📖 Что нового](./docs/release-2.0.9.md)
 
 [Как играть](#-как-играть) · [Сундуки](#-сундуки-ключи-и-коллекция) · [Что внутри](#-что-внутри) · [Скачать](#-скачать-android) · [Быстрый старт](#-быстрый-старт) · [Технологии](#-технологии)
 
@@ -109,16 +109,16 @@
 
 ## 📲 Скачать (Android)
 
-> **Последний релиз: [v2.0.9, сборка 24](https://github.com/Nerdlin/blockerino/releases/tag/v2.0.9-build24)** от 1 января 2027.
+> **Последний релиз: [v2.0.9, сборка 25](https://github.com/Nerdlin/blockerino/releases/tag/v2.0.9-build25)** от 1 января 2027.
 > Первая партия учит сама: доска показывает ход и прощает небольшой промах. Телефон напоминает о заданиях дня, серии и новых сообщениях. Раньше в 2.0.9: общий чат, личная переписка, группы и гильдии, сезонный пропуск, задание месяца, нарды, игра без сети, карта из 50 уровней.
 
 > 🤖 **Android: основной способ установки это [Google Play](https://play.google.com/store/apps/details?id=com.nerdlin.blockerino)**, оттуда игра обновляется сама. APK ниже нужен только тем, у кого нет Google Play: он подписан другим ключом и **не ставится поверх версии из Google Play** (сначала удалите одну из них; прогресс аккаунта сохраняется).
 
 | Файл | Размер | Для чего |
 | --- | --- | --- |
-| 📥 [**blockerino-2.0.9.apk**](https://github.com/Nerdlin/blockerino/releases/download/v2.0.9-build24/blockerino-2.0.9.apk) | 67,0 МиБ | Телефон без Google Play (запасной вариант) |
-| 🪟 [**blockerino-2.0.9-windows-setup.exe**](https://github.com/Nerdlin/blockerino/releases/download/v2.0.9-build24/blockerino-2.0.9-windows-setup.exe) | 137,0 МиБ | Windows, установщик |
-| 🪟 [**blockerino-2.0.9-windows-portable.exe**](https://github.com/Nerdlin/blockerino/releases/download/v2.0.9-build24/blockerino-2.0.9-windows-portable.exe) | 126,3 МиБ | Windows, без установки |
+| 📥 [**blockerino-2.0.9.apk**](https://github.com/Nerdlin/blockerino/releases/download/v2.0.9-build25/blockerino-2.0.9.apk) | 67,0 МиБ | Телефон без Google Play (запасной вариант) |
+| 🪟 [**blockerino-2.0.9-windows-setup.exe**](https://github.com/Nerdlin/blockerino/releases/download/v2.0.9-build25/blockerino-2.0.9-windows-setup.exe) | 137,0 МиБ | Windows, установщик |
+| 🪟 [**blockerino-2.0.9-windows-portable.exe**](https://github.com/Nerdlin/blockerino/releases/download/v2.0.9-build25/blockerino-2.0.9-windows-portable.exe) | 126,3 МиБ | Windows, без установки |
 | 🕹️ [**itch.io**](https://nerdlin.itch.io/blockerino-pixel-duels) | | Играть в браузере как гость или скачать для Windows и Android |
 
 Подробности и история: [описание 2.0.9](./docs/release-2.0.9.md) · [все релизы](https://github.com/Nerdlin/blockerino/releases)

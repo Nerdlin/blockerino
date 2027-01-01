@@ -14,7 +14,7 @@ import { ChestPrizeCard } from "./ChestParts";
 import { PixelChest } from "./DailyCalendar";
 import Collapsible from "./Collapsible";
 import { formatSeasonKey } from "./SeasonTitleBadges";
-import { cssColors } from "@/constants/Color";
+import { uiColors } from "@/constants/Color";
 import { opaqueColor, useTheme } from "@/constants/Theme";
 import { useLanguage } from "@/constants/Localization";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
@@ -233,7 +233,7 @@ export default function SeasonPassMenu() {
 			) : undefined}
 			style={[{ justifyContent: "flex-start", backgroundColor: opaqueColor(currentTheme.menuBackground) }]}>
 			<View style={styles.topBar}>
-				<StylizedButton text={t("pass.back")} onClick={handleBack} backgroundColor={cssColors.spaceGray} style={styles.backButton} textStyle={styles.backText} />
+				<StylizedButton text={t("pass.back")} onClick={handleBack} backgroundColor={uiColors.quiet} style={styles.backButton} textStyle={styles.backText} />
 			</View>
 
 			<View style={styles.titleRow}>

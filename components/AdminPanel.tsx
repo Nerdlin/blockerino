@@ -6,7 +6,7 @@ import SegmentedControl from "./SegmentedControl";
 import PixelLoader from "./PixelLoader";
 import { StatEditor } from "./AdminStatForms";
 import AdminReportsTab from "./AdminReportsTab";
-import { cssColors } from "@/constants/Color";
+import { uiColors } from "@/constants/Color";
 import { opaqueColor, useTheme } from "@/constants/Theme";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import { useSetAppState } from "@/hooks/useAppState";
@@ -72,7 +72,7 @@ export default function AdminPanel() {
 	return (
 		<SimplePopupView style={[{ justifyContent: "flex-start", backgroundColor: opaqueColor(currentTheme.menuBackground) }]}>
 			<View style={styles.topBar}>
-				<StylizedButton text="Назад" onClick={handleBack} backgroundColor={cssColors.spaceGray} style={{ minWidth: 100 }} />
+				<StylizedButton text="Назад" onClick={handleBack} backgroundColor={uiColors.quiet} style={{ minWidth: 100 }} />
 				<Text style={[styles.title, { color: currentTheme.textPrimary }]}>Админ-панель</Text>
 			</View>
 			{!isAdmin ? (
@@ -156,7 +156,7 @@ function OverviewTab() {
 				</View>
 				<Switch value={winButton} onValueChange={setWinButton} />
 			</View>
-			<StylizedButton text="Обновить" onClick={reload} backgroundColor={cssColors.spaceGray} />
+			<StylizedButton text="Обновить" onClick={reload} backgroundColor={uiColors.quiet} />
 		</View>
 	);
 }

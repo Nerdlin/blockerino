@@ -9,7 +9,7 @@ import SavedDataNote from "@/components/SavedDataNote";
 import { loadLastKnown, saveLastKnown } from "@/constants/LastKnown";
 import { isOnline } from "@/constants/NetworkStatus";
 import StylizedButton from "./StylizedButton";
-import { cssColors } from "@/constants/Color";
+import { uiColors } from "@/constants/Color";
 import { GameModeType, MenuStateType, useAppStateValue, useSetAppState } from "@/hooks/useAppState";
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTheme } from "@/constants/Theme";
@@ -231,7 +231,7 @@ export default function HighScores() {
 
     return <SimplePopupView style={[{justifyContent: 'flex-start', backgroundColor: currentTheme.menuBackground}]}>
         <View style={styles.topBar}>
-            <StylizedButton text={t("hs.back")} onClick={handleBack} backgroundColor={cssColors.spaceGray} style={styles.backButton} textStyle={{ fontSize: 12 }}></StylizedButton>
+            <StylizedButton text={t("hs.back")} onClick={handleBack} backgroundColor={uiColors.quiet} style={styles.backButton} textStyle={{ fontSize: 12 }}></StylizedButton>
             <Text style={[styles.topTitle, { color: currentTheme.textPrimary }]}>{t("hs.title")}</Text>
             <Pressable
                 onPress={() => refreshScores(true)}
@@ -442,17 +442,16 @@ const styles = StyleSheet.create({
         textAlign: 'center',
     },
     noScoresText: {
-        color: 'white',
+        marginBottom: 20,
+        textAlign: "center",
+        fontFamily: "Silkscreen",
         fontSize: 30,
-        fontFamily: 'Silkscreen',
-        textAlign: 'center',
-        marginBottom: 20
+        color: "white",
     },
     header: {
         color: 'white',
         fontSize: 30,
         fontFamily: 'Silkscreen'
-    },
     },
     nicknameContainer: {
         width: '80%',

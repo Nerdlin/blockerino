@@ -3,8 +3,8 @@ import { atom, useAtomValue, useSetAtom } from "jotai";
 
 export enum MenuStateType {
 	MENU = 'menu',
-	OPTIONS = 'options', 
 	HIGH_SCORES = 'highscores',
+	OPTIONS = 'options',
 	ACHIEVEMENTS = 'achievements',
 	SHOP = 'shop',
 	MULTIPLAYER = 'multiplayer',
@@ -88,7 +88,10 @@ export function useSetAppState(): [ReplaceScreen, OpenScreen, GoBack] {
 			return now.prev ?? now;
 		}),
 	], [update]);
+}
 
+/** The screen that is open now, for a component that never changes it. */
+export const useAppStateValue = (): AppState => useAtomValue(appStateAtom);
 
 export function useAppState(): [AppState, ReplaceScreen, OpenScreen, GoBack] {
 	return [useAppStateValue(), ...useSetAppState()];

@@ -556,7 +556,11 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 	}, [timeLimitSeconds, isGameOver, secondChanceReason]);
 
 	useEffect(() => {
-		if (scoreStorageId.value !== undefined || level) return;
+		if (level || scoreStorageId.value !== undefined) return;
+		// the record of this game is opened at once and then only updated
+		const open = async () => { scoreStorageId.value = await createHighScore({ type: gameMode, score: score.value, date: Date.now() }); };
+		void open();
+	}, [scoreStorageId]);
 
 	// Development on the web only: lets the promo-video bot read the board and the hand (scripts/promo).
 	useEffect(() => {
@@ -777,8 +781,11 @@ export const Game = (({gameMode, initialState}: {gameMode: GameModeType, initial
 
 const styles = StyleSheet.create({
 	root: {
-		width: '100%',
 		flex: 1,
+		width: "100%",
+		overflow: "hidden",
+		alignItems: "center",
+		justifyContent: "center",
 	},
 	handRow: {
 		flexDirection: "row",

@@ -2,7 +2,7 @@ import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { GameModeType } from "@/hooks/useAppState";
 import { useTheme } from "@/constants/Theme";
-import { cssColors } from "@/constants/Color";
+import { uiColors } from "@/constants/Color";
 import SimplePopupView from "./SimplePopupView";
 import StylizedButton from "./StylizedButton";
 import { useLanguage } from "@/constants/Localization";
@@ -36,7 +36,7 @@ export default function OfflinePlayPrompt({
 				<StylizedButton
 					text={t("over.back")}
 					onClick={onCancel}
-					backgroundColor={cssColors.spaceGray}
+					backgroundColor={uiColors.quiet}
 					style={styles.button}
 					textStyle={styles.buttonText}
 				/>

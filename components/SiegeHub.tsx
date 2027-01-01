@@ -9,7 +9,7 @@ import { GameModeType, useAppState } from "@/hooks/useAppState";
 import { useTheme } from "@/constants/Theme";
 import { useLanguage } from "@/constants/Localization";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
-import { cssColors } from "@/constants/Color";
+import { uiColors } from "@/constants/Color";
 import { loadBestNights } from "@/constants/SiegeRecord";
 import { siegeEventAt } from "@/constants/SiegeEvent";
 import { track } from "@/constants/Analytics";
@@ -50,7 +50,7 @@ export default function SiegeHub() {
 		]}>
 			<Animated.View entering={FadeIn} style={styles.content} testID="siege-hub">
 				<View style={styles.topRow}>
-					<StylizedButton text={t("ch.back")} onClick={back} backgroundColor={cssColors.spaceGray} style={styles.backBtn} textStyle={styles.topBtnText} />
+					<StylizedButton text={t("ch.back")} onClick={back} backgroundColor={uiColors.quiet} style={styles.backBtn} textStyle={styles.topBtnText} />
 					<Text style={[styles.header, { color: currentTheme.textPrimary }]} numberOfLines={1} adjustsFontSizeToFit>{t("ch.title.siege")}</Text>
 					<View style={styles.backBtn} />
 				</View>

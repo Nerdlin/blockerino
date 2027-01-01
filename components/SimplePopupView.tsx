@@ -113,6 +113,10 @@ const styles = StyleSheet.create({
 		height: '80%',
 		maxWidth: 480,
 		maxHeight: 760,
+		borderWidth: 2,
+		borderRadius: 20,
+		borderColor: "rgb(90, 90, 90)",
+		backgroundColor: "rgba(5, 5, 5, 0.95)",
 		position: 'absolute',
 		zIndex: 100,
 		overflow: 'hidden'

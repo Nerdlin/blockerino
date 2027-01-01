@@ -16,7 +16,7 @@ import { useAccountIdentity } from "@/hooks/useAccountIdentity";
 import { useTheme } from "@/constants/Theme";
 import { supabase, getTopEloRatings, getPlayerElo, EloRating, cleanupMatchmakingRooms } from "@/constants/Supabase";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { cssColors } from "@/constants/Color";
+import { uiColors } from "@/constants/Color";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import * as Crypto from "expo-crypto";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
@@ -766,7 +766,7 @@ export default function MultiplayerMenu({ onStartGame }: MultiplayerMenuProps) {
                 <Animated.View entering={FadeIn} style={styles.contentContainer}>
                     
                     <View style={styles.topBar}>
-                        <StylizedButton text={t("mp.back")} onClick={popAppState} backgroundColor={cssColors.spaceGray} style={styles.topBackButton} textStyle={{ fontSize: 12 }} />
+                        <StylizedButton text={t("mp.back")} onClick={popAppState} backgroundColor={uiColors.quiet} style={styles.topBackButton} textStyle={{ fontSize: 12 }} />
                         <Text style={[styles.header, { color: currentTheme.textPrimary }]} numberOfLines={1}>{t("mp.title")}</Text>
                         <View style={styles.topBackButton} />
                     </View>
@@ -796,7 +796,7 @@ export default function MultiplayerMenu({ onStartGame }: MultiplayerMenuProps) {
                                             ref={nicknameInputRef}
                                             style={[styles.playerCardInput, {
                                                 color: currentTheme.textPrimary,
-                                                borderColor: matchError === NAME_REQUIRED_MESSAGE ? cssColors.brightNiceRed : 'rgba(255, 255, 255, 0.4)',
+                                                borderColor: matchError === NAME_REQUIRED_MESSAGE ? uiColors.red : 'rgba(255, 255, 255, 0.4)',
                                             }]}
                                             value={playerName}
                                             onChangeText={handlePlayerNameChange}
@@ -844,7 +844,7 @@ export default function MultiplayerMenu({ onStartGame }: MultiplayerMenuProps) {
                     )}
 
                     {matchError !== "" && (
-                        <Text style={[styles.errorText, { color: cssColors.brightNiceRed, marginTop: 4 }]}>{displayFeedback(matchError)}</Text>
+                        <Text style={[styles.errorText, { color: uiColors.red, marginTop: 4 }]}>{displayFeedback(matchError)}</Text>
                     )}
                     {successMessage !== "" && (
                         <Text style={[styles.errorText, { color: currentTheme.accent, marginTop: 4 }]}>{displayFeedback(successMessage)}</Text>
@@ -941,7 +941,7 @@ export default function MultiplayerMenu({ onStartGame }: MultiplayerMenuProps) {
                                                 <StylizedButton
                                                     text={isMyRoom ? t("mp.host") : t("mp.join")}
                                                     onClick={() => !isMyRoom && handleJoinSpecificRoom(room)}
-                                                    backgroundColor={isMyRoom ? cssColors.spaceGray : currentTheme.buttonPrimary} 
+                                                    backgroundColor={isMyRoom ? uiColors.quiet : currentTheme.buttonPrimary} 
                                                     disabled={isMyRoom}
                                                     style={{ minWidth: 80, height: 32 }}
                                                     textStyle={{ fontSize: 11 }}
@@ -950,7 +950,7 @@ export default function MultiplayerMenu({ onStartGame }: MultiplayerMenuProps) {
                                                 <StylizedButton
                                                     text={t("mp.spectate")}
                                                     onClick={() => handleSpectateRoom(room)}
-                                                    backgroundColor={cssColors.pink} 
+                                                    backgroundColor={uiColors.magenta} 
                                                     style={{ minWidth: 80, height: 32 }}
                                                     textStyle={{ fontSize: 11 }}
                                                 />
@@ -967,7 +967,7 @@ export default function MultiplayerMenu({ onStartGame }: MultiplayerMenuProps) {
             {lobbyState === 'idle' && showEloScreen && (
                 <Animated.View entering={FadeIn} style={styles.contentContainer}>
                     <View style={styles.topBar}>
-                        <StylizedButton text={t("mp.back")} onClick={() => setShowEloScreen(false)} backgroundColor={cssColors.spaceGray} style={styles.topBackButton} textStyle={{ fontSize: 12 }} />
+                        <StylizedButton text={t("mp.back")} onClick={() => setShowEloScreen(false)} backgroundColor={uiColors.quiet} style={styles.topBackButton} textStyle={{ fontSize: 12 }} />
                         <Text style={[styles.header, { color: currentTheme.textPrimary }]} numberOfLines={1} adjustsFontSizeToFit>{t("mp.myRating")}</Text>
                         <View style={styles.topBackButton} />
                     </View>
@@ -1033,7 +1033,7 @@ export default function MultiplayerMenu({ onStartGame }: MultiplayerMenuProps) {
             {lobbyState === 'idle' && showEloLeaderboard && (
                 <Animated.View entering={FadeIn} style={styles.contentContainer}>
                     <View style={styles.topBar}>
-                        <StylizedButton text={t("mp.back")} onClick={() => setShowEloLeaderboard(false)} backgroundColor={cssColors.spaceGray} style={styles.topBackButton} textStyle={{ fontSize: 12 }} />
+                        <StylizedButton text={t("mp.back")} onClick={() => setShowEloLeaderboard(false)} backgroundColor={uiColors.quiet} style={styles.topBackButton} textStyle={{ fontSize: 12 }} />
                         <Text style={[styles.header, { color: currentTheme.textPrimary }]} numberOfLines={1} adjustsFontSizeToFit>{t("mp.eloLeaderboard")}</Text>
                         <Pressable
                             onPress={loadEloLeaderboard}
@@ -1059,7 +1059,7 @@ export default function MultiplayerMenu({ onStartGame }: MultiplayerMenuProps) {
                     <Text style={[styles.waitingTitle, { color: currentTheme.textPrimary }]}>{t("mp.searchingMatch")}</Text>
                     <Text style={[styles.waitingSub, { color: currentTheme.textSecondary }]}>{t("mp.modeLabel", { mode: gameMode.toUpperCase() })}</Text>
                     <PixelLoader size="large" color={currentTheme.accent} style={{ marginVertical: 30 }} />
-                    <StylizedButton text={t("mp.cancel")} onClick={cleanupLobby} backgroundColor={cssColors.spaceGray} />
+                    <StylizedButton text={t("mp.cancel")} onClick={cleanupLobby} backgroundColor={uiColors.quiet} />
                 </Animated.View>
             )}
 
@@ -1077,7 +1077,7 @@ export default function MultiplayerMenu({ onStartGame }: MultiplayerMenuProps) {
                     <Text style={[styles.waitingStatus, { color: currentTheme.textSecondary }]}>{t("mp.waitingFriend")}</Text>
                     <PixelLoader size="large" color={currentTheme.accent} style={{ marginVertical: 20 }} />
 
-                    <StylizedButton text={t("mp.cancel")} onClick={cleanupLobby} backgroundColor={cssColors.spaceGray} />
+                    <StylizedButton text={t("mp.cancel")} onClick={cleanupLobby} backgroundColor={uiColors.quiet} />
                 </Animated.View>
             )}
 

@@ -13,6 +13,9 @@ interface InstallSourceNative {
 	// since 2.0.9
 	getPlayUpdate?(): Promise<PlayUpdateInfo>;
 	startPlayUpdate?(): Promise<PlayUpdateResult>;
+	// builds after 24
+	prepareReview?(): Promise<boolean>;
+	showReview?(): Promise<boolean>;
 }
 
 // Which store installed the app: "com.android.vending" for Google Play, null for an APK installed by hand (the GitHub
@@ -51,5 +54,29 @@ export async function startPlayUpdate(): Promise<PlayUpdateResult> {
 		return await InstallSource!.startPlayUpdate!();
 	} catch {
 		return "failed";
+	}
+}
+
+/** Whether Google Play's own rating card can come up: the game was installed from Play, and the build knows the card. */
+export function canAskPlayReview(): boolean {
+	return typeof InstallSource?.prepareReview === "function" && typeof InstallSource?.showReview === "function"
+		&& getInstallerPackageName() === GOOGLE_PLAY_INSTALLER;
+}
+
+/** Asks Play to prepare the card; it takes a moment, so the caller looks again whether it is still the time to show it. */
+export async function preparePlayReview(): Promise<boolean> {
+	try {
+		return (await InstallSource?.prepareReview?.()) ?? false;
+	} catch {
+		return false;
+	}
+}
+
+/** Shows the prepared card. Play may show nothing (it limits how often), and never says what the player chose. */
+export async function showPlayReview(): Promise<boolean> {
+	try {
+		return (await InstallSource?.showReview?.()) ?? false;
+	} catch {
+		return false;
 	}
 }

@@ -1,6 +1,6 @@
 import { atom } from "jotai";
 import { Board, BoardBlockType, newEmptyBoard } from "./Board";
-import { Color } from "./Color";
+import { BLOCK_COLORS, Color } from "./Color";
 import { makeSeededPrng } from "./Hand";
 
 // The level map: 5 chapters of 10 short levels with a clear way to win. Every level is built from its number
@@ -93,10 +93,6 @@ export function getLevel(id: string): LevelDef | undefined {
 export function nextLevel(level: LevelDef): LevelDef | undefined {
 	return LEVELS[level.number] ?? undefined;
 }
-
-const BLOCK_COLORS: Color[] = [
-	{ r: 31, g: 165, b: 222 },
-];
 
 /**
  * The start board of a level: pre-filled blocks and gems at seeded places. No row or column is full or one cell

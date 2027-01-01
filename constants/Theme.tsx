@@ -1,4 +1,4 @@
-import { Color } from './Color';
+import { BLOCK_COLORS, Color } from './Color';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { atom, useAtom } from 'jotai';
 
@@ -52,8 +52,7 @@ export const themes: Record<ThemeType, Theme> = {
     buttonPrimary: '#FF3333',
     buttonSecondary: 'rgb(90, 90, 90)',
     accent: 'rgb(240, 175, 12)',
-    pieceColors: [
-    ]
+    pieceColors: [...BLOCK_COLORS]
   },
   [ThemeType.NEON]: {
     id: ThemeType.NEON,

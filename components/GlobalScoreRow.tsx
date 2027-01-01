@@ -42,20 +42,14 @@ export default function GlobalScoreRow({ score, rank, highlightTop, hideTime, is
     );
 }
 
-function createTimeAgoString(date: number, t: (key: string, vars?: TranslateVars) => string): string {
+const MINUTE = 60, HOUR = 60 * MINUTE, DAY = 24 * HOUR, MONTH = 30 * DAY, YEAR = 365 * DAY;
+/** The biggest unit that fits names the age of a record. */
+const AGES: readonly [unit: number, key: string][] = [[YEAR, "hs.yearsAgo"], [MONTH, "hs.monthsAgo"], [DAY, "hs.daysAgo"], [HOUR, "hs.hoursAgo"], [MINUTE, "hs.minutesAgo"], [1, "hs.secondsAgo"]];
 
-      return seconds <= 0 ? t("hs.timeNow") : t("hs.secondsAgo", { count: seconds });
-    } else if (minutes < 60) {
-      return t("hs.minutesAgo", { count: minutes });
-    } else if (hours < 24) {
-      return t("hs.hoursAgo", { count: hours });
-    } else if (days < 30) {
-      return t("hs.daysAgo", { count: days });
-    } else if (months < 12) {
-      return t("hs.monthsAgo", { count: months });
-    } else {
-      return t("hs.yearsAgo", { count: years });
-    }
+export function createTimeAgoString(date: number, t: (key: string, vars?: TranslateVars) => string): string {
+    const passed = Math.floor((Date.now() - date) / 1000);
+    const age = AGES.find(([unit]) => passed >= unit);
+    return age ? t(age[1], { count: Math.floor(passed / age[0]) }) : t("hs.timeNow");
 }
 
 const styles = StyleSheet.create({
