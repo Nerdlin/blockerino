@@ -116,7 +116,7 @@
 
 | Файл | Размер | Для чего |
 | --- | --- | --- |
-| 📥 [**blockerino-2.0.9.apk**](https://github.com/Nerdlin/blockerino/releases/download/v2.0.9-build25/blockerino-2.0.9.apk) | 67,0 МиБ | Телефон без Google Play (запасной вариант) |
+| 📥 [**blockerino-2.0.9.apk**](https://github.com/Nerdlin/blockerino/releases/download/v2.0.9-build25/blockerino-2.0.9.apk) | 67,1 МиБ | Телефон без Google Play (запасной вариант) |
 | 🪟 [**blockerino-2.0.9-windows-setup.exe**](https://github.com/Nerdlin/blockerino/releases/download/v2.0.9-build25/blockerino-2.0.9-windows-setup.exe) | 137,0 МиБ | Windows, установщик |
 | 🪟 [**blockerino-2.0.9-windows-portable.exe**](https://github.com/Nerdlin/blockerino/releases/download/v2.0.9-build25/blockerino-2.0.9-windows-portable.exe) | 126,3 МиБ | Windows, без установки |
 | 🕹️ [**itch.io**](https://nerdlin.itch.io/blockerino-pixel-duels) | | Играть в браузере как гость или скачать для Windows и Android |
