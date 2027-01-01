@@ -12,7 +12,7 @@ import UiIcon from "@/components/UiIcon";
 import PixelIcon from "@/components/PixelIcon";
 import StylizedButton from "../StylizedButton";
 import Collapsible from "../Collapsible";
-import { cssColors } from "@/constants/Color";
+import { uiColors } from "@/constants/Color";
 import { useUiScale } from "../SimplePopupView";
 import Slider from "@react-native-community/slider";
 import { recordMoreGameWin } from "@/constants/Achievements";
@@ -1338,11 +1338,11 @@ const { t } = useLanguage();
 							</View>
 						)}
 						{state.cancelled ? (
-							<StylizedButton text={t("moregames.leave")} onClick={() => { room.disconnect(); setState(null); setOpponentReady(false); }} backgroundColor={cssColors.spaceGray} />
+							<StylizedButton text={t("moregames.leave")} onClick={() => { room.disconnect(); setState(null); setOpponentReady(false); }} backgroundColor={uiColors.quiet} />
 							) : state.winner && botMode ? (
 							<View style={[styles.controlRow, { position: 'absolute', bottom: 120, zIndex: 100 }]}>
 								<StylizedButton text={t("bot.newGame")} onClick={startBotGame} backgroundColor={currentTheme.buttonPrimary} style={{ height: 40 }} textStyle={{ fontSize: 12 }} />
-								<StylizedButton text={t("moregames.leave")} onClick={leaveBotGame} backgroundColor={cssColors.spaceGray} style={{ height: 40 }} textStyle={{ fontSize: 12 }} />
+								<StylizedButton text={t("moregames.leave")} onClick={leaveBotGame} backgroundColor={uiColors.quiet} style={{ height: 40 }} textStyle={{ fontSize: 12 }} />
 							</View>
 						) : state.winner ? (
 							<View style={[styles.controlRow, { position: 'absolute', bottom: 120, zIndex: 100 }]}>
@@ -1359,7 +1359,7 @@ const { t } = useLanguage();
 											setState(null);
 											setRestartStatus('idle');
 											setRestartAccepts([]);
-										}} backgroundColor={cssColors.spaceGray} style={{ height: 40 }} textStyle={{ fontSize: 12 }} />
+										}} backgroundColor={uiColors.quiet} style={{ height: 40 }} textStyle={{ fontSize: 12 }} />
 									</>
 								)}
 								{restartStatus === 'waiting' && (

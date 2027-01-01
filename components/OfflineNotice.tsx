@@ -2,7 +2,7 @@ import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { useLanguage } from "@/constants/Localization";
 import { useTheme } from "@/constants/Theme";
-import { cssColors } from "@/constants/Color";
+import { uiColors } from "@/constants/Color";
 import { offlineNotice, type OfflineFeature } from "@/constants/OfflineMessages";
 import StylizedButton from "./StylizedButton";
 
@@ -21,7 +21,7 @@ export default function OfflineNotice({ feature, onRetry, checking = false, comp
 				<StylizedButton
 					text={checking ? t("offline.checking") : t("offline.retry")}
 					onClick={checking ? () => undefined : onRetry}
-					backgroundColor={cssColors.spaceGray}
+					backgroundColor={uiColors.quiet}
 					style={styles.button}
 					textStyle={styles.buttonText}
 				/>

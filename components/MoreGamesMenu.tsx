@@ -23,7 +23,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import SimplePopupView, { getPopupScale } from "./SimplePopupView";
 import StylizedButton from "./StylizedButton";
-import { cssColors } from "@/constants/Color";
+import { uiColors } from "@/constants/Color";
 import { MoreGameId, RatedMoreGameId } from "./moregames/types";
 import { BACKGAMMON_SKINS, CARD_SKINS, CHECKERS_SKINS, CHESS_BOARD_COLORS, CHESS_PIECE_COLORS, ExtraGameCosmetics, MAHJONG_THEMES, SEA_SKINS, SUDOKU_THEMES, pickCosmetic } from "./moregames/cosmetics";
 import { DEFAULT_MORE_GAME_PLAYER_NAME, MORE_GAME_CARDS, PLAYER_NAME_KEY, RATED_MORE_GAME_CARDS, getReadableButtonTextColor, normalizeStoredPlayerName } from "./moregames/shared";
@@ -202,7 +202,7 @@ export default function MoreGamesMenu() {
 			contentStyle={fullScreen ? { paddingTop: 10, paddingHorizontal: 6 } : wideCard !== null ? { paddingVertical: 8 } : undefined}
 		>
 			<View style={styles.moreHeaderRow}>
-				<StylizedButton text={t("common.back")} onClick={() => { if (!runClaimedBack(backStack)) handleBack(); }} backgroundColor={cssColors.spaceGray} style={styles.topBackButton} textStyle={styles.smallButtonText} />
+				<StylizedButton text={t("common.back")} onClick={() => { if (!runClaimedBack(backStack)) handleBack(); }} backgroundColor={uiColors.quiet} style={styles.topBackButton} textStyle={styles.smallButtonText} />
 				<Text style={[styles.header, { color: currentTheme.textPrimary, flex: 1, fontSize: 16 }]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.85}>
 					{activeCard ? t(`moregames.card.${activeCard.id}.title`) : (ratingPanel === "leaderboard" ? t("moregames.leaderboardTitle") : t("moregames.title"))}
 				</Text>

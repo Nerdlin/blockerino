@@ -8,7 +8,7 @@ import GlobalScoreRow from "./GlobalScoreRow";
 import UiIcon from "./UiIcon";
 import { LeaderboardMeCard, LeaderboardPodium } from "./LeaderboardPodium";
 import { formatSeasonKey } from "./SeasonTitleBadges";
-import { cssColors } from "@/constants/Color";
+import { uiColors } from "@/constants/Color";
 import { opaqueColor, useTheme } from "@/constants/Theme";
 import { supabase } from "@/constants/Supabase";
 import { useLanguage } from "@/constants/Localization";
@@ -71,7 +71,7 @@ export default function SeasonResultsMenu() {
 	return (
 		<SimplePopupView style={[{ justifyContent: "flex-start", backgroundColor: opaqueColor(currentTheme.menuBackground) }]}>
 			<View style={styles.topBar}>
-				<StylizedButton text={t("hs.back")} onClick={handleBack} backgroundColor={cssColors.spaceGray} style={styles.backButton} textStyle={styles.backText} />
+				<StylizedButton text={t("hs.back")} onClick={handleBack} backgroundColor={uiColors.quiet} style={styles.backButton} textStyle={styles.backText} />
 			</View>
 
 			<View style={styles.titleRow}>

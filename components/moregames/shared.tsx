@@ -10,7 +10,7 @@ import StylizedButton, { readableTextColor } from "../StylizedButton";
 import { InviteFriendsPanel } from "./InviteFriendsPanel";
 import type { InviteGame } from "@/constants/GameInvite";
 import type { JoinGame } from "@/constants/JoinLink";
-import { cssColors } from "@/constants/Color";
+import { uiColors } from "@/constants/Color";
 import { gameAlert } from "@/constants/GameDialog";
 import { recordGameOutcome } from "@/constants/GameStats";
 import { submitMoreGameMatchResult } from "@/constants/Supabase";
@@ -449,7 +449,7 @@ export function OnlineRoomControls({
 						<PixelLoader size="large" color={currentTheme.accent} style={{ marginVertical: 20 }} />
 						{inviteGame && roomCode ? <InviteFriendsPanel game={inviteGame} roomCode={roomCode} hostName={inviteHostName || "Player"} /> : null}
 	
-						<StylizedButton text={t("mp.cancel")} onClick={onDisconnect} backgroundColor={cssColors.spaceGray} />
+						<StylizedButton text={t("mp.cancel")} onClick={onDisconnect} backgroundColor={uiColors.quiet} />
 					</View>
 				);
 			} else {
@@ -457,7 +457,7 @@ export function OnlineRoomControls({
 					<View style={styles.waitingContainer}>
 						<Text style={[styles.waitingTitle, { color: currentTheme.textPrimary }]}>{status === "error" ? t("mp.connectionError") : t("mp.connecting")}</Text>
 						{status !== "error" && <PixelLoader size="large" color={currentTheme.accent} style={{ marginVertical: 30 }} />}
-						<StylizedButton text={t("mp.cancel")} onClick={onDisconnect} backgroundColor={cssColors.spaceGray} />
+						<StylizedButton text={t("mp.cancel")} onClick={onDisconnect} backgroundColor={uiColors.quiet} />
 					</View>
 				);
 			}
@@ -474,7 +474,7 @@ export function OnlineRoomControls({
 				<Pressable onPress={() => Clipboard.setString(roomCode)} accessibilityRole="button" accessibilityLabel={t("mp.copy")} style={styles.roomCodeChip} hitSlop={6}>
 					<Text style={[styles.roomCodeText, { color: currentTheme.accent }]}>{roomCode} ⧉</Text>
 				</Pressable>
-				<StylizedButton text={t("common.leave")} onClick={onDisconnect} backgroundColor={cssColors.spaceGray} style={styles.leaveRoomButton} textStyle={styles.tinyButtonText} />
+				<StylizedButton text={t("common.leave")} onClick={onDisconnect} backgroundColor={uiColors.quiet} style={styles.leaveRoomButton} textStyle={styles.tinyButtonText} />
 			</View>
 		);
 	}
@@ -511,7 +511,7 @@ export function LocalDuoLine({ onLobby }: { onLobby: () => void }) {
 	return (
 		<View style={styles.roomLine}>
 			<Text style={[styles.roomMeta, { color: currentTheme.textSecondary }]} numberOfLines={1}>{t("moregames.localDuo")}</Text>
-			<StylizedButton text={t("moregames.toRooms")} onClick={onLobby} backgroundColor={cssColors.spaceGray} style={styles.leaveRoomButton} textStyle={styles.tinyButtonText} />
+			<StylizedButton text={t("moregames.toRooms")} onClick={onLobby} backgroundColor={uiColors.quiet} style={styles.leaveRoomButton} textStyle={styles.tinyButtonText} />
 		</View>
 	);
 }
@@ -558,7 +558,7 @@ export function reportLeftGame({ gameId, role, playerName, opponentName, roomCod
  */
 export function LeaveGameButton({ onPress, style }: { onPress: () => void; style?: ComponentProps<typeof StylizedButton>["style"] }) {
 	const { t } = useLanguage();
-	return <StylizedButton text={t("common.leave")} onClick={onPress} backgroundColor={cssColors.spaceGray} style={style ?? styles.resetButton} textStyle={styles.smallButtonText} />;
+	return <StylizedButton text={t("common.leave")} onClick={onPress} backgroundColor={uiColors.quiet} style={style ?? styles.resetButton} textStyle={styles.smallButtonText} />;
 }
 
 export function useIsMobile() {

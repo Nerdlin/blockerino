@@ -1,4 +1,4 @@
-import { Color } from "./Color";
+import { BLOCK_COLORS, Color } from "./Color";
 import { getRandomPieceColor, PieceData } from "./Piece";
 import { Platform, useWindowDimensions } from 'react-native';
 import React from "react";
@@ -115,6 +115,11 @@ export enum BoardBlockType {
 	FILLED,
 }
 
+/** One cell: its own colour, and the colour it takes while a line through it is about to go. */
+export interface BoardBlock {
+	color: Color;
+	hoveredBreakColor: Color;
+	blockType: BoardBlockType;
 }
 
 /** Rows of cells, the top row first: board[y][x]. */
@@ -163,8 +168,7 @@ export function createSeededBoard(boardLength: number, seedNum: number, minBlock
   const rowCounts = new Array(boardLength).fill(0);
   const colCounts = new Array(boardLength).fill(0);
   
-  const colors = [
-  ];
+  const colors = BLOCK_COLORS;
 
   let placed = 0;
   let attempts = 0;
@@ -177,7 +181,7 @@ export function createSeededBoard(boardLength: number, seedNum: number, minBlock
       if (rowCounts[y] < boardLength - 2 && colCounts[x] < boardLength - 2) {
         const colorIdx = prng.nextInt(0, colors.length - 1);
         board[y][x].blockType = BoardBlockType.FILLED;
-        board[y][x].color = colors[colorIdx];
+        board[y][x].color = { ...colors[colorIdx] };
         rowCounts[y]++;
         colCounts[x]++;
         placed++;

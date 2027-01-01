@@ -12,7 +12,7 @@ import MonthlyQuestCard from "./MonthlyQuestCard";
 import UiIcon from "./UiIcon";
 import PixelAnim from "./PixelAnim";
 import { useTheme } from "@/constants/Theme";
-import { cssColors } from "@/constants/Color";
+import { uiColors } from "@/constants/Color";
 import {
 	ACHIEVEMENT_CHAIN_GROUPS,
 	AchievementGroup,
@@ -147,7 +147,7 @@ export default function AchievementsMenu() {
 				<StylizedButton
 					text={t("ach.back")}
 					onClick={popAppState}
-					backgroundColor={cssColors.spaceGray}
+					backgroundColor={uiColors.quiet}
 					style={styles.backButton}
 					textStyle={styles.buttonText}
 				/>

@@ -32,7 +32,7 @@ import { gameAlert } from '@/constants/GameDialog';
 const OPPONENT_LEAVE_GRACE_MS = 10_000;
 import { useTheme } from '@/constants/Theme';
 import StylizedButton from '../StylizedButton';
-import { cssColors } from '@/constants/Color';
+import { uiColors } from '@/constants/Color';
 import { reportVersusResultOrQueue, submitGlobalHighScoreOrQueue } from '@/constants/OfflineSync';
 import { recordVersusMatch } from '@/constants/Achievements';
 import { track } from '@/constants/Analytics';
@@ -1001,7 +1001,7 @@ export default function MultiplayerGame({ roomId, myRole, opponentName, gameMode
                     <StylizedButton
                         text={t("mp.exitLobby")}
                         onClick={handleExit}
-                        backgroundColor={cssColors.spaceGray}
+                        backgroundColor={uiColors.quiet}
                     />
                 </ScrollView>
             </View>
@@ -1052,7 +1052,7 @@ export default function MultiplayerGame({ roomId, myRole, opponentName, gameMode
 
 						<CrowdReactionBar onReact={sendCrowdReaction} />
 						<View style={{ marginVertical: 15 }}>
-							<StylizedButton text={t("mp.exitLobby")} onClick={handleExit} backgroundColor={cssColors.spaceGray} />
+							<StylizedButton text={t("mp.exitLobby")} onClick={handleExit} backgroundColor={uiColors.quiet} />
 						</View>
 					</View>
 				) : viewMode === "opponent_watch" ? (
@@ -1271,7 +1271,7 @@ export default function MultiplayerGame({ roomId, myRole, opponentName, gameMode
                                 <StylizedButton
                                     text={t("moment.button")}
                                     onClick={() => setMomentOpen(true)}
-                                    backgroundColor={cssColors.spaceGray}
+                                    backgroundColor={uiColors.quiet}
                                     style={{ marginBottom: 10 }}
                                 />
                             )}
@@ -1287,7 +1287,7 @@ export default function MultiplayerGame({ roomId, myRole, opponentName, gameMode
                                     <StylizedButton 
                                         text={t("mp.exitLobby")} 
                                         onClick={handleExit} 
-                                        backgroundColor={cssColors.spaceGray} 
+                                        backgroundColor={uiColors.quiet} 
                                     />
                                 </>
                             )}
@@ -1304,7 +1304,7 @@ export default function MultiplayerGame({ roomId, myRole, opponentName, gameMode
                                     <StylizedButton 
                                         text={t("mp.cancel")} 
                                         onClick={handleRestartDecline} 
-                                        backgroundColor={cssColors.spaceGray} 
+                                        backgroundColor={uiColors.quiet} 
                                     />
                                 </>
                             )}
@@ -1320,7 +1320,7 @@ export default function MultiplayerGame({ roomId, myRole, opponentName, gameMode
                                         <StylizedButton 
                                             text={t("mp.decline")} 
                                             onClick={handleRestartDecline} 
-                                            backgroundColor={cssColors.spaceGray} 
+                                            backgroundColor={uiColors.quiet} 
                                         />
                                     </View>
                                 </>
@@ -1346,7 +1346,7 @@ export default function MultiplayerGame({ roomId, myRole, opponentName, gameMode
                                 style={{ marginBottom: 5 }}
                             />
                             
-                            <StylizedButton text={t("mp.exitLobby")} onClick={handleExit} backgroundColor={cssColors.spaceGray} />
+                            <StylizedButton text={t("mp.exitLobby")} onClick={handleExit} backgroundColor={uiColors.quiet} />
                         </View>
                     </View>
                 )}
@@ -1401,8 +1401,11 @@ const styles = StyleSheet.create({
         maxWidth: 220,
     },
 	root: {
-		width: '100%',
 		flex: 1,
+		width: "100%",
+		overflow: "hidden",
+		alignItems: "center",
+		justifyContent: "center",
 	},
     sideBySideContainer: {
         flexDirection: 'row',

@@ -11,7 +11,7 @@ import { getHighScores } from "@/constants/Storage";
 import { claimDailyPuzzleReward, getMyServerHighScore, submitDailyPuzzleScore } from "@/constants/Supabase";
 import { loadShopState, useShopState } from "@/constants/Shop";
 import { useSoundSettings } from "@/constants/Sound";
-import { cssColors } from "@/constants/Color";
+import { uiColors } from "@/constants/Color";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import { shouldCheckConnectionBeforeStart } from "@/constants/GameStart";
@@ -241,7 +241,7 @@ export default function DailyChallengesMenu() {
         ]}>
             <Animated.View entering={FadeIn} style={styles.contentContainer}>
                 <View style={styles.topRow}>
-                    <StylizedButton text={t("ch.back")} onClick={handleBack} backgroundColor={cssColors.spaceGray} style={styles.backBtn} textStyle={styles.topBtnText} />
+                    <StylizedButton text={t("ch.back")} onClick={handleBack} backgroundColor={uiColors.quiet} style={styles.backBtn} textStyle={styles.topBtnText} />
                     <Text style={[styles.header, { color: currentTheme.textPrimary }]} numberOfLines={1} adjustsFontSizeToFit>{showRating ? t("ch.rating") : t("ch.header")}</Text>
                     {!showRating ? (
                         <StylizedButton

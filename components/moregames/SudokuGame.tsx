@@ -8,7 +8,7 @@ import { recordGameOutcome } from "@/constants/GameStats";
 import { useReducedFx } from "../SkinFx";
 import { Animated, View, Text, Pressable, useWindowDimensions } from "react-native";
 import StylizedButton from "../StylizedButton";
-import { cssColors } from "@/constants/Color";
+import { uiColors } from "@/constants/Color";
 import { ExtraGameCosmetics, SUDOKU_THEMES, SudokuPalette, tone } from "./cosmetics";
 import { styles } from "./styles";
 
@@ -265,7 +265,7 @@ export function SudokuGame({ cosmetics, playerName, onRatingChange }: { cosmetic
 								{complete ? t("sudoku.cleanBoard") : `${t("sudoku.mistakes")} ${mistakes}/${SUDOKU_MAX_MISTAKES}`}
 							</Text>
 							<View style={styles.sudokuOverlayButtons}>
-								<StylizedButton text={t("sudoku.restart")} onClick={restartGame} backgroundColor={cssColors.spaceGray} style={styles.sudokuOverlayButton} textStyle={styles.smallButtonText} />
+								<StylizedButton text={t("sudoku.restart")} onClick={restartGame} backgroundColor={uiColors.quiet} style={styles.sudokuOverlayButton} textStyle={styles.smallButtonText} />
 								<StylizedButton text={t("sudoku.newGame")} onClick={startNewGame} backgroundColor={currentTheme.buttonPrimary} style={styles.sudokuOverlayButton} textStyle={styles.smallButtonText} />
 							</View>
 						</View>
@@ -278,7 +278,7 @@ export function SudokuGame({ cosmetics, playerName, onRatingChange }: { cosmetic
 						<Text style={[styles.sudokuNumberText, { color: sudoku.tileText ?? currentTheme.textPrimary }]}>{number}</Text>
 					</Pressable>
 				))}
-				<StylizedButton text={t("sudoku.clear")} onClick={() => setNumber(0)} backgroundColor={cssColors.spaceGray} style={styles.clearNumberButton} textStyle={styles.tinyButtonText} />
+				<StylizedButton text={t("sudoku.clear")} onClick={() => setNumber(0)} backgroundColor={uiColors.quiet} style={styles.clearNumberButton} textStyle={styles.tinyButtonText} />
 				<StylizedButton text={t("sudoku.newGame")} onClick={startNewGame} backgroundColor={currentTheme.buttonPrimary} style={styles.clearNumberButton} textStyle={styles.tinyButtonText} />
 			</View>
 		</View>
